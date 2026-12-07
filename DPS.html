@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-hLyEzKxEEpVKau2XLP+CoPEFEC5w0cW1y+PoCMbZ72U='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-++Q2cxg3F6bUujCbuOOqlfg03nXHZm+wCJPWGQQ5dPA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -575,6 +575,7 @@ function baseKeys() {
 }
 const MAX_IMPORT_BYTES = 64 * 1024 * 1024;
 const MAX_FLOOR_PLAN_BYTES = 10 * 1024 * 1024;
+const CALL_REVIEW_REFERENCE_LIMIT = 120;
 const SAFE_LUNCH_KEY = /^dps-lunch-(?:omit-)?\d{4}-\d{2}-\d{2}$/;
 const BACKUP_ARRAY_RECORDS = new Set([
   'dps-agents',
@@ -670,6 +671,28 @@ function isPlannerDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** Validates optional Call Reviews fields on private roster records during load and restore. */
+function hasValidCallReviews(agent) {
+  if (agent.callReviewPriority !== undefined && typeof agent.callReviewPriority !== 'boolean') return false;
+  if (agent.callReviews === undefined) return true;
+  return (
+    Array.isArray(agent.callReviews) &&
+    agent.callReviews.every(
+      (review) =>
+        isRecord(review) &&
+        typeof review.id === 'string' &&
+        review.id.length > 0 &&
+        isPlannerDate(review.date) &&
+        Number.isFinite(review.score) &&
+        review.score >= 0 &&
+        review.score <= 100 &&
+        (review.reference === undefined ||
+          (typeof review.reference === 'string' && review.reference.length <= CALL_REVIEW_REFERENCE_LIMIT))
+    ) &&
+    new Set(agent.callReviews.map((review) => review.id)).size === agent.callReviews.length
+  );
 }
 
 /** Accepts the string and numeric identifiers used by current and older task snapshots. */
@@ -899,7 +922,8 @@ function validateStoredValue(key, raw) {
         (agent) =>
           typeof agent.name === 'string' &&
           agent.name.trim() &&
-          ['string', 'number'].includes(typeof agent.id)
+          ['string', 'number'].includes(typeof agent.id) &&
+          hasValidCallReviews(agent)
       );
     }
   } else if (BACKUP_OBJECTS.has(key) || SAFE_LUNCH_KEY.test(key)) {
@@ -2051,8 +2075,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.7.7';
+const DPS_VERSION = 'v34.8.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.8.0',
+    d: '2026-12-07',
+    items: [
+      'Added Call Reviews under Dept. Training to log Dialpad scores and see which agents are next.',
+      'Checked priorities stay at the top. Within each group, agents are ordered by longest since review.',
+      'Review dates, percentages, and optional Dialpad references are included in private roster backups.',
+    ],
+  },
   {
     v: '34.7.7',
     d: '2026-12-04',
@@ -40906,6 +40939,295 @@ function AgentDetail({
 // Shows department-wide training progress, reports, and training setup used by the individual trainee
 // views.
 
+/** Shares the current Dept. Training roster rules with Call Reviews. */
+function isDeptTrainingAgent(agent) {
+  return (agent.status === 'active' || agent.status === 'trainee') && !agent.specializedRole;
+}
+
+/** Shows the review queue. Manual priorities come first, then the oldest review date. */
+function CallReviewsTab({ agents, onUpdateAgent }) {
+  const { createElement } = React;
+  const [selectedId, setSelectedId] = useState(null);
+  const rows = agents.filter(isDeptTrainingAgent).map((agent) => {
+    // Records added on the same date keep their newest-entry-first order.
+    const reviews = (agent.callReviews || []).slice().sort((a, b) => b.date.localeCompare(a.date));
+    return { agent, reviews, lastReview: reviews[0] };
+  });
+  rows.sort(
+    (a, b) =>
+      Number(b.agent.callReviewPriority === true) - Number(a.agent.callReviewPriority === true) ||
+      (a.lastReview?.date || '').localeCompare(b.lastReview?.date || '') ||
+      a.agent.name.localeCompare(b.agent.name)
+  );
+  const selected = rows.find(({ agent }) => agent.id === selectedId);
+  const cell = { padding: '10px 12px', borderBottom: '1px solid ' + C.bo, textAlign: 'left' };
+  const headings = ['Priority', 'Agent', 'Last reviewed', 'Last score'];
+  return createElement(
+    'section',
+    { 'aria-label': 'Call Reviews', style: { maxWidth: 760 } },
+    rows.length === 0
+      ? createElement(
+          'p',
+          { style: { color: C.mu, fontSize: 12 } },
+          'No agents are available for call reviews.'
+        )
+      : createElement(
+          'div',
+          { style: { overflowX: 'auto', border: '1px solid ' + C.bo, borderRadius: 8 } },
+          createElement(
+            'table',
+            {
+              'aria-label': 'Call review queue',
+              style: { width: '100%', minWidth: 355, borderCollapse: 'collapse', fontSize: 12 },
+            },
+            createElement(
+              'thead',
+              { style: { color: C.mu, background: C.su } },
+              createElement(
+                'tr',
+                null,
+                headings.map((heading) =>
+                  createElement('th', { key: heading, scope: 'col', style: cell }, heading)
+                )
+              )
+            ),
+            createElement(
+              'tbody',
+              null,
+              rows.map(({ agent, lastReview }) =>
+                createElement(
+                  'tr',
+                  { key: agent.id },
+                  createElement(
+                    'td',
+                    { style: cell },
+                    createElement('input', {
+                      type: 'checkbox',
+                      'aria-label': 'Priority for ' + agent.name,
+                      checked: agent.callReviewPriority === true,
+                      onChange: (event) =>
+                        onUpdateAgent({ ...agent, callReviewPriority: event.target.checked }),
+                      style: { accentColor: C.te, cursor: 'pointer' },
+                    })
+                  ),
+                  createElement(
+                    'td',
+                    { style: cell },
+                    createElement(
+                      'button',
+                      {
+                        type: 'button',
+                        onClick: () => setSelectedId(agent.id),
+                        style: {
+                          color: C.te,
+                          background: 'none',
+                          border: 0,
+                          font: 'inherit',
+                          padding: 0,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          textDecoration: 'underline',
+                        },
+                      },
+                      agent.name
+                    )
+                  ),
+                  createElement(
+                    'td',
+                    { style: { ...cell, whiteSpace: 'nowrap' } },
+                    lastReview ? fmtDate(lastReview.date) : 'Never'
+                  ),
+                  createElement('td', { style: cell }, lastReview ? lastReview.score + '%' : '—')
+                )
+              )
+            )
+          )
+        ),
+    selected &&
+      createElement(CallReviewDialog, {
+        key: selected.agent.id,
+        agent: selected.agent,
+        reviews: selected.reviews,
+        onClose: () => setSelectedId(null),
+        onSave: (review) => {
+          const reviews = selected.agent.callReviews || [];
+          const next = reviews.some((entry) => entry.id === review.id)
+            ? reviews.map((entry) => (entry.id === review.id ? review : entry))
+            : [review, ...reviews];
+          onUpdateAgent({ ...selected.agent, callReviews: next });
+          setSelectedId(null);
+        },
+      })
+  );
+}
+
+/** Records the date and score entered from Dialpad, with an optional plain-text lookup reference. */
+function CallReviewDialog({ agent, reviews, onSave, onClose }) {
+  const { createElement } = React;
+  const today = localISO();
+  const [draft, setDraft] = useState(() => ({ id: null, date: today, score: '', reference: '' }));
+  const [error, setError] = useState('');
+  const input = {
+    display: 'block',
+    marginTop: 6,
+    padding: '8px 10px',
+    width: '100%',
+    boxSizing: 'border-box',
+    background: C.bg,
+    border: '1px solid ' + C.bo,
+    borderRadius: 6,
+    color: C.tx,
+    font: 'inherit',
+    colorScheme: 'dark',
+  };
+  const button = {
+    padding: '6px 10px',
+    font: 'inherit',
+    color: C.tx,
+    border: '1px solid ' + C.bo,
+    borderRadius: 6,
+    background: C.su,
+    cursor: 'pointer',
+  };
+  const updateField = (field) => (event) => {
+    const value = event.target.value;
+    setDraft((current) => ({ ...current, [field]: value }));
+    setError('');
+  };
+  const save = (event) => {
+    event.preventDefault();
+    const score = Number(draft.score);
+    if (!isPlannerDate(draft.date) || draft.date > today) {
+      setError('Choose today or an earlier date.');
+      return;
+    }
+    if (!draft.score.trim() || !Number.isFinite(score) || score < 0 || score > 100) {
+      setError('Enter a percentage between 0 and 100.');
+      return;
+    }
+    const reference = draft.reference.trim();
+    onSave({ id: draft.id || nid(), date: draft.date, score, ...(reference ? { reference } : {}) });
+  };
+  const edit = (review) => {
+    setError('');
+    setDraft({
+      id: review.id,
+      date: review.date,
+      score: String(review.score),
+      reference: review.reference || '',
+    });
+  };
+  return createElement(
+    Modal,
+    { onClose, width: 490 },
+    createElement(
+      'div',
+      {
+        role: 'dialog',
+        'aria-modal': true,
+        'aria-label': 'Call reviews for ' + agent.name,
+        onKeyDown: (event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            onClose();
+          }
+        },
+        style: { padding: 18, fontSize: 12 },
+      },
+      createElement(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 } },
+        createElement('h2', { style: { margin: 0, fontSize: 16 } }, agent.name),
+        createElement('button', { type: 'button', onClick: onClose, style: button }, 'Close')
+      ),
+      createElement(
+        'form',
+        { onSubmit: save, style: { display: 'grid', gap: 12, marginTop: 16 } },
+        createElement(
+          'label',
+          null,
+          'Review date',
+          createElement('input', {
+            type: 'date',
+            required: true,
+            max: today,
+            value: draft.date,
+            onChange: updateField('date'),
+            style: input,
+          })
+        ),
+        createElement(
+          'label',
+          null,
+          'Dialpad score (%)',
+          createElement('input', {
+            type: 'number',
+            required: true,
+            min: 0,
+            max: 100,
+            step: 'any',
+            autoFocus: true,
+            value: draft.score,
+            onChange: updateField('score'),
+            style: input,
+          })
+        ),
+        createElement(
+          'label',
+          null,
+          'Dialpad call reference (optional)',
+          createElement('input', {
+            type: 'text',
+            maxLength: CALL_REVIEW_REFERENCE_LIMIT,
+            value: draft.reference,
+            onChange: updateField('reference'),
+            placeholder: 'Call ID or another lookup reference',
+            style: input,
+          })
+        ),
+        error && createElement('div', { role: 'alert', style: { color: C.rd } }, error),
+        createElement(
+          'button',
+          { type: 'submit', style: { ...button, justifySelf: 'start', background: C.te, color: C.bg } },
+          draft.id ? 'Save changes' : 'Save review'
+        )
+      ),
+      reviews.length > 0 &&
+        createElement(
+          'div',
+          { style: { marginTop: 20 } },
+          createElement('h3', { style: { fontSize: 13, margin: '0 0 8px' } }, 'Review history'),
+          createElement(
+            'ul',
+            { style: { listStyle: 'none', margin: 0, padding: 0 } },
+            reviews.map((review) =>
+              createElement(
+                'li',
+                { key: review.id, style: { padding: '8px 0', borderTop: '1px solid ' + C.bo } },
+                createElement(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 } },
+                  createElement('span', null, fmtDate(review.date) + ' · ' + review.score + '%'),
+                  createElement(
+                    'button',
+                    { type: 'button', onClick: () => edit(review), style: button },
+                    'Edit'
+                  )
+                ),
+                review.reference &&
+                  createElement(
+                    'div',
+                    { style: { marginTop: 4, color: C.mu, overflowWrap: 'anywhere' } },
+                    review.reference
+                  )
+              )
+            )
+          )
+        )
+    )
+  );
+}
+
 /**
  * DeptTrainingTab — department-level training management tab.
  * Contains the full training roster, AgentDetail view, CT overview,
@@ -40989,7 +41311,7 @@ function DeptTrainingTab({
     ),
   ].sort();
   const activeAgents = agents
-    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole)
+    .filter(isDeptTrainingAgent)
     .filter((a) => !filterSup || a.supervisor === filterSup)
     .filter((a) => !filterQueue || (a.queues && a.queues[filterQueue] && a.queues[filterQueue].active))
     .filter((a) => !filterShift || a.shiftStart === filterShift)
@@ -48263,6 +48585,7 @@ function TrainingMode({
   onOutlineChanged,
 }) {
   const [trainingTab, setTrainingTab] = useState(() => store.getItem('dps-training-subtab') || 'overview');
+  const [departmentView, setDepartmentView] = useState('training');
   const switchTrainingTab = (tab) => {
     setTrainingTab(tab);
     store.setItem('dps-training-subtab', tab);
@@ -48327,16 +48650,55 @@ function TrainingMode({
         onDeleteAgent: onDeleteAgent,
       }),
     trainingTab === 'dept-training' &&
-      /*#__PURE__*/ React.createElement(DeptTrainingTab, {
-        agents: agents,
-        onUpdateAgent: onUpdateAgent,
-        onCreateTask: onCreateTask,
-        onUpdateTask: onUpdateTask,
-        onDeleteTask: onDeleteTask,
-        sd: sd,
-        onUpsertTimerLog: onUpsertTimerLog,
-        onRemoveTimerLog: onRemoveTimerLog,
-      }),
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(
+          'div',
+          {
+            role: 'group',
+            'aria-label': 'Department Training views',
+            style: { display: 'flex', gap: 8, marginBottom: 14 },
+          },
+          [
+            ['training', 'Training records'],
+            ['call-reviews', 'Call Reviews'],
+          ].map(([view, label]) =>
+            React.createElement(
+              'button',
+              {
+                key: view,
+                type: 'button',
+                'aria-pressed': departmentView === view,
+                onClick: () => setDepartmentView(view),
+                style: {
+                  font: 'inherit',
+                  fontSize: 12,
+                  padding: '6px 12px',
+                  border: '1px solid ' + (departmentView === view ? C.pu : C.bo),
+                  borderRadius: 6,
+                  color: C.tx,
+                  background: departmentView === view ? C.pu + '33' : C.ca,
+                  cursor: 'pointer',
+                },
+              },
+              label
+            )
+          )
+        ),
+        departmentView === 'call-reviews'
+          ? React.createElement(CallReviewsTab, { agents, onUpdateAgent })
+          : React.createElement(DeptTrainingTab, {
+              agents,
+              onUpdateAgent,
+              onCreateTask,
+              onUpdateTask,
+              onDeleteTask,
+              sd,
+              onUpsertTimerLog,
+              onRemoveTimerLog,
+            })
+      ),
     trainingTab === 'outline' &&
       /*#__PURE__*/ React.createElement(TrainingOutline, {
         trainees: trainees,
@@ -62402,6 +62764,10 @@ function seedSampleSession() {
     shiftEnd: '17:30',
   };
   technician.queues.programming = { active: true, date: yesterday };
+  technician.callReviewPriority = true;
+  technician.callReviews = [
+    { id: 'sample-call-review', date: yesterday, score: 94, reference: 'SAMPLE-CALL-001' },
+  ];
   const trainee = {
     ...initAgent('Sample Trainee', yesterday),
     supervisor: lead.name,
