@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-YBAc+EkxogCKVymCmuMY36nZkBFfBCsTDlB4fIRzX7A='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-CcEyS6AMfHlvimqhMivsKD1Fp+fq6UzekNhtm3xsVNA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -576,6 +576,8 @@ function baseKeys() {
 const MAX_IMPORT_BYTES = 64 * 1024 * 1024;
 const MAX_FLOOR_PLAN_BYTES = 10 * 1024 * 1024;
 const CALL_REVIEW_REFERENCE_LIMIT = 120;
+const CALL_REVIEW_TICKET_LIMIT = 30;
+const CALL_REVIEW_URL_LIMIT = 4096;
 const SAFE_LUNCH_KEY = /^dps-lunch-(?:omit-)?\d{4}-\d{2}-\d{2}$/;
 const BACKUP_ARRAY_RECORDS = new Set([
   'dps-agents',
@@ -673,6 +675,28 @@ function isPlannerDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+/** Accepts HTTPS call links to Dialpad and returns the normalized address for display. */
+function dialpadReviewUrl(value) {
+  if (typeof value !== 'string' || value.length > CALL_REVIEW_URL_LIMIT || !/^https:\/\//i.test(value)) {
+    return null;
+  }
+  try {
+    const url = new URL(value);
+    const host = url.hostname;
+    if (url.username || url.password || url.port || (host !== 'dialpad.com' && !host.endsWith('.dialpad.com'))) {
+      return null;
+    }
+    return url.href;
+  } catch (error) {
+    return null;
+  }
+}
+
+/** Validates the ticket as an identifier so long numbers and leading zeros survive a save. */
+function isCallReviewTicket(value) {
+  return typeof value === 'string' && value.length <= CALL_REVIEW_TICKET_LIMIT && /^[0-9]+$/.test(value);
+}
+
 /** Validates optional Call Reviews fields on private roster records during load and restore. */
 function hasValidCallReviews(agent) {
   if (agent.callReviewPriority !== undefined && typeof agent.callReviewPriority !== 'boolean') return false;
@@ -688,6 +712,8 @@ function hasValidCallReviews(agent) {
         Number.isFinite(review.score) &&
         review.score >= 0 &&
         review.score <= 100 &&
+        (review.hubspotTicket === undefined || isCallReviewTicket(review.hubspotTicket)) &&
+        (review.dialpadUrl === undefined || dialpadReviewUrl(review.dialpadUrl) !== null) &&
         (review.reference === undefined ||
           (typeof review.reference === 'string' && review.reference.length <= CALL_REVIEW_REFERENCE_LIMIT))
     ) &&
@@ -2075,8 +2101,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.9.0';
+const DPS_VERSION = 'v34.9.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.9.1',
+    d: '2026-12-08',
+    items: [
+      'Call Reviews now save HubSpot ticket numbers and clickable Dialpad call links.',
+      'Edit or delete individual reviews from an agent’s history. Older reference text is preserved.',
+      'Count reviews per agent for the last 7 days, last 30 days, or a custom date range.',
+    ],
+  },
   {
     v: '34.9.0',
     d: '2026-12-08',
@@ -40630,14 +40665,33 @@ function isDeptTrainingAgent(agent) {
   return (agent.status === 'active' || agent.status === 'trainee') && !agent.specializedRole;
 }
 
+/** Calendar-day review counts include both ends of the selected date range. */
+function callReviewDateRange(preset, custom, today) {
+  if (preset === 'custom') {
+    return isPlannerDate(custom.start) && isPlannerDate(custom.end) && custom.start <= custom.end
+      ? custom
+      : null;
+  }
+  const start = new Date(today + 'T12:00:00');
+  start.setDate(start.getDate() - (preset === '7' ? 6 : 29));
+  return { start: localISO(start), end: today };
+}
+
 /** Shows the review queue. Manual priorities come first, then the oldest review date. */
 function CallReviewsTab({ agents, onUpdateAgent }) {
   const { createElement } = React;
   const [selectedId, setSelectedId] = useState(null);
+  const [rangePreset, setRangePreset] = useState('30');
+  const today = localISO();
+  const [customRange, setCustomRange] = useState(() => callReviewDateRange('30', null, today));
+  const range = callReviewDateRange(rangePreset, customRange, today);
   const rows = agents.filter(isDeptTrainingAgent).map((agent) => {
     // Records added on the same date keep their newest-entry-first order.
     const reviews = (agent.callReviews || []).slice().sort((a, b) => b.date.localeCompare(a.date));
-    return { agent, reviews, lastReview: reviews[0] };
+    const count = range
+      ? reviews.filter(({ date }) => date >= range.start && date <= range.end).length
+      : null;
+    return { agent, reviews, lastReview: reviews[0], count };
   });
   rows.sort(
     (a, b) =>
@@ -40647,10 +40701,53 @@ function CallReviewsTab({ agents, onUpdateAgent }) {
   );
   const selected = rows.find(({ agent }) => agent.id === selectedId);
   const cell = { padding: '10px 12px', borderBottom: '1px solid ' + C.bo, textAlign: 'left' };
-  const headings = ['Priority', 'Agent', 'Last reviewed', 'Last score'];
+  const headings = ['Priority', 'Agent', 'Last reviewed', 'Last score', 'Reviews in range'];
+  const rangeControl = {
+    padding: '5px 8px',
+    background: C.ca,
+    color: C.tx,
+    border: '1px solid ' + C.bo,
+    borderRadius: 5,
+    colorScheme: 'dark',
+    font: 'inherit',
+  };
   return createElement(
     'section',
     { 'aria-label': 'Call Reviews', style: { maxWidth: 760 } },
+    createElement(
+      'div',
+      { style: { display: 'flex', alignItems: 'end', flexWrap: 'wrap', gap: 10, marginBottom: 12, fontSize: 12 } },
+      createElement(
+        'label',
+        { style: { display: 'grid', gap: 5 } },
+        'Count reviews',
+        createElement(
+          'select',
+          { value: rangePreset, onChange: (event) => setRangePreset(event.target.value), style: rangeControl },
+          createElement('option', { value: '7' }, 'Last 7 days'),
+          createElement('option', { value: '30' }, 'Last 30 days'),
+          createElement('option', { value: 'custom' }, 'Custom range')
+        )
+      ),
+      rangePreset === 'custom' &&
+        [['start', 'From date'], ['end', 'To date']].map(([field, label]) =>
+          createElement(
+            'label',
+            { key: field, style: { display: 'grid', gap: 5 } },
+            label,
+            createElement('input', {
+              type: 'date',
+              value: customRange[field],
+              onChange: (event) => {
+                const value = event.target.value;
+                setCustomRange((current) => ({ ...current, [field]: value }));
+              },
+              style: rangeControl,
+            })
+          )
+        ),
+      !range && createElement('span', { role: 'status', style: { color: C.rd } }, 'Choose a valid date range.')
+    ),
     rows.length === 0
       ? createElement(
           'p',
@@ -40664,7 +40761,7 @@ function CallReviewsTab({ agents, onUpdateAgent }) {
             'table',
             {
               'aria-label': 'Call review queue',
-              style: { width: '100%', minWidth: 355, borderCollapse: 'collapse', fontSize: 12 },
+              style: { width: '100%', minWidth: 460, borderCollapse: 'collapse', fontSize: 12 },
             },
             createElement(
               'thead',
@@ -40680,7 +40777,7 @@ function CallReviewsTab({ agents, onUpdateAgent }) {
             createElement(
               'tbody',
               null,
-              rows.map(({ agent, lastReview }) =>
+              rows.map(({ agent, lastReview, count }) =>
                 createElement(
                   'tr',
                   { key: agent.id },
@@ -40723,7 +40820,8 @@ function CallReviewsTab({ agents, onUpdateAgent }) {
                     { style: { ...cell, whiteSpace: 'nowrap' } },
                     lastReview ? fmtDate(lastReview.date) : 'Never'
                   ),
-                  createElement('td', { style: cell }, lastReview ? lastReview.score + '%' : '—')
+                  createElement('td', { style: cell }, lastReview ? lastReview.score + '%' : '—'),
+                  createElement('td', { style: cell }, count ?? '—')
                 )
               )
             )
@@ -40743,16 +40841,22 @@ function CallReviewsTab({ agents, onUpdateAgent }) {
           onUpdateAgent({ ...selected.agent, callReviews: next });
           setSelectedId(null);
         },
+        onDelete: (id) => {
+          const reviews = (selected.agent.callReviews || []).filter((entry) => entry.id !== id);
+          onUpdateAgent({ ...selected.agent, callReviews: reviews });
+        },
       })
   );
 }
 
-/** Records the date and score entered from Dialpad, with an optional plain-text lookup reference. */
-function CallReviewDialog({ agent, reviews, onSave, onClose }) {
+/** Edits review details and opens saved Dialpad links from the agent's history. */
+function CallReviewDialog({ agent, reviews, onSave, onDelete, onClose }) {
   const { createElement } = React;
   const today = localISO();
-  const [draft, setDraft] = useState(() => ({ id: null, date: today, score: '', reference: '' }));
+  const blankDraft = () => ({ id: null, date: today, score: '', hubspotTicket: '', dialpadUrl: '' });
+  const [draft, setDraft] = useState(blankDraft);
   const [error, setError] = useState('');
+  const [deletingId, setDeletingId] = useState(null);
   const input = {
     display: 'block',
     marginTop: 6,
@@ -40791,17 +40895,45 @@ function CallReviewDialog({ agent, reviews, onSave, onClose }) {
       setError('Enter a percentage between 0 and 100.');
       return;
     }
-    const reference = draft.reference.trim();
-    onSave({ id: draft.id || nid(), date: draft.date, score, ...(reference ? { reference } : {}) });
+    const ticket = draft.hubspotTicket.trim().replace(/^#\s*/, '');
+    if (draft.hubspotTicket.trim() && !isCallReviewTicket(ticket)) {
+      setError('Enter the HubSpot ticket number using digits.');
+      return;
+    }
+    const pastedUrl = draft.dialpadUrl.trim();
+    const url = pastedUrl ? dialpadReviewUrl(pastedUrl) : null;
+    if (pastedUrl && (!url || url.length > CALL_REVIEW_URL_LIMIT)) {
+      setError('Paste an HTTPS link from Dialpad.');
+      return;
+    }
+    const oldReference = reviews.find((review) => review.id === draft.id)?.reference;
+    onSave({
+      id: draft.id || nid(),
+      date: draft.date,
+      score,
+      ...(ticket ? { hubspotTicket: ticket } : {}),
+      ...(url ? { dialpadUrl: url } : {}),
+      ...(oldReference !== undefined ? { reference: oldReference } : {}),
+    });
   };
   const edit = (review) => {
     setError('');
+    setDeletingId(null);
     setDraft({
       id: review.id,
       date: review.date,
       score: String(review.score),
-      reference: review.reference || '',
+      hubspotTicket: review.hubspotTicket || '',
+      dialpadUrl: review.dialpadUrl || '',
     });
+  };
+  const confirmDelete = (id) => {
+    onDelete(id);
+    setDeletingId(null);
+    if (draft.id === id) {
+      setDraft(blankDraft());
+      setError('');
+    }
   };
   return createElement(
     Modal,
@@ -40861,13 +40993,26 @@ function CallReviewDialog({ agent, reviews, onSave, onClose }) {
         createElement(
           'label',
           null,
-          'Dialpad call reference (optional)',
+          'HubSpot ticket number (optional)',
           createElement('input', {
             type: 'text',
-            maxLength: CALL_REVIEW_REFERENCE_LIMIT,
-            value: draft.reference,
-            onChange: updateField('reference'),
-            placeholder: 'Call ID or another lookup reference',
+            inputMode: 'numeric',
+            maxLength: CALL_REVIEW_TICKET_LIMIT + 2,
+            value: draft.hubspotTicket,
+            onChange: updateField('hubspotTicket'),
+            style: input,
+          })
+        ),
+        createElement(
+          'label',
+          null,
+          'Dialpad transcript and recording link (optional)',
+          createElement('input', {
+            type: 'url',
+            maxLength: CALL_REVIEW_URL_LIMIT,
+            value: draft.dialpadUrl,
+            onChange: updateField('dialpadUrl'),
+            placeholder: 'https://dialpad.com/…',
             style: input,
           })
         ),
@@ -40886,28 +41031,58 @@ function CallReviewDialog({ agent, reviews, onSave, onClose }) {
           createElement(
             'ul',
             { style: { listStyle: 'none', margin: 0, padding: 0 } },
-            reviews.map((review) =>
-              createElement(
+            reviews.map((review) => {
+              const url = dialpadReviewUrl(review.dialpadUrl);
+              return createElement(
                 'li',
                 { key: review.id, style: { padding: '8px 0', borderTop: '1px solid ' + C.bo } },
                 createElement(
                   'div',
-                  { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 } },
+                  { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' } },
                   createElement('span', null, fmtDate(review.date) + ' · ' + review.score + '%'),
-                  createElement(
-                    'button',
-                    { type: 'button', onClick: () => edit(review), style: button },
-                    'Edit'
-                  )
+                  deletingId !== review.id &&
+                    createElement(
+                      'div',
+                      { style: { display: 'flex', gap: 6 } },
+                      createElement('button', { type: 'button', onClick: () => edit(review), style: button }, 'Edit'),
+                      createElement('button', {
+                        type: 'button',
+                        onClick: () => setDeletingId(review.id),
+                        style: { ...button, color: C.rd },
+                      }, 'Delete')
+                    )
                 ),
+                review.hubspotTicket &&
+                  createElement('div', { style: { marginTop: 4, color: C.mu } }, 'HubSpot #' + review.hubspotTicket),
+                url &&
+                  createElement('a', {
+                    href: url,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    style: { display: 'inline-block', marginTop: 4, color: C.te },
+                  }, 'Open Dialpad call'),
                 review.reference &&
                   createElement(
                     'div',
                     { style: { marginTop: 4, color: C.mu, overflowWrap: 'anywhere' } },
-                    review.reference
+                    'Previous Dialpad reference: ' + review.reference
+                  ),
+                deletingId === review.id &&
+                  createElement(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' } },
+                    createElement('span', { role: 'status' }, 'Delete this review?'),
+                    createElement('button', {
+                      type: 'button',
+                      onClick: () => confirmDelete(review.id),
+                      style: { ...button, color: C.rd },
+                    }, 'Delete review'),
+                    createElement('button', {
+                      type: 'button', onClick: () => setDeletingId(null), style: button,
+                    }, 'Cancel')
                   )
-              )
-            )
+              );
+            })
           )
         )
     )
