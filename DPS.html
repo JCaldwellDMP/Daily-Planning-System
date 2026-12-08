@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-++Q2cxg3F6bUujCbuOOqlfg03nXHZm+wCJPWGQQ5dPA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-YBAc+EkxogCKVymCmuMY36nZkBFfBCsTDlB4fIRzX7A='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2075,8 +2075,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.8.0';
+const DPS_VERSION = 'v34.9.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.9.0',
+    d: '2026-12-08',
+    items: [
+      'Combined routine and tour management under To-Do → Routines.',
+      'Added recurring tours with time blocks, optional advance Teams reminders, and DND timing.',
+      'Added Archive and Restore for routines and tours. Existing planner entries stay available.',
+    ],
+  },
   {
     v: '34.8.0',
     d: '2026-12-07',
@@ -3315,8 +3324,7 @@ const FEATURE_DEFS =
       label: 'Timers (master)',
       desc: 'Timer controls, Timer Log pill, Schedule timer bars and legend, training group-time button',
     },
-    { key: 'routines', label: 'Routines pill', desc: 'Routines source button in the Collect tab' },
-    { key: 'tours', label: 'Tours pill', desc: 'Tours source button in the Collect tab' },
+    { key: 'routines', label: 'Routines', desc: 'Show routine and tour management in To-Do' },
     { key: 'wrapup', label: 'Wrap Up pill', desc: 'Wrap Up workflow tab pill' },
     { key: 'projects', label: 'Personal Projects', desc: 'Show the Personal Projects tab' },
     { key: 'meetings', label: 'Standup & Meetings', desc: 'Show the Standup & Meetings tab' },
@@ -4359,7 +4367,7 @@ const parseMockCallBankText = function (text) {
     warnings: warnings,
   };
 };
-/** loadRoutines — load recurring task routines from localStorage. Returns [] if unset. */
+/** Loads recurring task routines from the private folder or sample session. Returns [] if unset. */
 const loadRoutines =
   function () {
     try {
@@ -11055,6 +11063,7 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
   var blank = {
     id: nid(),
     title: '',
+    kind: 'standard',
     frequency: 'weekly',
     days: [],
     monthlyType: 'date',
@@ -11091,13 +11100,20 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
     });
   };
   var isMonthly = draft.frequency === 'monthly';
+  const isTour = draft.kind === 'tour';
+  const hasTimeBlock = isTour || draft.timeBlock;
   var weeklyOk = (draft.days || []).length > 0;
   var monthlyOk =
     draft.monthlyType === 'date'
       ? draft.monthDay >= 1 && draft.monthDay <= 28
       : draft.monthWeek && draft.monthDow;
-  var timeOk = draft.timeBlock ? draft.startTime && draft.endTime && draft.startTime < draft.endTime : true;
-  var canSave = draft.title.trim() && (isMonthly ? monthlyOk : weeklyOk) && draft.startDate && timeOk;
+  var timeOk = !hasTimeBlock || (draft.startTime && draft.endTime && draft.startTime < draft.endTime);
+  var canSave =
+    draft.title.trim() &&
+    (isMonthly ? monthlyOk : weeklyOk) &&
+    isPlannerDate(draft.startDate) &&
+    (draft.indefinite || (isPlannerDate(draft.endDate) && draft.endDate >= draft.startDate)) &&
+    timeOk;
   var btnBase = { fontFamily: MO, fontSize: 11, padding: '5px 14px', borderRadius: 5, cursor: 'pointer' };
   return /*#__PURE__*/ React.createElement(
     Modal,
@@ -11139,20 +11155,32 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: '18px 20px' } },
+      React.createElement(
+        'label',
+        { style: { display: 'grid', gap: 5, marginBottom: 14, color: C.mu, fontSize: 11 } },
+        'Routine type',
+        React.createElement(
+          'select',
+          { value: isTour ? 'tour' : 'standard', onChange: (event) => sf('kind', event.target.value), style: inpS },
+          React.createElement('option', { value: 'standard' }, 'Standard'),
+          React.createElement('option', { value: 'tour' }, 'Tour')
+        )
+      ),
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { marginBottom: 14 } },
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1, marginBottom: 4 } },
-          'TITLE'
+          isTour ? 'DEALER / TOUR NAME' : 'TITLE'
         ),
         /*#__PURE__*/ React.createElement('input', {
           value: draft.title || '',
           onChange: function (e) {
             sf('title', e.target.value);
           },
-          placeholder: 'e.g. Monday Report',
+          'aria-label': isTour ? 'Dealer or tour name' : 'Routine title',
+          placeholder: isTour ? 'e.g. Dealer onboarding tour' : 'e.g. Monday Report',
           style: inpS,
         })
       ),
@@ -11516,7 +11544,7 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
           })
         )
       ),
-      /*#__PURE__*/ React.createElement(
+      !isTour && /*#__PURE__*/ React.createElement(
         'div',
         { style: { marginBottom: 12 } },
         /*#__PURE__*/ React.createElement(
@@ -11537,7 +11565,7 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
           )
         )
       ),
-      draft.timeBlock &&
+      hasTimeBlock &&
         /*#__PURE__*/ React.createElement(
           'div',
           {
@@ -11562,6 +11590,7 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
             ),
             /*#__PURE__*/ React.createElement('input', {
               type: 'time',
+              'aria-label': 'Start time',
               value: draft.startTime || '',
               onChange: function (e) {
                 sf('startTime', e.target.value);
@@ -11579,6 +11608,7 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
             ),
             /*#__PURE__*/ React.createElement('input', {
               type: 'time',
+              'aria-label': 'End time',
               value: draft.endTime || '',
               onChange: function (e) {
                 sf('endTime', e.target.value);
@@ -11586,6 +11616,33 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
               style: Object.assign({}, inpS, { colorScheme: 'dark' }),
             })
           )
+        ),
+      isTour &&
+        React.createElement(
+          'div',
+          { style: { marginBottom: 14, fontSize: 11 } },
+          React.createElement(
+            'label',
+            { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+            React.createElement('input', {
+              type: 'checkbox',
+              checked: draft.tourPrep !== false,
+              onChange: (event) => sf('tourPrep', event.target.checked),
+            }),
+            'Add the advance Teams / DND prep task'
+          ),
+          draft.tourPrep !== false &&
+            React.createElement(
+              'label',
+              { style: { display: 'grid', gap: 5, marginTop: 8, color: C.mu } },
+              'DND time',
+              React.createElement('input', {
+                type: 'time',
+                value: draft.tourDndTime || (draft.startTime ? subtractMins(draft.startTime, 30) : ''),
+                onChange: (event) => sf('tourDndTime', event.target.value),
+                style: { ...inpS, colorScheme: 'dark' },
+              })
+            )
         ),
       /*#__PURE__*/ React.createElement(
         'div',
@@ -14711,7 +14768,7 @@ function CollectTaskRow({
               onClick: function () {
                 onSkipRoutine && onSkipRoutine(item);
               },
-              title: 'Skip this routine for today only',
+              title: 'Skip this routine occurrence',
               style: {
                 fontFamily: MO,
                 fontSize: 9,
@@ -14955,6 +15012,79 @@ function CompletedTaskRow({ item, onToggle }) {
       )
   );
 }
+/** One place to manage recurring work and existing or new one-time tours. */
+function RoutinesPanel({ routines, tours, onAddRoutine, onEditRoutine, onArchiveRoutine,
+  onEditTour, onArchiveTour, onDeleteTour }) {
+  const { createElement } = React;
+  const [showArchive, setShowArchive] = useState(false);
+  const today = localISO();
+  const uniqueTours = [...new Map(tours.map((tour) => [tour.id, tour])).values()];
+  const routineEntries = routines.filter((routine) => !!routine.archived === showArchive);
+  const tourEntries = uniqueTours
+    .filter((tour) => (Boolean(tour.archived) || tour.date < today) === showArchive)
+    .sort((a, b) => showArchive ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
+  const button = { padding: '4px 10px', borderRadius: 5, font: 'inherit', fontSize: 11,
+    color: C.tx, background: C.ca, border: '1px solid ' + C.bo, cursor: 'pointer' };
+  const action = (label, run, name) => createElement('button', {
+    key: label, type: 'button', onClick: run, style: button,
+    'aria-label': name ? label + ' ' + name : undefined,
+  }, label);
+  const row = (key, name, detail, actions) => createElement('div', { key, style: {
+    display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px',
+    background: C.ca, border: '1px solid ' + C.bo, borderRadius: 6, marginBottom: 6,
+  } }, createElement('div', { style: { flex: 1, minWidth: 125 } },
+    createElement('strong', { style: { color: C.tx, fontSize: 12 } }, name),
+    createElement('div', { style: { color: C.mu, fontSize: 11, marginTop: 3 } }, detail)),
+    actions);
+  const heading = (title) => createElement('h3', { style: { fontSize: 12, color: C.mu, margin: '14px 0 7px' } }, title);
+  return createElement('div', null,
+    createElement('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+      action(showArchive ? 'Back to active' : 'View archive', () => setShowArchive(!showArchive)),
+      !showArchive && action('+ New Routine', onAddRoutine),
+      !showArchive && action('+ One-time Tour', () => onEditTour(null))),
+    showArchive && heading('Archived and past entries'),
+    routineEntries.length > 0 && heading('Recurring'),
+    routineEntries.map((routine) => row(routine.id, routine.title, routineDescription(routine),
+      showArchive ? [action('Restore', () => onArchiveRoutine(routine.id, false), routine.title)] : [
+        action('Edit', () => onEditRoutine(routine), routine.title),
+        action('Archive', () => onArchiveRoutine(routine.id, true), routine.title),
+      ])),
+    tourEntries.length > 0 && heading('One-time tours'),
+    tourEntries.map((tour) => row(tour.id, tour.dealer, [fmtShortDate(tour.date), toSlot(tour.time),
+      tour.dndEnabled !== false && tour.dndTime ? 'DND ' + toSlot(tour.dndTime) : '',
+    ].filter(Boolean).join(' · '), showArchive ? [
+      tour.archived && tour.date >= today
+        ? action('Restore', () => onArchiveTour(tour, false), tour.dealer) : null,
+      action('Delete', () => {
+        if (window.confirm('Delete this tour and its linked planner items?')) onDeleteTour(tour);
+      }, tour.dealer),
+    ] : [
+      action('Edit', () => onEditTour(tour), tour.dealer),
+      action('Archive', () => onArchiveTour(tour, true), tour.dealer),
+    ])),
+    !routineEntries.length && !tourEntries.length && createElement('p',
+      { style: { color: C.mu, fontSize: 12 } }, showArchive ? 'The archive is empty.' : 'No active routines or tours.')
+  );
+}
+
+/** Summarizes a recurrence and its time block for the Routines list. */
+function routineDescription(routine) {
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weeks = ['', '1st', '2nd', '3rd', '4th'];
+  const repeating = routine.frequency !== 'monthly'
+    ? (routine.days || []).map((day) => weekdays[day]).filter(Boolean).join(', ') + ' weekly'
+    : routine.monthlyType === 'date'
+      ? 'Day ' + routine.monthDay + ' of each month' + (routine.skipWeekends ? ' (next weekday)' : '')
+      : (routine.monthWeek === -1 ? 'Last' : weeks[routine.monthWeek]) + ' ' + weekdays[routine.monthDow] + ' of each month';
+  return [routine.kind === 'tour' ? 'Tour' : '', repeating,
+    (routine.kind === 'tour' || routine.timeBlock) && routine.startTime && routine.endTime
+      ? toSlot(routine.startTime) + '–' + toSlot(routine.endTime) : '',
+    routine.kind === 'tour' && routine.tourPrep !== false && routine.startTime
+      ? 'DND ' + toSlot(routine.tourDndTime || subtractMins(routine.startTime, 30)) : '',
+    routine.indefinite ? '' : routine.startDate + (routine.endDate ? '–' + routine.endDate : ''),
+  ].filter(Boolean).join(' · ');
+}
+
 /**
  * CollectTab — main daily task collection and management tab.
  * Handles task add/edit/done/defer, carry-forward review, routine injection,
@@ -14986,6 +15116,7 @@ function CollectTab({
   routines = [],
   onSaveRoutineEdit,
   onDeleteRoutine,
+  onArchiveRoutine,
   onSkipRoutine,
   onImmediateSave,
   features = {},
@@ -14997,7 +15128,6 @@ function CollectTab({
   const [deferDates, setDeferDates] = useState({});
   const [showTourModal, setShowTourModal] = useState(false);
   const [editingTour, setEditingTour] = useState(null);
-  const [showPastTours, setShowPastTours] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState(null); // null=closed, false=new, obj=edit
   const [editDraft, setEditDraft] = useState('');
   const [showSchedule, setShowSchedule] = useState(function () {
@@ -15016,32 +15146,6 @@ function CollectTab({
       return true;
     }
   });
-  var TODAY_STR = localISO();
-  var dedupedTourMap = {};
-  tours.forEach(function (t) {
-    dedupedTourMap[t.id] = t;
-  });
-  var dedupedTours = Object.keys(dedupedTourMap).map(function (id) {
-    return dedupedTourMap[id];
-  });
-  if (dedupedTours.length !== tours.length) {
-    onUpdateTours(dedupedTours);
-    saveTours(dedupedTours);
-  }
-  var upcomingTours = dedupedTours
-    .filter(function (t) {
-      return t.date >= TODAY_STR;
-    })
-    .sort(function (a, b) {
-      return a.date < b.date ? -1 : 1;
-    });
-  var pastTours = dedupedTours
-    .filter(function (t) {
-      return t.date < TODAY_STR;
-    })
-    .sort(function (a, b) {
-      return a.date > b.date ? -1 : 1;
-    });
   const SOURCES = [
     { k: 'teams', label: '👥 Teams', color: C.pu },
     { k: 'email', label: '📧 Email', color: C.bl },
@@ -15098,7 +15202,7 @@ function CollectTab({
     var t2id = nid();
     var task2 = {
       id: t2id,
-      text: 'Tour: ' + tour.dealer + ' @ ' + timeDisp,
+      text: tourDayLabel(tour.dealer, tour.time),
       priority: 'High',
       source: 'capture',
     };
@@ -15108,7 +15212,7 @@ function CollectTab({
       var t1id = nid();
       var task1 = {
         id: t1id,
-        text: 'Tour: Future Date Teams - ' + tour.dealer,
+        text: tourPrepLabel(tour.dealer),
         priority: 'High',
         source: 'capture',
       };
@@ -15372,11 +15476,7 @@ function CollectTab({
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { fontFamily: MO, fontSize: 11, color: C.or, letterSpacing: 2, marginBottom: 10 } },
-        source === 'tours'
-          ? '🗓 TOUR PLANNER'
-          : source === 'routines'
-            ? '🔁 WEEKLY ROUTINES'
-            : '📋 TASK DUMP'
+        source === 'routines' ? '🔁 ROUTINES' : '📋 TASK DUMP'
       ),
       /*#__PURE__*/ React.createElement(
         'div',
@@ -15403,31 +15503,10 @@ function CollectTab({
                 },
               },
               '\uD83D\uDD01 Routines'
-            ),
-          features.tours !== false &&
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => setSource(source === 'tours' ? 'dump' : 'tours'),
-                style: {
-                  fontFamily: MO,
-                  fontSize: 11,
-                  padding: '4px 10px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  border: '1px solid ' + (source === 'tours' ? C.te : C.bo),
-                  background: source === 'tours' ? C.te + '22' : C.ca,
-                  color: source === 'tours' ? C.te : C.mu,
-                  fontWeight: source === 'tours' ? 'bold' : 'normal',
-                  transition: 'all .12s',
-                },
-              },
-              '\uD83D\uDDD3 Tours'
             )
         )
       ),
-      source !== 'tours' &&
-        source !== 'routines' &&
+      source !== 'routines' &&
         /*#__PURE__*/ React.createElement(
           'div',
           null,
@@ -15507,416 +15586,23 @@ function CollectTab({
               )
           )
         ),
-      source === 'tours' &&
-        /*#__PURE__*/ React.createElement(
-          'div',
-          null,
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: 10 } },
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: function () {
-                  setEditingTour(null);
-                  setShowTourModal(true);
-                },
-                style: {
-                  fontFamily: MO,
-                  fontSize: 11,
-                  padding: '4px 12px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  border: '1px solid ' + C.te + '66',
-                  background: C.te + '11',
-                  color: C.te,
-                },
-              },
-              '+ Schedule Tour'
-            )
-          ),
-          upcomingTours.length === 0 &&
-            /*#__PURE__*/ React.createElement(
-              'div',
-              {
-                style: {
-                  fontFamily: MO,
-                  fontSize: 12,
-                  color: C.mu,
-                  fontStyle: 'italic',
-                  padding: '6px 0 10px',
-                },
-              },
-              'No upcoming tours scheduled.'
-            ),
-          upcomingTours.map(function (t) {
-            var dispDate = new Date(t.date + 'T12:00:00').toLocaleDateString('en-US', {
-              weekday: 'short',
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            });
-            var dispTime = toSlot(t.time);
-            var isToday = t.date === TODAY_STR;
-            return /*#__PURE__*/ React.createElement(
-              'div',
-              {
-                key: t.id,
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  background: C.ca,
-                  border: '1px solid ' + (isToday ? C.or + '66' : C.bo),
-                  borderRadius: 6,
-                  padding: '8px 12px',
-                  marginBottom: 6,
-                },
-              },
-              isToday &&
-                /*#__PURE__*/ React.createElement(
-                  'span',
-                  {
-                    style: {
-                      fontFamily: MO,
-                      fontSize: 9,
-                      color: C.or,
-                      border: '1px solid ' + C.or + '44',
-                      padding: '1px 5px',
-                      borderRadius: 3,
-                      flexShrink: 0,
-                    },
-                  },
-                  'TODAY'
-                ),
-              /*#__PURE__*/ React.createElement(
-                'div',
-                { style: { flex: 1 } },
-                /*#__PURE__*/ React.createElement(
-                  'span',
-                  { style: { fontFamily: MO, fontSize: 13, color: C.tx, fontWeight: 'bold' } },
-                  t.dealer
-                ),
-                /*#__PURE__*/ React.createElement(
-                  'span',
-                  { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginLeft: 8 } },
-                  dispDate,
-                  ' @ ',
-                  dispTime
-                ),
-                t.dndEnabled !== false &&
-                  t.dndTime &&
-                  /*#__PURE__*/ React.createElement(
-                    'span',
-                    { style: { fontFamily: MO, fontSize: 10, color: C.yl, marginLeft: 8 } },
-                    'DND ',
-                    toSlot(t.dndTime)
-                  )
-              ),
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: function () {
-                    setEditingTour(t);
-                    setShowTourModal(true);
-                  },
-                  title: 'Edit tour',
-                  style: {
-                    background: 'none',
-                    border: 'none',
-                    color: C.mu,
-                    cursor: 'pointer',
-                    fontSize: 13,
-                    flexShrink: 0,
-                    padding: '0 3px',
-                  },
-                },
-                '\u270F'
-              ),
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: function () {
-                    handleTourDelete(t);
-                  },
-                  title: 'Delete tour',
-                  style: {
-                    background: 'none',
-                    border: 'none',
-                    color: C.mu,
-                    cursor: 'pointer',
-                    fontSize: 14,
-                    flexShrink: 0,
-                    padding: '0 2px',
-                  },
-                },
-                '\xD7'
-              )
-            );
-          }),
-          pastTours.length > 0 &&
-            /*#__PURE__*/ React.createElement(
-              'div',
-              { style: { marginTop: 10 } },
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: function () {
-                    setShowPastTours(function (p) {
-                      return !p;
-                    });
-                  },
-                  style: {
-                    fontFamily: MO,
-                    fontSize: 10,
-                    background: 'none',
-                    border: 'none',
-                    color: C.mu,
-                    cursor: 'pointer',
-                    padding: '4px 0',
-                    letterSpacing: 1,
-                  },
-                },
-                showPastTours ? '▼' : '►',
-                ' PAST TOURS (' + pastTours.length + ')'
-              ),
-              showPastTours &&
-                pastTours.map(function (t) {
-                  var dispDate = new Date(t.date + 'T12:00:00').toLocaleDateString('en-US', {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  });
-                  var dispTime = toSlot(t.time);
-                  return /*#__PURE__*/ React.createElement(
-                    'div',
-                    {
-                      key: t.id,
-                      style: {
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        background: C.bg,
-                        border: '1px solid ' + C.bo,
-                        borderRadius: 6,
-                        padding: '6px 12px',
-                        marginBottom: 4,
-                        opacity: 0.7,
-                      },
-                    },
-                    /*#__PURE__*/ React.createElement(
-                      'div',
-                      { style: { flex: 1 } },
-                      /*#__PURE__*/ React.createElement(
-                        'span',
-                        { style: { fontFamily: MO, fontSize: 12, color: C.mu, fontWeight: 'bold' } },
-                        t.dealer
-                      ),
-                      /*#__PURE__*/ React.createElement(
-                        'span',
-                        { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginLeft: 8 } },
-                        dispDate,
-                        ' @ ',
-                        dispTime
-                      )
-                    ),
-                    /*#__PURE__*/ React.createElement(
-                      'button',
-                      {
-                        onClick: function () {
-                          handleTourDelete(t);
-                        },
-                        title: 'Remove',
-                        style: {
-                          background: 'none',
-                          border: 'none',
-                          color: C.mu,
-                          cursor: 'pointer',
-                          fontSize: 13,
-                          flexShrink: 0,
-                          opacity: 0.6,
-                        },
-                      },
-                      '\xD7'
-                    )
-                  );
-                })
-            )
-        ),
-      source === 'routines' &&
-        /*#__PURE__*/ React.createElement(
-          'div',
-          null,
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: 10 } },
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: function () {
-                  setEditingRoutine(false);
-                },
-                style: {
-                  fontFamily: MO,
-                  fontSize: 11,
-                  padding: '4px 12px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  border: '1px solid ' + C.gr + '66',
-                  background: C.gr + '11',
-                  color: C.gr,
-                },
-              },
-              '+ New Routine'
-            )
-          ),
-          routines.length === 0 &&
-            /*#__PURE__*/ React.createElement(
-              'div',
-              {
-                style: {
-                  fontFamily: MO,
-                  fontSize: 12,
-                  color: C.mu,
-                  fontStyle: 'italic',
-                  padding: '6px 0 10px',
-                },
-              },
-              'No routines yet. Add one to auto-generate recurring tasks.'
-            ),
-          [...routines]
-            .sort(function (a, b) {
-              var aw = a.frequency !== 'monthly' ? 0 : 1,
-                bw = b.frequency !== 'monthly' ? 0 : 1;
-              if (aw !== bw) return aw - bw;
-              if (aw === 0)
-                return (
-                  ((a.days || [])[0] || 0) - ((b.days || [])[0] || 0) || a.title.localeCompare(b.title)
-                );
-              return a.title.localeCompare(b.title);
-            })
-            .map(function (r) {
-              var DAY_SHORT = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-              var WEEK_LABEL = ['', '1st', '2nd', '3rd', '4th', 'Last'];
-              var recurStr = '';
-              if (r.frequency === 'monthly') {
-                if (r.monthlyType === 'date') {
-                  recurStr = 'Day ' + r.monthDay + ' of month' + (r.skipWeekends ? ' (next weekday)' : '');
-                } else {
-                  var wl = r.monthWeek === -1 ? 'Last' : WEEK_LABEL[r.monthWeek] || '';
-                  var dl = DAY_SHORT[r.monthDow] || '';
-                  recurStr = wl + ' ' + dl + ' of month';
-                }
-              } else {
-                recurStr = (r.days || [])
-                  .map(function (d) {
-                    return DAY_SHORT[d] || '';
-                  })
-                  .join(', ');
-              }
-              var dateRange = r.indefinite
-                ? 'Ongoing'
-                : r.startDate + (r.endDate ? ' to ' + r.endDate : '');
-              return /*#__PURE__*/ React.createElement(
-                'div',
-                {
-                  key: r.id,
-                  style: {
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '9px 12px',
-                    background: C.ca,
-                    border: '1px solid ' + C.bo,
-                    borderRadius: 7,
-                    marginBottom: 6,
-                    flexWrap: 'wrap',
-                  },
-                },
-                /*#__PURE__*/ React.createElement(
-                  'div',
-                  { style: { flex: 1, minWidth: 0 } },
-                  /*#__PURE__*/ React.createElement(
-                    'div',
-                    {
-                      style: {
-                        fontFamily: MO,
-                        fontSize: 12,
-                        fontWeight: 'bold',
-                        color: C.tx,
-                        marginBottom: 2,
-                      },
-                    },
-                    r.title
-                  ),
-                  /*#__PURE__*/ React.createElement(
-                    'div',
-                    { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-                    /*#__PURE__*/ React.createElement(
-                      'span',
-                      {
-                        style: {
-                          fontFamily: MO,
-                          fontSize: 10,
-                          color: r.frequency === 'monthly' ? C.te : C.gr,
-                        },
-                      },
-                      recurStr
-                    ),
-                    r.timeBlock &&
-                      r.startTime &&
-                      r.endTime &&
-                      /*#__PURE__*/ React.createElement(
-                        'span',
-                        { style: { fontFamily: MO, fontSize: 10, color: C.or } },
-                        r.startTime + ' - ' + r.endTime
-                      ),
-                    /*#__PURE__*/ React.createElement(
-                      'span',
-                      { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
-                      dateRange
-                    ),
-                    r.timeBlock &&
-                      /*#__PURE__*/ React.createElement(
-                        'span',
-                        {
-                          style: {
-                            fontFamily: MO,
-                            fontSize: 9,
-                            color: C.or,
-                            border: '1px solid ' + C.or + '44',
-                            borderRadius: 3,
-                            padding: '0 4px',
-                          },
-                        },
-                        'Block'
-                      )
-                  )
-                ),
-                /*#__PURE__*/ React.createElement(
-                  'button',
-                  {
-                    onClick: function () {
-                      setEditingRoutine(r);
-                    },
-                    style: {
-                      fontFamily: MO,
-                      fontSize: 11,
-                      padding: '3px 10px',
-                      borderRadius: 5,
-                      border: '1px solid ' + C.bo,
-                      background: C.ca,
-                      color: C.mu,
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                    },
-                  },
-                  'Edit'
-                )
-              );
-            })
-        )
+      source === 'routines' && React.createElement(RoutinesPanel, {
+        routines,
+        tours,
+        onAddRoutine: () => setEditingRoutine(false),
+        onEditRoutine: setEditingRoutine,
+        onArchiveRoutine,
+        onEditTour: (tour) => {
+          setEditingTour(tour);
+          setShowTourModal(true);
+        },
+        onArchiveTour: (tour, archived) => {
+          const next = tours.map((entry) => entry.id === tour.id ? { ...entry, archived } : entry);
+          onUpdateTours(next);
+          saveTours(next);
+        },
+        onDeleteTour: handleTourDelete,
+      })
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -59772,6 +59458,145 @@ function TimerCtrl({
     )
   );
 }
+/** Tests a calendar day against a routine’s active dates and weekly or monthly recurrence. */
+function routineMatchesDate(routine, date) {
+  if (date < routine.startDate || (!routine.indefinite && routine.endDate && date > routine.endDate)) return false;
+  const day = new Date(date + 'T12:00:00');
+  if (routine.frequency !== 'monthly') return (routine.days || []).includes(day.getDay());
+  if (routine.monthlyType === 'date') {
+    const target = new Date(day.getFullYear(), day.getMonth(), routine.monthDay, 12);
+    if (routine.skipWeekends && target.getDay() === 6) target.setDate(target.getDate() + 2);
+    else if (routine.skipWeekends && target.getDay() === 0) target.setDate(target.getDate() + 1);
+    return localISO(target) === date;
+  }
+  if (day.getDay() !== Number(routine.monthDow)) return false;
+  return routine.monthWeek === -1
+    ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 7).getMonth() !== day.getMonth()
+    : Math.ceil(day.getDate() / 7) === routine.monthWeek;
+}
+
+/** Uses the same tour labels for single tours and recurring tours. */
+function tourDayLabel(name, time) { return 'Tour: ' + name + ' @ ' + toSlot(time); }
+function tourPrepLabel(name) { return 'Tour: Future Date Teams - ' + name; }
+
+/** Plans the selected date and looks ahead to tours whose advance reminder is already due. */
+function planRoutineEntries(state, routines, date, today) {
+  const anchor = new Date(date + 'T12:00:00');
+  const tourDates = Array.from({ length: 6 }, (_, offset) =>
+    localISO(new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + offset, 12))
+  );
+  const plan = [];
+  for (const routine of routines) {
+    const isTour = routine.kind === 'tour';
+    if (routine.archived || (isTour && date < today)) continue;
+    const dates = isTour ? tourDates : [date];
+    for (const occurrenceDate of dates) {
+      const prepDay = isTour && routine.tourPrep !== false ? tourTeamsDate(occurrenceDate) : null;
+      if (occurrenceDate !== date && (!prepDay || prepDay > date)) continue;
+      if (!routineMatchesDate(routine, occurrenceDate)) continue;
+      if ((state['skippedRoutines-' + occurrenceDate] || []).includes(routine.id)) continue;
+      const prior = routine.generated?.[occurrenceDate];
+      if (prior && (state['tasks-' + occurrenceDate] || []).some((task) => String(task.id) === String(prior.taskId))) {
+        continue;
+      }
+      const taskId = prior?.taskId || 'routine-' + routine.id + '-' + occurrenceDate;
+      const text = isTour ? tourDayLabel(routine.title, routine.startTime) : routine.title;
+      const attribution = { source: 'routine', routineId: routine.id, routineDate: occurrenceDate };
+      const task = { id: taskId, text, ...attribution, ...(isTour ? { priority: 'High' } : {}) };
+      const blockSlots = [];
+      if ((isTour || routine.timeBlock) && routine.startTime && routine.endTime) {
+        const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+        const start = Math.floor(minutes(routine.startTime) / 15) * 15;
+        const end = minutes(routine.endTime);
+        for (let minute = start; minute < end && minute < 1440; minute += 15) {
+          const clock = String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+          const slot = toSlot(clock);
+          if (ALL_TIME_SLOTS.includes(slot)) blockSlots.push({ slot, itemId: taskId });
+        }
+      }
+      const entry = { taskId, blockSlots };
+      let prepTask = null;
+      if (prepDay) {
+        entry.prepId = prior?.prepId || taskId + '-prep';
+        const existingPrep = Object.keys(state).find((key) =>
+          key.startsWith('tasks-') && Array.isArray(state[key]) &&
+          state[key].some((item) => String(item.id) === String(entry.prepId))
+        );
+        entry.prepDate = prior?.prepDate || existingPrep?.slice(6) || (prepDay < today ? today : prepDay);
+        prepTask = { id: entry.prepId, text: tourPrepLabel(routine.title), priority: 'High', ...attribution };
+      }
+      plan.push({ routine, date: occurrenceDate, entry, task, prepTask });
+    }
+  }
+  return plan;
+}
+
+/** Adds tasks and grid blocks by ID so a retry can reuse the same occurrence. */
+function applyRoutineEntries(state, plan) {
+  const next = { ...state };
+  const addTask = (date, task) => {
+    const key = 'tasks-' + date;
+    const tasks = next[key] || [];
+    if (!tasks.some((existing) => String(existing.id) === String(task.id))) next[key] = [...tasks, task];
+  };
+  for (const { date, entry, task, prepTask } of plan) {
+    addTask(date, task);
+    if (prepTask) addTask(entry.prepDate, prepTask);
+    if (!entry.blockSlots.length) continue;
+    const key = 'time-' + date;
+    const blocks = { ...next[key] };
+    for (const { slot, itemId } of entry.blockSlots) {
+      const items = slotArr(blocks[slot]);
+      if (!items.some((item) => String(item.itemId) === String(itemId))) {
+        blocks[slot] = [...items, { itemId, text: task.text, source: task.source, routineId: task.routineId }];
+      }
+    }
+    next[key] = blocks;
+  }
+  return next;
+}
+
+/** Removes open items linked to one occurrence while preserving completed items and their blocks. */
+function removeOpenRoutineOccurrence(state, date, entry, viewedDate = date, routineId) {
+  const next = { ...state };
+  const ids = new Set([entry.taskId, entry.prepId].filter((id) => id != null).map(String));
+  for (const day of new Set([date, entry.prepDate, viewedDate].filter(Boolean))) {
+    const done = new Set((next['done-' + day] || []).map(String));
+    const shouldRemove = (id) => ids.has(String(id)) && !done.has(String(id));
+    const tasksKey = 'tasks-' + day;
+    if (next[tasksKey]) next[tasksKey] = next[tasksKey].filter((task) => {
+      if (done.has(String(task.id))) return true;
+      return !shouldRemove(task.id) && !(routineId && task.routineId === routineId && task.routineDate === date);
+    });
+    const timeKey = 'time-' + day;
+    if (next[timeKey]) {
+      next[timeKey] = Object.fromEntries(Object.entries(next[timeKey]).map(([slot, items]) =>
+        [slot, slotArr(items).filter((item) => !shouldRemove(item.itemId))]
+      ).filter(([, items]) => items.length));
+    }
+    const deferredKey = 'deferred-' + day;
+    if (next[deferredKey]) next[deferredKey] = Object.fromEntries(
+      Object.entries(next[deferredKey]).filter(([id]) => !shouldRemove(id))
+    );
+  }
+  return next;
+}
+
+/** Clears unfinished planned instances on edit or deletion and keeps the historical generation map. */
+function cleanPlannedRoutine(routine, today, state, setState) {
+  const generated = { ...routine?.generated };
+  const planned = Object.entries(generated).filter(([date, entry]) =>
+    date >= today && !(state['done-' + date] || []).map(String).includes(String(entry.taskId))
+  );
+  if (!planned.length) return generated;
+  setState((current) => planned.reduce((result, [date, entry]) =>
+    removeOpenRoutineOccurrence(
+      result, date, entry.prepDate < today ? { ...entry, prepDate: null } : entry, date, routine.id
+    ), current));
+  planned.forEach(([date]) => delete generated[date]);
+  return generated;
+}
+
 /**
  * DailyPlanner — root application component for the Daily Planning System.
  * Owns all top-level state (tasks, agents, projects, timers, settings),
@@ -59840,186 +59665,42 @@ function DailyPlanner({ onClearSampleSession }) {
     };
   const [tours, setTours] = useState(() => loadTours());
   const [routines, setRoutines] = useState(() => loadRoutines());
-  const generateRoutinesForDate = useCallback(function (dateStr, routinesList) {
-    var d = new Date(dateStr + 'T12:00:00');
-    var dow = d.getDay();
-    var dom = d.getDate();
-    var t2m = function (t) {
-      var p = (t || '00:00').split(':');
-      return parseInt(p[0]) * 60 + (parseInt(p[1]) || 0);
-    };
-    var m2t = function (m) {
-      return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-    }; // Helper: which occurrence of weekday wd (0-6) is date dt in its month?
-    var nthOccurrence = function (dt, wd) {
-      var count = 0;
-      for (var i = 1; i <= dt.getDate(); i++) {
-        var tmp = new Date(dt.getFullYear(), dt.getMonth(), i);
-        if (tmp.getDay() === wd) count++;
-      }
-      return count;
-    }; // Helper: is date dt the LAST occurrence of weekday wd in its month?
-    var isLastOccurrence = function (dt, wd) {
-      var nextWeek = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + 7);
-      return nextWeek.getMonth() !== dt.getMonth() && dt.getDay() === wd;
-    };
-    var matchesRoutine = function (r) {
-      if (dateStr < r.startDate) return false;
-      if (!r.indefinite && r.endDate && dateStr > r.endDate) return false;
-      if (r.frequency === 'monthly') {
-        if (r.monthlyType === 'date') {
-          var effDate = new Date(d.getFullYear(), d.getMonth(), r.monthDay);
-          if (r.skipWeekends) {
-            var edow = effDate.getDay();
-            if (edow === 6)
-              effDate = new Date(effDate.getFullYear(), effDate.getMonth(), effDate.getDate() + 2);
-            else if (edow === 0)
-              effDate = new Date(effDate.getFullYear(), effDate.getMonth(), effDate.getDate() + 1);
-          }
-          return effDate.toISOString().split('T')[0] === dateStr;
-        } // weekday: monthDow uses 1=Mon..5=Fri, JS getDay uses 0=Sun..6=Sat
-        var jsDow = [0, 1, 2, 3, 4, 5, 6][r.monthDow]; // monthDow 1=Mon=JS1, 2=Tue=JS2, etc.
-        if (dow !== jsDow) return false;
-        if (r.monthWeek === -1) return isLastOccurrence(d, jsDow);
-        return nthOccurrence(d, jsDow) === r.monthWeek;
-      } // weekly
-      return (r.days || []).indexOf(dow) !== -1;
-    };
-    var toGen = [];
-    (routinesList || []).forEach(function (r) {
-      if (!matchesRoutine(r)) return;
-      var skipped = sdRef.current['skippedRoutines-' + dateStr] || [];
-      if (skipped.indexOf(r.id) !== -1) return;
-      var gen = r.generated || {};
-      var genEntry = gen[dateStr];
-      if (genEntry) {
-        var existingTasks = sdRef.current['tasks-' + dateStr] || [];
-        if (
-          existingTasks.some(function (t) {
-            return String(t.id) === String(genEntry.taskId);
-          })
-        )
-          return;
-      }
-      toGen.push(r);
+  const generateRoutinesForDate = useCallback((date, entries) => {
+    const today = localISO();
+    const plan = planRoutineEntries(sdRef.current, entries, date, today);
+    if (!plan.length) return;
+    setSd((current) => applyRoutineEntries(current, plan));
+    const next = entries.map((routine) => {
+      const generated = { ...routine.generated };
+      const additions = plan.filter((occurrence) => occurrence.routine.id === routine.id);
+      if (!additions.length) return routine;
+      additions.forEach(({ date, entry }) => { generated[date] = entry; });
+      return { ...routine, generated };
     });
-    if (toGen.length === 0) return;
-    var genData = toGen.map(function (r) {
-      var taskId = nid();
-      var blockSlots = [];
-      if (r.timeBlock && r.startTime && r.endTime) {
-        var sm = t2m(r.startTime),
-          em = t2m(r.endTime);
-        for (var m = sm; m < em; m += 15) blockSlots.push({ slot: toSlot(m2t(m)), itemId: taskId });
-      }
-      return { r: r, taskId: taskId, blockSlots: blockSlots };
-    });
-    setSd(function (p) {
-      var out = Object.assign({}, p);
-      var tk = 'tasks-' + dateStr;
-      var tasks = [...(out[tk] || [])];
-      var timek = 'time-' + dateStr;
-      var td = Object.assign({}, out[timek] || {});
-      var hasBlocks = false;
-      genData.forEach(function (g) {
-        tasks.push({ id: g.taskId, text: g.r.title, source: 'routine', routineId: g.r.id });
-        g.blockSlots.forEach(function (b) {
-          hasBlocks = true;
-          var ex = slotArr(td[b.slot] || []);
-          td[b.slot] = [...ex, { itemId: b.itemId, text: g.r.title, source: 'routine', routineId: g.r.id }];
-        });
-      });
-      out[tk] = tasks;
-      if (hasBlocks) out[timek] = td;
-      return out;
-    });
-    var newR = routinesList.map(function (r) {
-      var gd = genData.find(function (g) {
-        return g.r.id === r.id;
-      });
-      if (!gd) return r;
-      var ng = Object.assign({}, r.generated || {});
-      ng[dateStr] = { taskId: gd.taskId, blockSlots: gd.blockSlots };
-      return Object.assign({}, r, { generated: ng });
-    });
-    setRoutines(newR);
-    saveRoutines(newR);
+    setRoutines(next);
+    saveRoutines(next);
   }, []);
-  const cleanRoutineFromSd = function (routine, todayStr, sdSetter) {
-    var gen = (routine && routine.generated) || {};
-    var fut = Object.keys(gen).filter(function (d) {
-      return d >= todayStr;
-    });
-    if (fut.length === 0) return gen;
-    sdSetter(function (p) {
-      var out = Object.assign({}, p);
-      fut.forEach(function (ds2) {
-        var g = gen[ds2];
-        if (!g) return;
-        var tk = 'tasks-' + ds2;
-        if (out[tk])
-          out[tk] = out[tk].filter(function (t) {
-            return t.id !== g.taskId;
-          });
-        var dk = 'done-' + ds2;
-        if (out[dk])
-          out[dk] = out[dk].filter(function (id) {
-            return id !== g.taskId;
-          });
-        if (g.blockSlots && g.blockSlots.length) {
-          var timek = 'time-' + ds2;
-          if (out[timek]) {
-            var td = Object.assign({}, out[timek]);
-            g.blockSlots.forEach(function (b) {
-              if (td[b.slot]) {
-                td[b.slot] = slotArr(td[b.slot]).filter(function (x) {
-                  return x.itemId !== b.itemId;
-                });
-                if (!td[b.slot].length) delete td[b.slot];
-              }
-            });
-            out[timek] = td;
-          }
-        }
-      });
-      return out;
-    });
-    var cleaned = Object.assign({}, gen);
-    fut.forEach(function (d2) {
-      delete cleaned[d2];
-    });
-    return cleaned;
+
+  const saveRoutineEdit = (updated, old) => {
+    const generated = cleanPlannedRoutine(old, localISO(), sdRef.current, setSd);
+    const saved = { ...updated, title: updated.title.trim(), generated };
+    const next = old ? routines.map((entry) => entry.id === saved.id ? saved : entry) : [...routines, saved];
+    setRoutines(next);
+    saveRoutines(next);
+    generateRoutinesForDate(ds, next);
   };
-  const saveRoutineEdit = useCallback(
-    function (updated, old) {
-      var cleanedGen = cleanRoutineFromSd(old, ds, setSd);
-      var cleanR = Object.assign({}, updated, { generated: cleanedGen });
-      var isNew = !old;
-      var newR = isNew
-        ? [...routines, cleanR]
-        : routines.map(function (r) {
-            return r.id === cleanR.id ? cleanR : r;
-          });
-      setRoutines(newR);
-      saveRoutines(newR);
-      generateRoutinesForDate(ds, newR);
-    },
-    [ds, routines, generateRoutinesForDate]
-  );
-  const deleteRoutineById = useCallback(
-    function (routineId) {
-      var found = routines.find(function (r) {
-        return r.id === routineId;
-      });
-      if (found) cleanRoutineFromSd(found, ds, setSd);
-      var newR = routines.filter(function (r) {
-        return r.id !== routineId;
-      });
-      setRoutines(newR);
-      saveRoutines(newR);
-    },
-    [ds, routines]
-  );
+  const archiveRoutine = (id, archived) => {
+    const next = routines.map((routine) => routine.id === id ? { ...routine, archived } : routine);
+    setRoutines(next);
+    saveRoutines(next);
+    if (!archived) generateRoutinesForDate(ds, next);
+  };
+  const deleteRoutineById = (id) => {
+    cleanPlannedRoutine(routines.find((routine) => routine.id === id), localISO(), sdRef.current, setSd);
+    const next = routines.filter((routine) => routine.id !== id);
+    setRoutines(next);
+    saveRoutines(next);
+  };
   const migrateAgents = () => {
     try {
       const existing = store.getItem('dps-agents');
@@ -60419,7 +60100,7 @@ function DailyPlanner({ onClearSampleSession }) {
       tourRepairRef.current = true;
       var TODAY_STR = localISO();
       var upcoming = tours.filter(function (t) {
-        return t.date >= TODAY_STR;
+        return !t.archived && t.date >= TODAY_STR;
       });
       if (!upcoming.length) return;
       setSd(function (p) {
@@ -60452,7 +60133,7 @@ function DailyPlanner({ onClearSampleSession }) {
           var newT2id = nid();
           var task2 = {
             id: newT2id,
-            text: 'Tour: ' + tour.dealer + ' @ ' + timeDisp,
+            text: tourDayLabel(tour.dealer, tour.time),
             priority: 'High',
             source: 'capture',
           };
@@ -60890,20 +60571,17 @@ function DailyPlanner({ onClearSampleSession }) {
       [`timerLogs-${ds}`]: (p[`timerLogs-${ds}`] || []).filter((r) => r.type !== logType),
     }));
   };
-  const skipRoutineFn = useCallback(
-    function (task) {
-      setSd(function (p) {
-        var key = 'skippedRoutines-' + ds;
-        var existing = p[key] || [];
-        var newTasks = (p['tasks-' + ds] || []).filter(function (t) {
-          return t.id !== task.id;
-        });
-        return { ...p, [key]: [...existing, task.routineId], ['tasks-' + ds]: newTasks };
-      });
-      removeTimeBlockIds([task.id]);
-    },
-    [ds, removeTimeBlockIds]
-  );
+  const skipRoutineFn = (task) => {
+    const date = task.routineDate || ds;
+    const routine = routines.find((entry) => entry.id === task.routineId);
+    const occurrence = routine?.generated?.[date] || { taskId: task.id };
+    setSd((current) => {
+      const next = removeOpenRoutineOccurrence(current, date, occurrence, ds, task.routineId);
+      const key = 'skippedRoutines-' + date;
+      next[key] = [...new Set([...(current[key] || []), task.routineId])];
+      return next;
+    });
+  };
   const resetAndRepull = useCallback(() => {
     if (!window.confirm('Reset carried tasks for ' + ds + ' and re-pull fresh from previous day?')) return;
     setSd((p) => {
@@ -62364,6 +62042,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   routines: routines,
                   onSaveRoutineEdit: saveRoutineEdit,
                   onDeleteRoutine: deleteRoutineById,
+                  onArchiveRoutine: archiveRoutine,
                   onSkipRoutine: skipRoutineFn,
                   onImmediateSave: immediateSave,
                   features: features,
