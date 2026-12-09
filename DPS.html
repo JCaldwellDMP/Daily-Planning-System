@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-CcEyS6AMfHlvimqhMivsKD1Fp+fq6UzekNhtm3xsVNA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-1D2GdNiUydKL8KsghJLrspqNs8HW5GuWzME5RNv4ar4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2101,8 +2101,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.9.1';
+const DPS_VERSION = 'v34.9.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.9.2',
+    d: '2026-12-09',
+    items: [
+      'Checking off a task on an earlier date clears its open carryovers, including copies already saved.',
+      'Carry-forward and Re-pull skip completed source tasks and preserve completed entries.',
+    ],
+  },
   {
     v: '34.9.1',
     d: '2026-12-08',
@@ -15415,7 +15423,7 @@ function CollectTab({
               color: C.rd,
               whiteSpace: 'nowrap',
             },
-            title: 'Wipe carried tasks and re-pull',
+            title: 'Refresh open carried tasks',
           },
           '\u21BA Re-pull'
         ),
@@ -59772,6 +59780,76 @@ function cleanPlannedRoutine(routine, today, state, setState) {
   return generated;
 }
 
+/** Finds the preceding task list used by automatic carry-forward and Re-pull. */
+function latestTaskDayBefore(state, date) {
+  return Object.keys(state)
+    .filter((key) => key.startsWith('tasks-') && state[key]?.length)
+    .map((key) => key.slice(6))
+    .filter((day) => day < date)
+    .sort()
+    .at(-1);
+}
+
+/** Both carry-forward paths skip completed tasks and tasks deferred to a separate date. */
+function unfinishedCarrySources(state, date) {
+  const done = new Set((state['done-' + date] || []).map(String));
+  const deferred = state['deferred-' + date] || {};
+  return (state['tasks-' + date] || []).filter(
+    (task) => !done.has(String(task.id)) && !Object.hasOwn(deferred, task.id)
+  );
+}
+
+/** Removes open descendants by source date and ID, leaving completed records and the schedule intact. */
+function removeCompletedCarryovers(state) {
+  const taskKey = (date, id) => date + ':' + String(id);
+  const copies = new Map();
+  const settled = new Set();
+  for (const [key, records] of Object.entries(state)) {
+    if (!Array.isArray(records)) continue;
+    if (key.startsWith('done-')) {
+      for (const id of records) settled.add(taskKey(key.slice(5), id));
+    }
+    if (!key.startsWith('tasks-')) continue;
+    const date = key.slice(6);
+    for (const task of records) {
+      if (!task || !isTaskId(task.id)) continue;
+      const copy = { date, id: String(task.id) };
+      for (const [sourceDate, sourceId] of [
+        [task.carrySrcDate, task.carrySrcId],
+        [task.deferSrcDate, task.deferSrcId],
+      ]) {
+        if (typeof sourceDate !== 'string' || sourceDate === date || !isTaskId(sourceId)) continue;
+        const source = taskKey(sourceDate, sourceId);
+        if (!copies.has(source)) copies.set(source, []);
+        copies.get(source).push(copy);
+      }
+    }
+  }
+  const removed = new Map();
+  // Visit newly settled IDs too, following chains across days and avoiding cycles in imported data.
+  for (const key of settled) {
+    for (const { date, id } of copies.get(key) || []) {
+      const descendant = taskKey(date, id);
+      if (settled.has(descendant)) continue;
+      settled.add(descendant);
+      if (!removed.has(date)) removed.set(date, new Set());
+      removed.get(date).add(id);
+    }
+  }
+  if (!removed.size) return state;
+  const next = { ...state };
+  for (const [date, ids] of removed) {
+    next['tasks-' + date] = state['tasks-' + date].filter((task) => !ids.has(String(task?.id)));
+    const deferred = 'deferred-' + date;
+    if (state[deferred]) {
+      next[deferred] = Object.fromEntries(Object.entries(state[deferred]).filter(([id]) => !ids.has(id)));
+    }
+    const dismissed = 'dismissed-' + date;
+    if (state[dismissed]) next[dismissed] = state[dismissed].filter((id) => !ids.has(String(id)));
+  }
+  return next;
+}
+
 /**
  * DailyPlanner — root application component for the Daily Planning System.
  * Owns all top-level state (tasks, agents, projects, timers, settings),
@@ -60091,7 +60169,12 @@ function DailyPlanner({ onClearSampleSession }) {
   const calRef = useRef(null);
   const dk = (k) => `${k}-${ds}`;
   const gd = (k) => sd[dk(k)];
-  const upd = useCallback((k, v) => setSd((p) => ({ ...p, [`${k}-${ds}`]: v })), [ds]);
+  const upd = useCallback((k, v) => {
+    setSd((current) => {
+      const next = { ...current, [`${k}-${ds}`]: v };
+      return k === 'done' ? removeCompletedCarryovers(next) : next;
+    });
+  }, [ds]);
   const addTimeBlockForDate = useCallback(function (date, slot, blockItem) {
     setSd(function (p) {
       var key = 'time-' + date;
@@ -60222,12 +60305,8 @@ function DailyPlanner({ onClearSampleSession }) {
     .filter(Boolean)
     .filter((d) => d < TODAY)
     .slice(-1)[0]; // Most recent past day that actually has task data
-  const lastTaskDate = Object.keys(sd)
-    .filter((k) => k.startsWith('tasks-'))
-    .map((k) => k.replace('tasks-', ''))
-    .filter((d) => d < TODAY && (sd[`tasks-${d}`] || []).length > 0)
-    .sort()
-    .reverse()[0]; // Only show triage panel if summary date matches the most recent task date.
+  const lastTaskDate = latestTaskDayBefore(sd, TODAY);
+  // Only show triage panel if summary date matches the most recent task date.
   // If there's a more recent day with tasks but no WrapUp summary, auto-carry
   // already handled it — showing the older summary would display stale tasks.
   const lastDate = lastSumDate && lastSumDate === lastTaskDate ? lastSumDate : null;
@@ -60356,8 +60435,9 @@ function DailyPlanner({ onClearSampleSession }) {
       if (srcDate < deferCutoffStr) return; // skip entries older than 30 days
       const deferMap = sd[key] || {};
       const srcTasks = sd[`tasks-${srcDate}`] || [];
+      const srcDone = new Set((sd[`done-${srcDate}`] || []).map(String));
       Object.entries(deferMap).forEach(([taskId, deferDate]) => {
-        if (deferDate <= ds) {
+        if (deferDate <= ds && !srcDone.has(taskId)) {
           const task = srcTasks.find((t) => String(t.id) === String(taskId));
           if (task) {
             tasksToAdd.push({
@@ -60396,37 +60476,16 @@ function DailyPlanner({ onClearSampleSession }) {
   }, [ds, storageReady]);
 
   // ── Carry-forward: carry incomplete tasks from most recent past day only ──────
-  // carrySrcSig — signature of the most recent past task-day (date + task count).
-  // Changes when the most recent past day is edited, so carry-forward runs again.
-  const carrySrcSig = (() => {
-    try {
-      const days = Object.keys(sd)
-        .filter((k) => k.startsWith('tasks-'))
-        .map((k) => k.replace('tasks-', ''))
-        .filter((d) => d < TODAY && (sd['tasks-' + d] || []).length > 0)
-        .sort()
-        .reverse();
-      const latest = days[0] || '';
-      return latest + ':' + (sd['tasks-' + latest] || []).length;
-    } catch (e) {
-      return '';
-    }
-  })();
+  const carryTasks = sd['tasks-' + lastTaskDate];
+  const carryDone = sd['done-' + lastTaskDate];
+  const carryDeferred = sd['deferred-' + lastTaskDate];
   useEffect(() => {
     if (!storageReady) return;
     setSd((p) => {
-      const existing = p[`tasks-${TODAY}`] || []; // Find most recent past day with tasks
-      const srcDate = Object.keys(p)
-        .filter((k) => k.startsWith('tasks-'))
-        .map((k) => k.replace('tasks-', ''))
-        .filter((d) => d < TODAY && (p[`tasks-${d}`] || []).length > 0)
-        .sort()
-        .reverse()[0];
+      const existing = p[`tasks-${TODAY}`] || [];
+      const srcDate = latestTaskDayBefore(p, TODAY);
       if (!srcDate) return p;
-      const srcTasks = p[`tasks-${srcDate}`] || [];
-      const srcDone = new Set(p[`done-${srcDate}`] || []);
-      const srcDeferred = p[`deferred-${srcDate}`] || {}; // Only add carries that don't already exist — never wipe existing ones
-      // so user-assigned priorities and edits are preserved across reloads
+      // Keep open copies that already exist, including their priorities and edits.
       const existingCarrySrcIds = new Set(
         existing.filter((t) => t.carrySrcId).map((t) => String(t.carrySrcId))
       ); // Also exclude tasks already brought in today via defer resolution (deferSrcId).
@@ -60439,11 +60498,9 @@ function DailyPlanner({ onClearSampleSession }) {
       const existingTexts = new Set(existing.map((t) => (t.text || '').trim().toLowerCase()));
       const MAX_CARRY_DAYS = 7;
       const _todayMs = new Date(TODAY + 'T12:00:00').getTime();
-      const toAdd = srcTasks
+      const toAdd = unfinishedCarrySources(p, srcDate)
         .filter(
           (t) =>
-            !srcDone.has(t.id) &&
-            !(String(t.id) in srcDeferred) &&
             !existingCarrySrcIds.has(String(t.id)) &&
             !existingDeferSrcIds.has(String(t.id)) &&
             !rejectedCarries.has(String(t.id)) &&
@@ -60465,7 +60522,7 @@ function DailyPlanner({ onClearSampleSession }) {
       if (!toAdd.length) return p;
       return { ...p, [`tasks-${TODAY}`]: [...existing, ...toAdd] };
     });
-  }, [storageReady, carrySrcSig]);
+  }, [storageReady, TODAY, lastTaskDate, carryTasks, carryDone, carryDeferred]);
   const getItemText = (i) => (typeof i === 'string' ? i : (i || {}).text || '').trim().toLowerCase();
   const lunchSlot = ALL_TIME_SLOTS.find((s) =>
     slotArr(timeBlocks[s]).some((i) => getItemText(i).startsWith('lunch'))
@@ -60566,7 +60623,7 @@ function DailyPlanner({ onClearSampleSession }) {
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => ({ ...initDay(TODAY), ...sv.sd }));
+        if (sv.sd) setSd(() => removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd }));
         if (sv.sums) setSums(() => ({ ...sv.sums }));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
@@ -60758,32 +60815,19 @@ function DailyPlanner({ onClearSampleSession }) {
     });
   };
   const resetAndRepull = useCallback(() => {
-    if (!window.confirm('Reset carried tasks for ' + ds + ' and re-pull fresh from previous day?')) return;
+    if (!window.confirm('Refresh open carried tasks for ' + ds + ' from the previous task day?')) return;
     setSd((p) => {
-      // Keep only tasks that are truly native to this day (no carrySrcId, no carried flag)
-      const ownTasks = (p[`tasks-${ds}`] || []).filter(
-        (t) => !t.carrySrcId && (!t.carried || !!t.deferSrcId)
+      const doneIds = new Set((p[`done-${ds}`] || []).map(String));
+      const kept = (p[`tasks-${ds}`] || []).filter(
+        (task) => doneIds.has(String(task.id)) || (!task.carrySrcId && (!task.carried || !!task.deferSrcId))
       );
-      const ownDone = new Set(ownTasks.map((t) => t.id));
-      const cleanDone = (p[`done-${ds}`] || []).filter((id) => ownDone.has(id)); // Find most recent past day with tasks
-      const srcDate = Object.keys(p)
-        .filter((k) => k.startsWith('tasks-'))
-        .map((k) => k.replace('tasks-', ''))
-        .filter((d) => d < ds && (p[`tasks-${d}`] || []).length > 0)
-        .sort()
-        .reverse()[0];
-      if (!srcDate)
-        return {
-          ...p,
-          [`tasks-${ds}`]: ownTasks,
-          [`done-${ds}`]: cleanDone,
-          [`skippedRoutines-${ds}`]: [],
-        };
-      const srcTasks = p[`tasks-${srcDate}`] || [];
-      const srcDone = new Set(p[`done-${srcDate}`] || []);
-      const srcDeferred = p[`deferred-${srcDate}`] || {};
-      const toAdd = srcTasks
-        .filter((t) => !srcDone.has(t.id) && !(String(t.id) in srcDeferred))
+      const srcDate = latestTaskDayBefore(p, ds);
+      const keptSources = new Set(kept.flatMap((task) => [
+        ...(task.carrySrcDate === srcDate ? [String(task.carrySrcId)] : []),
+        ...(task.deferSrcDate === srcDate ? [String(task.deferSrcId)] : []),
+      ]));
+      const toAdd = (srcDate ? unfinishedCarrySources(p, srcDate) : [])
+        .filter((task) => !keptSources.has(String(task.id)))
         .map((t) => ({
           ...t,
           id: nid(),
@@ -60794,8 +60838,7 @@ function DailyPlanner({ onClearSampleSession }) {
         }));
       return {
         ...p,
-        [`tasks-${ds}`]: [...ownTasks, ...toAdd],
-        [`done-${ds}`]: cleanDone,
+        [`tasks-${ds}`]: [...kept, ...toAdd],
         [`skippedRoutines-${ds}`]: [],
       };
     });
@@ -60945,7 +60988,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const loadHistory = (summary) => {
     if (summary.snapshot) {
       const snap = summary.snapshot;
-      setSd((p) => ({
+      setSd((p) => removeCompletedCarryovers({
         ...p,
         [`tasks-${ds}`]: snap.tasks || [],
         ...(snap.done ? { [`done-${ds}`]: snap.done } : {}),
@@ -61004,7 +61047,7 @@ function DailyPlanner({ onClearSampleSession }) {
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => ({ ...initDay(TODAY), ...data.sd }));
+    if (data.sd) setSd(() => removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd }));
     if (data.sums) setSums(() => ({ ...data.sums }));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {
@@ -62204,7 +62247,7 @@ function DailyPlanner({ onClearSampleSession }) {
                       if (srcDate) {
                         next = { ...next, [`done-${srcDate}`]: [...(p[`done-${srcDate}`] || []), srcId] };
                       }
-                      return next;
+                      return removeCompletedCarryovers(next);
                     }),
                   onResetCarry: resetAndRepull,
                   tours: tours,
