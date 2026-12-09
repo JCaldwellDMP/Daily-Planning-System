@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-9ZRpOfpsp+EkTQ80OhbkGhAbNwYzPJ51e2B3Zjflb3k='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-7jgc7d8/HngJF+B2BBZD9L81HLHtpHPgrNoeRC/kjvE='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,15 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.9.3';
+const DPS_VERSION = 'v34.9.4';
 const DPS_CHANGELOG = [
+  {
+    v: '34.9.4',
+    d: '2026-12-09',
+    items: [
+      'Unprioritized tasks appear in New – Assign Priority above Prioritized. Each section sorts by due date.',
+    ],
+  },
   {
     v: '34.9.3',
     d: '2026-12-09',
@@ -15394,6 +15401,10 @@ function CollectTab({
   const deferredItems = openItems.filter((item) => deferredSet.has(String(item.id))).sort(compareTodoTasks);
   const completedItems = tasks.filter((item) => doneSet.has(String(item.id)));
   const activeItems = openItems.filter((item) => !deferredSet.has(String(item.id))).sort(compareTodoTasks);
+  const openSections = [
+    { title: 'New – Assign Priority', needsPriority: true, items: activeItems.filter((item) => !item.priority) },
+    { title: 'Prioritized', needsPriority: false, items: activeItems.filter((item) => item.priority) },
+  ];
   const toggle = function (id) {
     onUpdateDone(
       doneSet.has(String(id))
@@ -15878,26 +15889,52 @@ function CollectTab({
           : /*#__PURE__*/ React.createElement(
               React.Fragment,
               null,
-              activeItems.map((item) =>
-                React.createElement(CollectTaskRow, {
-                  key: item.id,
-                  item,
-                  editId,
-                  setEditId,
-                  editDraft,
-                  setEditDraft,
-                  done: doneIds,
-                  onToggleDone: toggle,
-                  deferred,
-                  onUpdateDeferred,
-                  deferDates,
-                  setDeferDates,
-                  tasks,
-                  onUpdateTasks,
-                  onDelete: delTask,
-                  onSkipRoutine,
-                  onUpdateTaskDueDate,
-                })
+              openSections.filter(({ items }) => items.length).map(({ title, needsPriority, items }) =>
+                React.createElement(
+                  'section',
+                  { key: title, 'aria-label': title, style: { marginBottom: 12 } },
+                  React.createElement(
+                    'h3',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        letterSpacing: 2,
+                        textTransform: 'uppercase',
+                        margin: '0 0 6px',
+                        color: needsPriority ? C.yl : C.mu,
+                        ...(needsPriority ? {
+                          padding: '6px 10px',
+                          background: C.yl + '18',
+                          border: '1px solid ' + C.yl + '55',
+                          borderRadius: 6,
+                        } : { paddingBottom: 4, borderBottom: '1px solid ' + C.bo }),
+                      },
+                    },
+                    title
+                  ),
+                  items.map((item) =>
+                    React.createElement(CollectTaskRow, {
+                      key: item.id,
+                      item,
+                      editId,
+                      setEditId,
+                      editDraft,
+                      setEditDraft,
+                      done: doneIds,
+                      onToggleDone: toggle,
+                      deferred,
+                      onUpdateDeferred,
+                      deferDates,
+                      setDeferDates,
+                      tasks,
+                      onUpdateTasks,
+                      onDelete: delTask,
+                      onSkipRoutine,
+                      onUpdateTaskDueDate,
+                    })
+                  )
+                )
               ),
               deferredItems.length > 0 &&
                 /*#__PURE__*/ React.createElement(
