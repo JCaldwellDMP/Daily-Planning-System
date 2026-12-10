@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-3lv/sb1HjvypWYuFDBrzea/+jOq67DwHtguIIT1nqQA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-L5WMqQHsL8Sirrfo05elUR9BsgdcUKt7QBX3MBHOvV0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.10.0';
+const DPS_VERSION = 'v34.10.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.10.1',
+    d: '2026-12-10',
+    items: ['Batch Group moves selected open tasks under one main task, with a shortcut to select by label.'],
+  },
   {
     v: '34.10.0',
     d: '2026-12-10',
@@ -14647,6 +14652,7 @@ function CollectTaskRow({
   onRenameTask,
   batchChecked,
   onBatchSelect,
+  batchAction,
   onSubtaskAction,
 }) {
   var TODAY = localISO();
@@ -14692,7 +14698,7 @@ function CollectTaskRow({
         React.createElement('input', {
           type: 'checkbox',
           checked: batchChecked,
-          'aria-label': 'Select ' + item.text + ' for batch defer',
+          'aria-label': 'Select ' + item.text + ' for batch ' + batchAction,
           onChange: (event) => onBatchSelect(item.id, event.target.checked),
           style: { accentColor: C.bl, flexShrink: 0, cursor: 'pointer' },
         }),
@@ -15291,8 +15297,9 @@ function routineDescription(routine) {
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename }) {
+function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename, selectingTasks }) {
   const [expanded, setExpanded] = useState(true);
+  const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
   const control = {
@@ -15311,23 +15318,23 @@ function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename 
       React.createElement(
         'button',
         {
-          type: 'button', 'aria-expanded': expanded,
+          type: 'button', 'aria-expanded': showChildren, disabled: selectingTasks,
           onClick: () => setExpanded((current) => !current),
           style: { ...control, fontSize: 12, color: isComplete ? C.gr : C.tx, overflowWrap: 'anywhere', textAlign: 'left' },
         },
-        (expanded ? '▾ ' : '▸ ') + (isComplete ? '✓ ' : '') + parent.text
+        (showChildren ? '▾ ' : '▸ ') + (isComplete ? '✓ ' : '') + parent.text
       ),
       React.createElement(
         'span',
         { style: { fontSize: 10, color: isComplete ? C.gr : C.mu } },
         completed + ' of ' + total + ' complete' + (deferredCount ? ' · ' + deferredCount + ' deferred' : '')
       ),
-      React.createElement(
+      !selectingTasks && React.createElement(
         'button',
         { type: 'button', onClick: () => { setExpanded(true); onAdd(); }, style: control },
         '+ Add Sub-task'
       ),
-      React.createElement(
+      !selectingTasks && React.createElement(
         'button',
         {
           type: 'button', 'aria-label': 'Rename main task ' + parent.text,
@@ -15336,7 +15343,7 @@ function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename 
         '✏'
       )
     ),
-    expanded && React.createElement('div', { style: { margin: '6px 0 0 12px' } }, editor, children)
+    showChildren && React.createElement('div', { style: { margin: '6px 0 0 12px' } }, editor, children)
   );
 }
 
@@ -15345,6 +15352,7 @@ function CollectTab({
   tasks,
   taskGroups = [],
   onAssignSubtask,
+  onGroupTasks,
   onDetachSubtask,
   onRenameMainTask,
   done = [],
@@ -15539,7 +15547,6 @@ function CollectTab({
     { title: 'New – Assign Priority', needsPriority: true, rows: openRows.filter(({ item }) => !item.priority) },
     { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ item }) => item.priority) },
   ];
-  const selectedForBatch = batch ? activeItems.filter(({ id }) => batch.selected.has(String(id))) : [];
   const todayForBatch = localISO();
   const nextBatchDay = new Date((ds > todayForBatch ? ds : todayForBatch) + 'T12:00:00');
   nextBatchDay.setDate(nextBatchDay.getDate() + 1);
@@ -15560,6 +15567,21 @@ function CollectTab({
     ...standalone.filter((item) => !item.subtaskId).map((item) => ({ item, day: ds })),
     ...taskGroups.map(({ parent, parentDay }) => ({ item: parent, day: parentDay })),
   ].sort((a, b) => a.item.text.localeCompare(b.item.text));
+  const parentOptionElements = (options) => options.map(({ day, item }) => {
+    const key = plannerTaskKey(day, item.id);
+    return React.createElement('option', { key, value: key }, item.text);
+  });
+  const isGrouping = batch?.action === 'group';
+  const batchParent = isGrouping && parentOptions.find(({ day, item }) => plannerTaskKey(day, item.id) === batch.parent);
+  const canSelectForBatch = (item, parent = batchParent) =>
+    !parent || (
+      plannerTaskKey(ds, item.id) !== plannerTaskKey(parent.day, parent.item.id) &&
+      (!parent.item.taskGroupId || item.taskGroupId !== parent.item.taskGroupId)
+    );
+  const selectedForBatch = batch
+    ? activeItems.filter((item) => batch.selected.has(String(item.id)) && canSelectForBatch(item))
+    : [];
+  const canApplyBatch = selectedForBatch.length > 0 && (isGrouping ? !!batchParent : batchDateValid);
   const openSubtaskEditor = (action, item, day = ds) => {
     if (action === 'detach') {
       onDetachSubtask(item.id);
@@ -15607,10 +15629,7 @@ function CollectTab({
             'select',
             { 'aria-label': 'Main task', autoFocus: true, value, onChange: changeValue, style: batchControlStyle },
             React.createElement('option', { value: '' }, targets.length ? 'Choose a main task' : 'No other main tasks available'),
-            targets.map(({ day: targetDay, item: target }) => {
-              const key = plannerTaskKey(targetDay, target.id);
-              return React.createElement('option', { key, value: key }, target.text);
-            })
+            parentOptionElements(targets)
           )
         : React.createElement('input', {
             'aria-label': action === 'rename' ? 'Main task title' : 'Sub-task title',
@@ -15699,13 +15718,32 @@ function CollectTab({
   });
   const selectBatchLabel = (label) => setBatch((current) => {
     if (!current || !label) return current;
-    const ids = activeItems.filter((item) => item.text.match(tagRe)?.[1].trim() === label).map(({ id }) => String(id));
+    const ids = activeItems
+      .filter((item) => canSelectForBatch(item) && item.text.match(tagRe)?.[1].trim() === label)
+      .map(({ id }) => String(id));
     return { ...current, selected: new Set([...current.selected, ...ids]) };
   });
+  const chooseBatchParent = (event) => {
+    const parent = event.target.value;
+    const target = parentOptions.find(({ day, item }) => plannerTaskKey(day, item.id) === parent);
+    setBatch((current) => {
+      if (!current) return current;
+      const selected = new Set(activeItems
+        .filter((item) => current.selected.has(String(item.id)) && canSelectForBatch(item, target || false))
+        .map(({ id }) => String(id)));
+      return { ...current, parent, selected };
+    });
+  };
+  const startBatch = (action) => {
+    setSubtaskEditor(null);
+    setBatch({ action, date: defaultBatchDate, parent: '', selected: new Set() });
+  };
   const applyBatch = (event) => {
     event.preventDefault();
-    if (!batchDateValid || !selectedForBatch.length) return;
-    onBatchDefer(selectedForBatch.map(({ id }) => String(id)), batch.date);
+    if (!canApplyBatch) return;
+    const ids = selectedForBatch.map(({ id }) => String(id));
+    if (isGrouping) onGroupTasks(batchParent.day, batchParent.item.id, ids);
+    else onBatchDefer(ids, batch.date);
     setBatch(null);
   };
   const addTask = function () {
@@ -15738,8 +15776,9 @@ function CollectTab({
       deferred, onUpdateDeferred, deferDates, setDeferDates, tasks, onUpdateTasks,
       onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onRenameTask,
       batchChecked: batch?.selected.has(String(item.id)),
-      onBatchSelect: batch ? selectForBatch : null,
-      onSubtaskAction: openSubtaskEditor,
+      batchAction: isGrouping ? 'grouping' : 'defer',
+      onBatchSelect: batch && canSelectForBatch(item) ? selectForBatch : null,
+      onSubtaskAction: batch ? null : openSubtaskEditor,
     }),
     renderSubtaskEditor(item, ds)
   );
@@ -15749,6 +15788,7 @@ function CollectTab({
       key: group.id,
       group,
       editor: renderSubtaskEditor(group.parent, group.parentDay),
+      selectingTasks: !!batch,
       deferredCount: deferredItems.filter((item) => item.taskGroupId === group.id).length,
       onAdd: () => openSubtaskEditor('add', group.parent, group.parentDay),
       onRename: () => openSubtaskEditor('rename', group.parent, group.parentDay),
@@ -16142,20 +16182,26 @@ function CollectTab({
           React.createElement('span', null, 'TASKS - ' + completedItems.length + '/' + workItems.length + ' DONE'),
           activeItems.length > 0 && !batch &&
             React.createElement(
-              'button',
-              {
-                type: 'button',
-                onClick: () => setBatch({ date: defaultBatchDate, selected: new Set() }),
-                style: { ...batchControlStyle, cursor: 'pointer' },
-              },
-              'Batch Defer'
+              'div',
+              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              React.createElement(
+                'button',
+                { type: 'button', onClick: () => startBatch('defer'), style: { ...batchControlStyle, cursor: 'pointer' } },
+                'Batch Defer'
+              ),
+              parentOptions.length > 0 && (activeItems.length > 1 || taskGroups.length > 0) &&
+                React.createElement(
+                  'button',
+                  { type: 'button', onClick: () => startBatch('group'), style: { ...batchControlStyle, cursor: 'pointer' } },
+                  'Batch Group'
+                )
             )
         ),
         batch &&
           React.createElement(
             'form',
             {
-              'aria-label': 'Batch Defer',
+              'aria-label': isGrouping ? 'Batch Group' : 'Batch Defer',
               onSubmit: applyBatch,
               style: {
                 display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8, padding: 8,
@@ -16174,33 +16220,40 @@ function CollectTab({
                 React.createElement('option', { value: '' }, 'Select by label'),
                 tagEntries.map(([label]) => React.createElement('option', { key: label, value: label }, label))
               ),
-            React.createElement(
-              'label',
-              { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-              'Defer until',
-              React.createElement('input', {
-                type: 'date',
-                required: true,
-                min: minBatchDate,
-                value: batch.date,
-                onChange: (event) => {
-                  const date = event.target.value;
-                  setBatch((current) => current && { ...current, date });
-                },
-                style: batchControlStyle,
-              })
-            ),
+            isGrouping
+              ? React.createElement(
+                  'select',
+                  { 'aria-label': 'Main task', value: batch.parent, onChange: chooseBatchParent, style: batchControlStyle },
+                  React.createElement('option', { value: '' }, 'Choose a main task'),
+                  parentOptionElements(parentOptions)
+                )
+              : React.createElement(
+                  'label',
+                  { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                  'Defer until',
+                  React.createElement('input', {
+                    type: 'date',
+                    required: true,
+                    min: minBatchDate,
+                    value: batch.date,
+                    onChange: (event) => {
+                      const date = event.target.value;
+                      setBatch((current) => current && { ...current, date });
+                    },
+                    style: batchControlStyle,
+                  })
+                ),
             React.createElement(
               'button',
               {
                 type: 'submit',
-                disabled: !batchDateValid || !selectedForBatch.length,
+                disabled: !canApplyBatch,
                 style: {
                   ...batchControlStyle,
-                  color: batchDateValid && selectedForBatch.length ? C.bl : C.mu,
+                  color: canApplyBatch ? C.bl : C.mu,
                 },
               },
-              'Defer ' + selectedForBatch.length + ' selected'
+              (isGrouping ? 'Group ' : 'Defer ') + selectedForBatch.length + ' selected'
             ),
             selectedForBatch.length > 0 && React.createElement(
               'button',
@@ -60295,8 +60348,8 @@ function removeCompletedCarryovers(state) {
   return next;
 }
 
-/** Resolves the source, carryovers, and deferred copies of a task by date and ID. */
-function linkedPlannerTaskKeys(lists, date, id) {
+/** Indexes carryovers and deferred copies by source date and task ID. */
+function plannerTaskLinkIndex(lists) {
   const linked = new Map();
   const connect = (from, to) => {
     if (!linked.has(from)) linked.set(from, []);
@@ -60313,6 +60366,11 @@ function linkedPlannerTaskKeys(lists, date, id) {
       }
     }
   }
+  return linked;
+}
+
+/** Resolves the source, carryovers, and deferred copies of a task by date and ID. */
+function linkedPlannerTaskKeys(linked, date, id) {
   const related = new Set([plannerTaskKey(date, id)]);
   for (const identity of related) {
     for (const neighbor of linked.get(identity) || []) related.add(neighbor);
@@ -60350,34 +60408,57 @@ function plannerTaskGroupsForDate(state, date) {
   });
 }
 
-/** Adds or moves a child and promotes its destination parent in one update. */
-function assignPlannerSubtask(state, date, parentDate, parentId, childId, newChild, newGroupId, newSubtaskId) {
+/** Adds or moves selected children and promotes their destination parent in one update. */
+function assignPlannerSubtasks(state, date, parentDate, parentId, requests, newGroupId) {
   const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
   const parent = (state['tasks-' + parentDate] || []).find((task) => String(task.id) === String(parentId));
-  const child = (state['tasks-' + date] || []).find((task) => String(task.id) === String(childId));
-  if (!parent || parent.subtaskId || (!newChild && (!child || child.isMainTask || child.subtaskMovedTo))) return state;
-  if (!newChild && (state['done-' + date] || []).some((id) => String(id) === String(childId))) return state;
-  const parentKeys = parent.isMainTask ? null : linkedPlannerTaskKeys(lists, parentDate, parentId);
-  const childKeys = newChild ? null : linkedPlannerTaskKeys(lists, date, childId);
-  if (childKeys?.has(plannerTaskKey(parentDate, parentId))) return state;
+  if (!parent || parent.subtaskId || parent.subtaskMovedTo) return state;
+  if (!parent.isMainTask && (
+    (state['done-' + parentDate] || []).map(String).includes(String(parentId)) ||
+    Object.hasOwn(state['deferred-' + parentDate] || {}, parentId)
+  )) return state;
+  const linked = plannerTaskLinkIndex(lists);
+  const parentKey = plannerTaskKey(parentDate, parentId);
+  const parentKeys = parent.isMainTask ? null : linkedPlannerTaskKeys(linked, parentDate, parentId);
   const groupId = parent.taskGroupId || newGroupId;
-  const subtaskId = child?.subtaskId || newSubtaskId;
+  const children = new Map((state['tasks-' + date] || []).map((task) => [String(task.id), task]));
+  const done = new Set((state['done-' + date] || []).map(String));
+  const deferred = state['deferred-' + date] || {};
+  const moves = new Map();
+  const movedMembers = new Set();
+  const additions = [];
+  for (const { childId, newChild, subtaskId } of requests) {
+    if (newChild) {
+      additions.push({ ...newChild, taskGroupId: groupId, subtaskId });
+      continue;
+    }
+    const id = String(childId);
+    const child = children.get(id);
+    if (!child || child.isMainTask || child.subtaskMovedTo || child.taskGroupId === groupId ||
+        done.has(id) || Object.hasOwn(deferred, id) || moves.has(plannerTaskKey(date, id))) continue;
+    const childKeys = linkedPlannerTaskKeys(linked, date, id);
+    if (childKeys.has(parentKey)) continue;
+    for (const key of childKeys) moves.set(key, child.subtaskId || subtaskId);
+    if (child.subtaskId) movedMembers.add(child.subtaskId);
+  }
+  if (!moves.size && !additions.length) return state;
   const next = { ...state };
   for (const [key, tasks] of lists) {
     const day = key.slice(6);
     const updated = tasks.map((task) => {
       const identity = plannerTaskKey(day, task.id);
       if (parentKeys?.has(identity) && !task.subtaskId) return { ...task, isMainTask: true, taskGroupId: groupId };
-      if (childKeys?.has(identity) || (child?.subtaskId && task.subtaskId === child.subtaskId)) {
+      const subtaskId = moves.get(identity) || (movedMembers.has(task.subtaskId) ? task.subtaskId : null);
+      if (subtaskId && !task.isMainTask) {
         return { ...task, taskGroupId: groupId, subtaskId };
       }
       return task;
     });
     if (updated.some((task, index) => task !== tasks[index])) next[key] = updated;
   }
-  if (newChild) {
+  if (additions.length) {
     const key = 'tasks-' + date;
-    next[key] = [...(next[key] || []), { ...newChild, taskGroupId: groupId, subtaskId }];
+    next[key] = [...(next[key] || []), ...additions];
   }
   return next;
 }
@@ -60403,7 +60484,7 @@ function setPlannerTaskDueDate(state, date, id, value) {
   if (value !== '' && !isPlannerDate(value)) return state;
   const deadline = value || null;
   const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
-  const related = linkedPlannerTaskKeys(lists, date, id);
+  const related = linkedPlannerTaskKeys(plannerTaskLinkIndex(lists), date, id);
   let next = state;
   for (const [key, tasks] of lists) {
     const day = key.slice(6);
@@ -60433,7 +60514,7 @@ function renamePlannerTask(state, date, id, newTitle) {
   const title = newTitle.trim();
   if (!title) return state;
   const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
-  const related = linkedPlannerTaskKeys(lists, date, id);
+  const related = linkedPlannerTaskKeys(plannerTaskLinkIndex(lists), date, id);
   const taskDates = new Map();
   let next = state;
   for (const [key, tasks] of lists) {
@@ -62912,7 +62993,13 @@ function DailyPlanner({ onClearSampleSession }) {
                   onAssignSubtask: (parentDay, parentId, childId, title) => {
                     const newChild = title ? { id: nid(), text: title, priority: null, source: 'dump' } : null;
                     const groupId = nid(), subtaskId = nid();
-                    setSd((p) => assignPlannerSubtask(p, ds, parentDay, parentId, childId, newChild, groupId, subtaskId));
+                    const requests = [{ childId, newChild, subtaskId }];
+                    setSd((p) => assignPlannerSubtasks(p, ds, parentDay, parentId, requests, groupId));
+                  },
+                  onGroupTasks: (parentDay, parentId, ids) => {
+                    const groupId = nid();
+                    const requests = ids.map((childId) => ({ childId, subtaskId: nid() }));
+                    setSd((p) => assignPlannerSubtasks(p, ds, parentDay, parentId, requests, groupId));
                   },
                   onDetachSubtask: (id) => setSd((p) => detachPlannerSubtask(p, ds, id)),
                   onRenameMainTask: updateTaskText,
