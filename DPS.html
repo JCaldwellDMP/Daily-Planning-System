@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-byOuDBMgad9+j1QhaYrqOeJVZyRfUOA7lkHV1hlhXFg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-4g04SJRg5Ky3SSDreL2D8jGfWZzbu9jgivCOftGQoiI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.10.2';
+const DPS_VERSION = 'v34.10.3';
 const DPS_CHANGELOG = [
+  {
+    v: '34.10.3',
+    d: '2026-12-10',
+    items: [
+      'Deferred tasks stay deferred on their original day when you browse future dates.',
+      'Click the To-Do Past Due badge to show overdue tasks, including subtasks inside collapsed groups.',
+      'Added 6 PM and 7 PM quick picks to the shift-end countdown.',
+    ],
+  },
   {
     v: '34.10.2',
     d: '2026-12-10',
@@ -14569,19 +14578,24 @@ function isTaskPastDue(dueDate, today) {
   return isPlannerDate(dueDate) && dueDate < today;
 }
 
-/** Highlights a positive past-due count in the To-Do header or a main task card. */
-function PastDueBadge({ count }) {
-  if (!count) return null;
+/** Shows an overdue count and optionally toggles the To-Do filter. */
+function PastDueBadge({ count, active = false, onToggle }) {
+  if (!count && !active) return null;
   return React.createElement(
-    'span',
+    onToggle ? 'button' : 'span',
     {
+      ...(onToggle && {
+        type: 'button', onClick: onToggle, 'aria-pressed': active,
+        title: active ? 'Show all tasks' : 'Show only past-due tasks',
+      }),
       style: {
         display: 'inline-block', padding: '2px 6px', borderRadius: 4,
-        color: C.rd, background: C.rd + '16', border: '1px solid ' + C.rd + '55',
+        color: C.rd, background: C.rd + (active ? '32' : '16'), border: '1px solid ' + C.rd + '55',
         fontSize: 10, fontWeight: 'bold', letterSpacing: 0, whiteSpace: 'nowrap',
+        ...(onToggle && { fontFamily: 'inherit', cursor: 'pointer' }),
       },
     },
-    count + ' Past Due'
+    count + ' Past Due' + (active ? ' · Show all tasks' : '')
   );
 }
 
@@ -15334,8 +15348,7 @@ function routineDescription(routine) {
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename, selectingTasks }) {
-  const [expanded, setExpanded] = useState(true);
+function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename, selectingTasks, expanded, onExpand }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -15356,7 +15369,7 @@ function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename,
         'button',
         {
           type: 'button', 'aria-expanded': showChildren, disabled: selectingTasks,
-          onClick: () => setExpanded((current) => !current),
+          onClick: () => onExpand(!expanded),
           style: { ...control, fontSize: 12, color: isComplete ? C.gr : C.tx, overflowWrap: 'anywhere', textAlign: 'left' },
         },
         (showChildren ? '▾ ' : '▸ ') + (isComplete ? '✓ ' : '') + parent.text
@@ -15369,14 +15382,14 @@ function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename,
       React.createElement(PastDueBadge, { count: group.pastDue }),
       !selectingTasks && React.createElement(
         'button',
-        { type: 'button', onClick: () => { setExpanded(true); onAdd(); }, style: control },
+        { type: 'button', onClick: () => { onExpand(true); onAdd(); }, style: control },
         '+ Add Sub-task'
       ),
       !selectingTasks && React.createElement(
         'button',
         {
           type: 'button', 'aria-label': 'Rename main task ' + parent.text,
-          onClick: () => { setExpanded(true); onRename(); }, style: control,
+          onClick: () => { onExpand(true); onRename(); }, style: control,
         },
         '✏'
       )
@@ -15429,9 +15442,12 @@ function CollectTab({
   const [deferDates, setDeferDates] = useState({});
   const [batch, setBatch] = useState(null);
   const [subtaskEditor, setSubtaskEditor] = useState(null);
+  const [pastDueOnly, setPastDueOnly] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   useEffect(() => {
     setBatch(null);
     setSubtaskEditor(null);
+    setPastDueOnly(false);
   }, [ds]);
   const [showTourModal, setShowTourModal] = useState(false);
   const [editingTour, setEditingTour] = useState(null);
@@ -15576,8 +15592,14 @@ function CollectTab({
   const visibleGroupIds = new Set(taskGroups.map((group) => group.id));
   const completedSubtaskIds = new Set(taskGroups.flatMap((group) => group.completedSubtaskIds));
   const today = localISO();
-  const pastDueCount = taskGroups.reduce((count, group) => count + group.pastDue, 0) +
-    openItems.filter((item) => !visibleGroupIds.has(item.taskGroupId) && isTaskPastDue(item.dueDate, today)).length;
+  const pastDueRows = [
+    ...openItems
+      .filter((item) => !visibleGroupIds.has(item.taskGroupId) && isTaskPastDue(item.dueDate, today))
+      .map((item) => ({ item, day: ds })),
+    ...taskGroups.flatMap((group) =>
+      group.pastDueMembers.map(({ item, day }) => ({ item, day, parent: group.parent }))
+    ),
+  ];
   const completedGroups = taskGroups.filter(({ completed, total }) => total > 0 && completed === total);
   const completedGroupIds = new Set(completedGroups.map((group) => group.id));
   const standalone = activeItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
@@ -15829,6 +15851,13 @@ function CollectTab({
     {
       key: group.id,
       group,
+      expanded: !collapsedGroups.has(group.id),
+      onExpand: (expanded) => setCollapsedGroups((current) => {
+        const next = new Set(current);
+        if (expanded) next.delete(group.id);
+        else next.add(group.id);
+        return next;
+      }),
       editor: renderSubtaskEditor(group.parent, group.parentDay),
       selectingTasks: !!batch,
       deferredCount: deferredItems.filter((item) => item.taskGroupId === group.id).length,
@@ -15837,6 +15866,36 @@ function CollectTab({
     },
     activeItems.filter((item) => item.taskGroupId === group.id).map(renderTask)
   );
+  const renderPastDueTask = ({ item, day, parent }) => {
+    // The task editor can update only active copies on the selected day.
+    const editable = day === ds && !isDeferred(item);
+    const deferredTo = item.subtaskMovedTo || (day === ds && deferred[item.id]);
+    return React.createElement(
+      'li',
+      { key: plannerTaskKey(day, item.id), style: { marginBottom: 6 } },
+      parent && React.createElement(
+        'div',
+        { style: { color: C.mu, fontSize: 10, padding: '0 10px 3px' } },
+        'Under ', parent.text
+      ),
+      editable ? renderTask(item) : React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center',
+            background: C.ca, border: '1px solid ' + C.bo, borderRadius: 5, padding: '8px 10px',
+          },
+        },
+        React.createElement('span', { style: { color: C.tx, fontSize: 12, flex: 1 } }, item.text),
+        React.createElement('span', { style: { color: C.rd, fontSize: 10 } }, 'Past Due · ' + inputFmt(item.dueDate)),
+        React.createElement(
+          'span',
+          { style: { color: C.mu, fontSize: 10 } },
+          deferredTo ? 'Deferred to ' + inputFmt(deferredTo) : 'On ' + inputFmt(day)
+        )
+      )
+    );
+  };
   return /*#__PURE__*/ React.createElement(
     'div',
     null,
@@ -16225,9 +16284,17 @@ function CollectTab({
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
             React.createElement('span', null, 'TASKS - ' + completedItems.length + '/' + workItems.length + ' DONE'),
-            React.createElement(PastDueBadge, { count: pastDueCount })
+            React.createElement(PastDueBadge, {
+              count: pastDueRows.length,
+              active: pastDueOnly,
+              onToggle: () => {
+                setBatch(null);
+                setSubtaskEditor(null);
+                setPastDueOnly(!pastDueOnly);
+              },
+            })
           ),
-          activeItems.length > 0 && !batch &&
+          activeItems.length > 0 && !batch && !pastDueOnly &&
             React.createElement(
               'div',
               { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
@@ -16317,7 +16384,23 @@ function CollectTab({
               'Cancel'
             )
           ),
-        workItems.length === 0 && taskGroups.length === 0
+        pastDueOnly
+          ? React.createElement(
+              'section',
+              { 'aria-label': 'Past-due tasks' },
+              pastDueRows.length
+                ? React.createElement(
+                    'ul',
+                    { style: { listStyle: 'none', margin: 0, padding: 0 } },
+                    pastDueRows.sort((a, b) => compareTodoTasks(a.item, b.item)).map(renderPastDueTask)
+                  )
+                : React.createElement(
+                    'div',
+                    { style: { fontSize: 12, color: C.mu, padding: '20px 0', textAlign: 'center' } },
+                    'No past-due tasks.'
+                  )
+            )
+          : workItems.length === 0 && taskGroups.length === 0
           ? /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -60337,6 +60420,87 @@ function deferOpenTasks(state, date, ids, targetDate, today) {
 
 const plannerTaskKey = (date, id) => date + ':' + String(id);
 
+/** Opens tasks on their deferred date. Today also picks up eligible deferrals from missed days. */
+function resolveTaskDeferrals(state, date, today) {
+  const cutoff = new Date(today + 'T12:00:00');
+  cutoff.setDate(cutoff.getDate() - 30);
+  const oldestStandaloneDate = localISO(cutoff);
+  const destinationKey = 'tasks-' + date;
+  const destination = state[destinationKey] || [];
+  const existingSources = new Set(destination
+    .filter((task) => task.deferSrcDate && isTaskId(task.deferSrcId))
+    .map((task) => plannerTaskKey(task.deferSrcDate, task.deferSrcId)));
+  const existingTasks = new Set(destination.map(plannerCarryIdentity));
+  const arrivals = [];
+  let next = state;
+  for (const [key, deferred] of Object.entries(state)) {
+    if (!key.startsWith('deferred-') || !isRecord(deferred)) continue;
+    const sourceDate = key.slice(9);
+    if (sourceDate === date) continue;
+    const sourceKey = 'tasks-' + sourceDate;
+    const sourceTasks = state[sourceKey] || [];
+    const done = new Set((state['done-' + sourceDate] || []).map(String));
+    const moved = new Set();
+    for (const [id, targetDate] of Object.entries(deferred)) {
+      if (!isPlannerDate(targetDate) || done.has(id)) continue;
+      if (targetDate !== date && !(date === today && targetDate < today)) continue;
+      const task = sourceTasks.find((item) => String(item.id) === id);
+      if (!task || task.isMainTask || task.subtaskMovedTo) continue;
+      // Match existing retention for standalone deferrals and keep older grouped work.
+      if (!task.subtaskId && sourceDate < oldestStandaloneDate) continue;
+      const identity = plannerCarryIdentity(task);
+      if (existingSources.has(plannerTaskKey(sourceDate, id)) || existingTasks.has(identity)) continue;
+      arrivals.push({ ...task, id: nid(), deferSrcId: id, deferSrcDate: sourceDate, carried: true, source: 'brain' });
+      if (task.subtaskId) existingTasks.add(identity);
+      moved.add(id);
+    }
+    if (!moved.size) continue;
+    if (next === state) next = { ...state };
+    next[key] = Object.fromEntries(Object.entries(deferred).filter(([id]) => !moved.has(id)));
+    // Reuse the existing moved marker so historical sources stay deferred after the copy arrives.
+    next[sourceKey] = sourceTasks.map((task) =>
+      moved.has(String(task.id)) ? { ...task, subtaskMovedTo: date } : task
+    );
+  }
+  if (arrivals.length) next[destinationKey] = [...destination, ...arrivals];
+  return next;
+}
+
+/** Recovers the source's deferred status from a linked copy saved by an earlier release. */
+function repairMovedDeferrals(state) {
+  const taskLists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
+  const movedTo = new Map();
+  for (const [key, tasks] of taskLists) {
+    const date = key.slice(6);
+    if (!isPlannerDate(date)) continue;
+    for (const task of tasks) {
+      const sourceDate = task.deferSrcDate;
+      if (sourceDate === date || !isPlannerDate(sourceDate) || !isTaskId(task.deferSrcId)) continue;
+      const source = plannerTaskKey(sourceDate, task.deferSrcId);
+      if (!movedTo.has(source) || date < movedTo.get(source)) movedTo.set(source, date);
+    }
+  }
+  if (!movedTo.size) return state;
+  let next = state;
+  for (const [key, tasks] of taskLists) {
+    const date = key.slice(6);
+    const done = new Set((state['done-' + date] || []).map(String));
+    const deferred = state['deferred-' + date] || {};
+    let changed = false;
+    const repaired = tasks.map((task) => {
+      const id = String(task.id);
+      const destination = movedTo.get(plannerTaskKey(date, id));
+      if (!destination || task.isMainTask || task.subtaskMovedTo || done.has(id) || Object.hasOwn(deferred, id)) return task;
+      changed = true;
+      return { ...task, subtaskMovedTo: destination };
+    });
+    if (!changed) continue;
+    if (next === state) next = { ...state };
+    next[key] = repaired;
+  }
+  return next;
+}
+
 /** Returns the recorded source identities for carryovers and deferred copies. */
 function plannerTaskSources(task, date) {
   return [
@@ -60429,7 +60593,7 @@ function linkedPlannerTaskKeys(linked, date, id) {
   return related;
 }
 
-/** Counts completed and past-due subtasks once across all copies of each visible group. */
+/** Finds completed and past-due subtasks across all copies of each visible group. */
 function plannerTaskGroupsForDate(state, date, today) {
   const byGroup = new Map();
   for (const [key, tasks] of Object.entries(state)) {
@@ -60452,7 +60616,7 @@ function plannerTaskGroupsForDate(state, date, today) {
         const mostRecent = !previous || day > previous.day;
         group.members.set(task.subtaskId, {
           day: mostRecent ? day : previous.day,
-          dueDate: mostRecent ? task.dueDate : previous.dueDate,
+          item: mostRecent ? task : previous.item,
           completed: previous?.completed || done.has(String(task.id)),
         });
       }
@@ -60461,10 +60625,11 @@ function plannerTaskGroupsForDate(state, date, today) {
   return [...byGroup.values()].filter((group) => group.visible && group.parent).map((group) => {
     const members = [...group.members.values()];
     const completedSubtaskIds = [...group.members].filter(([, member]) => member.completed).map(([id]) => id);
-    const pastDue = members.filter((member) => !member.completed && isTaskPastDue(member.dueDate, today)).length;
+    const pastDueMembers = members.filter(({ completed, item }) => !completed && isTaskPastDue(item.dueDate, today));
     return {
       id: group.id, parent: group.parent, parentDay: group.parentDay,
-      completed: completedSubtaskIds.length, completedSubtaskIds, total: members.length, pastDue,
+      completed: completedSubtaskIds.length, completedSubtaskIds, total: members.length,
+      pastDue: pastDueMembers.length, pastDueMembers,
     };
   });
 }
@@ -61216,65 +61381,8 @@ function DailyPlanner({ onClearSampleSession }) {
   );
   useEffect(() => {
     if (!storageReady) return;
-    // Keep the existing cutoff for older standalone deferrals. Explicit sub-task dates are retained.
-    var deferCutoff = new Date();
-    deferCutoff.setDate(deferCutoff.getDate() - 30);
-    var deferCutoffStr = localISO(deferCutoff);
-    const tasksToAdd = [];
-    Object.keys(sd).forEach((key) => {
-      if (!key.startsWith('deferred-')) return;
-      const srcDate = key.replace('deferred-', '');
-      if (srcDate === ds) return;
-      const deferMap = sd[key] || {};
-      const srcTasks = sd[`tasks-${srcDate}`] || [];
-      const srcDone = new Set((sd[`done-${srcDate}`] || []).map(String));
-      Object.entries(deferMap).forEach(([taskId, deferDate]) => {
-        if (deferDate <= ds && !srcDone.has(taskId)) {
-          const task = srcTasks.find((t) => String(t.id) === String(taskId));
-          if (task && !task.isMainTask && !task.subtaskMovedTo && (task.subtaskId || srcDate >= deferCutoffStr)) {
-            tasksToAdd.push({
-              ...task,
-              id: nid(),
-              deferSrcId: String(taskId),
-              deferSrcDate: srcDate,
-              carried: true,
-              source: 'brain',
-            });
-          }
-        }
-      });
-    });
-    if (tasksToAdd.length > 0) {
-      setSd((p) => {
-        const cur = p[`tasks-${ds}`] || [];
-        const existing = new Set(cur.filter((t) => t.deferSrcId).map((t) => String(t.deferSrcId)));
-        const existingTasks = new Set(cur.map(plannerCarryIdentity));
-        const fresh = tasksToAdd.filter((task) => {
-          const identity = plannerCarryIdentity(task);
-          if (existing.has(task.deferSrcId) || existingTasks.has(identity)) return false;
-          if (task.subtaskId) existingTasks.add(identity);
-          return true;
-        });
-        if (!fresh.length) return p; // Consume deferred entries after injecting — prevents re-injection on reload
-        var next = Object.assign({}, p, { ['tasks-' + ds]: cur.concat(fresh) });
-        fresh.forEach(function (t) {
-          if (t.deferSrcDate && t.deferSrcId) {
-            var dk = 'deferred-' + t.deferSrcDate;
-            var dm = Object.assign({}, next[dk] || {});
-            delete dm[t.deferSrcId];
-            next[dk] = dm;
-            if (t.subtaskId) {
-              const taskKey = 'tasks-' + t.deferSrcDate;
-              next[taskKey] = (next[taskKey] || []).map((task) =>
-                String(task.id) === t.deferSrcId ? { ...task, subtaskMovedTo: ds } : task
-              );
-            }
-          }
-        });
-        return next;
-      });
-    }
-  }, [ds, storageReady]);
+    setSd((state) => resolveTaskDeferrals(state, ds, TODAY));
+  }, [ds, TODAY, storageReady]);
 
   // ── Carry-forward: carry incomplete tasks from most recent past day only ──────
   const carryTasks = sd['tasks-' + lastTaskDate];
@@ -61427,7 +61535,7 @@ function DailyPlanner({ onClearSampleSession }) {
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd }));
+        if (sv.sd) setSd(() => repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })));
         if (sv.sums) setSums(() => ({ ...sv.sums }));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
@@ -61856,7 +61964,7 @@ function DailyPlanner({ onClearSampleSession }) {
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd }));
+    if (data.sd) setSd(() => repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })));
     if (data.sums) setSums(() => ({ ...data.sums }));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {
@@ -62533,41 +62641,28 @@ function DailyPlanner({ onClearSampleSession }) {
             /*#__PURE__*/ React.createElement(
               'div',
               { style: { display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' } },
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: () => setEndTime('16:00'),
-                  style: {
-                    fontFamily: MO,
-                    fontSize: 9,
-                    padding: '2px 6px',
-                    borderRadius: 4,
-                    cursor: 'pointer',
-                    border: '1px solid ' + (endTime === '16:00' ? C.bl : C.bo),
-                    background: endTime === '16:00' ? C.bl + '22' : C.ca,
-                    color: endTime === '16:00' ? C.bl : C.mu,
-                    whiteSpace: 'nowrap',
+              [['16:00', '4 PM'], ['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM']].map(([time, label]) =>
+                React.createElement(
+                  'button',
+                  {
+                    key: time,
+                    type: 'button',
+                    onClick: () => setEndTime(time),
+                    'aria-pressed': endTime === time,
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 9,
+                      padding: '2px 6px',
+                      borderRadius: 4,
+                      cursor: 'pointer',
+                      border: '1px solid ' + (endTime === time ? C.bl : C.bo),
+                      background: endTime === time ? C.bl + '22' : C.ca,
+                      color: endTime === time ? C.bl : C.mu,
+                      whiteSpace: 'nowrap',
+                    },
                   },
-                },
-                '4 PM'
-              ),
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: () => setEndTime('17:00'),
-                  style: {
-                    fontFamily: MO,
-                    fontSize: 9,
-                    padding: '2px 6px',
-                    borderRadius: 4,
-                    cursor: 'pointer',
-                    border: '1px solid ' + (endTime === '17:00' ? C.bl : C.bo),
-                    background: endTime === '17:00' ? C.bl + '22' : C.ca,
-                    color: endTime === '17:00' ? C.bl : C.mu,
-                    whiteSpace: 'nowrap',
-                  },
-                },
-                '5 PM'
+                  label
+                )
               ),
               /*#__PURE__*/ React.createElement('input', {
                 type: 'time',
