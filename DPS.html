@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-L5WMqQHsL8Sirrfo05elUR9BsgdcUKt7QBX3MBHOvV0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-byOuDBMgad9+j1QhaYrqOeJVZyRfUOA7lkHV1hlhXFg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.10.1';
+const DPS_VERSION = 'v34.10.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.10.2',
+    d: '2026-12-10',
+    items: [
+      'To-Do and main task cards show how many unfinished tasks are past due, including deferred tasks.',
+      'Opening + Due fills in today’s date. Press Enter to save the due date.',
+    ],
+  },
   {
     v: '34.10.1',
     d: '2026-12-10',
@@ -14557,14 +14565,34 @@ function compareTodoTasks(a, b) {
   return first.localeCompare(second) || priSort(a, b);
 }
 
+function isTaskPastDue(dueDate, today) {
+  return isPlannerDate(dueDate) && dueDate < today;
+}
+
+/** Highlights a positive past-due count in the To-Do header or a main task card. */
+function PastDueBadge({ count }) {
+  if (!count) return null;
+  return React.createElement(
+    'span',
+    {
+      style: {
+        display: 'inline-block', padding: '2px 6px', borderRadius: 4,
+        color: C.rd, background: C.rd + '16', border: '1px solid ' + C.rd + '55',
+        fontSize: 10, fontWeight: 'bold', letterSpacing: 0, whiteSpace: 'nowrap',
+      },
+    },
+    count + ' Past Due'
+  );
+}
+
 /** Shows the deadline and lets the To-Do list edit it without changing task priority or deferral. */
 function TaskDueDate({ task, onUpdate, completed = false }) {
   const date = isPlannerDate(task.dueDate) ? task.dueDate : '';
   const [draft, setDraft] = useState(null);
   const today = localISO();
-  const overdue = date && !completed && date < today;
+  const overdue = !completed && isTaskPastDue(date, today);
   const dueToday = date === today && !completed;
-  const prefix = overdue ? 'Overdue' : dueToday ? 'Due today' : 'Due';
+  const prefix = overdue ? 'Past Due' : dueToday ? 'Due today' : 'Due';
   const buttonStyle = {
     fontFamily: MO, fontSize: 10, color: C.mu, whiteSpace: 'nowrap', cursor: 'pointer',
     background: 'none', border: '1px solid ' + C.bo, borderRadius: 4, padding: '2px 6px',
@@ -14580,7 +14608,7 @@ function TaskDueDate({ task, onUpdate, completed = false }) {
             'aria-label': (date ? 'Edit due date for ' : 'Set due date for ') + task.text,
             title: date ? 'Edit due date' : 'Set due date',
             style: { ...buttonStyle, color: overdue ? C.rd : dueToday ? C.yl : date ? C.tx : C.mu },
-            onClick: () => setDraft(date),
+            onClick: () => setDraft(date || today),
           },
           date ? prefix + ' · ' + fmtShortDate(date) : '+ Due'
         )
@@ -14603,6 +14631,10 @@ function TaskDueDate({ task, onUpdate, completed = false }) {
             autoFocus: true,
             onChange: (event) => setDraft(event.target.value),
             onKeyDown: (event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.form.requestSubmit();
+              }
               if (event.key === 'Escape') setDraft(null);
             },
             style: { ...buttonStyle, color: C.tx, padding: '3px 5px', colorScheme: 'dark' },
@@ -14649,6 +14681,7 @@ function CollectTaskRow({
   onDelete,
   onSkipRoutine,
   onUpdateTaskDueDate,
+  dueDateCompleted,
   onRenameTask,
   batchChecked,
   onBatchSelect,
@@ -14815,7 +14848,11 @@ function CollectTaskRow({
             },
             item.text
           ),
-      !isEditing && React.createElement(TaskDueDate, { task: item, onUpdate: onUpdateTaskDueDate }),
+      !isEditing && React.createElement(TaskDueDate, {
+        task: item,
+        onUpdate: onUpdateTaskDueDate,
+        completed: dueDateCompleted,
+      }),
       item.carried &&
         !isEditing &&
         (function () {
@@ -15329,6 +15366,7 @@ function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename,
         { style: { fontSize: 10, color: isComplete ? C.gr : C.mu } },
         completed + ' of ' + total + ' complete' + (deferredCount ? ' · ' + deferredCount + ' deferred' : '')
       ),
+      React.createElement(PastDueBadge, { count: group.pastDue }),
       !selectingTasks && React.createElement(
         'button',
         { type: 'button', onClick: () => { setExpanded(true); onAdd(); }, style: control },
@@ -15536,6 +15574,10 @@ function CollectTab({
   const completedItems = workItems.filter((item) => doneSet.has(String(item.id)));
   const activeItems = openItems.filter((item) => !isDeferred(item)).sort(compareTodoTasks);
   const visibleGroupIds = new Set(taskGroups.map((group) => group.id));
+  const completedSubtaskIds = new Set(taskGroups.flatMap((group) => group.completedSubtaskIds));
+  const today = localISO();
+  const pastDueCount = taskGroups.reduce((count, group) => count + group.pastDue, 0) +
+    openItems.filter((item) => !visibleGroupIds.has(item.taskGroupId) && isTaskPastDue(item.dueDate, today)).length;
   const completedGroups = taskGroups.filter(({ completed, total }) => total > 0 && completed === total);
   const completedGroupIds = new Set(completedGroups.map((group) => group.id));
   const standalone = activeItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
@@ -15547,11 +15589,10 @@ function CollectTab({
     { title: 'New – Assign Priority', needsPriority: true, rows: openRows.filter(({ item }) => !item.priority) },
     { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ item }) => item.priority) },
   ];
-  const todayForBatch = localISO();
-  const nextBatchDay = new Date((ds > todayForBatch ? ds : todayForBatch) + 'T12:00:00');
+  const nextBatchDay = new Date((ds > today ? ds : today) + 'T12:00:00');
   nextBatchDay.setDate(nextBatchDay.getDate() + 1);
   const defaultBatchDate = localISO(nextBatchDay);
-  const minBatchDate = ds < todayForBatch ? todayForBatch : defaultBatchDate;
+  const minBatchDate = ds < today ? today : defaultBatchDate;
   const batchDateValid = batch && isPlannerDate(batch.date) && batch.date >= minBatchDate;
   const batchControlStyle = {
     font: 'inherit',
@@ -15775,6 +15816,7 @@ function CollectTab({
       item, editId, setEditId, editDraft, setEditDraft, done: doneIds, onToggleDone: toggle,
       deferred, onUpdateDeferred, deferDates, setDeferDates, tasks, onUpdateTasks,
       onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onRenameTask,
+      dueDateCompleted: completedSubtaskIds.has(item.subtaskId),
       batchChecked: batch?.selected.has(String(item.id)),
       batchAction: isGrouping ? 'grouping' : 'defer',
       onBatchSelect: batch && canSelectForBatch(item) ? selectForBatch : null,
@@ -16179,7 +16221,12 @@ function CollectTab({
               gap: 8,
             },
           },
-          React.createElement('span', null, 'TASKS - ' + completedItems.length + '/' + workItems.length + ' DONE'),
+          React.createElement(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            React.createElement('span', null, 'TASKS - ' + completedItems.length + '/' + workItems.length + ' DONE'),
+            React.createElement(PastDueBadge, { count: pastDueCount })
+          ),
           activeItems.length > 0 && !batch &&
             React.createElement(
               'div',
@@ -16357,7 +16404,11 @@ function CollectTab({
                         { style: { fontFamily: MO, fontSize: 12, color: C.mu, flex: 1, minWidth: 100 } },
                         item.text
                       ),
-                      React.createElement(TaskDueDate, { task: item, onUpdate: onUpdateTaskDueDate }),
+                      React.createElement(TaskDueDate, {
+                        task: item,
+                        onUpdate: onUpdateTaskDueDate,
+                        completed: completedSubtaskIds.has(item.subtaskId),
+                      }),
                       /*#__PURE__*/ React.createElement(
                         'span',
                         {
@@ -60378,8 +60429,8 @@ function linkedPlannerTaskKeys(linked, date, id) {
   return related;
 }
 
-/** Builds the main-task summaries visible on a day and counts each course once across its copies. */
-function plannerTaskGroupsForDate(state, date) {
+/** Counts completed and past-due subtasks once across all copies of each visible group. */
+function plannerTaskGroupsForDate(state, date, today) {
   const byGroup = new Map();
   for (const [key, tasks] of Object.entries(state)) {
     if (!key.startsWith('tasks-') || !Array.isArray(tasks)) continue;
@@ -60397,14 +60448,24 @@ function plannerTaskGroupsForDate(state, date) {
         group.parent = task;
         group.parentDay = day;
       } else if (task.subtaskId) {
-        group.members.set(task.subtaskId, group.members.get(task.subtaskId) || done.has(String(task.id)));
+        const previous = group.members.get(task.subtaskId);
+        const mostRecent = !previous || day > previous.day;
+        group.members.set(task.subtaskId, {
+          day: mostRecent ? day : previous.day,
+          dueDate: mostRecent ? task.dueDate : previous.dueDate,
+          completed: previous?.completed || done.has(String(task.id)),
+        });
       }
     }
   }
   return [...byGroup.values()].filter((group) => group.visible && group.parent).map((group) => {
-    const completed = [...group.members.values()].filter(Boolean).length;
-    const total = group.members.size;
-    return { id: group.id, parent: group.parent, parentDay: group.parentDay, completed, total };
+    const members = [...group.members.values()];
+    const completedSubtaskIds = [...group.members].filter(([, member]) => member.completed).map(([id]) => id);
+    const pastDue = members.filter((member) => !member.completed && isTaskPastDue(member.dueDate, today)).length;
+    return {
+      id: group.id, parent: group.parent, parentDay: group.parentDay,
+      completed: completedSubtaskIds.length, completedSubtaskIds, total: members.length, pastDue,
+    };
   });
 }
 
@@ -62989,7 +63050,7 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
                   tasks: dayTasks,
-                  taskGroups: plannerTaskGroupsForDate(sd, ds),
+                  taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   onAssignSubtask: (parentDay, parentId, childId, title) => {
                     const newChild = title ? { id: nid(), text: title, priority: null, source: 'dump' } : null;
                     const groupId = nid(), subtaskId = nid();
