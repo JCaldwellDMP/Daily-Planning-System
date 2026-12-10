@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-zlbfttAkxKa7GVA1wD31zifC5ofwGhxhBTjUEGcoPsM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-hoj4GoDbSsDK3R6T0i/SSKkaevmIg9Bzwhp3qo8L470='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.9.5';
+const DPS_VERSION = 'v34.9.6';
 const DPS_CHANGELOG = [
+  {
+    v: '34.9.6',
+    d: '2026-12-10',
+    items: [
+      'Batch Defer moves selected To-Do tasks to one date, with a shortcut to select all open tasks under a label.',
+      'Renaming a linked task in To-Do or the Schedule block editor updates it in both views.',
+      'The Next Meeting In card prefixes both titles with their start times and removes duplicate times from the display.',
+    ],
+  },
   {
     v: '34.9.5',
     d: '2026-12-09',
@@ -14627,6 +14636,9 @@ function CollectTaskRow({
   onDelete,
   onSkipRoutine,
   onUpdateTaskDueDate,
+  onRenameTask,
+  batchChecked,
+  onBatchSelect,
 }) {
   var TODAY = localISO();
   var isDone = done.indexOf(String(item.id)) !== -1;
@@ -14639,12 +14651,7 @@ function CollectTaskRow({
   var [notesVal, setNotesVal] = useState(item.notes || '');
   var hasNotes = !!(item.notes && item.notes.trim());
   var commitEdit = function () {
-    if (editDraft.trim())
-      onUpdateTasks(
-        tasks.map(function (i) {
-          return i.id === item.id ? Object.assign({}, i, { text: editDraft.trim() }) : i;
-        })
-      );
+    if (editDraft.trim()) onRenameTask(item.id, editDraft.trim());
     setEditId(null);
     setEditDraft('');
   };
@@ -14672,6 +14679,14 @@ function CollectTaskRow({
           flexWrap: 'wrap',
         },
       },
+      onBatchSelect &&
+        React.createElement('input', {
+          type: 'checkbox',
+          checked: batchChecked,
+          'aria-label': 'Select ' + item.text + ' for batch defer',
+          onChange: (event) => onBatchSelect(item.id, event.target.checked),
+          style: { accentColor: C.bl, flexShrink: 0, cursor: 'pointer' },
+        }),
       /*#__PURE__*/ React.createElement(
         'button',
         {
@@ -15242,9 +15257,11 @@ function CollectTab({
   deferred = {},
   onUpdateTasks,
   onUpdateTaskDueDate,
+  onRenameTask,
   onUpdateDone,
   onUpdateDismissed,
   onUpdateDeferred,
+  onBatchDefer,
   onRejectCarry,
   onResetCarry,
   tours = [],
@@ -15268,6 +15285,8 @@ function CollectTab({
   const [source, setSource] = useState('dump');
   const [editId, setEditId] = useState(null);
   const [deferDates, setDeferDates] = useState({});
+  const [batch, setBatch] = useState(null);
+  useEffect(() => setBatch(null), [ds]);
   const [showTourModal, setShowTourModal] = useState(false);
   const [editingTour, setEditingTour] = useState(null);
   const [editingRoutine, setEditingRoutine] = useState(null); // null=closed, false=new, obj=edit
@@ -15410,6 +15429,30 @@ function CollectTab({
     { title: 'New – Assign Priority', needsPriority: true, items: activeItems.filter((item) => !item.priority) },
     { title: 'Prioritized', needsPriority: false, items: activeItems.filter((item) => item.priority) },
   ];
+  const selectedForBatch = batch ? activeItems.filter(({ id }) => batch.selected.has(String(id))) : [];
+  const todayForBatch = localISO();
+  const nextBatchDay = new Date((ds > todayForBatch ? ds : todayForBatch) + 'T12:00:00');
+  nextBatchDay.setDate(nextBatchDay.getDate() + 1);
+  const defaultBatchDate = localISO(nextBatchDay);
+  const minBatchDate = ds < todayForBatch ? todayForBatch : defaultBatchDate;
+  const batchDateValid = batch && isPlannerDate(batch.date) && batch.date >= minBatchDate;
+  const batchControlStyle = {
+    font: 'inherit',
+    fontSize: 11,
+    background: C.ca,
+    color: C.tx,
+    border: '1px solid ' + C.bo,
+    borderRadius: 5,
+    padding: '4px 7px',
+    colorScheme: 'dark',
+  };
+  const selectForBatch = (id, checked) => setBatch((current) => {
+    if (!current) return current;
+    const selected = new Set(current.selected);
+    if (checked) selected.add(String(id));
+    else selected.delete(String(id));
+    return { ...current, selected };
+  });
   const toggle = function (id) {
     onUpdateDone(
       doneSet.has(String(id))
@@ -15470,6 +15513,17 @@ function CollectTab({
   const tagEntries = Object.entries(tagCounts).sort(function (a, b) {
     return b[1] - a[1];
   });
+  const selectBatchLabel = (label) => setBatch((current) => {
+    if (!current || !label) return current;
+    const ids = activeItems.filter((item) => item.text.match(tagRe)?.[1].trim() === label).map(({ id }) => String(id));
+    return { ...current, selected: new Set([...current.selected, ...ids]) };
+  });
+  const applyBatch = (event) => {
+    event.preventDefault();
+    if (!batchDateValid || !selectedForBatch.length) return;
+    onBatchDefer(selectedForBatch.map(({ id }) => String(id)), batch.date);
+    setBatch(null);
+  };
   const addTask = function () {
     if (!brainInp.trim() || (dueDate && !isPlannerDate(dueDate))) return;
     const newTask = { id: nid(), text: brainInp.trim(), priority: null, source };
@@ -15869,14 +15923,91 @@ function CollectTab({
               marginBottom: 8,
               paddingBottom: 5,
               borderBottom: '1px solid ' + C.bo,
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              gap: 8,
             },
           },
-          'TASKS - ',
-          completedItems.length,
-          '/',
-          tasks.length,
-          ' DONE'
+          React.createElement('span', null, 'TASKS - ' + completedItems.length + '/' + tasks.length + ' DONE'),
+          activeItems.length > 0 && !batch &&
+            React.createElement(
+              'button',
+              {
+                type: 'button',
+                onClick: () => setBatch({ date: defaultBatchDate, selected: new Set() }),
+                style: { ...batchControlStyle, cursor: 'pointer' },
+              },
+              'Batch Defer'
+            )
         ),
+        batch &&
+          React.createElement(
+            'form',
+            {
+              'aria-label': 'Batch Defer',
+              onSubmit: applyBatch,
+              style: {
+                display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8, padding: 8,
+                fontSize: 11, background: C.su, border: '1px solid ' + C.bo, borderRadius: 5,
+              },
+            },
+            tagEntries.length > 0 &&
+              React.createElement(
+                'select',
+                {
+                  'aria-label': 'Select tasks by label',
+                  value: '',
+                  onChange: (event) => selectBatchLabel(event.target.value),
+                  style: batchControlStyle,
+                },
+                React.createElement('option', { value: '' }, 'Select by label'),
+                tagEntries.map(([label]) => React.createElement('option', { key: label, value: label }, label))
+              ),
+            React.createElement(
+              'label',
+              { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+              'Defer until',
+              React.createElement('input', {
+                type: 'date',
+                required: true,
+                min: minBatchDate,
+                value: batch.date,
+                onChange: (event) => {
+                  const date = event.target.value;
+                  setBatch((current) => current && { ...current, date });
+                },
+                style: batchControlStyle,
+              })
+            ),
+            React.createElement(
+              'button',
+              {
+                type: 'submit',
+                disabled: !batchDateValid || !selectedForBatch.length,
+                style: {
+                  ...batchControlStyle,
+                  color: batchDateValid && selectedForBatch.length ? C.bl : C.mu,
+                },
+              },
+              'Defer ' + selectedForBatch.length + ' selected'
+            ),
+            selectedForBatch.length > 0 && React.createElement(
+              'button',
+              {
+                type: 'button',
+                onClick: () => setBatch((current) => current && { ...current, selected: new Set() }),
+                style: batchControlStyle,
+              },
+              'Clear selection'
+            ),
+            React.createElement(
+              'button',
+              { type: 'button', onClick: () => setBatch(null), style: batchControlStyle },
+              'Cancel'
+            )
+          ),
         tasks.length === 0
           ? /*#__PURE__*/ React.createElement(
               'div',
@@ -15937,6 +16068,9 @@ function CollectTab({
                       onDelete: delTask,
                       onSkipRoutine,
                       onUpdateTaskDueDate,
+                      onRenameTask,
+                      batchChecked: batch?.selected.has(String(item.id)),
+                      onBatchSelect: batch ? selectForBatch : null,
                     })
                   )
                 )
@@ -16179,7 +16313,12 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
   const nextSlot = ALL_TIME_SLOTS[slotIdx + 1] || slot;
   const [startSlot, setStartSlot] = useState(slot);
   const [endSlot, setEndSlot] = useState(nextSlot);
-  const [items, setItems] = useState(() => slotArr(timeBlocks[slot]));
+  const [items, setItems] = useState(() =>
+    slotArr(timeBlocks[slot]).map((entry) => {
+      const item = typeof entry === 'string' ? { text: entry } : entry;
+      return { item, text: item.text || '' };
+    })
+  );
   const [custom, setCustom] = useState('');
   const [selTaskId, setSelTaskId] = useState(null);
   const [flashId, setFlashId] = useState(null);
@@ -16192,7 +16331,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     const t = nz(text, custom).trim(),
       id = nz(itemId, selTaskId);
     if (!t) return;
-    setItems((p) => [...p, { text: t, itemId: id }]);
+    setItems((p) => [...p, { item: { text: t, itemId: id }, text: t }]);
     setCustom('');
     setSelTaskId(null);
   };
@@ -16212,17 +16351,32 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     addItem(task.text, task.id);
   };
   const removeItem = (idx) => setItems((p) => p.filter((_, i) => i !== idx));
+  const editItemTitle = (index, text) => setItems((current) => {
+    const { itemId } = current[index].item;
+    return current.map((draft, position) =>
+      position === index || (isTaskId(itemId) && String(itemId) === String(draft.item.itemId))
+        ? { ...draft, text }
+        : draft
+    );
+  });
+  const canSave = items.every(({ text }) => text.trim());
   const save = () => {
+    if (!canSave) return;
     const si = ALL_TIME_SLOTS.indexOf(startSlot),
       ei = ALL_TIME_SLOTS.indexOf(endSlot);
-    const nb = { ...timeBlocks },
-      val = items.length > 0 ? items : undefined;
+    const nb = { ...timeBlocks };
+    const renames = new Map();
+    const val = items.length ? items.map(({ item, text }) => {
+      const title = text.trim();
+      if (isTaskId(item.itemId) && title !== item.text) renames.set(String(item.itemId), title);
+      return { ...item, text: title };
+    }) : undefined;
     if (si >= 0 && ei > si) {
       for (let i = si; i < ei; i++) nb[ALL_TIME_SLOTS[i]] = val;
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = val;
     }
-    onSave(nb);
+    onSave(nb, renames);
     onClose();
   };
   const clearAll = () => {
@@ -16374,7 +16528,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
             { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 6 } },
             'IN THIS BLOCK'
           ),
-          items.map((item, i) =>
+          items.map(({ text }, i) =>
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -16390,11 +16544,14 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
                   marginBottom: 4,
                 },
               },
-              /*#__PURE__*/ React.createElement(
-                'span',
-                { style: { fontFamily: MO, fontSize: 11, color: C.tx, flex: 1, lineHeight: 1.4 } },
-                item.text
-              ),
+              React.createElement('input', {
+                type: 'text',
+                'aria-label': items.length === 1 ? 'Block title' : 'Block title ' + (i + 1),
+                placeholder: 'Block title',
+                value: text,
+                onChange: (event) => editItemTitle(i, event.target.value),
+                style: { ...inpStyle, flex: 1, minWidth: 0, fontSize: 11, padding: '4px 6px' },
+              }),
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
@@ -16619,6 +16776,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
         /*#__PURE__*/ React.createElement(
           'button',
           {
+            disabled: !canSave,
             onClick: (e) => {
               flash(e);
               save();
@@ -59870,6 +60028,20 @@ function unfinishedCarrySources(state, date) {
   );
 }
 
+/** Applies a batch to tasks that are still open on the selected day. */
+function deferOpenTasks(state, date, ids, targetDate, today) {
+  if (!isPlannerDate(targetDate) || targetDate <= date || targetDate < today) return state;
+  const key = 'deferred-' + date;
+  const deferred = state[key] || {};
+  const done = new Set((state['done-' + date] || []).map(String));
+  const selected = new Set(ids.map(String));
+  const additions = (state['tasks-' + date] || [])
+    .map(({ id }) => String(id))
+    .filter((id) => selected.has(id) && !done.has(id) && !Object.hasOwn(deferred, id));
+  if (!additions.length) return state;
+  return { ...state, [key]: { ...deferred, ...Object.fromEntries(additions.map((id) => [id, targetDate])) } };
+}
+
 const plannerTaskKey = (date, id) => date + ':' + String(id);
 
 /** Returns the recorded source identities for carryovers and deferred copies. */
@@ -59929,12 +60101,9 @@ function removeCompletedCarryovers(state) {
   return next;
 }
 
-/** Changes the deadline for a task and its linked copies, regardless of which date is open. */
-function setPlannerTaskDueDate(state, date, id, value) {
-  if (value !== '' && !isPlannerDate(value)) return state;
-  const deadline = value || null;
+/** Resolves the source, carryovers, and deferred copies of a task by date and ID. */
+function linkedPlannerTaskKeys(lists, date, id) {
   const linked = new Map();
-  const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
   const connect = (from, to) => {
     if (!linked.has(from)) linked.set(from, []);
     linked.get(from).push(to);
@@ -59954,6 +60123,15 @@ function setPlannerTaskDueDate(state, date, id, value) {
   for (const identity of related) {
     for (const neighbor of linked.get(identity) || []) related.add(neighbor);
   }
+  return related;
+}
+
+/** Changes the deadline for a task and its linked copies, regardless of which date is open. */
+function setPlannerTaskDueDate(state, date, id, value) {
+  if (value !== '' && !isPlannerDate(value)) return state;
+  const deadline = value || null;
+  const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
+  const related = linkedPlannerTaskKeys(lists, date, id);
   let next = state;
   for (const [key, tasks] of lists) {
     const day = key.slice(6);
@@ -59968,6 +60146,90 @@ function setPlannerTaskDueDate(state, date, id, value) {
     next[key] = updated;
   }
   return next;
+}
+
+/** Resolves a schedule block to its task, including blocks scheduled on a different date. */
+function scheduledTaskDate(state, date, id) {
+  const hasTask = (tasks) => Array.isArray(tasks) && tasks.some((task) => String(task?.id) === String(id));
+  if (hasTask(state['tasks-' + date])) return date;
+  const candidates = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && hasTask(tasks));
+  return candidates.length === 1 ? candidates[0][0].slice(6) : null;
+}
+
+/** Renames tasks and linked schedule entries together, preserving dates, IDs, and task details. */
+function renamePlannerTask(state, date, id, newTitle) {
+  const title = newTitle.trim();
+  if (!title) return state;
+  const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
+  const related = linkedPlannerTaskKeys(lists, date, id);
+  const taskDates = new Map();
+  let next = state;
+  for (const [key, tasks] of lists) {
+    const day = key.slice(6);
+    let changed = false;
+    const updated = tasks.map((task) => {
+      if (!task || !isTaskId(task.id)) return task;
+      const taskId = String(task.id);
+      taskDates.set(taskId, taskDates.has(taskId) ? null : day);
+      if (!related.has(plannerTaskKey(day, taskId)) || task.text === title) return task;
+      changed = true;
+      return { ...task, text: title };
+    });
+    if (!changed) continue;
+    if (next === state) next = { ...state };
+    next[key] = updated;
+  }
+  for (const [key, slots] of Object.entries(state)) {
+    if (!key.startsWith('time-') || !isRecord(slots)) continue;
+    const day = key.slice(5);
+    let changedSlots = null;
+    for (const [slot, contents] of Object.entries(slots)) {
+      let changed = false;
+      const updated = slotArr(contents).map((item) => {
+        if (!isTaskId(item.itemId) || item.text === title) return item;
+        const taskDay = taskDates.get(String(item.itemId));
+        if (
+          !related.has(plannerTaskKey(day, item.itemId)) &&
+          !(taskDay && related.has(plannerTaskKey(taskDay, item.itemId)))
+        ) return item;
+        changed = true;
+        return { ...item, text: title };
+      });
+      if (changed) {
+        changedSlots ??= { ...slots };
+        changedSlots[slot] = updated;
+      }
+    }
+    if (!changedSlots) continue;
+    if (next === state) next = { ...state };
+    next[key] = changedSlots;
+  }
+  return next;
+}
+
+/** Formats the countdown's start time once, without changing the saved title. */
+function formatMeetingCountdownTitle(event) {
+  const start = event.startMin;
+  const hour = Math.floor(start / 60);
+  const minute = start % 60;
+  const stamp = fmtTime(hour + ':' + minute).replace(' ', '').toLowerCase();
+  const isStartTime = (raw) => {
+    const [, h, m, period] = raw.match(/^(\d{1,2}):([0-5]\d)\s*(am|pm)?$/i) || [];
+    if (Number(m) !== minute) return false;
+    const value = Number(h);
+    if (period) {
+      return value >= 1 && value <= 12 && value % 12 + (period.toLowerCase() === 'pm' ? 12 : 0) === hour;
+    }
+    return value === hour || value === (hour % 12 || 12);
+  };
+  const removeDuplicate = (match, time) => isStartTime(time) ? '' : match;
+  let title = event.displayName.trim()
+    .replace(/^\((\d{1,2}:[0-5]\d\s*(?:am|pm)?)\)\s*/i, removeDuplicate)
+    .replace(/\s*\((\d{1,2}:[0-5]\d\s*(?:am|pm)?)\)$/i, removeDuplicate);
+  if (event.timeOverride !== null) {
+    title = title.replace(/^(\d{1,2}:[0-5]\d\s*(?:am|pm)?)(?=\s|$)\s*/i, removeDuplicate);
+  }
+  return '(' + stamp + ')' + (title.trim() ? ' ' + title.trim() : '');
 }
 
 /**
@@ -60981,13 +61243,16 @@ function DailyPlanner({ onClearSampleSession }) {
     return taskId;
   }, []);
   const updateTaskText = useCallback((taskId, targetDate, newText) => {
-    setSd((p) => ({
-      ...p,
-      ['tasks-' + targetDate]: (p['tasks-' + targetDate] || []).map((t) =>
-        String(t.id) === String(taskId) ? { ...t, text: newText } : t
-      ),
-    }));
+    setSd((p) => renamePlannerTask(p, targetDate, taskId, newText));
   }, []);
+  const updateSchedule = (blocks, renames) => setSd((p) => {
+    let next = { ...p, ['time-' + ds]: blocks };
+    for (const [id, title] of renames || []) {
+      const date = scheduledTaskDate(next, ds, id);
+      if (date) next = renamePlannerTask(next, date, id, title);
+    }
+    return next;
+  });
   const deleteTaskFromDate = useCallback((taskId, targetDate) => {
     setSd((p) => ({
       ...p,
@@ -61697,7 +61962,7 @@ function DailyPlanner({ onClearSampleSession }) {
               /*#__PURE__*/ React.createElement(
                 'div',
                 { style: { ...meetingNameStyle, marginTop: 2 } },
-                nextEvent.displayName
+                formatMeetingCountdownTitle(nextEvent)
               ),
             /*#__PURE__*/ React.createElement(
               'div',
@@ -61740,8 +62005,12 @@ function DailyPlanner({ onClearSampleSession }) {
                 },
                 apptCd2 !== null ? apptCd2 : '—'
               ),
-              nextEvent2?.displayName &&
-                React.createElement('span', { style: { ...meetingNameStyle, minWidth: 0 } }, nextEvent2.displayName)
+              nextEvent2 &&
+                React.createElement(
+                  'span',
+                  { style: { ...meetingNameStyle, minWidth: 0 } },
+                  formatMeetingCountdownTitle(nextEvent2)
+                )
             ),
             /*#__PURE__*/ React.createElement(
               'button',
@@ -62352,10 +62621,12 @@ function DailyPlanner({ onClearSampleSession }) {
                   lastSum: lastSum,
                   deferred: deferred,
                   onUpdateTasks: (v) => upd('tasks', v),
+                  onRenameTask: (id, title) => updateTaskText(id, ds, title),
                   onUpdateTaskDueDate: (id, value) => setSd((p) => setPlannerTaskDueDate(p, ds, id, value)),
                   onUpdateDone: (v) => upd('done', v),
                   onUpdateDismissed: (v) => upd('dismissed', v),
                   onUpdateDeferred: (v) => upd('deferred', v),
+                  onBatchDefer: (ids, target) => setSd((p) => deferOpenTasks(p, ds, ids, target, TODAY)),
                   onRejectCarry: (srcId, srcDate) =>
                     setSd((p) => {
                       var next = {
@@ -62398,7 +62669,7 @@ function DailyPlanner({ onClearSampleSession }) {
                     setBlockDefaults(arr);
                     saveBlockDefaults(arr);
                   },
-                  onUpdateTime: (v) => upd('time', v),
+                  onUpdateTime: updateSchedule,
                   isCompact: isCompact,
                   date: ds,
                   features: features,
