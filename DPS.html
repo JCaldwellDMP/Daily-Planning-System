@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-zFbNj3mQFOWhqDS0tok3Fzg53jJEzcBOwsN+nPJj2EY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-H1wQz/rlJnknPkHyYFSG9QYE0VmA+XnDpuM4ZZyAOtI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.11.1';
+const DPS_VERSION = 'v34.11.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.11.2',
+    d: '2026-12-11',
+    items: ['Today’s Digest opens with first names and last initials. Use aliases is available for a more private copy.'],
+  },
   {
     v: '34.11.1',
     d: '2026-12-11',
@@ -61428,10 +61433,10 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
 
 /** Keeps editable previews for both name settings and copies only the selected preview. */
 function TodayDigestModal({ previews, onClose }) {
-  const [includeShortNames, setIncludeShortNames] = useState(false);
+  const [useAliases, setUseAliases] = useState(false);
   const [drafts, setDrafts] = useState(previews);
   const [status, setStatus] = useState('');
-  const mode = includeShortNames ? 'withShortNames' : 'withAliases';
+  const mode = useAliases ? 'withAliases' : 'withShortNames';
   const draft = drafts[mode];
   const copy = async () => {
     try {
@@ -61456,13 +61461,14 @@ function TodayDigestModal({ previews, onClose }) {
       React.createElement(
         'label', { style: { display: 'flex', alignItems: 'center', gap: 6, margin: '10px 0 4px', fontSize: 12 } },
         React.createElement('input', {
-          type: 'checkbox', checked: includeShortNames, style: { accentColor: C.or },
-          onChange: (event) => { setIncludeShortNames(event.target.checked); setStatus(''); },
+          type: 'checkbox', checked: useAliases, style: { accentColor: C.or },
+          onChange: (event) => { setUseAliases(event.target.checked); setStatus(''); },
         }),
-        'Use first name and last initial'
+        'Use aliases'
       ),
       React.createElement('p', { style: { color: C.mu, fontSize: 11, margin: '4px 0 9px' } },
-        'Review and edit the preview before copying into DOT.'),
+        useAliases ? 'Review task notes before copying into DOT.'
+          : 'DPS shortens names it recognizes to first name and last initial. Review task notes before copying into DOT.'),
       React.createElement('textarea', {
         'aria-label': 'Digest preview', value: draft, autoFocus: true, spellCheck: false,
         onChange: (event) => {
