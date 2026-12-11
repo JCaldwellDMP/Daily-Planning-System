@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-FXFqeDzPv6ZRAbg9ojkiXTepMh0bhLnGtWWGTbxOlg8='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-kGtbEyF+l6urr9Jj1DmUJ9874Zsnt6jk7gmHQASCAak='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,20 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.10.4';
+const DPS_VERSION = 'v34.11.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.11.0',
+    d: '2026-12-11',
+    items: [
+      'Added Snapshot before To-Do with today’s priorities, schedule, training, and the next 14 days of upcoming work.',
+      'Today’s Digest previews and copies an editable planning snapshot with task notes, graduation steps, and all open department trainings.',
+      'Expanded the Schedule Block Editor to show more tasks at once and kept Save visible while scrolling.',
+      'Press Enter to save and close task notes, or Shift+Enter to add a line.',
+      'The Schedule grid and blocks use neutral dark backgrounds throughout the day.',
+      'To-Do flags active carry-forward copies that share a recorded source and lets you review them side by side.',
+    ],
+  },
   {
     v: '34.10.4',
     d: '2026-12-10',
@@ -14586,6 +14598,26 @@ function isTaskPastDue(dueDate, today) {
   return isPlannerDate(dueDate) && dueDate < today;
 }
 
+/** Saves through the note field’s existing blur handler before closing the editor. */
+function closeTaskNotesOnEnter(event, setShowNotes) {
+  if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+  event.preventDefault();
+  event.currentTarget.blur();
+  setShowNotes(false);
+}
+
+/** Lists the tasks counted by the Past Due filter in To-Do and Snapshot. */
+function plannerPastDueRows(openItems, taskGroups, day, today) {
+  const groupIds = new Set(taskGroups.map((group) => group.id));
+  return [
+    ...openItems.filter((item) => !groupIds.has(item.taskGroupId) && isTaskPastDue(item.dueDate, today))
+      .map((item) => ({ item, day })),
+    ...taskGroups.flatMap((group) =>
+      group.pastDueMembers.map(({ item, day }) => ({ item, day, parent: group.parent }))
+    ),
+  ];
+}
+
 /** Shows an overdue count and optionally toggles the To-Do filter. */
 function PastDueBadge({ count, active = false, onToggle }) {
   if (!count && !active) return null;
@@ -15122,7 +15154,10 @@ function CollectTaskRow({
             setNotesVal(e.target.value);
           },
           onBlur: commitNotes,
+          onKeyDown: (event) => closeTaskNotesOnEnter(event, setShowNotes),
+          autoFocus: true,
           placeholder: 'Task notes...',
+          title: 'Enter saves · Shift+Enter adds a line',
           rows: 3,
           style: {
             fontFamily: MO,
@@ -15414,10 +15449,59 @@ function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename,
   );
 }
 
+/** Shows dated copies and all their notes so the user can compare them before editing To-Do. */
+function CarryForwardReview({ groups, onClose }) {
+  return React.createElement(
+    Modal, { onClose, width: 780 },
+    React.createElement(
+      'section',
+      {
+        role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'dps-carry-review-title',
+        onKeyDown: (event) => { if (event.key === 'Escape') onClose(); },
+        style: { padding: 16 },
+      },
+      React.createElement(
+        'div',
+        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 } },
+        React.createElement('h2', { id: 'dps-carry-review-title', style: { margin: 0, fontSize: 18 } }, 'Review carry-forward copies'),
+        React.createElement('button', { type: 'button', autoFocus: true, onClick: onClose, style: snapshotButtonStyle }, 'Close')
+      ),
+      groups.map(({ source, sourceDate, copies }) => React.createElement(
+        'div', { key: source, style: { borderTop: '1px solid ' + C.bo, padding: '10px 0' } },
+        React.createElement('h3', { style: { color: C.yl, fontSize: 12, margin: '0 0 8px' } },
+          'Shared source · ' + inputFmt(sourceDate)),
+        React.createElement(
+          'div',
+          { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 8 } },
+          copies.map(({ task, sourceDates }) => React.createElement(
+            'article',
+            {
+              key: task.id,
+              style: { minWidth: 0, background: C.ca, border: '1px solid ' + C.bo, borderRadius: 6, padding: 10 },
+            },
+            React.createElement('h4', { style: { color: C.tx, fontSize: 12, margin: '0 0 5px', overflowWrap: 'anywhere' } }, task.text),
+            React.createElement('div', { style: { color: C.mu, fontSize: 11, lineHeight: 1.5 } },
+              isPlannerDate(task.dueDate) ? 'Due ' + inputFmt(task.dueDate) : 'No due date',
+              task.priority && ' · ' + task.priority),
+            React.createElement('div', { style: { color: C.mu, fontSize: 11, lineHeight: 1.5 } },
+              'From ' + sourceDates.map(inputFmt).join(', ')),
+            React.createElement('div', {
+              style: { color: C.tx, fontSize: 11, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 6 },
+            }, typeof task.notes === 'string' && task.notes.trim() ? task.notes : 'No notes')
+          ))
+        )
+      ))
+    )
+  );
+}
+
 /** Collects tasks for the selected day and manages their priority, deferral, and group controls. */
 function CollectTab({
   tasks,
   taskGroups = [],
+  getCarryForwardCopies,
+  pastDueOnly,
+  onTogglePastDue,
   onAssignSubtask,
   onGroupTasks,
   onDetachSubtask,
@@ -15460,12 +15544,12 @@ function CollectTab({
   const [deferDates, setDeferDates] = useState({});
   const [batch, setBatch] = useState(null);
   const [subtaskEditor, setSubtaskEditor] = useState(null);
-  const [pastDueOnly, setPastDueOnly] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
+  const [showCarryReview, setShowCarryReview] = useState(false);
   useEffect(() => {
     setBatch(null);
     setSubtaskEditor(null);
-    setPastDueOnly(false);
+    setShowCarryReview(false);
   }, [ds]);
   const [showTourModal, setShowTourModal] = useState(false);
   const [editingTour, setEditingTour] = useState(null);
@@ -15609,15 +15693,13 @@ function CollectTab({
   const activeItems = openItems.filter((item) => !isDeferred(item)).sort(compareTodoTasks);
   const visibleGroupIds = new Set(taskGroups.map((group) => group.id));
   const completedSubtaskIds = new Set(taskGroups.flatMap((group) => group.completedSubtaskIds));
+  const dismissedIds = new Set((dismissed || []).map(String));
+  const carryCopyGroups = getCarryForwardCopies(activeItems.filter((item) =>
+    !dismissedIds.has(String(item.id)) && !completedSubtaskIds.has(item.subtaskId)
+  ));
+  const carryCopyCount = carryCopyGroups.reduce((count, group) => count + group.copies.length, 0);
   const today = localISO();
-  const pastDueRows = [
-    ...openItems
-      .filter((item) => !visibleGroupIds.has(item.taskGroupId) && isTaskPastDue(item.dueDate, today))
-      .map((item) => ({ item, day: ds })),
-    ...taskGroups.flatMap((group) =>
-      group.pastDueMembers.map(({ item, day }) => ({ item, day, parent: group.parent }))
-    ),
-  ];
+  const pastDueRows = plannerPastDueRows(openItems, taskGroups, ds, today);
   const completedGroups = taskGroups.filter(({ completed, total }) => total > 0 && completed === total);
   const completedGroupIds = new Set(completedGroups.map((group) => group.id));
   const standalone = activeItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
@@ -16040,43 +16122,33 @@ function CollectTab({
           '\uD83C\uDFF7 Labels'
         )
     ),
-    tasks.filter(function (t) {
-      var dSet = new Set(done.map(String));
-      return !dSet.has(String(t.id));
-    }).length > 30 &&
-      /*#__PURE__*/ React.createElement(
+    carryCopyCount > 0 &&
+      React.createElement(
         'div',
         {
           style: {
             fontFamily: MO,
             fontSize: 11,
-            color: C.rd,
-            background: C.rd + '11',
-            border: '1px solid ' + C.rd + '44',
+            color: C.yl,
+            background: C.yl + '11',
+            border: '1px solid ' + C.yl + '44',
             borderRadius: 6,
-            padding: '8px 12px',
+            padding: '6px 10px',
             marginBottom: 10,
             display: 'flex',
             alignItems: 'center',
+            flexWrap: 'wrap',
             gap: 8,
           },
         },
-        /*#__PURE__*/ React.createElement('span', null, '\u26A0'),
-        /*#__PURE__*/ React.createElement(
-          'span',
-          null,
-          /*#__PURE__*/ React.createElement(
-            'strong',
-            null,
-            tasks.filter(function (t) {
-              var dSet = new Set(done.map(String));
-              return !dSet.has(String(t.id));
-            }).length,
-            ' undone tasks detected'
-          ),
-          ' \u2014 possible carry-forward duplication. Open Sync \u2192 Data Repair to clean.'
-        )
+        React.createElement('span', { role: 'status' }, carryCopyCount + ' tasks may be carry-forward copies.'),
+        React.createElement('button', {
+          type: 'button', onClick: () => setShowCarryReview(true),
+          style: { ...snapshotButtonStyle, color: C.yl, borderColor: C.yl + '55' },
+        }, 'Review copies')
       ),
+    showCarryReview && carryCopyCount > 0 &&
+      React.createElement(CarryForwardReview, { groups: carryCopyGroups, onClose: () => setShowCarryReview(false) }),
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -16354,7 +16426,7 @@ function CollectTab({
               onToggle: () => {
                 setBatch(null);
                 setSubtaskEditor(null);
-                setPastDueOnly(!pastDueOnly);
+                onTogglePastDue();
               },
             })
           ),
@@ -16863,13 +16935,19 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
   return /*#__PURE__*/ React.createElement(
     'div',
     {
+      role: 'region',
+      'aria-label': 'Block editor',
       onClick: (e) => e.stopPropagation(),
       style: {
         position: 'fixed',
         top: '50%',
-        right: 24,
+        right: 'clamp(12px, 2vw, 24px)',
         transform: 'translateY(-50%)',
-        width: 270,
+        width: 'min(480px, calc(100vw - 24px))',
+        maxHeight: 'calc(100dvh - 24px)',
+        boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
         background: '#1a1d26',
         border: '1px solid ' + C.or + '88',
         borderRadius: 10,
@@ -16887,6 +16965,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
           alignItems: 'center',
           padding: '12px 14px',
           borderBottom: '1px solid ' + C.bo,
+          flexShrink: 0,
         },
       },
       /*#__PURE__*/ React.createElement(
@@ -16912,7 +16991,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     ),
     /*#__PURE__*/ React.createElement(
       'div',
-      { style: { padding: 14, maxHeight: '80vh', overflowY: 'auto' } },
+      { style: { padding: 14, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' } },
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 } },
@@ -17023,11 +17102,13 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
           /*#__PURE__*/ React.createElement(
             'div',
             {
+              role: 'group',
+              'aria-label': 'Tasks available for this block',
               style: {
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 3,
-                maxHeight: 160,
+                maxHeight: 'min(50vh, 520px)',
                 overflowY: 'auto',
               },
             },
@@ -17207,52 +17288,52 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
             '+'
           )
         )
-      ),
+      )
+    ),
+    /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { display: 'flex', gap: 6, flexShrink: 0, padding: '10px 14px', borderTop: '1px solid ' + C.bo } },
       /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { display: 'flex', gap: 6 } },
+        'button',
+        {
+          disabled: !canSave,
+          onClick: (e) => {
+            flash(e);
+            save();
+          },
+          style: {
+            flex: 1,
+            fontFamily: MO,
+            fontSize: 12,
+            padding: '9px 0',
+            background: C.or,
+            color: '#000',
+            border: 'none',
+            borderRadius: 6,
+            cursor: 'pointer',
+            fontWeight: 'bold',
+          },
+        },
+        'Save'
+      ),
+      slotArr(timeBlocks[startSlot]).length > 0 &&
         /*#__PURE__*/ React.createElement(
           'button',
           {
-            disabled: !canSave,
-            onClick: (e) => {
-              flash(e);
-              save();
-            },
+            onClick: clearAll,
             style: {
-              flex: 1,
               fontFamily: MO,
-              fontSize: 12,
-              padding: '9px 0',
-              background: C.or,
-              color: '#000',
-              border: 'none',
+              fontSize: 11,
+              padding: '9px 10px',
+              background: '#2a1515',
+              color: C.rd,
+              border: '1px solid ' + C.rd + '44',
               borderRadius: 6,
               cursor: 'pointer',
-              fontWeight: 'bold',
             },
           },
-          'Save'
-        ),
-        slotArr(timeBlocks[startSlot]).length > 0 &&
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: clearAll,
-              style: {
-                fontFamily: MO,
-                fontSize: 11,
-                padding: '9px 10px',
-                background: '#2a1515',
-                color: C.rd,
-                border: '1px solid ' + C.rd + '44',
-                borderRadius: 6,
-                cursor: 'pointer',
-              },
-            },
-            'Clear All'
-          )
-      )
+          'Clear All'
+        )
     )
   );
 }
@@ -17955,25 +18036,6 @@ function ScheduleTab({
     });
     setOverlays(out);
   }, [timerLogs, timerDefs, showAfter5, showBefore8, timeBlocks]);
-  const slotZoneBg = (slot) => {
-    const m = slotToMin(slot);
-    if (m >= 480 && m < 540) return C.gr + '10';
-    if (m >= 540 && m < 660) return C.rd + '0e';
-    if (m >= 660 && m < 690) return C.or + '0e';
-    if (m >= 690 && m < 810) return C.rd + '10';
-    if (m >= 810 && m < 900) return C.rd + '0e';
-    if (m >= 900 && m < 930) return C.or + '0e';
-    if (m >= 930 && m < 1020) return C.bl + '0e';
-    if (m >= 1020) return C.mu + '10';
-    return 'transparent';
-  };
-  const slotContentBg = (slot) => {
-    const m = slotToMin(slot);
-    if (m >= 480 && m < 570) return '#0d1f0d';
-    if (m >= 570 && m < 930) return '#1a1010';
-    if (m >= 930) return '#0d0d1f';
-    return C.ca;
-  };
   const removeSlotItem = (slot, idx, e) => {
     e.stopPropagation();
     const cur = slotArr(timeBlocks[slot]),
@@ -18156,7 +18218,7 @@ function ScheduleTab({
                   position: 'relative',
                   minHeight: 40,
                   borderTop: '1px solid ' + C.bo + '66',
-                  background: slotZoneBg(slot),
+                  background: C.bg,
                 },
               },
               isCurrentSlot &&
@@ -18271,11 +18333,7 @@ function ScheduleTab({
                               alignItems: 'center',
                               gap: 4,
                               padding: '4px 8px',
-                              background: isDragTarget
-                                ? C.or + '22'
-                                : isEditing
-                                  ? C.or + '11'
-                                  : slotContentBg(slot),
+                              background: isDragTarget || isEditing ? C.su : C.ca,
                               border: isDragTarget
                                 ? '1px solid ' + C.or + '66'
                                 : isEditing
@@ -18397,7 +18455,7 @@ function ScheduleTab({
                             padding: '5px 8px',
                             cursor: 'pointer',
                             flex: 1,
-                            background: isEditing ? C.or + '22' : 'transparent',
+                            background: isEditing ? C.su : 'transparent',
                             border: isEditing ? '1px solid ' + C.or : '1px solid transparent',
                             borderRadius: 4,
                             minHeight: 28,
@@ -21016,7 +21074,10 @@ function TaskRow({
           value: notesVal,
           onChange: (e) => setNotesVal(e.target.value),
           onBlur: commitNotes,
+          onKeyDown: (event) => closeTaskNotesOnEnter(event, setShowNotes),
+          autoFocus: true,
           placeholder: 'Task notes...',
+          title: 'Enter saves · Shift+Enter adds a line',
           rows: 3,
           style: {
             fontFamily: MO,
@@ -60577,6 +60638,50 @@ function plannerTaskSources(task, date) {
     .map(([sourceDate, sourceId]) => plannerTaskKey(sourceDate, sourceId));
 }
 
+/** Finds distinct active copies whose dated source links lead to one common original task. */
+function plannerCarryForwardCopies(state, date, activeTasks) {
+  if (activeTasks.length < 2) return [];
+  const earlierSources = (task, day) => task ? plannerTaskSources(task, day).filter((source) => {
+    const sourceDate = source.slice(0, 10);
+    return source[10] === ':' && isPlannerDate(sourceDate) && sourceDate < day;
+  }) : [];
+  const tasksByDay = new Map();
+  const readSource = (source, day) => {
+    if (!tasksByDay.has(day)) {
+      const tasks = state['tasks-' + day];
+      tasksByDay.set(day, new Map(Array.isArray(tasks) ? tasks.map((task) => [String(task.id), task]) : []));
+    }
+    return tasksByDay.get(day).get(source.slice(11));
+  };
+  const copiesBySource = new Map();
+  for (const task of activeTasks) {
+    if (!isTaskId(task.id)) continue;
+    const parents = earlierSources(task, date);
+    if (!parents.length) continue;
+    const visited = new Set(parents);
+    const originals = new Set();
+    for (const identity of visited) {
+      const day = identity.slice(0, 10);
+      const sources = earlierSources(readSource(identity, day), day);
+      if (sources.length) {
+        for (const source of sources) visited.add(source);
+      } else {
+        originals.add(identity);
+      }
+    }
+    // Multiple unrelated roots provide too little evidence to flag this row.
+    if (originals.size !== 1) continue;
+    const [source] = originals;
+    if (!copiesBySource.has(source)) copiesBySource.set(source, new Map());
+    copiesBySource.get(source).set(String(task.id), {
+      task, sourceDates: [...new Set(parents.map((parent) => parent.slice(0, 10)))].sort(),
+    });
+  }
+  return [...copiesBySource].filter(([, copies]) => copies.size > 1).map(([source, copies]) => ({
+    source, sourceDate: source.slice(0, 10), copies: [...copies.values()],
+  }));
+}
+
 /** Keeps grouped tasks distinct even when unrelated courses share a title. */
 function plannerCarryIdentity(task) {
   return task.subtaskId ? 'subtask:' + task.subtaskId : 'title:' + (task.text || '').trim().toLowerCase();
@@ -60911,6 +61016,413 @@ function formatMeetingCountdownTitle(event) {
   return '(' + stamp + ')' + (title.trim() ? ' ' + title.trim() : '');
 }
 
+// ── Snapshot and Today’s Digest ──
+
+/** Combines adjacent planner slots into schedule blocks for both views. */
+function snapshotSchedule(blocks) {
+  const events = [];
+  const lastByTask = new Map();
+  for (const slot of ALL_TIME_SLOTS) {
+    const start = slotToMin(slot);
+    for (const block of slotArr(blocks?.[slot])) {
+      const text = typeof block === 'string' ? block : block.text;
+      if (typeof text !== 'string' || !text.trim()) continue;
+      const key = JSON.stringify([block.itemId, text]);
+      const previous = lastByTask.get(key);
+      if (previous?.end === start) {
+        previous.end = start + 15;
+      } else if (previous?.start !== start && previous?.end !== start + 15) {
+        const event = { text, start, end: start + 15 };
+        events.push(event);
+        lastByTask.set(key, event);
+      }
+    }
+  }
+  return events;
+}
+
+/** Picks one open record per task while retaining future deferrals and deadlines. */
+function snapshotOpenTasks(state, today, through) {
+  const lists = Object.entries(state).filter(([key, tasks]) =>
+    key.startsWith('tasks-') && isPlannerDate(key.slice(6)) && Array.isArray(tasks)
+  );
+  const linked = plannerTaskLinkIndex(lists);
+  const completed = new Set();
+  const completedSubtasks = new Set();
+  const parents = new Map();
+  const candidates = [];
+  const inWindow = (date) => isPlannerDate(date) && date >= today && date <= through;
+  for (const [key, tasks] of lists) {
+    const day = key.slice(6);
+    const done = new Set((state['done-' + day] || []).map(String));
+    const deferred = state['deferred-' + day] || {};
+    for (const item of tasks) {
+      if (!isTaskId(item.id)) continue;
+      if (item.isMainTask) {
+        parents.set(item.taskGroupId, item.text);
+        continue;
+      }
+      const identity = plannerTaskKey(day, item.id);
+      if (done.has(String(item.id))) {
+        completed.add(identity);
+        if (item.subtaskId) completedSubtasks.add(item.subtaskId);
+        continue;
+      }
+      if (item.subtaskMovedTo || typeof item.text !== 'string' || !item.text.trim()) continue;
+      const target = deferred[item.id];
+      const returnDate = isPlannerDate(target) ? target : null;
+      const scheduled = returnDate && returnDate < today ? today : returnDate || day;
+      if (!inWindow(scheduled) && !inWindow(item.dueDate)) continue;
+      candidates.push({ item, identity, day, scheduled, returnDate });
+    }
+  }
+  // Today's active copy takes precedence over its other dated copies.
+  candidates.sort((a, b) =>
+    Number(b.day === today && !b.returnDate) - Number(a.day === today && !a.returnDate) ||
+    b.day.localeCompare(a.day)
+  );
+  const seen = new Set();
+  const seenSubtasks = new Set();
+  return candidates.filter(({ item, identity, day }) => {
+    if (seen.has(identity) || (item.subtaskId && (seenSubtasks.has(item.subtaskId) || completedSubtasks.has(item.subtaskId)))) {
+      return false;
+    }
+    const copies = linkedPlannerTaskKeys(linked, day, item.id);
+    if ([...copies].some((key) => completed.has(key))) return false;
+    for (const copy of copies) seen.add(copy);
+    if (item.subtaskId) seenSubtasks.add(item.subtaskId);
+    return true;
+  }).map((record) => ({ ...record, parent: parents.get(record.item.taskGroupId) }));
+}
+
+/** Summarizes the same completion gates used by New Hire Training and its sign-off screen. */
+function snapshotNewHire(hire, outline) {
+  const days = countCompletedDays(hire, outline);
+  const unfinishedDays = outline.filter((day) => !hire.days?.[day.id]?.completed);
+  const mocks = mockCallsDoneCount(hire) + '/' + (hire.mockCallsGoal || 15) + ' graded';
+  const buddy = (hire.buddyCalls || []).length + '/' + (hire.buddyCallsGoal || 25) + ' logged';
+  const ratings = [...Object.values(hire.trainingEval?.dmpValues || {}), ...Object.values(hire.trainingEval?.tswp || {})];
+  const unrated = ratings.filter((rating) => rating.rating == null).length;
+  const remaining = [];
+  if (!hire.trainingDaysComplete) {
+    remaining.push(unfinishedDays.length
+      ? 'Training days left: ' + unfinishedDays.map((day) => 'Day ' + day.day + (day.title ? ' – ' + day.title : '')).join(', ')
+      : 'Mark training days complete');
+  }
+  if (!hire.mockCallsComplete) remaining.push('Complete Mock Calls (' + mocks + ')');
+  if (!hire.buddyCallsComplete) remaining.push('Complete Buddy Calls (' + buddy + ')');
+  if (unrated) remaining.push('Finish ' + unrated + ' evaluation rating' + (unrated === 1 ? '' : 's'));
+  if (!hire.trainingEval?.signedOff) remaining.push('Clear for Solo sign-off');
+  const phase = hire.trainingEval?.signedOff ? 'Signed off'
+    : !hire.trainingDaysComplete ? 'Training days (' + days + '/' + outline.length + ')'
+      : !hire.mockCallsComplete ? 'Mock Calls (' + mocks + ')'
+        : !hire.buddyCallsComplete ? 'Buddy Calls (' + buddy + ')'
+          : evalAllRatedGlobal(hire) ? 'Ready for sign-off' : 'Final evaluation';
+  const nextDay = unfinishedDays[0];
+  const next = !hire.trainingDaysComplete && nextDay ? 'Next: Day ' + nextDay.day + (nextDay.title ? ' – ' + nextDay.title : '')
+    : remaining[0];
+  return { hire, phase, remaining, next, ready: phase === 'Ready for sign-off' };
+}
+
+/** Builds Snapshot and Digest from live planner data and a read-only routine forecast. */
+function buildPlannerSnapshot(state, agents, routines, outline, today) {
+  const anchor = new Date(today + 'T12:00:00');
+  const dates = Array.from({ length: 15 }, (_, offset) =>
+    localISO(new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + offset, 12))
+  );
+  const through = dates.at(-1);
+  const forecast = dates.reduce((current, date) =>
+    applyRoutineEntries(current, planRoutineEntries(current, routines, date, today)), state
+  );
+  const scheduleByDay = new Map(dates.map((date) => [date, snapshotSchedule(forecast['time-' + date])]));
+  const tasks = snapshotOpenTasks(forecast, today, through);
+  const todayTasks = tasks.filter(({ item, scheduled }) => scheduled === today || item.dueDate === today)
+    .sort((a, b) => compareTodoTasks(a.item, b.item));
+  const groups = plannerTaskGroupsForDate(state, today, today);
+  const done = new Set((state['done-' + today] || []).map(String));
+  const currentItems = (state['tasks-' + today] || []).filter((item) => !item.isMainTask && !done.has(String(item.id)));
+  const pastDue = plannerPastDueRows(currentItems, groups, today, today)
+    .map((row) => ({
+      ...row, returnDate: row.item.subtaskMovedTo || state['deferred-' + row.day]?.[row.item.id],
+    }))
+    .sort((a, b) => compareTodoTasks(a.item, b.item));
+  const completedChildren = new Set(groups.flatMap((group) => group.completedSubtaskIds));
+  const priorityTasks = [
+    ...pastDue.map(({ item, day, parent }) => ({ item, day, parent: parent?.text, status: 'Past Due' })),
+    ...todayTasks.filter(({ item, returnDate }) => !isTaskPastDue(item.dueDate, today) &&
+      !completedChildren.has(item.subtaskId) && (item.dueDate === today || (!returnDate && item.priority === 'High')))
+      .map((record) => ({ ...record, status: record.item.dueDate === today ? 'Due today' : 'High' })),
+  ];
+  const hires = agents.filter((agent) => agent.status === 'trainee' &&
+    (!isPlannerDate(agent.startDate) || agent.startDate <= today))
+    .map((agent) => snapshotNewHire(agent, outline));
+  const openTraining = agents.filter(isDeptTrainingAgent).flatMap((agent) =>
+    (agent.extTraining || []).filter((record) => !record.signedOff).map((record) => ({
+      agent,
+      title: record.subjectLabel || record.label || 'Department training',
+      date: isPlannerDate(record.plannedStartDate) ? record.plannedStartDate : null,
+      remaining: (record.steps || []).filter((step) => !step.completed).map((step) => step.label || step.type || 'Training step'),
+      hasSteps: Boolean(record.steps?.length),
+    }))
+  );
+  const upcoming = [];
+  const addUpcoming = (date, entry) => {
+    if (isPlannerDate(date) && date > today && date <= through) upcoming.push({ ...entry, date });
+  };
+  for (const [date, events] of scheduleByDay) {
+    for (const event of events) addUpcoming(date, { text: event.text, event, kind: 'Schedule', tab: 'schedule' });
+  }
+  for (const task of tasks) {
+    const { item, scheduled, returnDate } = task;
+    const deferred = !!returnDate || Boolean(item.deferSrcDate);
+    const scheduleKind = deferred ? 'Deferred' : 'Task';
+    if (scheduled !== item.dueDate || deferred) {
+      const kind = scheduled === item.dueDate ? scheduleKind + ' · Due' : scheduleKind;
+      addUpcoming(scheduled, { text: item.text, task, kind, tab: 'todo' });
+    }
+    if (scheduled !== item.dueDate || !deferred) {
+      addUpcoming(item.dueDate, { text: item.text, task, kind: 'Due', tab: 'todo' });
+    }
+  }
+  for (const training of openTraining) {
+    addUpcoming(training.date, { text: training.title, agent: training.agent, kind: 'Training start', tab: 'dept-training' });
+  }
+  for (const agent of agents) {
+    if (agent.status === 'prehire' || agent.status === 'trainee') {
+      addUpcoming(agent.startDate, { text: 'New-hire training', agent, kind: 'New-hire start', tab: 'new-hire' });
+    }
+  }
+  upcoming.sort((a, b) => a.date.localeCompare(b.date) ||
+    (a.event?.start ?? 1440) - (b.event?.start ?? 1440) || a.text.localeCompare(b.text));
+  return { today, through, schedule: scheduleByDay.get(today), todayTasks, pastDue, priorityTasks, hires, openTraining, upcoming };
+}
+
+const snapshotTime = (minutes) => fmtTime(Math.floor(minutes / 60) + ':' + (minutes % 60));
+
+/** Formats only the details needed to plan. Scrubs known identities from free text before preview. */
+function formatTodayDigest(data, agents, endTime) {
+  const { today, through, schedule, todayTasks, pastDue, upcoming, hires, openTraining } = data;
+  const aliases = new Map(hires.map(({ hire }, index) => [hire.id, 'Trainee ' + (index + 1)]));
+  const label = (agent) => {
+    if (!aliases.has(agent.id)) aliases.set(agent.id, 'Agent ' + (aliases.size + 1 - hires.length));
+    return aliases.get(agent.id);
+  };
+  const appendNotes = (notes) => typeof notes === 'string' && notes.trim()
+    ? '\n  Notes: ' + notes.trim().replace(/\r?\n/g, '\n  ') : '';
+  const taskLine = ({ item, parent, returnDate, scheduled }, includeNotes) => {
+    const details = [
+      item.priority,
+      isPlannerDate(item.dueDate) && (item.dueDate < today ? 'Past due ' : 'Due ') + item.dueDate,
+      returnDate && 'Deferred to ' + returnDate,
+      !returnDate && scheduled > today && (item.deferSrcDate ? 'Deferred to ' : 'Planned for ') + scheduled,
+      parent && 'Under ' + parent,
+    ].filter(Boolean);
+    return '- ' + item.text + (details.length ? ' (' + details.join(' · ') + ')' : '') +
+      (includeNotes ? appendNotes(item.notes) : '');
+  };
+  const identity = ({ item, day }) => item.subtaskId || plannerTaskKey(day, item.id);
+  const noted = new Set(todayTasks.map(identity));
+  const otherPastDue = pastDue.filter((row) => !noted.has(identity(row)));
+  for (const row of otherPastDue) noted.add(identity(row));
+  const upcomingLines = upcoming.map(({ date, text, kind, event, task, agent }) => {
+    const prefix = '- ' + date + ' · ' + kind + (event ? ' · ' + snapshotTime(event.start) + '–' + snapshotTime(event.end) : '') + ' · ';
+    if (!task) return prefix + text + (agent ? ' · ' + label(agent) : '');
+    const key = identity(task);
+    const line = taskLine(task, !noted.has(key));
+    noted.add(key);
+    return prefix + line.slice(2);
+  });
+  const text = [
+    'DPS Today’s Digest · ' + today,
+    '',
+    'TODAY’S SCHEDULE',
+    ...(schedule.length ? schedule.map((event) => '- ' + snapshotTime(event.start) + '–' + snapshotTime(event.end) + ' · ' + event.text)
+      : ['- No schedule blocks in DPS.']),
+    ...(endTime ? ['- Shift ends at ' + fmtTime(endTime)] : []),
+    '',
+    'TODAY’S OPEN TASKS',
+    ...(todayTasks.length ? todayTasks.map((task) => taskLine(task, true)) : ['- No open tasks for today.']),
+    ...(otherPastDue.length ? ['', 'OTHER PAST-DUE TASKS IN TODAY’S LIST',
+      ...otherPastDue.map((row) => taskLine({ ...row, parent: row.parent?.text }, true))
+    ] : []),
+    '',
+    'NEXT 14 DAYS · Through ' + through,
+    ...(upcomingLines.length ? upcomingLines : ['- No upcoming items in DPS.']),
+    '',
+    'NEW-HIRE TRAINING',
+    ...(hires.length ? hires.flatMap(({ hire, phase, remaining }) => [
+      '- ' + label(hire) + ' · ' + phase,
+      ...remaining.map((step) => '  - ' + step),
+    ]) : ['- No active new hires.']),
+    '',
+    'OPEN DEPARTMENT TRAININGS',
+    ...(openTraining.length ? openTraining.flatMap(({ agent, title, date, remaining, hasSteps }) => [
+      '- ' + title + ' · ' + label(agent) + (date ? ' · Planned start ' + date : ''),
+      '  ' + (remaining.length ? 'Remaining: ' + remaining.join('; ') : hasSteps ? 'Ready for sign-off' : 'Open · No steps listed'),
+    ]) : ['- No open department trainings.']),
+  ].join('\n');
+  const cleanText = redactFeedbackPrompt(text, agents.flatMap((agent) => [agent.name, agent.supervisor]));
+  return cleanText + '\n\nLet’s use this snapshot to plan today and think through what’s coming up. ' +
+    'What stands out to you, and where do you think it makes sense to focus first?';
+}
+
+const snapshotButtonStyle = {
+  font: 'inherit', fontSize: 11, color: C.tx, background: C.ca, border: '1px solid ' + C.bo,
+  borderRadius: 6, padding: '5px 8px', cursor: 'pointer', whiteSpace: 'nowrap',
+};
+
+/** Presents the four planning summaries, with each row opening its source view. */
+function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
+  const { today, through, schedule, pastDue, priorityTasks, upcoming, hires, openTraining } = data;
+  const training = [
+    ...hires.map(({ hire, phase, next, ready }) => ({
+      text: hire.name, detail: [phase, next].filter(Boolean).join(' · '), tab: 'new-hire', date: today, ready,
+    })),
+    ...openTraining.filter(({ date, remaining, hasSteps }) => (date && date <= through) || (hasSteps && !remaining.length))
+      .map(({ agent, title, date, remaining, hasSteps }) => ({
+        text: title, detail: [agent.name, hasSteps && !remaining.length ? 'Ready for sign-off' :
+          [date && 'Start ' + fmtShortDate(date), remaining[0]].filter(Boolean).join(' · ')].filter(Boolean).join(' · '),
+        tab: 'dept-training', date: today, ready: hasSteps && !remaining.length,
+      })),
+  ].sort((a, b) => Number(b.ready) - Number(a.ready));
+  const todaySchedule = schedule.filter((event) => event.end > nowMin).map((event) => ({
+    text: event.text, detail: snapshotTime(event.start) + '–' + snapshotTime(event.end),
+    badge: event.start <= nowMin ? 'Now' : null, tab: 'schedule', date: today,
+  }));
+  const cards = [
+    {
+      title: 'Priorities', link: 'To-Do', tab: 'todo', color: C.or, empty: 'No overdue, due-today, or high-priority tasks.',
+      rows: priorityTasks.map(({ item, day, parent, status }) => ({
+        text: item.text, detail: [parent, item.dueDate && 'Due ' + fmtShortDate(item.dueDate)].filter(Boolean).join(' · '),
+        badge: status, tab: 'todo', date: day,
+      })),
+    },
+    {
+      title: 'Today’s Schedule', link: 'Schedule', tab: 'schedule', color: C.bl, empty: 'No remaining schedule blocks today.',
+      rows: todaySchedule,
+    },
+    {
+      title: 'Training', link: 'Training overview', tab: 'overview', color: C.pu, empty: 'No active new hires or upcoming training actions.',
+      rows: training,
+    },
+    {
+      title: 'Upcoming', link: 'View 14 days', tab: 'digest', color: C.te, empty: 'No upcoming items in the next 14 days.',
+      rows: upcoming.map(({ text, date, kind, event, tab, agent, task }) => ({
+        text, date: task && kind === 'Due' && task.scheduled !== date ? task.day : date, tab,
+        detail: [fmtShortDate(date), event && snapshotTime(event.start), agent?.name].filter(Boolean).join(' · '), badge: kind,
+      })),
+    },
+  ];
+  return React.createElement(
+    'div', { style: { fontFamily: MO } },
+    React.createElement(
+      'div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 15 } },
+      React.createElement(
+        'div', null,
+        React.createElement('h2', { style: { margin: '0 0 5px', fontSize: 20 } }, 'Snapshot'),
+        React.createElement('div', { style: { color: C.mu, fontSize: 12 } },
+          new Date(today + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))
+      ),
+      React.createElement('button', {
+        type: 'button', onClick: onDigest,
+        style: { ...snapshotButtonStyle, color: C.or, borderColor: C.or + '75', background: C.or + '18', padding: '7px 11px' },
+      }, 'Today’s Digest')
+    ),
+    React.createElement('div', {
+      style: { display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 12 },
+    }, cards.map(({ title, link, tab, color, rows, empty }) => React.createElement(
+      'section',
+      {
+        key: title, 'aria-label': title,
+        style: { minWidth: 0, background: C.su, border: '1px solid ' + C.bo, borderRadius: 8, padding: '10px 12px' },
+      },
+      React.createElement(
+        'div',
+        { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 6 } },
+        React.createElement('h3', { style: { color, margin: 0, fontSize: 14, flex: 1 } }, title),
+        tab === 'todo' && pastDue.length > 0 && React.createElement('button', {
+          type: 'button', onClick: () => onOpen('todo', today, true),
+          style: { ...snapshotButtonStyle, color: C.rd, borderColor: C.rd + '55' },
+        }, pastDue.length + ' Past Due'),
+        React.createElement('button', {
+          type: 'button', onClick: tab === 'digest' ? onDigest : () => onOpen(tab, today),
+          style: snapshotButtonStyle, 'aria-label': link + ' from ' + title,
+        }, link)
+      ),
+      rows.length === 0 && React.createElement('div', { style: { color: C.mu, padding: '12px 0', fontSize: 12 } }, empty),
+      rows.slice(0, 4).map(({ text, detail, badge, tab, date }, rowIndex) => React.createElement(
+        'button',
+        {
+          key: rowIndex, type: 'button', onClick: () => onOpen(tab, date), title: text,
+          style: {
+            display: 'flex', gap: 8, width: '100%', alignItems: 'center', justifyContent: 'space-between',
+            color: C.tx, padding: '8px 0', background: 'none', border: 0, borderTop: '1px solid ' + C.bo,
+            textAlign: 'left', font: 'inherit', cursor: 'pointer',
+          },
+        },
+        React.createElement(
+          'span', { style: { minWidth: 0, display: 'grid', gap: 2 } },
+          React.createElement('span', { style: { fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, text),
+          detail && React.createElement('span', { style: { color: C.mu, fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, detail)
+        ),
+        badge && React.createElement('span', {
+          style: { color: badge === 'Past Due' ? C.rd : color, background: C.ca, borderRadius: 4, padding: '2px 4px', fontSize: 10, whiteSpace: 'nowrap' },
+        }, badge)
+      )),
+      rows.length > 4 && React.createElement(
+        'div', { style: { borderTop: '1px solid ' + C.bo, color: C.mu, paddingTop: 6, fontSize: 10 } },
+        '+' + (rows.length - 4) + ' more'
+      )
+    )))
+  );
+}
+
+/** Keeps the review copy local and leaves it selectable if clipboard access fails. */
+function TodayDigestModal({ text, onClose }) {
+  const [draft, setDraft] = useState(text);
+  const [status, setStatus] = useState('');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(draft);
+      setStatus('Digest copied.');
+    } catch (error) {
+      setStatus('Clipboard access is unavailable. Select and copy the text in the preview.');
+    }
+  };
+  return React.createElement(
+    Modal, { onClose, width: 760 },
+    React.createElement(
+      'section', {
+        role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'dps-digest-title', style: { padding: 16 },
+        onKeyDown: (event) => { if (event.key === 'Escape') onClose(); },
+      },
+      React.createElement(
+        'div', { style: { display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' } },
+        React.createElement('h2', { id: 'dps-digest-title', style: { margin: 0, fontSize: 18 } }, 'Today’s Digest'),
+        React.createElement('button', { type: 'button', onClick: onClose, style: snapshotButtonStyle }, 'Close')
+      ),
+      React.createElement('p', { style: { color: C.mu, fontSize: 12, margin: '10px 0' } },
+        'Staff use aliases. Review and edit task notes and other details before copying into DOT.'),
+      React.createElement('textarea', {
+        'aria-label': 'Digest preview', value: draft, autoFocus: true, spellCheck: false,
+        onChange: (event) => { setDraft(event.target.value); setStatus(''); },
+        style: {
+          width: '100%', height: 'min(48vh, 420px)', padding: 10, boxSizing: 'border-box', color: C.tx, font: 'inherit',
+          fontSize: 12, lineHeight: 1.5, background: C.bg, border: '1px solid ' + C.bo, borderRadius: 6, resize: 'vertical',
+        },
+      }),
+      React.createElement(
+        'div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 8 } },
+        React.createElement('button', {
+          type: 'button', disabled: !draft.trim(), onClick: copy,
+          style: { ...snapshotButtonStyle, color: C.or, borderColor: C.or + '75' },
+        }, 'Copy digest'),
+        React.createElement('span', { role: 'status', style: { fontSize: 11, color: C.mu } }, status)
+      )
+    )
+  );
+}
+
 /**
  * DailyPlanner — root application component for the Daily Planning System.
  * Owns all top-level state (tasks, agents, projects, timers, settings),
@@ -61211,6 +61723,13 @@ function DailyPlanner({ onClearSampleSession }) {
     });
   };
   const [showHist, setShowHist] = useState(false);
+  const [digest, setDigest] = useState(null);
+  const [pastDueFilterDate, setPastDueFilterDate] = useState(null);
+  useEffect(() => {
+    if (pastDueFilterDate && (ds !== pastDueFilterDate || tab !== 'todo' || appMode !== 'schedule')) {
+      setPastDueFilterDate(null);
+    }
+  }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
   const [showRest, setShowRest] = useState(false);
   const [showFullBackup, setShowFullBackup] = useState(false);
@@ -62272,7 +62791,7 @@ function DailyPlanner({ onClearSampleSession }) {
       alert('Restore failed: ' + folderErrText(error));
     }
   };
-  const TABS = ['todo', 'schedule', 'wrapup'];
+  const TABS = ['snapshot', 'todo', 'schedule', 'wrapup'];
   const ALL_TABS = [...TABS, 'projects', 'meetings', 'notes', 'stats'];
   useEffect(() => {
     const handler = (e) => {
@@ -62291,6 +62810,7 @@ function DailyPlanner({ onClearSampleSession }) {
     return () => window.removeEventListener('keydown', handler);
   }, [tab]);
   const tabInfo = {
+    snapshot: { label: 'Snapshot', icon: '▤', step: null },
     todo: { label: 'To-Do', icon: '☑', step: null },
     schedule: { label: 'Schedule', icon: '📅', step: null },
     wrapup: { label: 'Wrap Up', icon: '🎁', step: null },
@@ -63065,7 +63585,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   flexWrap: 'nowrap',
                 },
               },
-              ['todo', 'schedule', 'wrapup']
+              TABS
                 .filter((t) => t !== 'wrapup' || features.wrapup)
                 .map((t) => {
                   const info = tabInfo[t],
@@ -63076,6 +63596,7 @@ function DailyPlanner({ onClearSampleSession }) {
                       key: t,
                       onClick: (e) => {
                         flash(e);
+                        if (t === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
                         setTab(t);
                       },
                       style: {
@@ -63242,10 +63763,30 @@ function DailyPlanner({ onClearSampleSession }) {
             /*#__PURE__*/ React.createElement(
               'div',
               { style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
+              tab === 'snapshot' && (() => {
+                const data = buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
+                return React.createElement(PlannerSnapshot, {
+                  data, nowMin, isMobile,
+                  onOpen: (target, date, showPastDue = false) => {
+                    if (target === 'todo' || target === 'schedule') {
+                      handleDateInput(inputFmt(date));
+                      setPastDueFilterDate(showPastDue ? date : null);
+                      setTab(target);
+                    } else {
+                      store.setItem('dps-training-subtab', target);
+                      setAppMode('training');
+                    }
+                  },
+                  onDigest: () => setDigest(formatTodayDigest(data, agents, endTime)),
+                });
+              })(),
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
                   tasks: dayTasks,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
+                  getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
+                  pastDueOnly: pastDueFilterDate === ds,
+                  onTogglePastDue: () => setPastDueFilterDate((current) => current === ds ? null : ds),
                   onAssignSubtask: (parentDay, parentId, childId, title) => {
                     const newChild = title ? { id: nid(), text: title, priority: null, source: 'dump' } : null;
                     const groupId = nid(), subtaskId = nid();
@@ -63380,6 +63921,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 })
             )
           ),
+    digest && React.createElement(TodayDigestModal, { text: digest, onClose: () => setDigest(null) }),
     showHist &&
       /*#__PURE__*/ React.createElement(HistoryModal, {
         sums: sums,
