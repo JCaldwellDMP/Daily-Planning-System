@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-kGtbEyF+l6urr9Jj1DmUJ9874Zsnt6jk7gmHQASCAak='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-zFbNj3mQFOWhqDS0tok3Fzg53jJEzcBOwsN+nPJj2EY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2102,8 +2102,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.11.0';
+const DPS_VERSION = 'v34.11.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.11.1',
+    d: '2026-12-11',
+    items: [
+      'Today’s Digest starts with staff aliases and can show first names and last initials before copying.',
+      'Schedule task blocks use muted red, yellow, or green backgrounds based on their current priority.',
+    ],
+  },
   {
     v: '34.11.0',
     d: '2026-12-11',
@@ -17907,6 +17915,7 @@ function CoverageAlertPanel({ agents, date }) {
  * Renders time blocks, allows block editing via BlockEditor, and shows
  * coverage alerts for the agent roster.
  * @param {Object} timeBlocks - Map of time slot labels to scheduled task arrays.
+ * @param {Function} getTaskPriority - Reads the current priority of a task linked to a block.
  * @param {Object[]} agents - Agent roster for coverage checking.
  * @param {boolean} isCompact - Compact layout mode flag.
  * @param {string} date - Current date string (YYYY-MM-DD).
@@ -17914,6 +17923,7 @@ function CoverageAlertPanel({ agents, date }) {
 function ScheduleTab({
   timeBlocks,
   tasks,
+  getTaskPriority,
   done,
   dismissed = [],
   timerLogs,
@@ -18050,8 +18060,9 @@ function ScheduleTab({
   const scheduledIds = new Set(
     Object.values(timeBlocks)
       .flatMap((v) => slotArr(v).map((i) => i.itemId))
-      .filter(Boolean)
+      .filter(isTaskId)
   );
+  const scheduledPriorities = new Map([...scheduledIds].map((id) => [id, getTaskPriority(id)]));
   const visible = tasks.filter(
     (t) => !doneSet.has(t.id) && !dismissedSet.has(t.id) && !deferredSet.has(String(t.id))
   );
@@ -18291,6 +18302,8 @@ function ScheduleTab({
                       { style: { display: 'flex', flexDirection: 'column', gap: 3 } },
                       slotItems.map((item, idx) => {
                         const isItemDeferred = item.itemId && deferredTaskIds.has(String(item.itemId));
+                        const priority = scheduledPriorities.get(item.itemId);
+                        const priorityColor = Object.hasOwn(PD, priority) ? PD[priority] : null;
                         const itemKey = slot + '-' + idx;
                         const isHov = hoveredItem === itemKey;
                         const isDragTarget = dragOver && dragOver.slot === slot && dragOver.idx === idx;
@@ -18298,6 +18311,7 @@ function ScheduleTab({
                           'div',
                           {
                             key: idx,
+                            title: priorityColor ? priority + ' priority' : undefined,
                             draggable: !isItemDeferred,
                             onMouseEnter: () => setHoveredItem(itemKey),
                             onMouseLeave: () => setHoveredItem(null),
@@ -18333,7 +18347,7 @@ function ScheduleTab({
                               alignItems: 'center',
                               gap: 4,
                               padding: '4px 8px',
-                              background: isDragTarget || isEditing ? C.su : C.ca,
+                              background: priorityColor ? priorityColor + '2b' : (isDragTarget || isEditing ? C.su : C.ca),
                               border: isDragTarget
                                 ? '1px solid ' + C.or + '66'
                                 : isEditing
@@ -61199,11 +61213,43 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
 
 const snapshotTime = (minutes) => fmtTime(Math.floor(minutes / 60) + ':' + (minutes % 60));
 
-/** Formats only the details needed to plan. Scrubs known identities from free text before preview. */
-function formatTodayDigest(data, agents, endTime) {
+/** Formats roster names in either First Last or Last, First order. */
+function formatDigestStaffName(name) {
+  const cleaned = name.trim().replace(/(?:,\s*|\s+)(?:jr|sr|ii|iii|iv|v)\.?$/i, '');
+  const [family, given] = cleaned.split(',', 2).map((part) => part.trim());
+  const words = family.split(/\s+/);
+  const first = given ? given.split(/\s+/)[0] : words[0];
+  const surname = given ? family : words.length > 1 ? words.at(-1) : '';
+  return surname ? first + ' ' + Array.from(surname)[0].toUpperCase() + '.' : first;
+}
+
+/** Shortens full roster names that also appear in the schedule, tasks, and notes. */
+function shortenKnownDigestNames(text, names) {
+  const normalize = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+  const labels = new Map();
+  for (const name of names) {
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const key = normalize(name);
+    const label = formatDigestStaffName(name);
+    if (key !== normalize(label)) labels.set(key, label);
+  }
+  if (!labels.size) return text;
+  const alternatives = [...labels.keys()].sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&').replace(/ /g, '[\\t ]+'));
+  const pattern = new RegExp('(?<![\\p{L}\\p{N}])(?:' + alternatives.join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
+  return text.replace(pattern, (name, offset) => {
+    const label = labels.get(normalize(name)) ?? name;
+    return label.endsWith('.') && text[offset + name.length] === '.' ? label.slice(0, -1) : label;
+  });
+}
+
+/** Formats a digest with aliases or shortened staff names and masks contact details in both. */
+function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
   const { today, through, schedule, todayTasks, pastDue, upcoming, hires, openTraining } = data;
   const aliases = new Map(hires.map(({ hire }, index) => [hire.id, 'Trainee ' + (index + 1)]));
   const label = (agent) => {
+    const name = typeof agent.name === 'string' ? agent.name.trim() : '';
+    if (includeShortNames && name) return formatDigestStaffName(name);
     if (!aliases.has(agent.id)) aliases.set(agent.id, 'Agent ' + (aliases.size + 1 - hires.length));
     return aliases.get(agent.id);
   };
@@ -61261,7 +61307,10 @@ function formatTodayDigest(data, agents, endTime) {
       '  ' + (remaining.length ? 'Remaining: ' + remaining.join('; ') : hasSteps ? 'Ready for sign-off' : 'Open · No steps listed'),
     ]) : ['- No open department trainings.']),
   ].join('\n');
-  const cleanText = redactFeedbackPrompt(text, agents.flatMap((agent) => [agent.name, agent.supervisor]));
+  const staffNames = agents.flatMap((agent) => [agent.name, agent.supervisor]);
+  const cleanText = includeShortNames
+    ? shortenKnownDigestNames(redactFeedbackPrompt(text, []), staffNames)
+    : redactFeedbackPrompt(text, staffNames);
   return cleanText + '\n\nLet’s use this snapshot to plan today and think through what’s coming up. ' +
     'What stands out to you, and where do you think it makes sense to focus first?';
 }
@@ -61377,10 +61426,13 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   );
 }
 
-/** Keeps the review copy local and leaves it selectable if clipboard access fails. */
-function TodayDigestModal({ text, onClose }) {
-  const [draft, setDraft] = useState(text);
+/** Keeps editable previews for both name settings and copies only the selected preview. */
+function TodayDigestModal({ previews, onClose }) {
+  const [includeShortNames, setIncludeShortNames] = useState(false);
+  const [drafts, setDrafts] = useState(previews);
   const [status, setStatus] = useState('');
+  const mode = includeShortNames ? 'withShortNames' : 'withAliases';
+  const draft = drafts[mode];
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(draft);
@@ -61401,11 +61453,23 @@ function TodayDigestModal({ text, onClose }) {
         React.createElement('h2', { id: 'dps-digest-title', style: { margin: 0, fontSize: 18 } }, 'Today’s Digest'),
         React.createElement('button', { type: 'button', onClick: onClose, style: snapshotButtonStyle }, 'Close')
       ),
-      React.createElement('p', { style: { color: C.mu, fontSize: 12, margin: '10px 0' } },
-        'Staff use aliases. Review and edit task notes and other details before copying into DOT.'),
+      React.createElement(
+        'label', { style: { display: 'flex', alignItems: 'center', gap: 6, margin: '10px 0 4px', fontSize: 12 } },
+        React.createElement('input', {
+          type: 'checkbox', checked: includeShortNames, style: { accentColor: C.or },
+          onChange: (event) => { setIncludeShortNames(event.target.checked); setStatus(''); },
+        }),
+        'Use first name and last initial'
+      ),
+      React.createElement('p', { style: { color: C.mu, fontSize: 11, margin: '4px 0 9px' } },
+        'Review and edit the preview before copying into DOT.'),
       React.createElement('textarea', {
         'aria-label': 'Digest preview', value: draft, autoFocus: true, spellCheck: false,
-        onChange: (event) => { setDraft(event.target.value); setStatus(''); },
+        onChange: (event) => {
+          const value = event.target.value;
+          setDrafts((current) => ({ ...current, [mode]: value }));
+          setStatus('');
+        },
         style: {
           width: '100%', height: 'min(48vh, 420px)', padding: 10, boxSizing: 'border-box', color: C.tx, font: 'inherit',
           fontSize: 12, lineHeight: 1.5, background: C.bg, border: '1px solid ' + C.bo, borderRadius: 6, resize: 'vertical',
@@ -63777,7 +63841,10 @@ function DailyPlanner({ onClearSampleSession }) {
                       setAppMode('training');
                     }
                   },
-                  onDigest: () => setDigest(formatTodayDigest(data, agents, endTime)),
+                  onDigest: () => setDigest({
+                    withAliases: formatTodayDigest(data, agents, endTime),
+                    withShortNames: formatTodayDigest(data, agents, endTime, true),
+                  }),
                 });
               })(),
               tab === 'todo' &&
@@ -63844,6 +63911,11 @@ function DailyPlanner({ onClearSampleSession }) {
                 /*#__PURE__*/ React.createElement(ScheduleTab, {
                   timeBlocks: timeBlocks,
                   tasks: tasks,
+                  getTaskPriority: (id) => {
+                    const taskDate = scheduledTaskDate(sd, ds, id);
+                    const sourceTasks = taskDate && taskDate !== ds ? sd['tasks-' + taskDate] : dayTasks;
+                    return sourceTasks.find((task) => String(task.id) === String(id))?.priority;
+                  },
                   done: done,
                   dismissed: dismissed,
                   timerLogs: timerLogs,
@@ -63921,7 +63993,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 })
             )
           ),
-    digest && React.createElement(TodayDigestModal, { text: digest, onClose: () => setDigest(null) }),
+    digest && React.createElement(TodayDigestModal, { previews: digest, onClose: () => setDigest(null) }),
     showHist &&
       /*#__PURE__*/ React.createElement(HistoryModal, {
         sums: sums,
