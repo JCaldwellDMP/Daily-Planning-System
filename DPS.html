@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-H1wQz/rlJnknPkHyYFSG9QYE0VmA+XnDpuM4ZZyAOtI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-hpbYYNj9PKBxR46ymCA/v/qXOuRm9KMqEU9v/IJ/ydw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -530,6 +530,7 @@ const FOLDER_KEYS = [
   'dps-dept-projects',
   'dps-dept-notes',
   'dps-meetings',
+  'dps-meeting-teams',
   'dps-projects',
   'dps-routines',
   'dps-tours',
@@ -586,6 +587,7 @@ const BACKUP_ARRAY_RECORDS = new Set([
   'dps-dept-log',
   'dps-dept-notes',
   'dps-meetings',
+  'dps-meeting-teams',
   'dps-projects',
   'dps-routines',
   'dps-tours',
@@ -944,6 +946,10 @@ function validateStoredValue(key, raw) {
   let valid = false;
   if (BACKUP_ARRAY_RECORDS.has(key)) {
     valid = Array.isArray(value) && value.every(isRecord);
+    if (valid && key === 'dps-meeting-teams') {
+      valid = value.every((team) => isTaskId(team.id) && typeof team.name === 'string' && team.name.trim() &&
+        Array.isArray(team.memberIds) && team.memberIds.every(isTaskId));
+    }
     if (valid && ['dps-agents', 'dps-hires', 'dps-alumni'].includes(key)) {
       valid = value.every(
         (agent) =>
@@ -2102,8 +2108,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.11.2';
+const DPS_VERSION = 'v34.12.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.12.0',
+    d: '2026-12-14',
+    items: [
+      'Stand-up routines add schedule blocks and create one meeting record per occurrence. Recurring and one-off stand-ups share a badge.',
+      'Manage reusable teams for meetings and stand-up routines. Combine teams with individual attendees or guests.',
+      'To-Do titles are easier to scan, and main task groups remember their expanded or collapsed state when you navigate.',
+    ],
+  },
   {
     v: '34.11.2',
     d: '2026-12-11',
@@ -11170,7 +11185,7 @@ function TourModal({ onSave, onClose, existing }) {
  * @param {Function} onDelete - Called to delete this routine.
  * @param {Function} onClose - Modal close handler.
  */
-function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
+function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDelete, onClose }) {
   var inpS = {
     fontFamily: MO,
     fontSize: 12,
@@ -11238,7 +11253,8 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
   };
   var isMonthly = draft.frequency === 'monthly';
   const isTour = draft.kind === 'tour';
-  const hasTimeBlock = isTour || draft.timeBlock;
+  const isStandup = draft.kind === 'standup';
+  const hasTimeBlock = isTour || isStandup || draft.timeBlock;
   var weeklyOk = (draft.days || []).length > 0;
   var monthlyOk =
     draft.monthlyType === 'date'
@@ -11300,7 +11316,8 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
           'select',
           { value: isTour ? 'tour' : 'standard', onChange: (event) => sf('kind', event.target.value), style: inpS },
           React.createElement('option', { value: 'standard' }, 'Standard'),
-          React.createElement('option', { value: 'tour' }, 'Tour')
+          React.createElement('option', { value: 'tour' }, 'Tour'),
+          React.createElement('option', { value: 'standup' }, 'Stand-up')
         )
       ),
       /*#__PURE__*/ React.createElement(
@@ -11681,7 +11698,11 @@ function RoutineEditModal({ routine, onSave, onDelete, onClose }) {
           })
         )
       ),
-      !isTour && /*#__PURE__*/ React.createElement(
+      isStandup && React.createElement(MeetingAttendeePicker, {
+        teams: meetingTeams, roster: meetingRoster, selection: draft.attendeeSelection,
+        onChange: (selection) => sf('attendeeSelection', selection),
+      }),
+      !isTour && !isStandup && /*#__PURE__*/ React.createElement(
         'div',
         { style: { marginBottom: 12 } },
         /*#__PURE__*/ React.createElement(
@@ -14611,6 +14632,16 @@ function isTaskPastDue(dueDate, today) {
   return isPlannerDate(dueDate) && dueDate < today;
 }
 
+const TODO_TASK_LABEL = /^([A-Za-z]+(?:[- ][A-Za-z]+){0,2})\s*:/;
+
+/** Accents a recognized label while keeping the full task title as selectable text. */
+function todoTaskTitle(title) {
+  const prefix = title.match(TODO_TASK_LABEL)?.[0];
+  return prefix ? React.createElement(React.Fragment, null,
+    React.createElement('span', { style: { color: '#8caee3' } }, prefix),
+    title.slice(prefix.length)) : title;
+}
+
 /** Saves through the note field’s existing blur handler before closing the editor. */
 function closeTaskNotesOnEnter(event, setShowNotes) {
   if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -14904,16 +14935,18 @@ function CollectTaskRow({
               },
               style: {
                 fontFamily: MO,
-                fontSize: 12,
+                fontSize: 14,
+                fontWeight: 600,
                 color: txtColor,
                 flex: 1,
                 lineHeight: 1.3,
                 cursor: 'pointer',
                 minWidth: 100,
+                overflowWrap: 'anywhere',
                 textDecoration: txtDecor,
               },
             },
-            item.text
+            todoTaskTitle(item.text)
           ),
       !isEditing && React.createElement(TaskDueDate, {
         task: item,
@@ -15394,8 +15427,8 @@ function routineDescription(routine) {
     : routine.monthlyType === 'date'
       ? 'Day ' + routine.monthDay + ' of each month' + (routine.skipWeekends ? ' (next weekday)' : '')
       : (routine.monthWeek === -1 ? 'Last' : weeks[routine.monthWeek]) + ' ' + weekdays[routine.monthDow] + ' of each month';
-  return [routine.kind === 'tour' ? 'Tour' : '', repeating,
-    (routine.kind === 'tour' || routine.timeBlock) && routine.startTime && routine.endTime
+  return [routine.kind === 'tour' ? 'Tour' : routine.kind === 'standup' ? 'Stand-up' : '', repeating,
+    (routine.kind === 'tour' || routine.kind === 'standup' || routine.timeBlock) && routine.startTime && routine.endTime
       ? toSlot(routine.startTime) + '–' + toSlot(routine.endTime) : '',
     routine.kind === 'tour' && routine.tourPrep !== false && routine.startTime
       ? 'DND ' + toSlot(routine.tourDndTime || subtractMins(routine.startTime, 30)) : '',
@@ -15426,9 +15459,9 @@ function MainTaskCard({ group, children, editor, deferredCount, onAdd, onRename,
         {
           type: 'button', 'aria-expanded': showChildren, disabled: selectingTasks,
           onClick: () => onExpand(!expanded),
-          style: { ...control, fontSize: 12, color: isComplete ? C.gr : C.tx, overflowWrap: 'anywhere', textAlign: 'left' },
+          style: { ...control, fontSize: 14, fontWeight: 600, color: isComplete ? C.gr : C.tx, overflowWrap: 'anywhere', textAlign: 'left' },
         },
-        (showChildren ? '▾ ' : '▸ ') + (isComplete ? '✓ ' : '') + parent.text
+        (showChildren ? '▾ ' : '▸ ') + (isComplete ? '✓ ' : ''), todoTaskTitle(parent.text)
       ),
       React.createElement(
         'span',
@@ -15511,6 +15544,10 @@ function CarryForwardReview({ groups, onClose }) {
 /** Collects tasks for the selected day and manages their priority, deferral, and group controls. */
 function CollectTab({
   tasks,
+  collapsedGroups,
+  setCollapsedGroups,
+  meetingTeams,
+  meetingRoster,
   taskGroups = [],
   getCarryForwardCopies,
   pastDueOnly,
@@ -15557,7 +15594,6 @@ function CollectTab({
   const [deferDates, setDeferDates] = useState({});
   const [batch, setBatch] = useState(null);
   const [subtaskEditor, setSubtaskEditor] = useState(null);
-  const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   const [showCarryReview, setShowCarryReview] = useState(false);
   useEffect(() => {
     setBatch(null);
@@ -15880,10 +15916,9 @@ function CollectTab({
     } else
       groups.push({ items: b.items, startSlot: b.slot, endSlot: b.slot, startMin: b.min, endMin: b.min });
   }); // Sidebar: tag labels (from active tasks)
-  const tagRe = /^([A-Za-z]+(?:[- ][A-Za-z]+){0,2})\s*:/;
   const tagCounts = {};
   activeItems.forEach(function (item) {
-    var m = item.text.match(tagRe);
+    var m = item.text.match(TODO_TASK_LABEL);
     if (m) {
       var tag = m[1].trim();
       tagCounts[tag] = (tagCounts[tag] || 0) + 1;
@@ -15895,7 +15930,7 @@ function CollectTab({
   const selectBatchLabel = (label) => setBatch((current) => {
     if (!current || !label) return current;
     const ids = activeItems
-      .filter((item) => canSelectForBatch(item) && item.text.match(tagRe)?.[1].trim() === label)
+      .filter((item) => canSelectForBatch(item) && item.text.match(TODO_TASK_LABEL)?.[1].trim() === label)
       .map(({ id }) => String(id));
     return { ...current, selected: new Set([...current.selected, ...ids]) };
   });
@@ -16801,6 +16836,7 @@ function CollectTab({
     editingRoutine !== null &&
       /*#__PURE__*/ React.createElement(RoutineEditModal, {
         routine: editingRoutine || null,
+        meetingTeams, meetingRoster,
         onSave: function (draft) {
           if (onSaveRoutineEdit) onSaveRoutineEdit(draft, editingRoutine || null);
           setEditingRoutine(null);
@@ -23623,7 +23659,7 @@ const toLocalDT = (d) => {
  * @param {string[]} names - Current attendee names.
  * @param {Function} onChange - Called with the updated names array.
  */
-function AttendeeTagInput({ names, onChange }) {
+function AttendeeTagInput({ names, onChange, listId = 'dps-owner-options', showTags = true }) {
   const [inp, setInp] = useState('');
   const add = () => {
     var v = inp.trim();
@@ -23635,7 +23671,7 @@ function AttendeeTagInput({ names, onChange }) {
   return /*#__PURE__*/ React.createElement(
     'div',
     null,
-    names.length > 0 &&
+    showTags && names.length > 0 &&
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 } },
@@ -23673,7 +23709,7 @@ function AttendeeTagInput({ names, onChange }) {
       value: inp,
       onChange: (e) => setInp(e.target.value),
       placeholder: 'Type a name, press Enter\u2026',
-      list: 'dps-owner-options',
+      list: listId,
       onKeyDown: (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -23707,6 +23743,124 @@ const normAttendees =
             .map((s) => s.trim())
             .filter(Boolean)
         : [];
+
+const EMPTY_ATTENDEE_SELECTION = { teamIds: [], individuals: [], excluded: [] };
+const attendeeNameKey = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+const STANDUP_TYPE = 'Stand-up';
+
+/** Uses the current roster for team selections while leaving saved meeting attendees as snapshots. */
+function resolveMeetingAttendees(selection, teams, roster) {
+  const { teamIds = [], individuals = [], excluded = [] } = selection || {};
+  const memberIds = new Set(teams.filter((team) => teamIds.includes(team.id))
+    .flatMap((team) => team.memberIds.map(String)));
+  const excludedNames = new Set(excluded);
+  const attendees = new Map();
+  for (const name of [...roster.filter((agent) => memberIds.has(String(agent.id))).map((agent) => agent.name), ...individuals]) {
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const key = attendeeNameKey(name);
+    if (!excludedNames.has(key) && !attendees.has(key)) attendees.set(key, name.trim());
+  }
+  return [...attendees.values()];
+}
+
+function MeetingAttendeePicker({ teams, roster, selection = EMPTY_ATTENDEE_SELECTION, onChange }) {
+  const rosterListId = React.useId();
+  const attendees = resolveMeetingAttendees(selection, teams, roster);
+  const { teamIds = [], individuals = [], excluded = [] } = selection;
+  return React.createElement(
+    'fieldset', { style: { margin: '0 0 10px', border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, minWidth: 0 } },
+    React.createElement('legend', null, 'Attendees'),
+    teams.length > 0 && React.createElement('div', { style: { display: 'flex', gap: '5px 12px', flexWrap: 'wrap', marginBottom: 8 } },
+      teams.map((team) => React.createElement('label', { key: team.id },
+        React.createElement('input', {
+          type: 'checkbox', checked: teamIds.includes(team.id),
+          onChange: (event) => onChange({ ...selection, teamIds: event.target.checked
+            ? [...teamIds, team.id] : teamIds.filter((id) => id !== team.id) }),
+        }), team.name))),
+    React.createElement('datalist', { id: rosterListId },
+      [...new Set(roster.map((agent) => agent.name))].map((name) => React.createElement('option', { key: name, value: name }))),
+    React.createElement(AttendeeTagInput, {
+      names: individuals, listId: rosterListId, showTags: false,
+      onChange: (names) => {
+        const added = new Set(names.filter((name) => !individuals.includes(name)).map(attendeeNameKey));
+        onChange({ ...selection, individuals: names, excluded: excluded.filter((name) => !added.has(name)) });
+      },
+    }),
+    attendees.length > 0 && React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 } },
+      attendees.map((name) => React.createElement('button', {
+        key: attendeeNameKey(name), type: 'button', style: snapshotButtonStyle,
+        'aria-label': 'Remove ' + name + ' from attendees',
+        onClick: () => onChange({ ...selection, excluded: [...excluded, attendeeNameKey(name)],
+          individuals: individuals.filter((item) => attendeeNameKey(item) !== attendeeNameKey(name)) }),
+      }, name + ' ×'))),
+    excluded.length > 0 && React.createElement('button', {
+      type: 'button', onClick: () => onChange({ ...selection, excluded: [] }), style: snapshotButtonStyle,
+    }, 'Restore removed team attendees')
+  );
+}
+
+function MeetingTeamsEditor({ teams, roster, onChange, onClose }) {
+  const [draft, setDraft] = useState(null);
+  const name = draft?.name.trim() || '';
+  const duplicateName = teams.some((team) => team.id !== draft?.id && attendeeNameKey(team.name) === attendeeNameKey(name));
+  return React.createElement(
+    Modal, { onClose, width: 550 },
+    React.createElement('section', { role: 'dialog', 'aria-label': 'Manage meeting teams', style: { padding: 16 } },
+      React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' } },
+        React.createElement('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, 'Manage Teams'),
+        React.createElement('button', { type: 'button', onClick: onClose, style: snapshotButtonStyle }, 'Close')),
+      React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, margin: '8px 0' } },
+        teams.map((team) => React.createElement('button', {
+          key: team.id, type: 'button', style: snapshotButtonStyle, onClick: () => setDraft(team),
+        }, team.name)),
+        React.createElement('button', { type: 'button', style: snapshotButtonStyle,
+          onClick: () => setDraft({ id: nid(), name: '', memberIds: [] }) }, 'New Team')),
+      draft && React.createElement('form', { onSubmit: (event) => {
+        event.preventDefault();
+        if (!name || duplicateName) return;
+        const team = { ...draft, name };
+        onChange((current) => current.some((item) => item.id === team.id)
+          ? current.map((item) => item.id === team.id ? team : item) : [...current, team]);
+        setDraft(null);
+      } },
+        React.createElement('input', { 'aria-label': 'Team name', placeholder: 'Team name', value: draft.name,
+          onChange: (event) => setDraft({ ...draft, name: event.target.value }),
+          style: { ...snapshotButtonStyle, width: '100%', boxSizing: 'border-box', cursor: 'text' } }),
+        duplicateName && React.createElement('p', { role: 'status', style: { color: C.yl } }, 'A team already has that name.'),
+        React.createElement('div', { style: { display: 'grid', gap: 4, maxHeight: '35vh', overflowY: 'auto', margin: '10px 0' } },
+          roster.map((agent) => {
+            const id = String(agent.id);
+            const selected = draft.memberIds.map(String).includes(id);
+            return React.createElement('label', { key: id },
+              React.createElement('input', { type: 'checkbox', checked: selected,
+                onChange: () => setDraft({ ...draft, memberIds: selected
+                  ? draft.memberIds.filter((item) => String(item) !== id) : [...draft.memberIds, id] }) }),
+              agent.name);
+          })),
+        React.createElement('div', { style: { display: 'flex', gap: 6 } },
+          React.createElement('button', { type: 'submit', style: snapshotButtonStyle, disabled: !name || duplicateName }, 'Save Team'),
+          teams.some((team) => team.id === draft.id) && React.createElement('button', {
+            type: 'button', style: snapshotButtonStyle, onClick: () => {
+              if (window.confirm('Delete team "' + draft.name + '"?')) {
+                onChange((current) => current.filter((team) => team.id !== draft.id));
+                setDraft(null);
+              }
+            },
+          }, 'Delete Team'))))
+  );
+}
+
+/** Gives legacy, manually created and recurring stand-ups the same label. */
+function isStandupType(type) {
+  return typeof type === 'string' && /^stand[ -]?up$/i.test(type.trim());
+}
+
+function StandupBadge() {
+  return React.createElement('span', {
+    style: { color: C.te, background: C.te + '15', border: '1px solid ' + C.te + '55',
+      borderRadius: 4, padding: '2px 6px', fontSize: 10, whiteSpace: 'nowrap' },
+  }, STANDUP_TYPE);
+}
 /**
  * MeetingsTab — Standup & Meetings log. Master-detail layout: meetings list
  * (sorted newest-first) on the left, selected meeting's topics/action items
@@ -23721,6 +23875,10 @@ const normAttendees =
 function MeetingsTab({
   meetings,
   setMeetings,
+  upcomingStandups,
+  meetingTeams,
+  setMeetingTeams,
+  meetingRoster,
   meetingTypes,
   setMeetingTypes,
   agents,
@@ -23729,9 +23887,11 @@ function MeetingsTab({
 }) {
   const [selectedId, setSelectedId] = useState(null);
   const [showNew, setShowNew] = useState(false);
+  const [showTeams, setShowTeams] = useState(false);
   const [newType, setNewType] = useState(meetingTypes[0] || '');
   const [newWhen, setNewWhen] = useState(() => toLocalDT(new Date()));
-  const [newAttendees, setNewAttendees] = useState([]);
+  const [newAttendees, setNewAttendees] = useState(EMPTY_ATTENDEE_SELECTION);
+  const [newTitle, setNewTitle] = useState('');
   const [editingHeader, setEditingHeader] = useState(false);
   const [headerType, setHeaderType] = useState('');
   const [headerWhen, setHeaderWhen] = useState('');
@@ -23739,8 +23899,7 @@ function MeetingsTab({
   const [addingTopic, setAddingTopic] = useState(false);
   const [topicInp, setTopicInp] = useState('');
   const [notesVal, setNotesVal] = useState('');
-  const save = (next) => setMeetings(next);
-  const selected = meetings.find((m) => m.id === selectedId) || null;
+  const selected = meetings.find((m) => m.id === selectedId && !m.cancelled) || null;
   useEffect(() => {
     setEditingHeader(false);
     setAddingTopic(false);
@@ -23758,48 +23917,70 @@ function MeetingsTab({
     var names = [...roster, ...specialized].map((a) => a.name).filter(Boolean);
     return [...new Set(names)].sort();
   }, [agents]);
-  const sorted = meetings.slice().sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  const meetingIds = new Set(meetings.map((meeting) => meeting.id));
+  const now = Date.now();
+  const sorted = [...meetings.filter((meeting) => !meeting.cancelled),
+    ...upcomingStandups.filter((meeting) => !meetingIds.has(meeting.id))]
+    .sort((a, b) => {
+      const first = Date.parse(a.timestamp);
+      const second = Date.parse(b.timestamp);
+      return Number(second >= now) - Number(first >= now) || (first >= now ? first - second : second - first);
+    });
+  const openMeeting = (meeting) => {
+    if (!meetingIds.has(meeting.id)) {
+      setMeetings((current) => current.some((item) => item.id === meeting.id) ? current : [...current, meeting]);
+    }
+    setSelectedId(meeting.id);
+  };
   const createMeeting = () => {
+    const when = newWhen ? new Date(newWhen) : new Date();
+    if (!Number.isFinite(when.getTime())) return;
+    const standup = isStandupType(newType);
     var m = {
       id: nid(),
-      timestamp: newWhen ? new Date(newWhen).toISOString() : new Date().toISOString(),
-      type: (newType || '').trim() || 'Meeting',
-      attendees: newAttendees,
+      timestamp: when.toISOString(),
+      type: standup ? STANDUP_TYPE : newType.trim() || 'Meeting',
+      ...(standup && newTitle.trim() ? { title: newTitle.trim() } : {}),
+      attendees: resolveMeetingAttendees(newAttendees, meetingTeams, meetingRoster),
       topics: [],
     };
-    save([...meetings, m]);
-    if (newType.trim() && !meetingTypes.includes(newType.trim()))
+    setMeetings((current) => [...current, m]);
+    if (!standup && newType.trim() && !meetingTypes.includes(newType.trim()))
       setMeetingTypes([...meetingTypes, newType.trim()]);
     setSelectedId(m.id);
     setShowNew(false);
     setNewType(meetingTypes[0] || '');
     setNewWhen(toLocalDT(new Date()));
-    setNewAttendees([]);
+    setNewAttendees(EMPTY_ATTENDEE_SELECTION);
+    setNewTitle('');
   };
   const deleteMeeting = (id) => {
     if (!window.confirm('Delete this meeting and all its topics/action items?')) return;
-    save(meetings.filter((m) => m.id !== id));
+    setMeetings((current) => current.flatMap((meeting) => {
+      if (meeting.id !== id) return [meeting];
+      return meeting.routineId ? [{ id, routineId: meeting.routineId, routineDate: meeting.routineDate, cancelled: true }] : [];
+    }));
     if (selectedId === id) setSelectedId(null);
   };
   const updateMeeting = (id, changes) =>
-    save(meetings.map((m) => (m.id === id ? { ...m, ...changes } : m)));
+    setMeetings((current) => current.map((m) => (m.id === id ? { ...m, ...changes } : m)));
   const updateTopic = (mid, tid, changes) =>
-    save(
-      meetings.map((m) =>
+    setMeetings((current) =>
+      current.map((m) =>
         m.id !== mid
           ? m
           : { ...m, topics: (m.topics || []).map((t) => (t.id === tid ? { ...t, ...changes } : t)) }
       )
     );
   const deleteTopic = (mid, tid) =>
-    save(
-      meetings.map((m) =>
+    setMeetings((current) =>
+      current.map((m) =>
         m.id !== mid ? m : { ...m, topics: (m.topics || []).filter((t) => t.id !== tid) }
       )
     );
   const moveTopic = (mid, idx, dir) => {
-    save(
-      meetings.map((m) => {
+    setMeetings((current) =>
+      current.map((m) => {
         if (m.id !== mid) return m;
         var topics = (m.topics || []).slice();
         var j = idx + dir;
@@ -23839,12 +24020,15 @@ function MeetingsTab({
     });
   };
   const saveHeaderEdit = () => {
+    const when = headerWhen ? new Date(headerWhen) : new Date(selected.timestamp);
+    if (!Number.isFinite(when.getTime())) return;
     updateMeeting(selected.id, {
-      type: headerType.trim() || 'Meeting',
-      timestamp: headerWhen ? new Date(headerWhen).toISOString() : selected.timestamp,
+      type: isStandupType(headerType) ? STANDUP_TYPE : headerType.trim() || 'Meeting',
+      timestamp: when.toISOString(),
       attendees: headerAttendees,
+      ...(selected.routineId ? { routineDetailsEdited: true } : {}),
     });
-    if (headerType.trim() && !meetingTypes.includes(headerType.trim()))
+    if (!isStandupType(headerType) && headerType.trim() && !meetingTypes.includes(headerType.trim()))
       setMeetingTypes([...meetingTypes, headerType.trim()]);
     setEditingHeader(false);
   };
@@ -23872,7 +24056,8 @@ function MeetingsTab({
     /*#__PURE__*/ React.createElement(
       'datalist',
       { id: 'dps-meeting-type-options' },
-      meetingTypes.map((t) => /*#__PURE__*/ React.createElement('option', { key: t, value: t }))
+      [STANDUP_TYPE, ...meetingTypes.filter((type) => !isStandupType(type))]
+        .map((t) => /*#__PURE__*/ React.createElement('option', { key: t, value: t }))
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -23892,6 +24077,8 @@ function MeetingsTab({
           { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: C.yl } },
           '\uD83D\uDDD2 STANDUP & MEETINGS'
         ),
+        React.createElement('button', { type: 'button', style: snapshotButtonStyle, onClick: () => setShowTeams(true) },
+          'Manage Teams'),
         /*#__PURE__*/ React.createElement(
           'button',
           {
@@ -23911,6 +24098,8 @@ function MeetingsTab({
           '\uFF0B New Meeting'
         )
       ),
+      showTeams && React.createElement(MeetingTeamsEditor, { teams: meetingTeams, roster: meetingRoster,
+        onChange: setMeetingTeams, onClose: () => setShowTeams(false) }),
       showNew &&
         /*#__PURE__*/ React.createElement(
           'div',
@@ -23935,7 +24124,8 @@ function MeetingsTab({
               value: newType,
               onChange: (e) => setNewType(e.target.value),
               list: 'dps-meeting-type-options',
-              placeholder: 'Standup, 1:1, \u2026',
+              'aria-label': 'Meeting type',
+              placeholder: 'Stand-up, 1:1, \u2026',
               style: {
                 fontFamily: MO,
                 fontSize: 11,
@@ -23950,6 +24140,11 @@ function MeetingsTab({
               },
             })
           ),
+          isStandupType(newType) && React.createElement('input', {
+            'aria-label': 'Stand-up title', placeholder: 'Stand-up title (optional)', value: newTitle,
+            onChange: (event) => setNewTitle(event.target.value),
+            style: { ...snapshotButtonStyle, width: '100%', boxSizing: 'border-box', marginBottom: 8, cursor: 'text' },
+          }),
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { marginBottom: 8 } },
@@ -23977,19 +24172,9 @@ function MeetingsTab({
               },
             })
           ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { marginBottom: 8 } },
-            /*#__PURE__*/ React.createElement(
-              'div',
-              { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
-              'ATTENDEES (optional \u2014 press Enter to add each)'
-            ),
-            /*#__PURE__*/ React.createElement(AttendeeTagInput, {
-              names: newAttendees,
-              onChange: setNewAttendees,
-            })
-          ),
+          React.createElement(MeetingAttendeePicker, {
+            teams: meetingTeams, roster: meetingRoster, selection: newAttendees, onChange: setNewAttendees,
+          }),
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { display: 'flex', gap: 6 } },
@@ -24044,7 +24229,7 @@ function MeetingsTab({
           'div',
           {
             key: m.id,
-            onClick: () => setSelectedId(m.id),
+            onClick: () => openMeeting(m),
             style: {
               padding: '8px 10px',
               marginBottom: 6,
@@ -24060,7 +24245,9 @@ function MeetingsTab({
             /*#__PURE__*/ React.createElement(
               'span',
               { style: { fontFamily: MO, fontSize: 12, fontWeight: 'bold', color: C.tx } },
-              m.type
+              m.title || (isStandupType(m.type) ? null : m.type),
+              isStandupType(m.type) && React.createElement('span', { style: { marginLeft: m.title ? 6 : 0 } },
+                React.createElement(StandupBadge))
             ),
             /*#__PURE__*/ React.createElement(
               'span',
@@ -24111,7 +24298,9 @@ function MeetingsTab({
                   /*#__PURE__*/ React.createElement(
                     'div',
                     { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
-                    selected.type
+                    selected.title || (isStandupType(selected.type) ? null : selected.type),
+                    isStandupType(selected.type) && React.createElement('span', { style: { marginLeft: selected.title ? 6 : 0 } },
+                      React.createElement(StandupBadge))
                   ),
                   /*#__PURE__*/ React.createElement(
                     'div',
@@ -24308,7 +24497,7 @@ function MeetingsTab({
             /*#__PURE__*/ React.createElement(MeetingTopicRow, {
               key: t.id,
               topic: t,
-              meetingLabel: `${selected.type} ${fmtWhen(selected.timestamp)}`,
+              meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,
               onUpdate: (changes) => updateTopic(selected.id, t.id, changes),
               onDelete: () => deleteTopic(selected.id, t.id),
               onSend: (date, item) => sendActionItemToDate(date, selected, item),
@@ -60431,11 +60620,12 @@ function planRoutineEntries(state, routines, date, today) {
         continue;
       }
       const taskId = prior?.taskId || 'routine-' + routine.id + '-' + occurrenceDate;
-      const text = isTour ? tourDayLabel(routine.title, routine.startTime) : routine.title;
+      const text = isTour ? tourDayLabel(routine.title, routine.startTime)
+        : routine.kind === 'standup' ? 'Meeting: ' + routine.title : routine.title;
       const attribution = { source: 'routine', routineId: routine.id, routineDate: occurrenceDate };
       const task = { id: taskId, text, ...attribution, ...(isTour ? { priority: 'High' } : {}) };
       const blockSlots = [];
-      if ((isTour || routine.timeBlock) && routine.startTime && routine.endTime) {
+      if ((isTour || routine.kind === 'standup' || routine.timeBlock) && routine.startTime && routine.endTime) {
         const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
         const start = Math.floor(minutes(routine.startTime) / 15) * 15;
         const end = minutes(routine.endTime);
@@ -60460,6 +60650,64 @@ function planRoutineEntries(state, routines, date, today) {
     }
   }
   return plan;
+}
+
+/** Builds the same meeting identity for a routine date regardless of how it is opened. */
+function planStandupMeeting(routine, day, state, teams, roster) {
+  if (routine.kind !== 'standup' || routine.archived || day < (routine.standupSince || routine.startDate) ||
+    !routineMatchesDate(routine, day) || (state['skippedRoutines-' + day] || []).includes(routine.id)) return null;
+  const start = new Date(day + 'T' + routine.startTime);
+  const end = new Date(day + 'T' + routine.endTime);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) return null;
+  return {
+    id: 'standup:' + routine.id + ':' + day,
+    routineId: routine.id, routineDate: day, type: STANDUP_TYPE, title: routine.title,
+    timestamp: start.toISOString(), endTimestamp: end.toISOString(),
+    attendees: resolveMeetingAttendees(routine.attendeeSelection, teams, roster), topics: [],
+  };
+}
+
+/** Refreshes future routine details and creates today's records without replacing agendas or history. */
+function syncStandupMeetings(meetings, routines, state, teams, roster, today, now) {
+  const routineById = new Map(routines.map((routine) => [routine.id, routine]));
+  let changed = false;
+  const next = meetings.flatMap((meeting) => {
+    if (!meeting.routineId || meeting.cancelled || meeting.routineDate < today) return [meeting];
+    const routine = routineById.get(meeting.routineId);
+    const planned = routine && planStandupMeeting(routine, meeting.routineDate, state, teams, roster);
+    if (!planned) {
+      if (meeting.routineDate === today && Date.parse(meeting.timestamp) <= now) return [meeting];
+      changed = true;
+      if (!meeting.routineDetailsEdited && !meeting.notes?.trim() && !meeting.topics?.length) return [];
+      const { routineId, routineDate, routineDetailsEdited, ...detached } = meeting;
+      return [detached];
+    }
+    if (meeting.routineDetailsEdited || Date.parse(meeting.timestamp) <= now) return [meeting];
+    if (meeting.timestamp === planned.timestamp && meeting.endTimestamp === planned.endTimestamp &&
+      meeting.title === planned.title && JSON.stringify(meeting.attendees) === JSON.stringify(planned.attendees)) return [meeting];
+    const { title, timestamp, endTimestamp, attendees } = planned;
+    changed = true;
+    return [{ ...meeting, title, timestamp, endTimestamp, attendees }];
+  });
+  const ids = new Set(next.map((meeting) => meeting.id));
+  for (const routine of routines) {
+    const meeting = planStandupMeeting(routine, today, state, teams, roster);
+    if (!meeting || ids.has(meeting.id)) continue;
+    next.push(meeting);
+    ids.add(meeting.id);
+    changed = true;
+  }
+  return changed ? next : meetings;
+}
+
+/** Keeps future stand-ups visible before their dated records are opened. */
+function upcomingRoutineStandups(routines, state, teams, roster, today) {
+  const start = new Date(today + 'T12:00:00');
+  return Array.from({ length: 14 }, (_, offset) => {
+    const day = new Date(start);
+    day.setDate(day.getDate() + offset + 1);
+    return localISO(day);
+  }).flatMap((day) => routines.map((routine) => planStandupMeeting(routine, day, state, teams, roster)).filter(Boolean));
 }
 
 /** Adds tasks and grid blocks by ID so a retry can reuse the same occurrence. */
@@ -61507,6 +61755,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const isMobile = w < 700;
   const isCompact = w < 1050;
   const [ds, setDs] = useState(TODAY);
+  const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   const [tab, setTab] = useState(onClearSampleSession ? 'schedule' : 'collect');
   const [sd, setSd] = useState(() => initDay(TODAY));
   const sdRef = useRef(sd);
@@ -61582,13 +61831,19 @@ function DailyPlanner({ onClearSampleSession }) {
   const saveRoutineEdit = (updated, old) => {
     const generated = cleanPlannedRoutine(old, localISO(), sdRef.current, setSd);
     const saved = { ...updated, title: updated.title.trim(), generated };
+    if (saved.kind === 'standup') saved.standupSince = old?.kind === 'standup' ? old.standupSince || old.startDate : localISO();
     const next = old ? routines.map((entry) => entry.id === saved.id ? saved : entry) : [...routines, saved];
     setRoutines(next);
     saveRoutines(next);
     generateRoutinesForDate(ds, next);
   };
   const archiveRoutine = (id, archived) => {
-    const next = routines.map((routine) => routine.id === id ? { ...routine, archived } : routine);
+    const next = routines.map((routine) => {
+      if (routine.id !== id) return routine;
+      const generated = archived && routine.kind === 'standup'
+        ? cleanPlannedRoutine(routine, localISO(), sdRef.current, setSd) : routine.generated;
+      return { ...routine, archived, generated };
+    });
     setRoutines(next);
     saveRoutines(next);
     if (!archived) generateRoutinesForDate(ds, next);
@@ -62269,6 +62524,25 @@ function DailyPlanner({ onClearSampleSession }) {
   useEffect(() => {
     saveMeetings(meetings);
   }, [meetings]);
+  const [meetingTeams, setMeetingTeams] = useState(() => {
+    try {
+      const teams = JSON.parse(store.getItem('dps-meeting-teams') || '[]');
+      return Array.isArray(teams) ? teams : [];
+    } catch (error) { return []; }
+  });
+  useEffect(() => {
+    try {
+      store.setItem('dps-meeting-teams', JSON.stringify(meetingTeams));
+    } catch (error) {}
+  }, [meetingTeams]);
+  const meetingRoster = React.useMemo(() => agents
+    .filter((agent) => agent.name && (isDeptTrainingAgent(agent) || (agent.specializedRole && agent.status !== 'inactive')))
+    .sort((a, b) => a.name.localeCompare(b.name)), [agents]);
+  useEffect(() => {
+    if (!storageReady ||
+      (!routines.some((routine) => routine.kind === 'standup') && !meetings.some((meeting) => meeting.routineId))) return;
+    setMeetings((current) => syncStandupMeetings(current, routines, sd, meetingTeams, meetingRoster, TODAY, clock.getTime()));
+  }, [storageReady, routines, sd, meetingTeams, meetingRoster, TODAY, clock, meetings]);
   const [meetingTypes, setMeetingTypes] = useState(() => loadMeetingTypes());
   useEffect(() => {
     saveMeetingTypes(meetingTypes);
@@ -63856,6 +64130,7 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
                   tasks: dayTasks,
+                  collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
                   pastDueOnly: pastDueFilterDate === ds,
@@ -63982,6 +64257,8 @@ function DailyPlanner({ onClearSampleSession }) {
                 /*#__PURE__*/ React.createElement(MeetingsTab, {
                   meetings: meetings,
                   setMeetings: setMeetings,
+                  meetingTeams, setMeetingTeams, meetingRoster,
+                  upcomingStandups: upcomingRoutineStandups(routines, sd, meetingTeams, meetingRoster, TODAY),
                   meetingTypes: meetingTypes,
                   setMeetingTypes: setMeetingTypes,
                   agents: agents,
