@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-RMULJbW/2rAsS0O/6aAA47xO706uNv/fOVYvooNAIZY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-PdmpzGEAgJzcDkWV7tNt014UQP2EDwWBupegNRBRD0M='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -653,7 +653,10 @@ function validDepartmentShift(shift) {
 
 function validDepartmentSeats(seats) {
   return Array.isArray(seats) && seats.every((seat) => isRecord(seat) && isDepartmentId(seat.id) &&
-    typeof seat.name === 'string' && seat.name.trim() && seat.name.length <= 80) &&
+    typeof seat.name === 'string' && seat.name.trim() && seat.name.length <= 80 &&
+    (!Object.hasOwn(seat, 'x') || Number.isInteger(seat.x) && seat.x >= 0 && seat.x <= 1064) &&
+    (!Object.hasOwn(seat, 'y') || Number.isInteger(seat.y) && seat.y >= 0 && seat.y <= 492) &&
+    (!Object.hasOwn(seat, 'role') || ['', 'supervisor', 'adv-tech', 'trainer'].includes(seat.role))) &&
     new Set(seats.map((seat) => seat.id)).size === seats.length &&
     new Set(seats.map((seat) => departmentNameKey(seat.name))).size === seats.length;
 }
@@ -1387,24 +1390,33 @@ const FolderIO = (function () {
     return { items, mod: file.lastModified };
   }
 
-  /**
-   * Loads and verifies the private PNG requested by the seating view. Returns an image data URL after
-   * checking size, type signature, and pixel limits.
-   */
-  async function readFloorPlan() {
-    if (!active) throw new Error('Connect your private data folder to load the floor plan.');
-    let file;
+  /** Derives a private filename from a stable department ID, including the original Tech Support PNG. */
+  function seatingFilename(departmentId, base, extension) {
+    if (!isDepartmentId(departmentId)) throw new Error('Choose a valid department.');
+    const suffix = departmentId === TECH_SUPPORT_ID ? '' : '-' + departmentId;
+    return base + suffix + '.' + extension;
+  }
+
+  /** Reads a local seating file from the private folder, or from memory in the sample preview. */
+  async function readSeatingFile(filename) {
+    if (sampleSession) return sampleSession.get(filename) || null;
+    if (!active) throw new Error('Connect your private data folder to load seating files.');
     try {
       const dir = await dataDirHandle(false);
-      file = await (await dir.getFileHandle('floorplan.png')).getFile();
+      return await (await dir.getFileHandle(filename)).getFile();
     } catch (error) {
-      if (error.name === 'NotFoundError') {
-        throw new Error(
-          'Add floorplan.png to the data subfolder of your private DPS folder, then reload the image.'
-        );
-      }
-      throw new Error('DPS could not read the private floor plan. Check folder permissions.');
+      if (error.name === 'NotFoundError') return null;
+      throw new Error('DPS could not read this seating file. Check folder permissions.');
     }
+  }
+
+  /** Returns a PNG data URL for the active seating chart, or null when no image exists. */
+  async function readFloorPlan(departmentId = TECH_SUPPORT_ID) {
+    const file = await readSeatingFile(seatingFilename(departmentId, 'floorplan', 'png'));
+    return file ? floorPlanDataURL(file) : null;
+  }
+
+  async function floorPlanDataURL(file) {
     if (file.size < 24 || file.size > MAX_FLOOR_PLAN_BYTES)
       throw new Error('Use a valid PNG floor plan up to 10 MB.');
     const header = new Uint8Array(await file.slice(0, 24).arrayBuffer());
@@ -1428,15 +1440,60 @@ const FolderIO = (function () {
     });
   }
 
+  /** Imports a verified raster image into the active private folder for this department. */
+  async function saveFloorPlan(departmentId, file) {
+    const filename = seatingFilename(departmentId, 'floorplan', 'png');
+    const sample = sampleSession;
+    if (!sample && !active) throw new Error('Connect your private data folder to add a floor plan.');
+    const directory = sample ? null : await dataDirHandle(true);
+    const image = await floorPlanDataURL(file);
+    const preview = new Image();
+    preview.src = image;
+    try {
+      await preview.decode();
+    } catch (error) {
+      throw new Error('DPS could not open this PNG. Choose a different image.');
+    }
+    if (sample) sample.set(filename, file);
+    else await writeDataFile(directory, filename, file);
+    return image;
+  }
+
+  async function validateSeatingReference(file) {
+    if (file.size < 8 || file.size > MAX_IMPORT_BYTES ||
+        !/^%PDF-[12]\.\d$/.test(await file.slice(0, 8).text())) {
+      throw new Error('Choose a PDF file up to 64 MB.');
+    }
+    return file;
+  }
+
+  /** Loads the optional original PDF for download from the department's Seating view. */
+  async function readSeatingReference(departmentId) {
+    const file = await readSeatingFile(seatingFilename(departmentId, 'seating-reference', 'pdf'));
+    return file ? validateSeatingReference(file) : null;
+  }
+
+  /** Stores the original reference document as a private file alongside the optional PNG. */
+  async function saveSeatingReference(departmentId, file) {
+    const filename = seatingFilename(departmentId, 'seating-reference', 'pdf');
+    const sample = sampleSession;
+    if (!sample && !active) throw new Error('Connect your private data folder to add a PDF reference.');
+    const directory = sample ? null : await dataDirHandle(true);
+    await validateSeatingReference(file);
+    if (sample) sample.set(filename, file);
+    else await writeDataFile(directory, filename, file);
+    return file;
+  }
+
   /**
-   * Writes a text file through the browser’s writable handle, aborts the write on failure, and
+   * Writes a file through the browser’s writable handle, aborts the write on failure, and
    * returns the saved file’s modification time for conflict tracking.
    */
-  async function writeText(dir, name, text) {
+  async function writeDataFile(dir, name, data) {
     var fh = await dir.getFileHandle(name, { create: true });
     var w = await fh.createWritable(); // written to a temp copy; the real file is replaced only on close()
     try {
-      await w.write(text);
+      await w.write(data);
       await w.close();
     } catch (e) {
       try {
@@ -1543,7 +1600,7 @@ const FolderIO = (function () {
     var bases = Object.keys(groups),
       i;
     for (i = 0; i < bases.length; i++)
-      await writeText(dir, bases[i] + '.json', bundleText(bases[i], groups[bases[i]]));
+      await writeDataFile(dir, bases[i] + '.json', bundleText(bases[i], groups[bases[i]]));
     var bad = [];
     for (i = 0; i < bases.length; i++) {
       var back = await readBundle(dir, bases[i] + '.json');
@@ -1665,7 +1722,7 @@ const FolderIO = (function () {
             emit();
             return false;
           }
-          knownMod[base] = await writeText(dir, base + '.json', bundleText(base, itemsFor(base)));
+          knownMod[base] = await writeDataFile(dir, base + '.json', bundleText(base, itemsFor(base)));
         } catch (e) {
           dirty[base] = true;
           throw e;
@@ -1844,7 +1901,7 @@ const FolderIO = (function () {
     var dir = await backupsDir();
     const backup = buildSnapshot();
     if (plannerSnapshot !== undefined) backup.data['dps-v2'] = plannerSnapshot;
-    await writeText(dir, name, JSON.stringify(backup));
+    await writeDataFile(dir, name, JSON.stringify(backup));
     try {
       await pruneBackups(dir);
     } catch (e) {}
@@ -2087,6 +2144,9 @@ const FolderIO = (function () {
     listBackups: listBackups,
     readBackup: readBackup,
     readFloorPlan: readFloorPlan,
+    saveFloorPlan: saveFloorPlan,
+    readSeatingReference: readSeatingReference,
+    saveSeatingReference: saveSeatingReference,
     normalizeBackup: normalizeBackup,
     applySnapshot: applySnapshot,
     verifyBrowserCopy: verifyBrowserCopy,
@@ -2172,8 +2232,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.14.3';
+const DPS_VERSION = 'v34.15.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.15.0',
+    d: '2026-12-14',
+    items: [
+      'Custom departments use the same visual seating chart as Tech Support, with their existing desks and occupants.',
+      'Add or replace an optional private PNG floor plan from Seating. Each department keeps its own image, layout, and seat assignments.',
+      'Save and download an original PDF layout as a private seating reference for each department.',
+    ],
+  },
   {
     v: '34.14.3',
     d: '2026-12-14',
@@ -52782,7 +52851,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
  * @param {Function} onSave - Persist the updated seat assignments.
  * @param {Function} onClose - Modal close handler.
  */
-function AssignSeatsModal({ seats, seatMap, allAgents, onSave, onClose }) {
+function AssignSeatsModal({ seats, seatMap, allAgents, seatLabel, onSave, onSaveBatch, onClose }) {
   // Build initial draft: {seatId: agentId string | ''}
   var initDraft = function () {
     var d = {};
@@ -52807,21 +52876,25 @@ function AssignSeatsModal({ seats, seatMap, allAgents, onSave, onClose }) {
     });
   };
   var handleSave = function () {
+    const changes = [];
     allAgents.forEach(function (agent) {
       var newSeatId = null;
       Object.keys(draft).forEach(function (sid) {
         if (draft[sid] === String(agent.id)) newSeatId = sid;
       });
       var oldSeatId = agent.seatId || null;
-      if (newSeatId !== oldSeatId) onSave({ ...agent, seatId: newSeatId });
+      if (newSeatId === oldSeatId) return;
+      if (onSaveBatch) changes.push({ id: agent.id, seatId: newSeatId || '' });
+      else onSave({ ...agent, seatId: newSeatId });
     });
+    if (changes.length) onSaveBatch(changes);
     onClose();
   }; // Group seats by prefix
   var groups = {};
   var groupOrder = [];
   seats.forEach(function (s) {
     var id = s[0];
-    var prefix = id.replace(/-\d+$/, '');
+    var prefix = onSaveBatch ? 'seats' : id.replace(/-\d+$/, '');
     if (!groups[prefix]) {
       groups[prefix] = [];
       groupOrder.push(prefix);
@@ -52829,6 +52902,7 @@ function AssignSeatsModal({ seats, seatMap, allAgents, onSave, onClose }) {
     groups[prefix].push(id);
   });
   var GROUP_LABELS = {
+    seats: 'Seats',
     adv: 'Advanced Tech',
     net: 'Networking',
     conf: 'Conference',
@@ -52997,11 +53071,12 @@ function AssignSeatsModal({ seats, seatMap, allAgents, onSave, onClose }) {
                     {
                       style: { fontFamily: MO2, fontSize: 10, color: '#8b90a8', width: 72, flexShrink: 0 },
                     },
-                    seatId
+                    seatLabel(seatId)
                   ),
                   /*#__PURE__*/ React.createElement(
                     'select',
                     {
+                      'aria-label': 'Occupant for ' + seatLabel(seatId),
                       value: val,
                       onChange: function (e) {
                         setSlot(seatId, e.target.value);
@@ -53086,22 +53161,80 @@ function AssignSeatsModal({ seats, seatMap, allAgents, onSave, onClose }) {
       )
     )
   );
-} /**
+}
+
+const CONFIGURABLE_SEAT_ROLES = {
+  supervisor: { label: 'Open Supervisor Seat', color: '#ef4444' },
+  'adv-tech': { label: 'Open Advanced Technician Seat', color: '#ef4444' },
+  trainer: { label: 'Open Trainer Seat', color: '#ef4444' },
+};
+
+/** Default positions also lay out desks saved by the previous department seating list. */
+function defaultDepartmentSeatPosition(index) {
+  return { x: 16 + (index % 18) * 60, y: 16 + (Math.floor(index / 18) % 9) * 52 };
+}
+
+/** Keeps the original PDF available for download from this department's seating toolbar. */
+function SeatingReference({ departmentId }) {
+  const h = React.createElement;
+  const picker = useRef(null);
+  const [file, setFile] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let current = true;
+    FolderIO.readSeatingReference(departmentId)
+      .then((pdf) => { if (current) setFile(pdf); })
+      .catch((cause) => { if (current) setError(folderErrText(cause)); })
+      .finally(() => { if (current) setBusy(false); });
+    return () => { current = false; };
+  }, [departmentId]);
+  const save = async (event) => {
+    const pdf = event.currentTarget.files[0];
+    event.currentTarget.value = '';
+    if (!pdf || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      setFile(await FolderIO.saveSeatingReference(departmentId, pdf));
+    } catch (cause) {
+      setError(folderErrText(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return h(React.Fragment, null,
+    h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, ref: picker, onChange: save }),
+    h('button', { type: 'button', style: snapshotButtonStyle, disabled: busy,
+      onClick: () => picker.current?.click() }, file ? 'Replace PDF Reference' : 'Add PDF Reference'),
+    file && h('button', { type: 'button', style: snapshotButtonStyle,
+      onClick: () => downloadBlob(file, departmentId + '-seating-reference.pdf') }, 'Download PDF Reference'),
+    error && h('span', { role: 'status', style: { color: C.yl, fontSize: 11 } }, error));
+}
+
+/**
  * SeatingChart — interactive department seating chart component.
  * Renders the full seat grid with agent name chips color-coded by team.
  * Launches AssignSeatsModal for drag-and-drop reassignment.
  * @param {Object[]} agents - Full active agent roster.
  * @param {Function} onUpdateAgent - Persist seatId changes to an agent.
  */
-function SeatingChart({ agents, onUpdateAgent, departmentName }) {
+function SeatingChart({ agents, onUpdateAgent, departmentName, department, onChangeSeats,
+  onSeatAssignments, onRenamePerson }) {
+  const departmentId = department?.id || TECH_SUPPORT_ID;
+  const departmentSeats = department?.seats || [];
+  const seatNames = new Map(departmentSeats.map(({ id, name }) => [id, name]));
+  const seatLabel = (id) => seatNames.get(id) || id;
   const [floorPlan, setFloorPlan] = useState(null);
   const [floorPlanError, setFloorPlanError] = useState('');
   const [floorPlanRevision, setFloorPlanRevision] = useState(0);
+  const [savingFloorPlan, setSavingFloorPlan] = useState(false);
+  const floorPlanPicker = useRef(null);
   useEffect(() => {
     let current = true;
     setFloorPlan(null);
     setFloorPlanError('');
-    FolderIO.readFloorPlan()
+    FolderIO.readFloorPlan(departmentId)
       .then((image) => {
         if (current) setFloorPlan(image);
       })
@@ -53111,7 +53244,22 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     return () => {
       current = false;
     };
-  }, [floorPlanRevision]);
+  }, [departmentId, floorPlanRevision]);
+  const importFloorPlan = async (event) => {
+    const file = event.currentTarget.files[0];
+    event.currentTarget.value = '';
+    if (!file || savingFloorPlan) return;
+    setFloorPlanError('');
+    setSavingFloorPlan(true);
+    try {
+      await FolderIO.saveFloorPlan(departmentId, file);
+      setFloorPlanRevision((revision) => revision + 1);
+    } catch (error) {
+      setFloorPlanError(folderErrText(error));
+    } finally {
+      setSavingFloorPlan(false);
+    }
+  };
   const floorPlanNotice =
     floorPlanError &&
     React.createElement(
@@ -53144,6 +53292,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
   const [calibDrag, setCalibDrag] = useState(null); // {seatId, offX, offY}
   const [copied, setCopied] = useState(false);
   const [deletedSeats, setDeletedSeats] = useState(() => {
+    if (department) return new Set();
     try {
       return new Set(JSON.parse(store.getItem('dps-deleted-seats') || '[]'));
     } catch (e) {
@@ -53151,6 +53300,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     }
   });
   const [addedSeats, setAddedSeats] = useState(() => {
+    if (department) return [];
     try {
       return JSON.parse(store.getItem('dps-added-seats') || '[]');
     } catch (e) {
@@ -53159,25 +53309,29 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
   });
   const [newSeatId, setNewSeatId] = useState('');
   const floorRef = useRef(null);
-  const [seatRoles, setSeatRoles] = useState(() => {
+  const [legacyRoles, setLegacyRoles] = useState(() => {
+    if (department) return {};
     try {
       const s = store.getItem('dps-seat-roles');
       if (s) return JSON.parse(s);
     } catch (e) {}
     return JSON.parse(JSON.stringify(SEAT_ROLES));
   });
+  const seatRoles = department
+    ? Object.fromEntries(departmentSeats.filter(({ role }) => role)
+      .map(({ id, role }) => [id, CONFIGURABLE_SEAT_ROLES[role]]))
+    : legacyRoles;
   const updateSeatRole = (id, roleKey) => {
-    setSeatRoles((prev) => {
+    if (department) {
+      onChangeSeats((seats) => seats.map((seat) => seat.id === id ? { ...seat, role: roleKey || '' } : seat));
+      return;
+    }
+    setLegacyRoles((prev) => {
       const next = { ...prev };
       if (!roleKey) {
         delete next[id];
       } else {
-        const ROLE_DEFS = {
-          'supervisor': { label: 'Open Supervisor Seat', color: '#ef4444' },
-          'adv-tech': { label: 'Open Advanced Technician Seat', color: '#ef4444' },
-          'trainer': { label: 'Open Trainer Seat', color: '#ef4444' },
-        };
-        next[id] = ROLE_DEFS[roleKey];
+        next[id] = CONFIGURABLE_SEAT_ROLES[roleKey];
       }
       try {
         store.setItem('dps-seat-roles', JSON.stringify(next));
@@ -53225,8 +53379,9 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     ['main-17', 960, 470],
     ['main-18', 1019, 470],
   ];
-  const [seatPos, setSeatPos] = useState(() => {
+  const [legacyPositions, setSeatPos] = useState(() => {
     const m = {};
+    if (department) return m;
     SEATS_INIT.forEach(([id, x, y, fx]) => {
       m[id] = { x, y, fixed: !!fx };
     });
@@ -53238,21 +53393,40 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     } catch (e) {}
     return m;
   });
+  const seatPos = department ? Object.fromEntries(departmentSeats.map(({ id, x, y }, index) => {
+    const initial = defaultDepartmentSeatPosition(index);
+    return [id, { x: x ?? initial.x, y: y ?? initial.y }];
+  })) : legacyPositions;
   const saveSeatPos = (pos) => {
     try {
       store.setItem('dps-seat-pos', JSON.stringify(pos));
     } catch (e) {}
   };
-  const SEATS = [...SEATS_INIT.filter(([id]) => !deletedSeats.has(id)), ...addedSeats].map(
+  const seatDefinitions = department ? departmentSeats.map(({ id }) => [id])
+    : [...SEATS_INIT.filter(([id]) => !deletedSeats.has(id)), ...addedSeats];
+  const SEATS = seatDefinitions.map(
     ([id, , , fx]) => [id, nz((seatPos[id] || {}).x, 0), nz((seatPos[id] || {}).y, 0), fx]
   );
-  const updatePos = (id, x, y) =>
+  const updatePos = (id, x, y) => {
+    if (department) {
+      const position = { x: Math.min(1064, Math.max(0, Math.round(x))),
+        y: Math.min(492, Math.max(0, Math.round(y))) };
+      onChangeSeats((seats) => seats.map((seat, index) => seat.id === id
+        ? { ...defaultDepartmentSeatPosition(index), ...seat, ...position } : seat));
+      return;
+    }
     setSeatPos((p) => {
       const n = { ...p, [id]: { ...p[id], x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) } };
       saveSeatPos(n);
       return n;
     });
-  const nudge = (id, dx, dy) =>
+  };
+  const nudge = (id, dx, dy) => {
+    if (department) {
+      const { x, y } = seatPos[id];
+      updatePos(id, x + dx, y + dy);
+      return;
+    }
     setSeatPos((p) => {
       const n = {
         ...p,
@@ -53265,7 +53439,16 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
       saveSeatPos(n);
       return n;
     });
+  };
   const deleteSeat = (id) => {
+    if (selCalib === id) setSelCalib(null);
+    if (department) {
+      // Keep the positions of older desks stable when the list order changes.
+      onChangeSeats((seats) => seats.map((seat, index) => ({ ...defaultDepartmentSeatPosition(index), ...seat }))
+        .filter((seat) => seat.id !== id));
+      onSeatAssignments([], id);
+      return;
+    }
     setDeletedSeats((prev) => {
       const n = new Set(prev);
       n.add(id);
@@ -53274,9 +53457,18 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
       } catch (e) {}
       return n;
     });
-    if (selCalib === id) setSelCalib(null);
   };
+  const seatName = newSeatId.trim();
+  const duplicateSeatName = departmentSeats.some(({ name }) => departmentNameKey(name) === departmentNameKey(seatName));
   const addSeat = () => {
+    if (department) {
+      if (!seatName || duplicateSeatName) return;
+      const id = 'seat-' + nid();
+      onChangeSeats((seats) => [...seats, { id, name: seatName, ...defaultDepartmentSeatPosition(seats.length) }]);
+      setNewSeatId('');
+      setSelCalib(id);
+      return;
+    }
     const sid = newSeatId.trim().replace(/\s+/g, '-').toLowerCase();
     if (!sid || [...SEATS_INIT.map((s) => s[0]), ...addedSeats.map((s) => s[0])].includes(sid)) return;
     const entry = [sid, 500, 200];
@@ -53313,7 +53505,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     FH = 540;
   const activeAgents = agents.filter((a) => a.status !== 'inactive');
   const directors = getDirectors(activeAgents);
-  const seatMap = {};
+  const seatMap = Object.create(null);
   activeAgents
     .filter((a) => a.seatId)
     .forEach((a) => {
@@ -53322,7 +53514,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
   const unseated = activeAgents.filter((agent) => !agent.seatId);
   const agentColor = (a) => {
     if (!a) return null;
-    if (isLeadershipAgent(a, directors)) return '#eab308';
+    if (isLeadershipAgent(a, directors) || a.departmentLeader) return '#eab308';
     const tc = supervisorColor(a.supervisor);
     return teamHex(tc) || C.mu;
   };
@@ -53330,30 +53522,49 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     const fromAgent = activeAgents.find((a) => a.id === agentId);
     if (!fromAgent) return;
     const toAgent = seatMap[toSeatId];
+    if (department) {
+      if (toAgent?.id === fromAgent.id) return;
+      const changes = [{ id: fromAgent.id, seatId: toSeatId }];
+      if (toAgent) changes.push({ id: toAgent.id, seatId: fromAgent.seatId || '' });
+      onSeatAssignments(changes);
+      return;
+    }
     if (isDirector(toAgent)) return;
     if (toAgent) onUpdateAgent({ ...toAgent, seatId: fromAgent.seatId || null });
     onUpdateAgent({ ...fromAgent, seatId: toSeatId });
   };
   const unassignSeat = (agentId) => {
     const ag = activeAgents.find((a) => a.id === agentId);
-    if (ag && !isDirector(ag)) onUpdateAgent({ ...ag, seatId: null });
+    if (!ag || isDirector(ag)) return;
+    if (department) onSeatAssignments([{ id: ag.id, seatId: '' }]);
+    else onUpdateAgent({ ...ag, seatId: null });
   };
   const saveEdit = () => {
     if (!editSeat) return;
     const ag = seatMap[editSeat];
-    if (ag && editName.trim()) onUpdateAgent({ ...ag, name: editName.trim() });
+    if (ag && editName.trim()) {
+      if (department) onRenamePerson(ag.id, editName.trim());
+      else onUpdateAgent({ ...ag, name: editName.trim() });
+    }
     setEditSeat(null);
   };
   const supColors = Array.from(
     new Set(
-      activeAgents.filter((a) => !isLeadershipAgent(a, directors) && a.supervisor).map((a) => a.supervisor)
+      activeAgents.filter((a) => !a.departmentLeader && !isLeadershipAgent(a, directors) && a.supervisor)
+        .map((a) => a.supervisor)
     )
   )
     .sort()
     .map((n) => [n, teamHex(supervisorColor(n)) || C.mu]);
+  const startSeatDrag = (event, agent, source) => {
+    event.dataTransfer.setData('application/x-dps-seat', 'move');
+    event.dataTransfer.effectAllowed = 'move';
+    setDragId(agent.id);
+    setDragSource(source);
+  };
 
     // ── Panel tile (unassigned list) ───────────────────────────────────────────
-  const PanelTile = ({ agent }) => {
+  const renderUnseatedTile = (agent) => {
     const col = agentColor(agent);
     const parts = agent.name.split(' ');
     const initials = parts.map((w) => w[0]).join('');
@@ -53361,11 +53572,9 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     return /*#__PURE__*/ React.createElement(
       'div',
       {
+        key: agent.id,
         draggable: true,
-        onDragStart: () => {
-          setDragId(agent.id);
-          setDragSource('panel');
-        },
+        onDragStart: (event) => startSeatDrag(event, agent, 'panel'),
         onDragEnd: () => {
           setDragId(null);
           setDragSource(null);
@@ -53401,7 +53610,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
   };
 
   // ── Normal floor seat tile ─────────────────────────────────────────────────
-  const SeatTile = ({ seatId, fixed, x, y }) => {
+  const renderSeatTile = (seatId, x, y, fixed) => {
     const agent = seatMap[seatId];
     const col = agentColor(agent) || '#ccc';
     const isFixed = fixed || isDirector(agent);
@@ -53423,12 +53632,10 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     return /*#__PURE__*/ React.createElement(
       'div',
       {
+        key: seatId,
         draggable: !isFixed && !!agent,
-        onDragStart: () => {
-          if (!isFixed && agent) {
-            setDragId(agent.id);
-            setDragSource('floor');
-          }
+        onDragStart: (event) => {
+          if (!isFixed && agent) startSeatDrag(event, agent, 'floor');
         },
         onDragEnd: () => {
           setDragId(null);
@@ -53438,6 +53645,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         onDragOver: (e) => {
           if (!isFixed) {
             e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
             setDropHover(seatId);
           }
         },
@@ -53454,7 +53662,9 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
             setEditName(agent.name);
           }
         },
-        title: agent ? agent.name : role ? role.label : 'Open',
+        title: department
+          ? seatLabel(seatId) + ' · ' + (agent?.name || role?.label || 'Open')
+          : agent?.name || role?.label || 'Open',
         style: {
           position: 'absolute',
           left: x,
@@ -53499,18 +53709,22 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
             {
               style: {
                 fontSize: 6,
-                color: isHover ? '#22c55e' : role ? role.color : '#bbb',
+                color: isHover ? '#15803d' : role ? role.color : department ? '#495164' : '#bbb',
                 lineHeight: 1.3,
                 padding: '0 3px',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: department && !role ? 'nowrap' : undefined,
               },
             },
-            role ? role.label : 'Open'
+            role?.label || (department ? seatLabel(seatId) : 'Open')
           )
     );
   };
 
   // ── Calibration seat tile ──────────────────────────────────────────────────
-  const CalibTile = ({ seatId, x, y }) => {
+  const renderCalibTile = (seatId, x, y) => {
     const agent = seatMap[seatId];
     const isSel = selCalib === seatId;
     const isDragging = (calibDrag || {}).seatId === seatId;
@@ -53521,6 +53735,8 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     return /*#__PURE__*/ React.createElement(
       'div',
       {
+        key: seatId,
+        title: seatLabel(seatId),
         onMouseDown: (e) => {
           e.stopPropagation();
           setSelCalib(seatId);
@@ -53549,8 +53765,9 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
       },
       /*#__PURE__*/ React.createElement(
         'span',
-        { style: { fontFamily: MO, fontSize: 7, fontWeight: 'bold', color: C.or, lineHeight: 1.1 } },
-        seatId
+        { style: { fontFamily: MO, fontSize: 7, fontWeight: 'bold', color: C.or, lineHeight: 1.1,
+          maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+        seatLabel(seatId)
       ),
       agent &&
         /*#__PURE__*/ React.createElement(
@@ -53613,12 +53830,14 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
     );
   return /*#__PURE__*/ React.createElement(
     'div',
-    { style: { padding: '12px', display: 'flex', flexDirection: 'column', gap: 8 } },
+    { 'aria-label': departmentName + ' seating', style: { padding: '12px', display: 'flex', flexDirection: 'column', gap: 8 } },
     showAssignSeats &&
       /*#__PURE__*/ React.createElement(AssignSeatsModal, {
         seats: SEATS,
         seatMap: seatMap,
         allAgents: activeAgents,
+        seatLabel,
+        onSaveBatch: onSeatAssignments,
         onSave: function (updated) {
           onUpdateAgent(updated);
         },
@@ -53657,6 +53876,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         'button',
         {
           onClick: () => setShowAssignSeats(true),
+          disabled: !!department && !SEATS.length,
           style: {
             fontFamily: MO,
             fontSize: 11,
@@ -53676,8 +53896,8 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         'button',
         {
           onClick: () => setShowPrintView(true),
-          disabled: !floorPlan,
-          title: floorPlan ? undefined : 'A private floor plan is required to print the seating chart.',
+          disabled: !floorPlan && (!department || !SEATS.length),
+          title: !floorPlan && !department ? 'A private floor plan is required to print the seating chart.' : undefined,
           style: {
             fontFamily: MO,
             fontSize: 11,
@@ -53693,7 +53913,17 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         },
         '\uD83D\uDDA8 Export Print View'
       ),
-      calibMode &&
+      React.createElement('input', {
+        ref: floorPlanPicker, type: 'file', accept: '.png,image/png', hidden: true, onChange: importFloorPlan,
+      }),
+      React.createElement(
+        'button',
+        { type: 'button', style: snapshotButtonStyle, disabled: savingFloorPlan,
+          onClick: () => floorPlanPicker.current?.click() },
+        savingFloorPlan ? 'Saving floor plan…' : floorPlan ? 'Replace Floor Plan' : 'Add Floor Plan'
+      ),
+      React.createElement(SeatingReference, { key: departmentId, departmentId }),
+      calibMode && !department &&
         /*#__PURE__*/ React.createElement(
           'button',
           {
@@ -53716,9 +53946,15 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         /*#__PURE__*/ React.createElement(
           'span',
           { style: { fontFamily: MO, fontSize: 9, color: C.or } },
-          'Drag tiles to position \xB7 Select to fine-tune \xB7 Copy array when done'
+          department ? 'Drag seats to position them or enter coordinates.'
+            : 'Drag tiles to position \xB7 Select to fine-tune \xB7 Copy array when done'
         )
     ),
+    floorPlanNotice,
+    department && !floorPlan && !floorPlanError && React.createElement('div',
+      { style: { color: C.mu, fontSize: 11 } },
+      SEATS.length ? 'Add a private PNG to use as the chart background.'
+        : 'Use Configure Seats to add desks. A private PNG background is optional.'),
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { display: 'flex', gap: 10, alignItems: 'flex-start', overflowX: 'auto' } },
@@ -53726,7 +53962,10 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         ? /*#__PURE__*/ React.createElement(
             'div',
             {
-              onDragOver: (e) => e.preventDefault(),
+              onDragOver: (e) => {
+                e.preventDefault();
+                if (dragSource === 'floor') e.dataTransfer.dropEffect = 'move';
+              },
               onDrop: (e) => {
                 e.preventDefault();
                 if (dragId && dragSource === 'floor') unassignSeat(dragId);
@@ -53778,7 +54017,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                     },
                     'All agents seated'
                   )
-                : unseated.map((a) => /*#__PURE__*/ React.createElement(PanelTile, { key: a.id, agent: a }))
+                : unseated.map(renderUnseatedTile)
             ),
             /*#__PURE__*/ React.createElement(
               'div',
@@ -53893,7 +54132,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                         marginBottom: 8,
                       },
                     },
-                    selCalib
+                    seatLabel(selCalib)
                   ),
                   /*#__PURE__*/ React.createElement(
                     'div',
@@ -53911,6 +54150,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                       /*#__PURE__*/ React.createElement('input', {
                         type: 'number',
                         value: selPos.x,
+                        'aria-label': 'Seat horizontal position',
                         onChange: (e) => updatePos(selCalib, parseInt(e.target.value) || 0, selPos.y),
                         style: inpNum,
                       }),
@@ -53934,6 +54174,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                       /*#__PURE__*/ React.createElement('input', {
                         type: 'number',
                         value: selPos.y,
+                        'aria-label': 'Seat vertical position',
                         onChange: (e) => updatePos(selCalib, selPos.x, parseInt(e.target.value) || 0),
                         style: inpNum,
                       }),
@@ -54059,7 +54300,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                     {
                       style: { fontFamily: MO, fontSize: 9, color: selCalib === id ? C.or : C.tx, flex: 1 },
                     },
-                    id
+                    seatLabel(id)
                   ),
                   /*#__PURE__*/ React.createElement(
                     'span',
@@ -54073,8 +54314,9 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                     {
                       onClick: (e) => {
                         e.stopPropagation();
-                        if (window.confirm('Delete seat "' + id + '"?')) deleteSeat(id);
+                        if (window.confirm('Delete seat "' + seatLabel(id) + '"?')) deleteSeat(id);
                       },
+                      'aria-label': 'Delete seat ' + seatLabel(id),
                       style: {
                         fontFamily: MO,
                         fontSize: 9,
@@ -54106,9 +54348,11 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                 { style: { display: 'flex', gap: 4 } },
                 /*#__PURE__*/ React.createElement('input', {
                   value: newSeatId,
+                  'aria-label': department ? 'Seat name' : 'Seat ID',
+                  maxLength: department ? 80 : undefined,
                   onChange: (e) => setNewSeatId(e.target.value),
                   onKeyDown: (e) => e.key === 'Enter' && addSeat(),
-                  placeholder: 'seat-id',
+                  placeholder: department ? 'Name or number' : 'seat-id',
                   style: {
                     fontFamily: MO,
                     fontSize: 9,
@@ -54126,6 +54370,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                   'button',
                   {
                     onClick: addSeat,
+                    disabled: !!department && (!seatName || duplicateSeatName),
                     style: {
                       fontFamily: MO,
                       fontSize: 9,
@@ -54144,7 +54389,9 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
               /*#__PURE__*/ React.createElement(
                 'div',
                 { style: { fontFamily: MO, fontSize: 7, color: C.mu, marginTop: 3, lineHeight: 1.4 } },
-                'New seat placed at center. Drag to position.'
+                department
+                  ? duplicateSeatName ? 'That seat already exists.' : 'Drag the new seat to position it.'
+                  : 'New seat placed at center. Drag to position.'
               )
             )
           ),
@@ -54152,6 +54399,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         'div',
         {
           ref: floorRef,
+          'aria-label': 'Seating chart',
           onMouseMove: calibMode ? onFloorMouseMove : undefined,
           onMouseUp: calibMode ? onFloorMouseUp : undefined,
           onMouseLeave: calibMode ? onFloorMouseUp : undefined,
@@ -54162,6 +54410,8 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
             height: FH,
             borderRadius: 4,
             overflow: 'hidden',
+            background: department ? C.ca : undefined,
+            boxShadow: department ? 'inset 0 0 0 1px ' + C.bo : undefined,
             cursor: calibDrag ? 'grabbing' : 'default',
           },
         },
@@ -54184,7 +54434,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
                 userSelect: 'none',
               },
             })
-          : floorPlanNotice,
+          : null,
         !calibMode &&
           editSeat &&
           /*#__PURE__*/ React.createElement(
@@ -54250,19 +54500,8 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
               )
             )
           ),
-        calibMode
-          ? SEATS.map(([sid, sx, sy]) =>
-              /*#__PURE__*/ React.createElement(CalibTile, { key: sid, seatId: sid, x: sx, y: sy })
-            )
-          : SEATS.map(([sid, sx, sy, fx]) =>
-              /*#__PURE__*/ React.createElement(SeatTile, {
-                key: sid,
-                seatId: sid,
-                x: sx,
-                y: sy,
-                fixed: !!fx,
-              })
-            )
+        calibMode ? SEATS.map((seat) => renderCalibTile(...seat))
+          : SEATS.map((seat) => renderSeatTile(...seat))
       )
     ),
     showPrintView &&
@@ -54271,6 +54510,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
         agents: agents,
         SEATS: SEATS,
         seatRoles: seatRoles,
+        seatNames,
         floorPlan: floorPlan,
         onClose: () => setShowPrintView(false),
       })
@@ -54288,7 +54528,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName }) {
  * @param {Object} seatRoles - Map of seatId -> {label, color} for open special seats.
  * @param {Function} onClose - Close handler.
  */
-function SeatingChartPrintView({ agents, SEATS, seatRoles, floorPlan, departmentName, onClose }) {
+function SeatingChartPrintView({ agents, SEATS, seatRoles, seatNames, floorPlan, departmentName, onClose }) {
   var FW = 1120,
     FH = 540;
   var activeAgents = agents.filter(function (a) {
@@ -54570,7 +54810,7 @@ function SeatingChartPrintView({ agents, SEATS, seatRoles, floorPlan, department
             overflow: 'hidden',
           },
         },
-        /*#__PURE__*/ React.createElement('img', {
+        floorPlan && /*#__PURE__*/ React.createElement('img', {
           src: floorPlan,
           alt: 'Floor plan',
           style: {
@@ -54589,7 +54829,7 @@ function SeatingChartPrintView({ agents, SEATS, seatRoles, floorPlan, department
           var agent = seatMap[sid];
           var role = seatRoles ? seatRoles[sid] : null;
           var bg = agent ? agentColor(agent) : role ? role.color : '#e5e7eb';
-          var label = agent ? agent.name : role ? role.label.replace(' Seat', '') : '';
+          var label = agent ? agent.name : role ? role.label.replace(' Seat', '') : seatNames.get(sid);
           var txtColor = agent || role ? textColorFor(bg) : '#6b7280';
           return /*#__PURE__*/ React.createElement(
             'div',
@@ -58593,16 +58833,16 @@ function updateDepartmentAssignment(person, departmentId, changes) {
   ] };
 }
 
-function assignDepartmentSeat(agents, departmentId, departments, seatId, personId) {
-  const selected = personId && agents.find((person) => String(person.id) === personId &&
-    person.status !== 'inactive' && belongsToDepartment(person, departmentId, departments));
-  if (personId && !selected) return agents;
+/** Applies a seat move or swap to one roster in a single state update. */
+function assignDepartmentSeats(agents, departmentId, departments, changes, removedSeatId) {
+  const updates = new Map(changes.map(({ id, seatId }) => [id, seatId]));
+  const claimedSeats = new Set(changes.map(({ seatId }) => seatId).filter(Boolean));
   return agents.map((person) => {
-    if (person === selected) return updateDepartmentAssignment(person, departmentId, { seatId });
-    if (belongsToDepartment(person, departmentId, departments) && departmentAssignmentFor(person, departmentId).seatId === seatId) {
-      return updateDepartmentAssignment(person, departmentId, { seatId: '' });
-    }
-    return person;
+    if (!belongsToDepartment(person, departmentId, departments)) return person;
+    const currentSeat = departmentAssignmentFor(person, departmentId).seatId || '';
+    const nextSeat = updates.get(person.id) ??
+      (currentSeat === removedSeatId || claimedSeats.has(currentSeat) ? '' : currentSeat);
+    return currentSeat === nextSeat ? person : updateDepartmentAssignment(person, departmentId, { seatId: nextSeat });
   });
 }
 
@@ -58844,40 +59084,22 @@ function ScopedDepartmentRoster({ people, department, departments, inactive, onE
           })))));
 }
 
-function DepartmentSeats({ department, people, onChangeSeats, onAssignSeat }) {
-  const h = React.createElement;
-  const [name, setName] = useState('');
-  const seats = department.seats || [];
-  const eligible = people.filter((person) => person.status !== 'inactive').sort((a, b) => a.name.localeCompare(b.name));
-  const seatName = name.trim();
-  const duplicate = seats.some((seat) => departmentNameKey(seat.name) === departmentNameKey(seatName));
-  const addSeat = (event) => {
-    event.preventDefault();
-    if (!seatName || duplicate) return;
-    const seat = { id: 'seat-' + nid(), name: seatName };
-    onChangeSeats((current) => [...current, seat]);
-    setName('');
-  };
-  return h('section', { 'aria-label': department.name + ' seating' },
-    h('form', { onSubmit: addSeat, style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 } },
-      h('input', { 'aria-label': 'Seat name', placeholder: 'Seat name or desk number', style: departmentFieldStyle,
-        value: name, maxLength: 80, onChange: (event) => setName(event.target.value) }),
-      h('button', { type: 'submit', style: snapshotButtonStyle, disabled: !seatName || duplicate }, 'Add Seat'),
-      duplicate && h('span', { role: 'status' }, 'That seat already exists.')),
-    seats.length === 0 && h('p', { style: { color: C.mu } }, 'No seats yet. Add a desk to assign it to someone on this roster.'),
-    ...seats.map((seat) => {
-      const occupant = people.find((person) => departmentAssignmentFor(person, department.id).seatId === seat.id);
-      return h('div', { key: seat.id, style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center',
-        gap: 8, padding: 8, borderBottom: '1px solid ' + C.bo } },
-        h('strong', { style: { minWidth: 140 } }, seat.name),
-        h('select', { 'aria-label': 'Occupant for ' + seat.name, style: departmentFieldStyle,
-          value: occupant ? String(occupant.id) : '', onChange: (event) => onAssignSeat(seat.id, event.target.value) },
-          h('option', { value: '' }, 'Unassigned'),
-          occupant?.status === 'inactive' && h('option', { value: String(occupant.id) }, occupant.name + ' (inactive)'),
-          eligible.map((person) => h('option', { key: person.id, value: String(person.id) }, person.name))),
-        !occupant && h('button', { type: 'button', style: snapshotButtonStyle, 'aria-label': 'Remove seat ' + seat.name,
-          onClick: () => onChangeSeats((current) => current.filter(({ id }) => id !== seat.id)) }, 'Remove Seat'));
-    }));
+/** Presents department seat assignments to the shared chart without changing canonical profiles. */
+function DepartmentSeating({ department, people, onChangeSeats, onSeatAssignments, onUpdateAgent }) {
+  const seatIds = new Set((department.seats || []).map(({ id }) => id));
+  const agents = people.map((person) => {
+    const assignment = departmentAssignmentFor(person, department.id);
+    return { id: person.id, name: person.name, status: person.status,
+      seatId: seatIds.has(assignment.seatId) ? assignment.seatId : '',
+      supervisor: assignment.supervisor, departmentLeader: Boolean(departmentLeaderTitle(person, department.id)) };
+  });
+  return React.createElement(SeatingChart, {
+    agents, department, departmentName: department.name, onChangeSeats, onSeatAssignments,
+    onRenamePerson: (id, name) => {
+      const person = people.find((item) => item.id === id);
+      if (person) onUpdateAgent({ ...person, name });
+    },
+  });
 }
 
 function departmentLeaderTitle(person, departmentId) {
@@ -58984,7 +59206,7 @@ function DepartmentStaffing({ department, people, date, onUpdate }) {
 }
 
 function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, onSaveAssignments,
-  onUpdateDepartmentAssignment, onAssignDepartmentSeat, onDeleteDepartment, ...actions }) {
+  onUpdateDepartmentAssignment, onAssignDepartmentSeats, onDeleteDepartment, ...actions }) {
   const h = React.createElement;
   const [showSettings, setShowSettings] = useState(false);
   const [editor, setEditor] = useState(null);
@@ -59032,8 +59254,8 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
           onEdit: (id) => setEditor({ initialId: id }),
         }),
         view === 'specialized' && leaders(),
-        view === 'seating' && h(DepartmentSeats, { department, people,
-          onAssignSeat: (seatId, id) => onAssignDepartmentSeat(department.id, seatId, id),
+        view === 'seating' && h(DepartmentSeating, { department, people, onUpdateAgent: actions.onUpdateAgent,
+          onSeatAssignments: (changes, removedSeatId) => onAssignDepartmentSeats(department.id, changes, removedSeatId),
           onChangeSeats: (update) => setConfig((current) => ({ ...current, departments: current.departments.map((item) =>
             item.id === department.id ? { ...item, seats: update(item.seats || []) } : item) })) }),
         view === 'schedule' && h(DepartmentStaffing, { department, people, date: actions.date, onUpdate: updateAssignment })),
@@ -62712,8 +62934,8 @@ function DailyPlanner({ onClearSampleSession }) {
   const editDepartmentAssignment = (departmentId, id, changes) => setAgents((current) =>
     current.map((person) => String(person.id) === id && belongsToDepartment(person, departmentId, departmentConfig.departments)
       ? updateDepartmentAssignment(person, departmentId, changes) : person));
-  const setDepartmentSeat = (departmentId, seatId, id) => setAgents((current) =>
-    assignDepartmentSeat(current, departmentId, departmentConfig.departments, seatId, id));
+  const setDepartmentSeats = (departmentId, changes, removedSeatId) => setAgents((current) =>
+    assignDepartmentSeats(current, departmentId, departmentConfig.departments, changes, removedSeatId));
   const deleteDepartment = async (id, replacementId) => {
     const { departments } = departmentConfig;
     if (id === TECH_SUPPORT_ID || id === replacementId ||
@@ -64769,7 +64991,7 @@ function DailyPlanner({ onClearSampleSession }) {
             onSelect: selectDepartment,
             onSaveAssignments: saveDepartmentAssignments,
             onUpdateDepartmentAssignment: editDepartmentAssignment,
-            onAssignDepartmentSeat: setDepartmentSeat,
+            onAssignDepartmentSeats: setDepartmentSeats,
             onDeleteDepartment: deleteDepartment,
             onUpdateAgent: updateAgent,
             onAddAgent: addAgent,
