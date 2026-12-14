@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-vyxY61QtYY7FiPXHz28UdskDWeRaNgUrXeOcvduawLU='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Aw2Pq1WVM4IGmoQ3kaPggbXRy3ea3enJ5xReqSoi6Hg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2172,8 +2172,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.14.1';
+const DPS_VERSION = 'v34.14.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.14.2',
+    d: '2026-12-14',
+    items: [
+      'Manage Departments stays open after adding or renaming a department. Press Enter to save the name.',
+      'Rename the built-in department and delete custom departments with a separate confirmation step.',
+      'Department deletion lets you choose a replacement home and preserves each person’s profile and training records.',
+    ],
+  },
   {
     v: '34.14.1',
     d: '2026-12-14',
@@ -53061,7 +53070,7 @@ function AssignSeatsModal({ seats, seatMap, allAgents, onSave, onClose }) {
  * @param {Object[]} agents - Full active agent roster.
  * @param {Function} onUpdateAgent - Persist seatId changes to an agent.
  */
-function SeatingChart({ agents, onUpdateAgent }) {
+function SeatingChart({ agents, onUpdateAgent, departmentName }) {
   const [floorPlan, setFloorPlan] = useState(null);
   const [floorPlanError, setFloorPlanError] = useState('');
   const [floorPlanRevision, setFloorPlanRevision] = useState(0);
@@ -54235,6 +54244,7 @@ function SeatingChart({ agents, onUpdateAgent }) {
     ),
     showPrintView &&
       /*#__PURE__*/ React.createElement(SeatingChartPrintView, {
+        departmentName,
         agents: agents,
         SEATS: SEATS,
         seatRoles: seatRoles,
@@ -54255,7 +54265,7 @@ function SeatingChart({ agents, onUpdateAgent }) {
  * @param {Object} seatRoles - Map of seatId -> {label, color} for open special seats.
  * @param {Function} onClose - Close handler.
  */
-function SeatingChartPrintView({ agents, SEATS, seatRoles, floorPlan, onClose }) {
+function SeatingChartPrintView({ agents, SEATS, seatRoles, floorPlan, departmentName, onClose }) {
   var FW = 1120,
     FH = 540;
   var activeAgents = agents.filter(function (a) {
@@ -54502,7 +54512,7 @@ function SeatingChartPrintView({ agents, SEATS, seatRoles, floorPlan, onClose })
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { fontSize: '14pt', fontWeight: 'bold' } },
-            'Tech Support Seating Chart'
+            departmentName + ' Seating Chart'
           ),
           /*#__PURE__*/ React.createElement(
             'div',
@@ -58532,6 +58542,20 @@ function belongsToDepartment(person, departmentId, departments) {
     (person.departmentAssignments || []).some((assignment) => assignment.departmentId === departmentId && !assignment.archived);
 }
 
+/** Retires one membership while keeping the same person and every other department assignment. */
+function removeDepartmentFromPerson(person, departmentId, replacementId) {
+  const movingHome = person.homeDepartmentId === departmentId;
+  const assignments = person.departmentAssignments || [];
+  if (!movingHome && !assignments.some((assignment) => assignment.departmentId === departmentId)) return person;
+  return {
+    ...person,
+    ...(movingHome ? { homeDepartmentId: replacementId } : {}),
+    departmentAssignments: assignments.filter((assignment) => assignment.departmentId !== departmentId)
+      .map((assignment) => movingHome && assignment.departmentId === replacementId && assignment.archived
+        ? { ...assignment, archived: false } : assignment),
+  };
+}
+
 function departmentAssignmentFor(person, departmentId) {
   return (person.departmentAssignments || []).find((assignment) => assignment.departmentId === departmentId) ||
     { departmentId, supervisor: '', role: '' };
@@ -58564,52 +58588,111 @@ const departmentFieldStyle = {
   borderRadius: 5, padding: '5px 8px', boxSizing: 'border-box', minWidth: 0,
 };
 
-function DepartmentSettings({ config, onChange, onSelect, onClose }) {
+function DepartmentSettings({ config, agents, onChange, onSelect, onDelete, onClose }) {
   const h = React.createElement;
   const [editingId, setEditingId] = useState('');
   const [name, setName] = useState('');
+  const [deleteId, setDeleteId] = useState('');
+  const [replacementId, setReplacementId] = useState(TECH_SUPPORT_ID);
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const nameField = useRef(null);
+  const builtIn = config.departments.find(({ id }) => id === TECH_SUPPORT_ID);
+  const deleting = config.departments.find(({ id }) => id === deleteId);
+  const homeCount = deleting ? agents.filter((person) => person.homeDepartmentId === deleting.id).length : 0;
+  const canDelete = deleting && confirmation.trim() === deleting.name && !busy;
   const title = name.trim();
   const duplicate = config.departments.some((department) =>
     department.id !== editingId && departmentNameKey(department.name) === departmentNameKey(title));
   const save = (event) => {
     event.preventDefault();
-    if (!title || duplicate) return;
+    if (!title || duplicate || deleting) return;
     const department = { id: editingId || 'dept-' + nid(), name: title };
     onChange((current) => ({
       ...current,
       departments: editingId ? current.departments.map((item) =>
         item.id === editingId ? { ...item, name: department.name } : item) : [...current.departments, department],
     }));
-    if (!editingId) {
-      onSelect(department.id);
-      onClose();
-    } else {
-      setEditingId('');
-      setName('');
+    if (!editingId) onSelect(department.id);
+    setEditingId('');
+    setName('');
+    nameField.current?.focus();
+  };
+  const cancelDelete = () => {
+    setDeleteId('');
+    setConfirmation('');
+    setError('');
+  };
+  const confirmDelete = async () => {
+    if (!canDelete) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onDelete(deleting.id, replacementId);
+      if (editingId === deleting.id) {
+        setEditingId('');
+        setName('');
+      }
+      cancelDelete();
+    } catch (failure) {
+      setError(failure.message || 'The department could not be deleted.');
+    } finally {
+      setBusy(false);
     }
   };
-  return h(Modal, { onClose, width: 520 },
+  return h(Modal, { width: 560 },
     h('section', { role: 'dialog', 'aria-label': 'Manage Departments', style: { padding: 16 } },
       h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
         h('h2', { style: { margin: 0, fontSize: 17 } }, 'Manage Departments'),
-        h('button', { type: 'button', onClick: onClose, style: snapshotButtonStyle }, 'Close')),
+        h('button', { type: 'button', onClick: onClose, disabled: busy, style: snapshotButtonStyle }, 'Close')),
       h('ul', { style: { paddingLeft: 20, lineHeight: 2 } }, config.departments.map((department) =>
-        h('li', { key: department.id }, department.name, ' ', department.id !== TECH_SUPPORT_ID &&
+        h('li', { key: department.id }, department.name, ' ',
+          department.id === TECH_SUPPORT_ID && h('span', { style: { color: C.mu } }, '(default) '),
           h('button', { type: 'button', style: snapshotButtonStyle, 'aria-label': 'Rename ' + department.name,
-            onClick: () => { setEditingId(department.id); setName(department.name); } }, 'Rename')))),
+            disabled: Boolean(deleting), onClick: () => {
+              setEditingId(department.id);
+              setName(department.name);
+              nameField.current?.focus();
+            } }, 'Rename'),
+          department.id !== TECH_SUPPORT_ID && h('button', { type: 'button',
+            style: { ...snapshotButtonStyle, marginLeft: 6 }, 'aria-label': 'Delete ' + department.name,
+            disabled: Boolean(deleting), onClick: () => {
+              setDeleteId(department.id);
+              setReplacementId(TECH_SUPPORT_ID);
+            } }, 'Delete')))),
+      deleting && h('section', { 'aria-label': 'Confirm department deletion',
+        style: { display: 'grid', gap: 8, padding: 12, marginBottom: 12, border: '1px solid ' + C.rd, borderRadius: 6 } },
+        h('strong', null, 'Delete ' + deleting.name + '?'),
+        h('div', null, 'This removes its roster assignments, seats, and staffing data. People and training records are kept.'),
+        homeCount > 0 && h('label', { style: { display: 'grid', gap: 4 } },
+          'New home for ' + homeCount + (homeCount === 1 ? ' person' : ' people'),
+          h('select', { 'aria-label': 'Replacement home department', value: replacementId, style: departmentFieldStyle,
+            disabled: busy, onChange: (event) => setReplacementId(event.target.value) },
+            config.departments.filter(({ id }) => id !== deleteId).map(({ id, name: departmentName }) =>
+              h('option', { key: id, value: id }, departmentName)))),
+        h('label', { style: { display: 'grid', gap: 4 } }, 'Type the department name to confirm',
+          h('input', { value: confirmation, onChange: (event) => setConfirmation(event.target.value),
+            maxLength: 80, disabled: busy, autoFocus: true, style: departmentFieldStyle })),
+        error && h('div', { role: 'alert', style: { color: C.yl } }, error),
+        h('div', { style: { display: 'flex', gap: 8 } },
+          h('button', { type: 'button', style: snapshotButtonStyle, disabled: busy, onClick: cancelDelete }, 'Cancel'),
+          h('button', { type: 'button', style: { ...snapshotButtonStyle, color: C.rd },
+            disabled: !canDelete, onClick: confirmDelete }, busy ? 'Deleting…' : 'Confirm Delete'))),
       h('form', { onSubmit: save, style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 } },
-        h('input', { 'aria-label': 'Department name', placeholder: 'Department name', value: name, maxLength: 80,
+        h('input', { ref: nameField, 'aria-label': 'Department name', placeholder: 'Department name',
+          value: name, maxLength: 80, disabled: Boolean(deleting),
           style: departmentFieldStyle, onChange: (event) => setName(event.target.value) }),
-        h('button', { type: 'submit', disabled: !title || duplicate, style: snapshotButtonStyle },
+        h('button', { type: 'submit', disabled: !title || duplicate || Boolean(deleting), style: snapshotButtonStyle },
           editingId ? 'Save Department' : 'Add Department'),
-        editingId && h('button', { type: 'button', style: snapshotButtonStyle,
+        editingId && h('button', { type: 'button', style: snapshotButtonStyle, disabled: Boolean(deleting),
           onClick: () => { setEditingId(''); setName(''); } }, 'Cancel Rename'),
         duplicate && h('div', { role: 'status', style: { color: C.yl, width: '100%' } }, 'That department already exists.')),
-      h('label', null, h('input', { type: 'checkbox', checked: config.showTechSupportProducts,
+      h('label', null, h('input', { type: 'checkbox', checked: config.showTechSupportProducts, disabled: Boolean(deleting),
         onChange: (event) => {
           const enabled = event.target.checked;
           onChange((current) => ({ ...current, showTechSupportProducts: enabled }));
-        } }), ' Show Department Products in Tech Support')));
+        } }), ' Show Department Products in ' + builtIn.name)));
 }
 
 function DepartmentAssignmentEditor({ agents, departments, currentDepartmentId, initialId, addToDepartment,
@@ -58878,7 +58961,7 @@ function DepartmentStaffing({ department, people, date, onUpdate }) {
 }
 
 function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, onSaveAssignments,
-  onUpdateDepartmentAssignment, onAssignDepartmentSeat, ...actions }) {
+  onUpdateDepartmentAssignment, onAssignDepartmentSeat, onDeleteDepartment, ...actions }) {
   const h = React.createElement;
   const [showSettings, setShowSettings] = useState(false);
   const [editor, setEditor] = useState(null);
@@ -58905,6 +58988,7 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
       !techSupport && h('button', { type: 'button', style: snapshotButtonStyle,
         onClick: () => setEditor({ addToDepartment: true }) }, '+ Add Person')),
     techSupport ? h(DepartmentMode, { ...actions, agents: people,
+      departmentName: department.name,
       isShared: (person) => homeDepartmentFor(person, departments) !== TECH_SUPPORT_ID,
       showProducts: config.showTechSupportProducts,
       deptTab: view, setDeptTab: setView, renderLeaders: leaders,
@@ -58924,7 +59008,8 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
           onChangeSeats: (update) => setConfig((current) => ({ ...current, departments: current.departments.map((item) =>
             item.id === department.id ? { ...item, seats: update(item.seats || []) } : item) })) }),
         view === 'schedule' && h(DepartmentStaffing, { department, people, date: actions.date, onUpdate: updateAssignment })),
-    showSettings && h(DepartmentSettings, { config, onChange: setConfig, onSelect, onClose: () => setShowSettings(false) }),
+    showSettings && h(DepartmentSettings, { config, agents, onChange: setConfig, onSelect,
+      onDelete: onDeleteDepartment, onClose: () => setShowSettings(false) }),
     editor && h(DepartmentAssignmentEditor, { ...editor, agents, departments, currentDepartmentId: department.id,
       onAddAgent: actions.onAddAgent, onSave: onSaveAssignments, onClose: () => setEditor(null) }));
 }
@@ -58932,6 +59017,7 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
 /** Tech Support's existing roster, seating, staffing, queues, and product tools. */
 function DepartmentMode({
   agents,
+  departmentName,
   isShared,
   showProducts,
   deptTab,
@@ -60879,7 +60965,7 @@ function DepartmentMode({
         );
       })(),
     deptTab === 'seating' &&
-      /*#__PURE__*/ React.createElement(SeatingChart, { agents: agents, onUpdateAgent: onUpdateAgent }),
+      /*#__PURE__*/ React.createElement(SeatingChart, { agents, onUpdateAgent, departmentName }),
     deptTab === 'schedule' &&
       /*#__PURE__*/ React.createElement(CoverageGrid, {
         agents: activeAgents,
@@ -62579,6 +62665,32 @@ function DailyPlanner({ onClearSampleSession }) {
       ? updateDepartmentAssignment(person, departmentId, changes) : person));
   const setDepartmentSeat = (departmentId, seatId, id) => setAgents((current) =>
     assignDepartmentSeat(current, departmentId, departmentConfig.departments, seatId, id));
+  const deleteDepartment = async (id, replacementId) => {
+    const { departments } = departmentConfig;
+    if (id === TECH_SUPPORT_ID || id === replacementId ||
+      !departments.some((department) => department.id === id) ||
+      !departments.some((department) => department.id === replacementId)) {
+      throw new Error('Choose a custom department and a valid replacement home.');
+    }
+    if (!sampleSession && FolderIO.isActive()) {
+      try {
+        await FolderIO.writeBackup('manual');
+      } catch (error) {
+        throw new Error('DPS could not save a recovery backup. The department is still available.');
+      }
+    }
+    const coverageKey = 'dps-department-coverage';
+    const coverage = JSON.parse(store.getItem(coverageKey) || '{}');
+    if (Object.hasOwn(coverage, id)) {
+      const { [id]: removed, ...remaining } = coverage;
+      store.setItem(coverageKey, JSON.stringify(remaining));
+    }
+    setAgents((current) => current.map((person) => removeDepartmentFromPerson(person, id, replacementId)));
+    setDepartmentConfig((current) => ({
+      ...current, departments: current.departments.filter((department) => department.id !== id),
+    }));
+    if (selectedDepartmentId === id) selectDepartment(replacementId);
+  };
   syncSupColors(agents); // supervisor-name -> team color registry (idempotent)
   const activeAgents = agents.filter(function (a) {
     return a.status === 'active';
@@ -64611,6 +64723,7 @@ function DailyPlanner({ onClearSampleSession }) {
             onSaveAssignments: saveDepartmentAssignments,
             onUpdateDepartmentAssignment: editDepartmentAssignment,
             onAssignDepartmentSeat: setDepartmentSeat,
+            onDeleteDepartment: deleteDepartment,
             onUpdateAgent: updateAgent,
             onAddAgent: addAgent,
             onDeactivateAgent: deactivateAgent,
