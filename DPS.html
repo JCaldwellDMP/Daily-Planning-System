@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-PdmpzGEAgJzcDkWV7tNt014UQP2EDwWBupegNRBRD0M='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-1Ej+CMNJj5NG6M9D5qBvFiFMeY/QXulvKc8VseiW4+U='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2232,8 +2232,15 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.15.0';
+const DPS_VERSION = 'v34.15.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.15.1',
+    d: '2026-12-14',
+    items: [
+      'To-Do moves a group to Prioritized once all its unfinished subtasks have priorities.',
+    ],
+  },
   {
     v: '34.15.0',
     d: '2026-12-14',
@@ -15936,13 +15943,19 @@ function CollectTab({
   const completedGroups = taskGroups.filter(({ completed, total }) => total > 0 && completed === total);
   const completedGroupIds = new Set(completedGroups.map((group) => group.id));
   const standalone = activeItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
+  const activeSubtasks = new Map(activeItems.filter((item) => item.subtaskId).map((item) => [item.subtaskId, item]));
+  // Use the same current-day copy shown in the group. Other unfinished subtasks use their saved values.
+  const groupNeedsPriority = ({ members, parent }) => members.length === 0
+    ? !parent.priority
+    : members.some(({ item, completed }) => !completed && !(activeSubtasks.get(item.subtaskId) || item).priority);
   const openRows = [
-    ...standalone.map((item) => ({ item })),
-    ...taskGroups.filter((group) => !completedGroupIds.has(group.id)).map((group) => ({ item: group.parent, group })),
+    ...standalone.map((item) => ({ item, needsPriority: !item.priority })),
+    ...taskGroups.filter((group) => !completedGroupIds.has(group.id))
+      .map((group) => ({ item: group.parent, group, needsPriority: groupNeedsPriority(group) })),
   ].sort((a, b) => compareTodoTasks(a.item, b.item));
   const openSections = [
-    { title: 'New – Assign Priority', needsPriority: true, rows: openRows.filter(({ item }) => !item.priority) },
-    { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ item }) => item.priority) },
+    { title: 'New – Assign Priority', needsPriority: true, rows: openRows.filter(({ needsPriority }) => needsPriority) },
+    { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ needsPriority }) => !needsPriority) },
   ];
   const nextBatchDay = new Date((ds > today ? ds : today) + 'T12:00:00');
   nextBatchDay.setDate(nextBatchDay.getDate() + 1);
@@ -16178,7 +16191,6 @@ function CollectTab({
     }),
     renderSubtaskEditor(item, ds)
   );
-  const activeSubtasks = new Map(activeItems.filter((item) => item.subtaskId).map((item) => [item.subtaskId, item]));
   const renderMainTask = (group) => {
     // Each row corresponds to one subtask in the group total, even across multiple saved days.
     const members = group.members.map(({ item, day, completed, completedDay, deferredTo }) => {
