@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-7pNv3qmj71mk4vJu9kf+4bM+DqglVewgzNTVYbY3UGU='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-vyxY61QtYY7FiPXHz28UdskDWeRaNgUrXeOcvduawLU='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2172,8 +2172,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.14.0';
+const DPS_VERSION = 'v34.14.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.14.1',
+    d: '2026-12-14',
+    items: [
+      'Training Mode can show all departments or the selected department, using each person’s home and shared assignments.',
+      'Department filters apply to trainee progress, department training, campaigns, call reviews, and Outline’s roster picks. Edits use the same training record across departments.',
+    ],
+  },
   {
     v: '34.14.0',
     d: '2026-12-14',
@@ -42197,6 +42205,7 @@ function CallReviewDialog({ agent, reviews, onSave, onDelete, onClose }) {
  */
 function DeptTrainingTab({
   agents,
+  departmentFiltered = false,
   onUpdateAgent,
   onCreateTask,
   onUpdateTask,
@@ -42241,6 +42250,12 @@ function DeptTrainingTab({
     saveTemplates(t);
   }; // Campaign state
   const [campaigns, setCampaigns] = useState(loadCampaigns);
+  const agentIdsInView = new Set(agents.map((agent) => String(agent.id)));
+  const campaignParticipants = (campaign) => (campaign.agentIds || []).filter((id) =>
+    !departmentFiltered || agentIdsInView.has(String(id)));
+  const visibleCampaigns = departmentFiltered
+    ? campaigns.filter((campaign) => campaignParticipants(campaign).length > 0)
+    : campaigns;
   const [showCampaigns, setShowCampaigns] = useState(false);
   const [showCT, setShowCT] = useState(false);
   const [showGroupTime, setShowGroupTime] = useState(false);
@@ -43054,7 +43069,7 @@ function DeptTrainingTab({
     setAddChecked({});
   };
   const getCampStatus = (camp) => {
-    return (camp.agentIds || []).map(function (agentId) {
+    return campaignParticipants(camp).map(function (agentId) {
       var a = agents.find(function (x) {
         return String(x.id) === String(agentId);
       });
@@ -43448,7 +43463,7 @@ function DeptTrainingTab({
             },
           },
           '\uD83D\uDCE3 Campaigns',
-          campaigns.length > 0 ? ' (' + campaigns.length + ')' : ''
+          visibleCampaigns.length > 0 ? ' (' + visibleCampaigns.length + ')' : ''
         ),
         /*#__PURE__*/ React.createElement(
           'button',
@@ -43499,7 +43514,7 @@ function DeptTrainingTab({
                 alignItems: 'stretch',
               },
             },
-            campaigns.map(function (camp) {
+            visibleCampaigns.map(function (camp) {
               var statuses = getCampStatus(camp);
               var doneCount = statuses.filter(function (s) {
                 return s.signedOff;
@@ -43989,7 +44004,7 @@ function DeptTrainingTab({
           selCampaignId &&
             !showNewCampaign &&
             (() => {
-              var camp = campaigns.find(function (c) {
+              var camp = visibleCampaigns.find(function (c) {
                 return c.id === selCampaignId;
               });
               if (!camp) return null;
@@ -44097,7 +44112,7 @@ function DeptTrainingTab({
                         onClick: () => {
                           if (
                             window.confirm(
-                              'Delete campaign "' + camp.name + '"? Agent training records are NOT removed.'
+                              'Delete campaign "' + camp.name + '" for all departments? Agent training records are NOT removed.'
                             )
                           ) {
                             updateCampaigns(
@@ -44438,7 +44453,7 @@ function DeptTrainingTab({
             })(),
           !selCampaignId &&
             !showNewCampaign &&
-            campaigns.length > 0 &&
+            visibleCampaigns.length > 0 &&
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -44457,7 +44472,7 @@ function DeptTrainingTab({
             ),
           !selCampaignId &&
             !showNewCampaign &&
-            campaigns.length === 0 &&
+            visibleCampaigns.length === 0 &&
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -44472,7 +44487,7 @@ function DeptTrainingTab({
                   color: C.mu,
                 },
               },
-              'No campaigns yet. Click ',
+              departmentFiltered ? 'No campaigns for this department. Click ' : 'No campaigns yet. Click ',
               /*#__PURE__*/ React.createElement('strong', { style: { color: C.or } }, '+ New Campaign'),
               ' to create one.'
             )
@@ -49521,14 +49536,14 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
 /**
  * TrainingMode — top-level shell for the Training mode tab in DailyPlanner.
  * Manages sub-tab routing between Overview, New Hire, Dept Training, and Outline.
- * Passes all training-related props down to the active sub-component.
- * @param {Object[]} trainees - Current trainee agent array.
- * @param {Object[]} agents - Full active agent roster.
+ * Filters the roster passed to each view while edits target the original agent records.
+ * @param {Object[]} agents - Full agent roster.
+ * @param {Object[]} departments - Department settings used to resolve roster assignments.
  * @param {Object} sd - Full DPS state object.
  */
 function TrainingMode({
-  trainees,
   agents,
+  departments,
   onUpdateAgent,
   onAddAgent,
   onGraduateAgent,
@@ -49543,6 +49558,25 @@ function TrainingMode({
 }) {
   const [trainingTab, setTrainingTab] = useState(() => store.getItem('dps-training-subtab') || 'overview');
   const [departmentView, setDepartmentView] = useState('training');
+  const [departmentFilter, setDepartmentFilter] = useState(() => store.getItem('dps-training-department') || '');
+  const departmentId = departments.some((department) => department.id === departmentFilter) ? departmentFilter : '';
+  const roster = departmentId ? agents.filter((agent) => belongsToDepartment(agent, departmentId, departments)) : agents;
+  const trainees = roster.filter((agent) => agent.status === 'trainee');
+  const changeDepartment = (event) => {
+    const id = event.target.value;
+    setDepartmentFilter(id);
+    try {
+      store.setItem('dps-training-department', id);
+    } catch (error) {}
+  };
+  const addTrainingHire = (agent) => {
+    if (!departmentId || departmentId === TECH_SUPPORT_ID) {
+      onAddAgent(agent);
+      return;
+    }
+    onAddAgent(updateDepartmentAssignment({ ...agent, homeDepartmentId: departmentId }, departmentId,
+      { supervisor: (agent.supervisor || '').slice(0, 120) }));
+  };
   const switchTrainingTab = (tab) => {
     setTrainingTab(tab);
     store.setItem('dps-training-subtab', tab);
@@ -49550,6 +49584,11 @@ function TrainingMode({
   return /*#__PURE__*/ React.createElement(
     'div',
     { style: { padding: '24px 20px' } },
+    React.createElement('label', { style: { display: 'inline-flex', gap: 8, alignItems: 'center', marginBottom: 12 } },
+      'Department', React.createElement('select', { value: departmentId, onChange: changeDepartment,
+        style: departmentFieldStyle },
+        React.createElement('option', { value: '' }, 'All Departments'),
+        departments.map(({ id, name }) => React.createElement('option', { key: id, value: id }, name)))),
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -49593,16 +49632,18 @@ function TrainingMode({
     ),
     trainingTab === 'overview' &&
       /*#__PURE__*/ React.createElement(TrainingOverview, {
+        key: departmentId,
         trainees: trainees,
-        agents: agents,
+        agents: roster,
         onSwitchTab: switchTrainingTab,
       }),
     trainingTab === 'new-hire' &&
       /*#__PURE__*/ React.createElement(NewHireTraining, {
+        key: departmentId,
         trainees: trainees,
-        agents: agents,
+        agents: roster,
         onUpdateAgent: onUpdateAgent,
-        onAddAgent: onAddAgent,
+        onAddAgent: addTrainingHire,
         onGraduateAgent: onGraduateAgent,
         onDeleteAgent: onDeleteAgent,
       }),
@@ -49644,9 +49685,11 @@ function TrainingMode({
           )
         ),
         departmentView === 'call-reviews'
-          ? React.createElement(CallReviewsTab, { agents, onUpdateAgent })
+          ? React.createElement(CallReviewsTab, { key: departmentId, agents: roster, onUpdateAgent })
           : React.createElement(DeptTrainingTab, {
-              agents,
+              key: departmentId,
+              agents: roster,
+              departmentFiltered: Boolean(departmentId),
               onUpdateAgent,
               onCreateTask,
               onUpdateTask,
@@ -49658,8 +49701,9 @@ function TrainingMode({
       ),
     trainingTab === 'outline' &&
       /*#__PURE__*/ React.createElement(TrainingOutline, {
+        key: departmentId,
         trainees: trainees,
-        agents: agents,
+        agents: roster,
         onUpdateAgent: onUpdateAgent,
         onOutlineChanged: onOutlineChanged,
       })
@@ -62536,9 +62580,6 @@ function DailyPlanner({ onClearSampleSession }) {
   const setDepartmentSeat = (departmentId, seatId, id) => setAgents((current) =>
     assignDepartmentSeat(current, departmentId, departmentConfig.departments, seatId, id));
   syncSupColors(agents); // supervisor-name -> team color registry (idempotent)
-  const trainees = agents.filter(function (a) {
-    return a.status === 'trainee';
-  });
   const activeAgents = agents.filter(function (a) {
     return a.status === 'active';
   });
@@ -64547,8 +64588,8 @@ function DailyPlanner({ onClearSampleSession }) {
     appMode === 'training'
       ? /*#__PURE__*/ React.createElement(TrainingMode, {
           onOutlineChanged: resanitizeAgents,
-          trainees: trainees,
           agents: agents,
+          departments: departmentConfig.departments,
           onUpdateAgent: updateAgent,
           onAddAgent: addAgent,
           onGraduateAgent: graduateAgent,
