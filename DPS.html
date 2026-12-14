@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Aw2Pq1WVM4IGmoQ3kaPggbXRy3ea3enJ5xReqSoi6Hg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-RMULJbW/2rAsS0O/6aAA47xO706uNv/fOVYvooNAIZY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2172,8 +2172,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.14.2';
+const DPS_VERSION = 'v34.14.3';
 const DPS_CHANGELOG = [
+  {
+    v: '34.14.3',
+    d: '2026-12-14',
+    items: [
+      'All department rosters use the same split roster and profile view, with name search and a department-specific supervisor filter.',
+      'Custom department profiles show their own supervisor, role, shift, and seat. Queue filters and SME tools stay in the built-in department.',
+    ],
+  },
   {
     v: '34.14.2',
     d: '2026-12-14',
@@ -26755,13 +26763,15 @@ function AgentDetail({
   isSpecialized = false,
   supervisorList = [],
   supervisorAgents = [],
+  departmentProfile = null,
 }) {
+  const profileSupervisor = departmentProfile ? departmentProfile.supervisor : hire.supervisor || '';
   const [feedbackDraft, setFeedbackDraft] = useState(null);
   const [feedbackError, setFeedbackError] = useState('');
   const reviewFeedbackPrompt = (prompt, onCopied) => {
     const names = [
       hire.name,
-      hire.supervisor,
+      profileSupervisor,
       ...supervisorList,
       ...peerHires.map((agent) => agent.name),
       ...supervisorAgents.map((agent) => agent.name),
@@ -26785,7 +26795,7 @@ function AgentDetail({
     topics: od.title,
     finalQuiz: od.isFinalQuiz,
   }));
-  const isTrainee = !!((hire.queues || {}).training || {}).active;
+  const isTrainee = departmentProfile ? hire.status === 'trainee' : !!((hire.queues || {}).training || {}).active;
   const [showTraining, setShowTraining] = useState(forceTraining);
   const showTabs = isTrainee || showTraining;
   const defaultSection = (function () {
@@ -26878,7 +26888,8 @@ function AgentDetail({
   const [buddyImportError, setBuddyImportError] = useState('');
   const [nameDraft, setNameDraft] = useState(hire.name);
   const [discDraft, setDiscDraft] = useState(hire.discProfile || '');
-  const [supDraft, setSupDraft] = useState(hire.supervisor || '');
+  const [supDraft, setSupDraft] = useState(profileSupervisor);
+  const [roleDraft, setRoleDraft] = useState(departmentProfile?.role || '');
   const [emailDraft, setEmailDraft] = useState(hire.email || deriveDmpEmail(hire.name) || '');
   const [startDraft, setStartDraft] = useState(hire.startDate);
   const [penmacHireDateDraft, setPenmacHireDateDraft] = useState(hire.penmacHireDate || '');
@@ -27681,7 +27692,8 @@ function AgentDetail({
   const openProfileEditor = () => {
     setNameDraft(hire.name);
     setDiscDraft(hire.discProfile || '');
-    setSupDraft(hire.supervisor || '');
+    setSupDraft(profileSupervisor);
+    setRoleDraft(departmentProfile?.role || '');
     setEmailDraft(hire.email || deriveDmpEmail(hire.name) || '');
     setStartDraft(hire.startDate);
     setPenmacHireDateDraft(hire.penmacHireDate || '');
@@ -27709,7 +27721,7 @@ function AgentDetail({
     const base = {
       name: nameDraft.trim() || hire.name,
       discProfile: discDraft.trim(),
-      supervisor: supDraft.trim(),
+      ...(!departmentProfile && { supervisor: supDraft.trim() }),
       email: emailDraft.trim(),
       startDate: startDraft,
       doingWell: wellDraft.trim(),
@@ -27726,7 +27738,7 @@ function AgentDetail({
           ? 'trainee'
           : 'active';
     const dept =
-      hire.status !== 'inactive'
+      hire.status !== 'inactive' && !departmentProfile
         ? {
             employmentType: employmentDraft,
             ptPattern: ptPatternDraft,
@@ -27741,11 +27753,15 @@ function AgentDetail({
             currentIssues: currentIssuesDraft.trim(),
             trainingNeeds: trainingNeedsDraft.trim(),
           }
-        : {}; // diff-based auto history
+        : departmentProfile ? {
+            currentIssues: currentIssuesDraft.trim(),
+            trainingNeeds: trainingNeedsDraft.trim(),
+          } : {}; // diff-based auto history
     var today = localISO();
     var diffs = [];
-    if (supDraft.trim() !== (hire.supervisor || ''))
-      diffs.push('Supervisor changed to ' + (supDraft.trim() || '(none)'));
+    if (supDraft.trim() !== profileSupervisor)
+      diffs.push('Supervisor' + (departmentProfile ? ' in ' + departmentProfile.name : '') +
+        ' changed to ' + (supDraft.trim() || '(none)'));
     if (
       (shiftStartDraft || null) !== (hire.shiftStart || null) ||
       (shiftEndDraft || null) !== (hire.shiftEnd || null)
@@ -27762,14 +27778,14 @@ function AgentDetail({
       if (!wasActive && nowActive) diffs.push('Queue added: ' + q);
       else if (wasActive && !nowActive) diffs.push('Queue removed: ' + q);
     });
-    if ((hire.seatId || '') !== (base.seatId || '')) diffs.push('Seat ID updated');
+    if (!departmentProfile && (hire.seatId || '') !== (base.seatId || '')) diffs.push('Seat ID updated');
     var autoEntries = diffs.map(function (text) {
       return { id: nid(), date: today, type: 'auto', text: text };
     });
     var updatedHistory = [...(hire.agentHistory || []), ...autoEntries];
     var merged = { ...hire, ...base, ...dept, status: newStatus, agentHistory: updatedHistory };
-    if (hire.status === 'trainee' && newStatus === 'active') merged = activateHeldQueues(merged, today);
-    onUpdate(merged);
+    if (!departmentProfile && hire.status === 'trainee' && newStatus === 'active') merged = activateHeldQueues(merged, today);
+    onUpdate(merged, departmentProfile ? { supervisor: supDraft.trim(), role: roleDraft.trim() } : undefined);
     setEditProfile(false);
   };
   const saveFinalQuiz = () => {
@@ -27788,7 +27804,7 @@ function AgentDetail({
     L.push(`Here is the progress report for ${hire.name}. Please let me know if you have any questions.\n`); // HEADER
     L.push('NEW HIRE PROGRESS REPORT\n========================');
     L.push(
-      `Name: ${hire.name}${hire.supervisor ? '\nSupervisor: ' + hire.supervisor : ''}${hire.discProfile ? '\nDISC Profile: ' + hire.discProfile : ''}\nStart Date: ${fmtShortDate(hire.startDate)}\nCurrent Phase: ${phaseLabel(hire)}\nGenerated: ${today}`
+      `Name: ${hire.name}${profileSupervisor ? '\nSupervisor: ' + profileSupervisor : ''}${hire.discProfile ? '\nDISC Profile: ' + hire.discProfile : ''}\nStart Date: ${fmtShortDate(hire.startDate)}\nCurrent Phase: ${phaseLabel(hire)}\nGenerated: ${today}`
     ); // QUIZ PERFORMANCE
     const allPcts = Object.values(hire.days)
       .map((d) => dayQuizPct(d))
@@ -27906,8 +27922,8 @@ function AgentDetail({
             sp('', 'Name: ') +
               sp('font-weight:bold;color:' + tx + ';', hire.name) +
               '<br/>' +
-              (hire.supervisor
-                ? sp('', 'Supervisor: ') + sp('font-weight:bold;', hire.supervisor) + '<br/>'
+              (profileSupervisor
+                ? sp('', 'Supervisor: ') + sp('font-weight:bold;', profileSupervisor) + '<br/>'
                 : '') +
               (hire.discProfile
                 ? sp('', 'DISC Profile: ') + sp('font-weight:bold;', hire.discProfile) + '<br/>'
@@ -28729,7 +28745,7 @@ function AgentDetail({
       .catch(() => {});
   };
   const generateSupEmailHtml = () => {
-    const supFirst = hire.supervisor ? hire.supervisor.split(' ')[0] : '[Supervisor]';
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const fqPct = finalQuizPct != null ? finalQuizPct : 0;
     const msd = fmtMockStartDate(hire.mockCallStartDate, false);
     const tx2 = '#111';
@@ -28861,7 +28877,7 @@ function AgentDetail({
       day: 'numeric',
       year: '2-digit',
     });
-    var supFirst = hire.supervisor ? hire.supervisor.split(' ')[0] : '[Supervisor]';
+    var supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     var agFirst = hire.name ? hire.name.split(' ')[0] : hire.name;
     var tx = '#111';
     var mu = '#444';
@@ -28982,8 +28998,8 @@ function AgentDetail({
             sp('', 'Name: ') +
               sp('font-weight:bold;color:' + tx + ';', hire.name) +
               '<br/>' +
-              (hire.supervisor
-                ? sp('', 'Supervisor: ') + sp('font-weight:bold;', hire.supervisor) + '<br/>'
+              (profileSupervisor
+                ? sp('', 'Supervisor: ') + sp('font-weight:bold;', profileSupervisor) + '<br/>'
                 : '') +
               (hire.discProfile
                 ? sp('', 'DISC Profile: ') + sp('font-weight:bold;', hire.discProfile) + '<br/>'
@@ -29023,7 +29039,7 @@ function AgentDetail({
     );
   const copyMockFeedback = () => {
     const agentName = 'the trainee';
-    const supName = hire.supervisor || '';
+    const supName = profileSupervisor || '';
     const supFirst = 'the supervisor';
     const supAgent = peerHires.find(function (a) {
       return a.name === supName;
@@ -29124,7 +29140,7 @@ function AgentDetail({
     );
   const copyBuddyFeedback = () => {
     const agentName = 'the trainee';
-    const supName = hire.supervisor || '';
+    const supName = profileSupervisor || '';
     const supFirst = 'the supervisor';
     const supAgent = peerHires.find(function (a) {
       return a.name === supName;
@@ -29265,7 +29281,7 @@ function AgentDetail({
     );
   const copyEvalFeedback = () => {
     var agentName = 'the trainee';
-    var supName = hire.supervisor || '';
+    var supName = profileSupervisor || '';
     var supFirst = 'the supervisor';
     var supAgent = peerHires.find(function (a) {
       return a.name === supName;
@@ -29346,7 +29362,7 @@ function AgentDetail({
   };
   const copyDaysFeedback = function () {
     var agentName = 'the trainee';
-    var supName = hire.supervisor || '';
+    var supName = profileSupervisor || '';
     var supFirst = 'the supervisor';
     var supAgent = peerHires.find(function (a) {
       return a.name === supName;
@@ -29410,7 +29426,7 @@ function AgentDetail({
     doCopy(generateReportHtml(false) + daysSectionHtml(true), setCopiedDaysReport);
   const getFeedbackCtx = function () {
     var agentName = 'the trainee';
-    var supName = hire.supervisor || '';
+    var supName = profileSupervisor || '';
     var supFirst = 'the supervisor';
     var supAgent = peerHires.find(function (a) {
       return a.name === supName;
@@ -29626,7 +29642,7 @@ function AgentDetail({
     });
   };
   const generateEvalSupEmailHtml = function () {
-    var supFirst = hire.supervisor ? hire.supervisor.split(' ')[0] : '[Supervisor]';
+    var supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     var todayFull = new Date().toLocaleDateString('en-US', {
       month: 'numeric',
       day: 'numeric',
@@ -29891,7 +29907,7 @@ function AgentDetail({
       .catch(() => {});
   };
   const generateMockSupEmailHtml = () => {
-    const supFirst = hire.supervisor ? hire.supervisor.split(' ')[0] : '[Supervisor]';
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
     const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
@@ -30030,10 +30046,10 @@ function AgentDetail({
   // email for mock calls. Supervisor version = rich HTML (paste into Outlook, mirrors
   // doCopy pattern used elsewhere). Agent version = plain text with Subject as line 1.
   // Recipients: agent = hire.email (the trainee taking the call), supervisor = looked up
-  // from supervisorAgents by hire.supervisor name match (same pattern as supervisorColor()).
+  // from supervisorAgents by profileSupervisor name match (same pattern as supervisorColor()).
   const [copiedCallFeedback, setCopiedCallFeedback] = useState(null);
   const supervisorEmailLookup = () => {
-    const s = supervisorAgents.find((a) => a.name === hire.supervisor);
+    const s = supervisorAgents.find((a) => a.name === profileSupervisor);
     return s ? s.email : '';
   };
   const callFeedbackSubject = (call) =>
@@ -30044,7 +30060,7 @@ function AgentDetail({
     (call.callTitle ? ': ' + call.callTitle : '');
   const yn = (v) => v || '\u2014';
   const generateCallFeedbackSupHtml = (call) => {
-    const supFirst = hire.supervisor ? hire.supervisor.split(' ')[0] : '[Supervisor]';
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const tx2 = '#111';
     const h = (tag, st, c) => `<${tag} style="${st}">${c}</${tag}>`;
     const dv = (s, c) => h('div', s, c);
@@ -30204,7 +30220,7 @@ function AgentDetail({
       .catch(() => {});
   };
   const generateBuddySupEmailHtml = () => {
-    const supFirst = hire.supervisor ? hire.supervisor.split(' ')[0] : '[Supervisor]';
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const bCnt = (hire.buddyCalls || []).length;
     const bsm = summarizeBuddyObserver(hire.buddyCalls || []);
     const tx2 = '#111';
@@ -30507,7 +30523,7 @@ function AgentDetail({
             /*#__PURE__*/ React.createElement(
               'div',
               { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
-              supervisorList.length > 0
+              !departmentProfile && supervisorList.length > 0
                 ? /*#__PURE__*/ React.createElement(
                     'select',
                     {
@@ -30523,11 +30539,17 @@ function AgentDetail({
                     })
                   )
                 : /*#__PURE__*/ React.createElement('input', {
+                    'aria-label': 'Supervisor',
                     value: supDraft,
                     onChange: (e) => setSupDraft(e.target.value),
                     placeholder: 'Supervisor name\u2026',
+                    maxLength: departmentProfile ? 120 : undefined,
                     style: { ...inpS, flex: '1 1 160px' },
                   }),
+              departmentProfile && React.createElement('input', {
+                'aria-label': 'Department role', placeholder: 'Department role', value: roleDraft, maxLength: 120,
+                style: { ...inpS, flex: '1 1 150px' }, onChange: (event) => setRoleDraft(event.target.value),
+              }),
               /*#__PURE__*/ React.createElement('input', {
                 value: emailDraft,
                 onChange: (e) => setEmailDraft(e.target.value),
@@ -30725,7 +30747,7 @@ function AgentDetail({
                   })
                 )
               ),
-            hire.status !== 'inactive' &&
+            hire.status !== 'inactive' && !departmentProfile &&
               /*#__PURE__*/ React.createElement(
                 'div',
                 { style: { borderTop: '1px solid ' + C.bo, paddingTop: 10, marginBottom: 8 } },
@@ -31496,8 +31518,9 @@ function AgentDetail({
                       );
                     })
                   )
-                ),
-                /*#__PURE__*/ React.createElement(
+                )
+              ),
+            hire.status !== 'inactive' && /*#__PURE__*/ React.createElement(
                   'div',
                   { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
                   /*#__PURE__*/ React.createElement(
@@ -31548,8 +31571,7 @@ function AgentDetail({
                       style: { ...inpS, width: '100%', resize: 'vertical', fontSize: 11, lineHeight: 1.5 },
                     })
                   )
-                )
-              ),
+                ),
             /*#__PURE__*/ React.createElement(
               'div',
               { style: { display: 'flex', gap: 8 } },
@@ -31650,7 +31672,8 @@ function AgentDetail({
                 hire.status === 'prehire'
                   ? 'Starts ' + fmtShortDate(hire.startDate)
                   : 'Started ' + fmtShortDate(hire.startDate),
-                hire.supervisor ? ' · Supervisor: ' + hire.supervisor : '',
+                profileSupervisor ? ' · Supervisor: ' + profileSupervisor : '',
+                departmentProfile?.role ? ' · ' + departmentProfile.role : '',
                 hire.email ? ' · ' + hire.email : '',
                 isTrainee ? ' · ' + phaseLabel(hire) : ''
               )
@@ -31992,10 +32015,12 @@ function AgentDetail({
       hire.status === 'prehire' ||
       hire.status === 'inactive') &&
       (() => {
-        const teamColor = teamHex(hire.team || 'none') || C.mu;
+        const teamColor = departmentProfile ? C.bl : teamHex(hire.team || 'none') || C.mu;
         const activeQueues = QUEUES.filter((q) => ((hire.queues || {})[q.id] || {}).active);
-        const activeRoles = ADDITIONAL_ROLES.filter((r) => (hire.additionalRoles || {})[r.id]);
-        const shiftInfo = null; // shift is free-text, displayed directly as hire.shift
+        const activeRoles = departmentProfile ? [] : ADDITIONAL_ROLES.filter((r) => (hire.additionalRoles || {})[r.id]);
+        const shiftText = departmentProfile ? departmentProfile.shift
+          : hire.employmentType === 'part' ? 'Part-time · by day' : fmtShift(hire.shiftStart, hire.shiftEnd);
+        const seatLabel = departmentProfile ? departmentProfile.seat : hire.seatId;
         return /*#__PURE__*/ React.createElement(
           'div',
           { style: { background: C.su, borderBottom: '1px solid ' + C.bo, padding: '12px 16px' } },
@@ -32026,7 +32051,7 @@ function AgentDetail({
               /*#__PURE__*/ React.createElement(
                 'div',
                 { style: { fontFamily: MO, fontSize: 12, fontWeight: 'bold', color: teamColor } },
-                hire.supervisor || 'Unassigned'
+                profileSupervisor || 'Unassigned'
               )
             ),
             /*#__PURE__*/ React.createElement(
@@ -32052,12 +32077,10 @@ function AgentDetail({
                     fontFamily: MO,
                     fontSize: 12,
                     fontWeight: 'bold',
-                    color: hire.employmentType === 'part' || hire.shiftStart || hire.shiftEnd ? C.tx : C.mu,
+                    color: shiftText ? C.tx : C.mu,
                   },
                 },
-                hire.employmentType === 'part'
-                  ? 'Part-time · by day'
-                  : fmtShift(hire.shiftStart, hire.shiftEnd) || 'Not set'
+                shiftText || 'Not set'
               )
             ),
             /*#__PURE__*/ React.createElement(
@@ -32083,13 +32106,13 @@ function AgentDetail({
                     fontFamily: MO,
                     fontSize: 12,
                     fontWeight: 'bold',
-                    color: hire.seatId ? C.tx : C.mu,
+                    color: seatLabel ? C.tx : C.mu,
                   },
                 },
-                hire.seatId || 'Unassigned'
+                seatLabel || 'Unassigned'
               )
             ),
-            /*#__PURE__*/ React.createElement(
+            !departmentProfile && /*#__PURE__*/ React.createElement(
               'div',
               {
                 style: {
@@ -58985,7 +59008,7 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
         departments.map(({ id, name }) => h('option', { key: id, value: id }, name)))),
       h('button', { type: 'button', style: snapshotButtonStyle, onClick: () => setShowSettings(true) }, 'Manage Departments'),
       h('button', { type: 'button', style: snapshotButtonStyle, onClick: () => setEditor({}) }, 'Manage Assignments'),
-      !techSupport && h('button', { type: 'button', style: snapshotButtonStyle,
+      !techSupport && view !== 'roster' && h('button', { type: 'button', style: snapshotButtonStyle,
         onClick: () => setEditor({ addToDepartment: true }) }, '+ Add Person')),
     techSupport ? h(DepartmentMode, { ...actions, agents: people,
       departmentName: department.name,
@@ -58998,8 +59021,14 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
           localViews.map(([id, label]) => h('button', { key: id, type: 'button', 'aria-pressed': view === id,
             style: view === id ? { ...snapshotButtonStyle, borderColor: C.bl, color: C.bl } : snapshotButtonStyle,
             onClick: () => setView(id) }, label))),
-        (view === 'roster' || view === 'inactive') && h(ScopedDepartmentRoster, {
-          key: view, people, department, departments, inactive: view === 'inactive',
+        view === 'roster' && h(DepartmentMode, {
+          ...actions, agents: people, deptTab: view, departmentName: department.name, customDepartment: department,
+          isShared: (person) => homeDepartmentFor(person, departments) !== department.id,
+          onAddRosterPerson: () => setEditor({ addToDepartment: true }),
+          onEditAssignments: (id) => setEditor({ initialId: id }),
+        }),
+        view === 'inactive' && h(ScopedDepartmentRoster, {
+          people, department, departments, inactive: true,
           onEdit: (id) => setEditor({ initialId: id }),
         }),
         view === 'specialized' && leaders(),
@@ -59014,10 +59043,12 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
       onAddAgent: actions.onAddAgent, onSave: onSaveAssignments, onClose: () => setEditor(null) }));
 }
 
-/** Tech Support's existing roster, seating, staffing, queues, and product tools. */
+/** Shared roster and profile view, plus the built-in department's specialist tools. */
 function DepartmentMode({
   agents,
   departmentName,
+  customDepartment,
+  onAddRosterPerson,
   isShared,
   showProducts,
   deptTab,
@@ -59057,8 +59088,11 @@ function DepartmentMode({
   const [newSpecShiftStart, setNewSpecShiftStart] = useState('');
   const [newSpecShiftEnd, setNewSpecShiftEnd] = useState('');
   const [newSpecDisc, setNewSpecDisc] = useState('');
+  const rosterSupervisor = (person) => customDepartment
+    ? departmentAssignmentFor(person, customDepartment.id).supervisor : person.supervisor;
   const activeAgents = agents.filter(
-    (a) => (a.status === 'active' || a.status === 'trainee' || a.status === 'prehire') && !a.specializedRole
+    (a) => (a.status === 'active' || a.status === 'trainee' || a.status === 'prehire') &&
+      (customDepartment || !a.specializedRole)
   );
   const inactiveAgents = agents.filter((a) => a.status === 'inactive');
   const specializedAgents = agents.filter((a) => !!a.specializedRole && a.status !== 'inactive');
@@ -59073,9 +59107,8 @@ function DepartmentMode({
     .sort((a, b) => a.name.localeCompare(b.name));
   const supervisors = [
     ...new Set(
-      agents
-        .filter((a) => !a.specializedRole)
-        .map((a) => a.supervisor)
+      (customDepartment ? activeAgents : agents.filter((agent) => !agent.specializedRole))
+        .map(rosterSupervisor)
         .filter(Boolean)
     ),
   ].sort();
@@ -59085,14 +59118,21 @@ function DepartmentMode({
     .sort();
   const filtered = activeAgents.filter((a) => {
     if (!a.name.toLowerCase().includes(searchRoster.trim().toLowerCase())) return false;
-    if (filterSup && a.supervisor !== filterSup) return false;
+    if (filterSup && supervisors.includes(filterSup) && rosterSupervisor(a) !== filterSup) return false;
     if (filterTeam && (a.team || 'none') !== filterTeam) return false;
-    if (filterQueue && !((a.queues || {})[filterQueue] || {}).active) return false;
+    if (!customDepartment && filterQueue && !((a.queues || {})[filterQueue] || {}).active) return false;
     return true;
   });
   const selectedAgent = [...activeAgents, ...inactiveAgents, ...specializedAgents].find(
     (a) => a.id === selectedId
   );
+  const departmentProfile = customDepartment && selectedAgent ? (() => {
+    const assignment = departmentAssignmentFor(selectedAgent, customDepartment.id);
+    const shift = assignment.weeklyShifts?.[new Date(date + 'T12:00:00').getDay()];
+    return { name: departmentName, supervisor: assignment.supervisor, role: assignment.role,
+      shift: shift ? fmtShift(shift.start, shift.end) : '',
+      seat: (customDepartment.seats || []).find((seat) => seat.id === assignment.seatId)?.name || '' };
+  })() : null;
   useEffect(() => {
     if (!showProducts && deptTab === 'inventory') setDeptTab('roster');
   }, [showProducts, deptTab]);
@@ -59484,7 +59524,7 @@ function DepartmentMode({
   };
   return /*#__PURE__*/ React.createElement(
     'div',
-    { style: { padding: '24px 20px' } },
+    { style: { padding: customDepartment ? 0 : '24px 20px' } },
     historyModalAgent &&
       /*#__PURE__*/ React.createElement(AgentHistoryModal, {
         agent: historyModalAgent,
@@ -59572,12 +59612,12 @@ function DepartmentMode({
           setSelectedId(null);
         },
       }),
-    /*#__PURE__*/ React.createElement(
+    !customDepartment && /*#__PURE__*/ React.createElement(
       'div',
       { style: { fontFamily: MO, fontSize: 11, color: C.bl, letterSpacing: 2, marginBottom: 12 } },
       'DEPARTMENT MODE'
     ),
-    /*#__PURE__*/ React.createElement(
+    !customDepartment && /*#__PURE__*/ React.createElement(
       'div',
       { style: { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 } },
       /*#__PURE__*/ React.createElement(
@@ -59685,7 +59725,7 @@ function DepartmentMode({
     deptTab === 'roster' &&
       /*#__PURE__*/ React.createElement(
         'div',
-        null,
+        { role: 'region', 'aria-label': departmentName + ' roster' },
         showAddAgent &&
           /*#__PURE__*/ React.createElement(
             'div',
@@ -59873,11 +59913,12 @@ function DepartmentMode({
             onChange: (event) => setSearchRoster(event.target.value), style: inpS }),
           /*#__PURE__*/ React.createElement(
             'select',
-            { value: filterSup, onChange: (e) => setFilterSup(e.target.value), style: { ...inpS } },
+            { 'aria-label': 'Filter by supervisor', value: supervisors.includes(filterSup) ? filterSup : '',
+              onChange: (e) => setFilterSup(e.target.value), style: { ...inpS } },
             /*#__PURE__*/ React.createElement('option', { value: '' }, 'All Supervisors'),
             supervisors.map((s) => /*#__PURE__*/ React.createElement('option', { key: s, value: s }, s))
           ),
-          /*#__PURE__*/ React.createElement(
+          !customDepartment && /*#__PURE__*/ React.createElement(
             'select',
             { value: filterQueue, onChange: (e) => setFilterQueue(e.target.value), style: { ...inpS } },
             /*#__PURE__*/ React.createElement('option', { value: '' }, 'All Queues'),
@@ -59885,13 +59926,14 @@ function DepartmentMode({
               /*#__PURE__*/ React.createElement('option', { key: q.id, value: q.id }, q.label)
             )
           ),
-          (filterSup || filterQueue) &&
+          (searchRoster || filterSup || filterQueue) &&
             /*#__PURE__*/ React.createElement(
               'button',
               {
                 onClick: () => {
                   setFilterSup('');
                   setFilterQueue('');
+                  setSearchRoster('');
                 },
                 style: {
                   fontFamily: MO,
@@ -59913,7 +59955,7 @@ function DepartmentMode({
             ' of ',
             activeAgents.length
           ),
-          /*#__PURE__*/ React.createElement(
+          !customDepartment && /*#__PURE__*/ React.createElement(
             'button',
             {
               onClick: function () {
@@ -59938,7 +59980,7 @@ function DepartmentMode({
             },
             '\u2B50 SME'
           ),
-          /*#__PURE__*/ React.createElement(
+          !customDepartment && /*#__PURE__*/ React.createElement(
             'button',
             {
               onClick: function () {
@@ -59969,12 +60011,16 @@ function DepartmentMode({
             OBtn,
             {
               onClick: () => {
+                if (customDepartment) {
+                  onAddRosterPerson();
+                  return;
+                }
                 setShowAddAgent((v) => !v);
                 setSelectedId(null);
               },
               style: { marginLeft: 'auto', fontSize: 10, padding: '3px 10px' },
             },
-            showAddAgent ? '✕ Cancel' : '+ Add Agent'
+            customDepartment ? '+ Add Person' : showAddAgent ? '✕ Cancel' : '+ Add Agent'
           )
         ),
         /*#__PURE__*/ React.createElement(
@@ -60012,6 +60058,7 @@ function DepartmentMode({
                   .sort((a, b) => a.name.localeCompare(b.name))
                   .map((a) => {
                     const teamColor = teamHex(a.team || 'none') || C.mu;
+                    const supervisor = rosterSupervisor(a);
                     const isSel = selectedId === a.id;
                     return /*#__PURE__*/ React.createElement(
                       'div',
@@ -60059,7 +60106,7 @@ function DepartmentMode({
                             { style: { fontFamily: MO, fontSize: 8, color: C.yl }, title: 'Pre-Hire' },
                             '\uD83D\uDD50 Pre-Hire'
                           ),
-                        ADDITIONAL_ROLES.filter((r) => (a.additionalRoles || {})[r.id]).map((r) =>
+                        !customDepartment && ADDITIONAL_ROLES.filter((r) => (a.additionalRoles || {})[r.id]).map((r) =>
                           /*#__PURE__*/ React.createElement(
                             'span',
                             {
@@ -60081,7 +60128,7 @@ function DepartmentMode({
                       /*#__PURE__*/ React.createElement(
                         'span',
                         { style: { fontFamily: MO, fontSize: 9, color: teamColor, flexShrink: 0 } },
-                        a.supervisor ? a.supervisor.split(' ').slice(-1)[0] : '—'
+                        supervisor ? supervisor.split(' ').slice(-1)[0] : '—'
                       )
                     );
                   })
@@ -60417,7 +60464,7 @@ function DepartmentMode({
                               marginBottom: 8,
                             },
                           },
-                          selectedAgent.scheduledInactiveDate &&
+                          !customDepartment && selectedAgent.scheduledInactiveDate &&
                             /*#__PURE__*/ React.createElement(
                               'span',
                               { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
@@ -60462,7 +60509,7 @@ function DepartmentMode({
                                 'Cancel'
                               )
                             ),
-                          /*#__PURE__*/ React.createElement(
+                          !customDepartment && /*#__PURE__*/ React.createElement(
                             'button',
                             {
                               onClick: () => {
@@ -60481,7 +60528,7 @@ function DepartmentMode({
                             },
                             'Set Inactive'
                           ),
-                          /*#__PURE__*/ React.createElement(
+                          !customDepartment && /*#__PURE__*/ React.createElement(
                             'button',
                             {
                               onClick: () => {
@@ -60506,13 +60553,15 @@ function DepartmentMode({
                         /*#__PURE__*/ React.createElement(AgentDetail, {
                           key: selectedAgent.id,
                           hire: selectedAgent,
-                          onUpdate: (a) => onUpdateAgent(sanitizeAgent(a)),
+                          departmentProfile,
+                          onUpdate: (a, assignment) => onUpdateAgent(sanitizeAgent(a),
+                            assignment ? { departmentId: customDepartment.id, changes: assignment } : undefined),
                           peerHires: agents.filter((a) => a.id !== selectedAgent.id),
                           supervisorList: agents
                             .filter((a) => a.specializedRole === 'supervisor' && a.status !== 'inactive')
                             .map((a) => a.name)
                             .sort(),
-                          supervisorAgents: agents.filter(
+                          supervisorAgents: customDepartment ? agents : agents.filter(
                             (a) => a.specializedRole === 'supervisor' && a.status !== 'inactive'
                           ),
                         })
@@ -62778,15 +62827,13 @@ function DailyPlanner({ onClearSampleSession }) {
     },
     [agents.length]
   );
-  const updateAgent = function (updated) {
-    setAgents(function (prev) {
-      var next = prev.map(function (a) {
-        return a.id === updated.id ? {
-          ...updated, homeDepartmentId: a.homeDepartmentId, departmentAssignments: a.departmentAssignments,
-        } : a;
-      });
-      return next;
-    });
+  const updateAgent = (updated, assignmentEdit) => {
+    setAgents((current) => current.map((person) => {
+      if (person.id !== updated.id) return person;
+      const next = { ...updated, homeDepartmentId: person.homeDepartmentId, departmentAssignments: person.departmentAssignments };
+      if (!assignmentEdit || !belongsToDepartment(person, assignmentEdit.departmentId, departmentConfig.departments)) return next;
+      return updateDepartmentAssignment(next, assignmentEdit.departmentId, assignmentEdit.changes);
+    }));
   }; // Called by the Training Outline after a day is added: re-runs sanitizeAgent over every record (exactly what a page load does)
   // so each hire gets its blank, unchecked record for the new day right away instead of after the next reload.
   const resanitizeAgents = function () {
