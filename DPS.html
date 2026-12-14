@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-hpbYYNj9PKBxR46ymCA/v/qXOuRm9KMqEU9v/IJ/ydw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-KGtVEZ5kSwwif31a2tT81ClPVB+LoOAV9BcNDRF5Teg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -948,7 +948,9 @@ function validateStoredValue(key, raw) {
     valid = Array.isArray(value) && value.every(isRecord);
     if (valid && key === 'dps-meeting-teams') {
       valid = value.every((team) => isTaskId(team.id) && typeof team.name === 'string' && team.name.trim() &&
-        Array.isArray(team.memberIds) && team.memberIds.every(isTaskId));
+        Array.isArray(team.memberIds) && team.memberIds.every(isTaskId) &&
+        (!Object.hasOwn(team, 'guestNames') ||
+          (Array.isArray(team.guestNames) && team.guestNames.every((name) => typeof name === 'string' && name.trim()))));
     }
     if (valid && ['dps-agents', 'dps-hires', 'dps-alumni'].includes(key)) {
       valid = value.every(
@@ -2108,8 +2110,20 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.12.0';
+const DPS_VERSION = 'v34.12.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.12.1',
+    d: '2026-12-14',
+    items: [
+      'Diagnostics shows the live To-Do count for today and removes the stray character after task counts.',
+      'Manage Teams can save guests alongside roster members for recurring and one-off meetings.',
+      'Schedule crosses out all time blocks linked to completed tasks, including Stand-ups.',
+      'The Block Editor fits below the countdowns and keeps Close and Save visible while scrolling.',
+      'One-time tours created on their tour date appear in active To-Do instead of being deferred to the same day.',
+      'New tour and routine tasks are due on their scheduled dates. Tour prep tasks use their own effective dates.',
+    ],
+  },
   {
     v: '34.12.0',
     d: '2026-12-14',
@@ -9185,6 +9199,8 @@ function HistoryModal({ sums, idx, timerDefs = [], onClose, onLoad, onDelete, on
  */
 function SettingsModal({
   onClose,
+  plannerState,
+  today,
   onClearSampleSession,
   onDedup,
   onStripUndone,
@@ -9217,24 +9233,15 @@ function SettingsModal({
       var rows = FolderIO.describeKeys().map(function (r) {
         return { key: r.key + '  [' + r.where + ']', size: r.size };
       });
-      var v2 = JSON.parse(store.getItem('dps-v2') || '{}');
-      var sd = v2.sd || {};
-      var taskDays = Object.keys(sd)
-        .filter(function (k) {
-          return k.startsWith('tasks-');
-        })
-        .map(function (k) {
-          return { date: k.replace('tasks-', ''), count: (sd[k] || []).length };
-        })
-        .sort(function (a, b) {
-          return b.date.localeCompare(a.date);
-        })
-        .slice(0, 14);
-      setDiagData({ keys: rows, taskDays: taskDays, totalKeys: rows.length });
+      setDiagData({ keys: rows, totalKeys: rows.length });
     } catch (e) {
       setDiagData({ error: e.message });
     }
   }
+  const taskDays = React.useMemo(
+    () => section === 'diag' ? recentPlannerTaskCounts(plannerState, today) : [],
+    [section, plannerState, today]
+  );
   var overlay = {
     position: 'fixed',
     inset: 0,
@@ -9699,7 +9706,7 @@ function SettingsModal({
                 /*#__PURE__*/ React.createElement(
                   'div',
                   { style: Object.assign({}, label, { marginTop: 12 }) },
-                  'TASK COUNTS (LAST 14 DAYS)'
+                  'RECENT TO-DO COUNTS'
                 ),
                 /*#__PURE__*/ React.createElement(
                   'div',
@@ -9712,7 +9719,7 @@ function SettingsModal({
                       overflowY: 'auto',
                     },
                   },
-                  diagData.taskDays.map(function (d) {
+                  taskDays.map(function (d) {
                     var warn = d.count > 30;
                     return /*#__PURE__*/ React.createElement(
                       'div',
@@ -9728,7 +9735,8 @@ function SettingsModal({
                           borderBottom: '1px solid ' + C.bo,
                         },
                       },
-                      /*#__PURE__*/ React.createElement('span', { style: { color: C.tx } }, d.date),
+                      /*#__PURE__*/ React.createElement('span', { style: { color: C.tx } },
+                        d.date === today ? 'Today · ' + d.date : d.date),
                       /*#__PURE__*/ React.createElement(
                         'span',
                         {
@@ -9739,7 +9747,7 @@ function SettingsModal({
                         },
                         d.count,
                         ' tasks',
-                        warn ? ' ⚠' : '}'
+                        warn ? ' ⚠' : ''
                       )
                     );
                   })
@@ -15677,6 +15685,7 @@ function CollectTab({
     var task2 = {
       id: t2id,
       text: tourDayLabel(tour.dealer, tour.time),
+      dueDate: tour.date,
       priority: 'High',
       source: 'capture',
     };
@@ -15687,6 +15696,7 @@ function CollectTab({
       var task1 = {
         id: t1id,
         text: tourPrepLabel(tour.dealer),
+        dueDate: fdStr,
         priority: 'High',
         source: 'capture',
       };
@@ -15694,7 +15704,7 @@ function CollectTab({
       newTasks = [...baseTasks, task1, task2];
       savedTaskIds = [String(t1id), String(t2id)];
     }
-    baseDef[t2id] = tour.date;
+    if (tour.date !== ds) baseDef[t2id] = tour.date;
     onUpdateTasks(newTasks);
     if (onUpdateDone) onUpdateDone(baseDon);
     onUpdateDeferred(baseDef);
@@ -15734,7 +15744,7 @@ function CollectTab({
   const deferredSet = new Set(Object.keys(deferred));
   const doneIds = done.map(String);
   const doneSet = new Set(doneIds);
-  const workItems = tasks.filter((item) => !item.isMainTask);
+  const workItems = plannerWorkItems(tasks);
   const openItems = workItems.filter((item) => !doneSet.has(String(item.id)));
   const isDeferred = (item) => deferredSet.has(String(item.id)) || item.subtaskMovedTo;
   const deferredItems = openItems.filter(isDeferred).sort(compareTodoTasks);
@@ -16106,7 +16116,7 @@ function CollectTab({
         { style: { fontFamily: MO, fontSize: 12, color: C.mu } },
         completedItems.length,
         '/',
-        tasks.length,
+        workItems.length,
         ' done'
       ),
       onResetCarry &&
@@ -16857,8 +16867,8 @@ function CollectTab({
 // alerts use roster and absence data.
 
 /**
- * BlockEditor — time block editor modal for scheduling tasks into a time slot.
- * Shows existing block contents, quick-add from defaults, and task search.
+ * Edits a time block in a scrollable panel anchored below the planner header.
+ * Shows existing block contents, quick-add defaults, and tasks available to schedule.
  * @param {string} slot - Time slot label being edited (e.g. "8:00 AM").
  * @param {Object} timeBlocks - Full day timeBlocks map {slot: tasks[]}.
  * @param {Object[]} allTasks - All active tasks available to schedule.
@@ -16866,8 +16876,9 @@ function CollectTab({
  * @param {Function} onSaveDefaults - Persist updated block defaults.
  * @param {Function} onSave - Persist updated time block.
  * @param {Function} onClose - Modal close handler.
+ * @param {Object} headerRef - Planner header element used to position the panel.
  */
-function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults, onSave, onClose }) {
+function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults, onSave, onClose, headerRef }) {
   const slotIdx = ALL_TIME_SLOTS.indexOf(slot);
   const nextSlot = ALL_TIME_SLOTS[slotIdx + 1] || slot;
   const [startSlot, setStartSlot] = useState(slot);
@@ -16882,6 +16893,21 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
   const [selTaskId, setSelTaskId] = useState(null);
   const [flashId, setFlashId] = useState(null);
   const [showDefaultsEditor, setShowDefaultsEditor] = useState(false);
+  const [top, setTop] = useState(12);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const position = () => setTop(Math.max(12, Math.ceil(header.getBoundingClientRect().bottom) + 8));
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(header);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position);
+    };
+  }, [headerRef]);
   const triggerFlash = (id) => {
     setFlashId(null);
     setTimeout(() => setFlashId(id), 10);
@@ -16981,7 +17007,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
   const unscheduled = [...allTasks].filter((t) => !scheduledIds.has(t.id)).sort(priSort);
   const scheduled = [...allTasks].filter((t) => scheduledIds.has(t.id)).sort(priSort);
   const sortedTasks = [...unscheduled, ...scheduled];
-  return /*#__PURE__*/ React.createElement(
+  return ReactDOM.createPortal(React.createElement(
     'div',
     {
       role: 'region',
@@ -16989,11 +17015,10 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
       onClick: (e) => e.stopPropagation(),
       style: {
         position: 'fixed',
-        top: '50%',
+        top,
         right: 'clamp(12px, 2vw, 24px)',
-        transform: 'translateY(-50%)',
-        width: 'min(480px, calc(100vw - 24px))',
-        maxHeight: 'calc(100dvh - 24px)',
+        width: 'min(50%, max(480px, 42%))',
+        maxHeight: 'calc(100dvh - ' + (top + 12) + 'px)',
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
@@ -17026,6 +17051,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
         'button',
         {
           onClick: onClose,
+          'aria-label': 'Close block editor',
           style: {
             background: 'none',
             border: 'none',
@@ -17040,10 +17066,12 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     ),
     /*#__PURE__*/ React.createElement(
       'div',
-      { style: { padding: 14, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' } },
+      { style: { padding: 14, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' },
+        role: 'region', 'aria-label': 'Block editor contents', tabIndex: 0 },
       /*#__PURE__*/ React.createElement(
         'div',
-        { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 } },
+        { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 115px), 1fr))',
+          gap: 8, marginBottom: 12 } },
         /*#__PURE__*/ React.createElement(
           'div',
           null,
@@ -17157,8 +17185,6 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 3,
-                maxHeight: 'min(50vh, 520px)',
-                overflowY: 'auto',
               },
             },
             sortedTasks.map((task) => {
@@ -17341,7 +17367,8 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     ),
     /*#__PURE__*/ React.createElement(
       'div',
-      { style: { display: 'flex', gap: 6, flexShrink: 0, padding: '10px 14px', borderTop: '1px solid ' + C.bo } },
+      { style: { display: 'flex', flexWrap: 'wrap', gap: 6, flexShrink: 0, padding: '10px 14px',
+        borderTop: '1px solid ' + C.bo } },
       /*#__PURE__*/ React.createElement(
         'button',
         {
@@ -17384,7 +17411,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
           'Clear All'
         )
     )
-  );
+  ), document.body);
 }
 
 // ── CoverageAlertPanel ────────────────────────────────────────────────────────
@@ -17964,7 +17991,7 @@ function CoverageAlertPanel({ agents, date }) {
 function ScheduleTab({
   timeBlocks,
   tasks,
-  getTaskPriority,
+  getScheduledTaskState,
   done,
   dismissed = [],
   timerLogs,
@@ -17977,8 +18004,10 @@ function ScheduleTab({
   isCompact,
   date,
   features = {},
+  editSlot,
+  setEditSlot,
+  headerRef,
 }) {
-  const [editSlot, setEditSlot] = useState(null);
   const [showAfter5, setShowAfter5] = useState(false);
   const [showBefore8, setShowBefore8] = useState(false);
   const [showSidebar, setShowSidebar] = useState(!isCompact);
@@ -18095,17 +18124,17 @@ function ScheduleTab({
     nb[slot] = next.length > 0 ? next : undefined;
     onUpdateTime(nb);
   };
-  const doneSet = new Set(done || []);
-  const dismissedSet = new Set(dismissed || []);
+  const doneSet = new Set((done || []).map(String));
+  const dismissedSet = new Set((dismissed || []).map(String));
   const deferredSet = new Set(Object.keys(deferred || {}).map(String));
   const scheduledIds = new Set(
     Object.values(timeBlocks)
       .flatMap((v) => slotArr(v).map((i) => i.itemId))
       .filter(isTaskId)
   );
-  const scheduledPriorities = new Map([...scheduledIds].map((id) => [id, getTaskPriority(id)]));
+  const scheduledTaskStates = new Map([...scheduledIds].map((id) => [String(id), getScheduledTaskState(id)]));
   const visible = tasks.filter(
-    (t) => !doneSet.has(t.id) && !dismissedSet.has(t.id) && !deferredSet.has(String(t.id))
+    (t) => !doneSet.has(String(t.id)) && !dismissedSet.has(String(t.id)) && !deferredSet.has(String(t.id))
   );
   const unscheduled = visible.filter((t) => !scheduledIds.has(t.id)).sort(priSort);
   const scheduledSB = visible.filter((t) => scheduledIds.has(t.id)).sort(priSort);
@@ -18343,7 +18372,10 @@ function ScheduleTab({
                       { style: { display: 'flex', flexDirection: 'column', gap: 3 } },
                       slotItems.map((item, idx) => {
                         const isItemDeferred = item.itemId && deferredTaskIds.has(String(item.itemId));
-                        const priority = scheduledPriorities.get(item.itemId);
+                        const taskState = scheduledTaskStates.get(String(item.itemId));
+                        const isDone = taskState?.done;
+                        const crossedOut = isItemDeferred || isDone;
+                        const priority = taskState?.priority;
                         const priorityColor = Object.hasOwn(PD, priority) ? PD[priority] : null;
                         const itemKey = slot + '-' + idx;
                         const isHov = hoveredItem === itemKey;
@@ -18395,7 +18427,7 @@ function ScheduleTab({
                                   ? '1px solid ' + C.or + '44'
                                   : '1px solid transparent',
                               borderRadius: 4,
-                              opacity: isItemDeferred ? 0.35 : 1,
+                              opacity: isItemDeferred ? 0.35 : isDone ? 0.65 : 1,
                             },
                           },
                           /*#__PURE__*/ React.createElement(
@@ -18439,11 +18471,11 @@ function ScheduleTab({
                               style: {
                                 fontFamily: MO,
                                 fontSize: 12,
-                                color: isItemDeferred ? C.mu : C.tx,
+                                color: crossedOut ? C.mu : C.tx,
                                 flex: 1,
                                 cursor: 'pointer',
                                 lineHeight: 1.4,
-                                textDecoration: isItemDeferred ? 'line-through' : 'none',
+                                textDecoration: crossedOut ? 'line-through' : 'none',
                               },
                             },
                             item.text
@@ -18697,9 +18729,11 @@ function ScheduleTab({
     ),
     editSlot &&
       /*#__PURE__*/ React.createElement(BlockEditor, {
+        key: editSlot,
         slot: editSlot,
+        headerRef,
         timeBlocks: timeBlocks,
-        allTasks: tasks.filter((t) => !doneSet.has(t.id) && !deferredSet.has(String(t.id))),
+        allTasks: tasks.filter((t) => !doneSet.has(String(t.id)) && !deferredSet.has(String(t.id))),
         blockDefaults: blockDefaults,
         onSaveDefaults: onSaveDefaults,
         onSave: onUpdateTime,
@@ -23748,14 +23782,16 @@ const EMPTY_ATTENDEE_SELECTION = { teamIds: [], individuals: [], excluded: [] };
 const attendeeNameKey = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 const STANDUP_TYPE = 'Stand-up';
 
-/** Uses the current roster for team selections while leaving saved meeting attendees as snapshots. */
+/** Resolves roster members and guests from the selected teams for a new or upcoming meeting. */
 function resolveMeetingAttendees(selection, teams, roster) {
   const { teamIds = [], individuals = [], excluded = [] } = selection || {};
-  const memberIds = new Set(teams.filter((team) => teamIds.includes(team.id))
-    .flatMap((team) => team.memberIds.map(String)));
+  const selectedTeams = teams.filter((team) => teamIds.includes(team.id));
+  const memberIds = new Set(selectedTeams.flatMap((team) => team.memberIds.map(String)));
+  const rosterNames = roster.filter((agent) => memberIds.has(String(agent.id))).map((agent) => agent.name);
+  const guestNames = selectedTeams.flatMap((team) => team.guestNames || []);
   const excludedNames = new Set(excluded);
   const attendees = new Map();
-  for (const name of [...roster.filter((agent) => memberIds.has(String(agent.id))).map((agent) => agent.name), ...individuals]) {
+  for (const name of [...rosterNames, ...guestNames, ...individuals]) {
     if (typeof name !== 'string' || !name.trim()) continue;
     const key = attendeeNameKey(name);
     if (!excludedNames.has(key) && !attendees.has(key)) attendees.set(key, name.trim());
@@ -23799,10 +23835,26 @@ function MeetingAttendeePicker({ teams, roster, selection = EMPTY_ATTENDEE_SELEC
   );
 }
 
+function appendTeamGuest(names, input) {
+  const name = input.trim();
+  if (!name || names.some((existing) => attendeeNameKey(existing) === attendeeNameKey(name))) return names;
+  return [...names, name];
+}
+
 function MeetingTeamsEditor({ teams, roster, onChange, onClose }) {
   const [draft, setDraft] = useState(null);
+  const [guestInput, setGuestInput] = useState('');
   const name = draft?.name.trim() || '';
+  const guestNames = draft?.guestNames || [];
   const duplicateName = teams.some((team) => team.id !== draft?.id && attendeeNameKey(team.name) === attendeeNameKey(name));
+  const editTeam = (team) => {
+    setDraft(team);
+    setGuestInput('');
+  };
+  const addGuest = () => {
+    setDraft({ ...draft, guestNames: appendTeamGuest(guestNames, guestInput) });
+    setGuestInput('');
+  };
   return React.createElement(
     Modal, { onClose, width: 550 },
     React.createElement('section', { role: 'dialog', 'aria-label': 'Manage meeting teams', style: { padding: 16 } },
@@ -23811,17 +23863,17 @@ function MeetingTeamsEditor({ teams, roster, onChange, onClose }) {
         React.createElement('button', { type: 'button', onClick: onClose, style: snapshotButtonStyle }, 'Close')),
       React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, margin: '8px 0' } },
         teams.map((team) => React.createElement('button', {
-          key: team.id, type: 'button', style: snapshotButtonStyle, onClick: () => setDraft(team),
+          key: team.id, type: 'button', style: snapshotButtonStyle, onClick: () => editTeam(team),
         }, team.name)),
         React.createElement('button', { type: 'button', style: snapshotButtonStyle,
-          onClick: () => setDraft({ id: nid(), name: '', memberIds: [] }) }, 'New Team')),
+          onClick: () => editTeam({ id: nid(), name: '', memberIds: [] }) }, 'New Team')),
       draft && React.createElement('form', { onSubmit: (event) => {
         event.preventDefault();
         if (!name || duplicateName) return;
-        const team = { ...draft, name };
+        const team = { ...draft, name, guestNames: appendTeamGuest(guestNames, guestInput) };
         onChange((current) => current.some((item) => item.id === team.id)
           ? current.map((item) => item.id === team.id ? team : item) : [...current, team]);
-        setDraft(null);
+        editTeam(null);
       } },
         React.createElement('input', { 'aria-label': 'Team name', placeholder: 'Team name', value: draft.name,
           onChange: (event) => setDraft({ ...draft, name: event.target.value }),
@@ -23837,13 +23889,32 @@ function MeetingTeamsEditor({ teams, roster, onChange, onClose }) {
                   ? draft.memberIds.filter((item) => String(item) !== id) : [...draft.memberIds, id] }) }),
               agent.name);
           })),
+        React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 } },
+          guestNames.map((guest) => React.createElement('button', {
+            key: attendeeNameKey(guest), type: 'button', style: snapshotButtonStyle,
+            'aria-label': 'Remove ' + guest + ' from team',
+            onClick: () => setDraft({ ...draft, guestNames: guestNames.filter((item) => item !== guest) }),
+          }, guest + ' ×'))),
+        React.createElement('div', { style: { display: 'flex', gap: 6, marginBottom: 10 } },
+          React.createElement('input', {
+            'aria-label': 'Name outside the roster', placeholder: 'Name outside the roster',
+            value: guestInput, onChange: (event) => setGuestInput(event.target.value),
+            onKeyDown: (event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              addGuest();
+            },
+            style: { ...snapshotButtonStyle, flex: 1, minWidth: 0, cursor: 'text' },
+          }),
+          React.createElement('button', { type: 'button', style: snapshotButtonStyle,
+            onClick: addGuest, disabled: !guestInput.trim() }, 'Add Guest')),
         React.createElement('div', { style: { display: 'flex', gap: 6 } },
           React.createElement('button', { type: 'submit', style: snapshotButtonStyle, disabled: !name || duplicateName }, 'Save Team'),
           teams.some((team) => team.id === draft.id) && React.createElement('button', {
             type: 'button', style: snapshotButtonStyle, onClick: () => {
               if (window.confirm('Delete team "' + draft.name + '"?')) {
                 onChange((current) => current.filter((team) => team.id !== draft.id));
-                setDraft(null);
+                editTeam(null);
               }
             },
           }, 'Delete Team'))))
@@ -60623,7 +60694,7 @@ function planRoutineEntries(state, routines, date, today) {
       const text = isTour ? tourDayLabel(routine.title, routine.startTime)
         : routine.kind === 'standup' ? 'Meeting: ' + routine.title : routine.title;
       const attribution = { source: 'routine', routineId: routine.id, routineDate: occurrenceDate };
-      const task = { id: taskId, text, ...attribution, ...(isTour ? { priority: 'High' } : {}) };
+      const task = { id: taskId, text, dueDate: occurrenceDate, ...attribution, ...(isTour ? { priority: 'High' } : {}) };
       const blockSlots = [];
       if ((isTour || routine.kind === 'standup' || routine.timeBlock) && routine.startTime && routine.endTime) {
         const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -60644,7 +60715,8 @@ function planRoutineEntries(state, routines, date, today) {
           state[key].some((item) => String(item.id) === String(entry.prepId))
         );
         entry.prepDate = prior?.prepDate || existingPrep?.slice(6) || (prepDay < today ? today : prepDay);
-        prepTask = { id: entry.prepId, text: tourPrepLabel(routine.title), priority: 'High', ...attribution };
+        prepTask = { id: entry.prepId, text: tourPrepLabel(routine.title), dueDate: entry.prepDate,
+          priority: 'High', ...attribution };
       }
       plan.push({ routine, date: occurrenceDate, entry, task, prepTask });
     }
@@ -60811,6 +60883,21 @@ function deferOpenTasks(state, date, ids, targetDate, today) {
 }
 
 const plannerTaskKey = (date, id) => date + ':' + String(id);
+
+/** Clears erroneous deferrals of today's one-time tour tasks to their own date. */
+function restoreSameDayTourTasks(state, tours, today) {
+  const key = 'deferred-' + today;
+  const deferred = state[key];
+  if (!deferred) return state;
+  const tourDayIds = new Set(tours.filter((tour) => !tour.archived && tour.date === today && Array.isArray(tour.taskIds))
+    .map((tour) => tour.taskIds.at(-1)).filter(isTaskId).map(String));
+  const tasks = state['tasks-' + today] || [];
+  const selfDeferred = new Set(tasks.filter((task) =>
+    tourDayIds.has(String(task.id)) && deferred[task.id] === today
+  ).map((task) => String(task.id)));
+  if (!selfDeferred.size) return state;
+  return { ...state, [key]: Object.fromEntries(Object.entries(deferred).filter(([id]) => !selfDeferred.has(id))) };
+}
 
 /** Opens tasks on their deferred date. Today also picks up eligible deferrals from missed days. */
 function resolveTaskDeferrals(state, date, today) {
@@ -61205,6 +61292,29 @@ function scheduledTaskDate(state, date, id) {
   if (hasTask(state['tasks-' + date])) return date;
   const candidates = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && hasTask(tasks));
   return candidates.length === 1 ? candidates[0][0].slice(6) : null;
+}
+
+/** Reads the selected date's task list, including older planner sessions. */
+function plannerTasksForDate(state, date) {
+  return state['tasks-' + date] || [
+    ...(state['brain-' + date] || []).map((task) => ({ ...task, source: 'brain' })),
+    ...(state['capture-' + date] || []).map((task) => ({ ...task, source: 'capture' })),
+  ];
+}
+
+/** Main tasks are group headers and do not add to the To-Do task total. */
+function plannerWorkItems(tasks) {
+  return tasks.filter((task) => !task.isMainTask);
+}
+
+function recentPlannerTaskCounts(state, today) {
+  const history = [...new Set(Object.keys(state)
+    .filter((key) => /^(tasks|brain|capture)-/.test(key))
+    .map((key) => key.slice(key.indexOf('-') + 1))
+    .filter((date) => date < today && isPlannerDate(date)))].sort().reverse().slice(0, 13);
+  return [today, ...history].map((date) => ({
+    date, count: plannerWorkItems(plannerTasksForDate(state, date)).length,
+  }));
 }
 
 /** Renames tasks and linked schedule entries together, preserving dates, IDs, and task details. */
@@ -61797,6 +61907,11 @@ function DailyPlanner({ onClearSampleSession }) {
       return 'schedule';
     }
   });
+  const scheduleHeaderRef = useRef(null);
+  const [editBlockSlot, setEditBlockSlot] = useState(null);
+  useLayoutEffect(() => {
+    setEditBlockSlot(null);
+  }, [appMode, tab, ds]);
 
   // ── Feature visibility flags (render-only; persisted per-browser) ──────────
   const [features, setFeatures] = useState(() => loadFeatures());
@@ -62142,15 +62257,8 @@ function DailyPlanner({ onClearSampleSession }) {
     },
     [ds]
   );
-  const dayTasks = (() => {
-    const saved = gd('tasks');
-    if (saved) return saved;
-    return [
-      ...(sd[dk('brain')] || []).map((i) => ({ ...i, source: 'brain' })),
-      ...(sd[dk('capture')] || []).map((i) => ({ ...i, source: 'capture' })),
-    ];
-  })();
-  const tasks = dayTasks.filter((task) => !task.isMainTask);
+  const dayTasks = plannerTasksForDate(sd, ds);
+  const tasks = plannerWorkItems(dayTasks);
   const dismissed = gd('dismissed') || [];
   const timeBlocks = Object.fromEntries(Object.entries(gd('time') || {}).filter(([, v]) => v != null));
   const done = gd('done') || [];
@@ -62289,10 +62397,10 @@ function DailyPlanner({ onClearSampleSession }) {
           var task2 = {
             id: newT2id,
             text: tourDayLabel(tour.dealer, tour.time),
+            dueDate: tour.date,
             priority: 'High',
             source: 'capture',
           };
-          var addToDate = tour.date <= TODAY_STR ? TODAY_STR : TODAY_STR; // surface on current day
           // Add task and set deferred to tour date (or directly if tour is today)
           out['tasks-' + TODAY_STR] = [...(out['tasks-' + TODAY_STR] || []), task2];
           if (tour.date > TODAY_STR) {
@@ -62323,6 +62431,10 @@ function DailyPlanner({ onClearSampleSession }) {
     },
     [storageReady, tours]
   );
+  useEffect(() => {
+    if (!storageReady) return;
+    setSd((state) => restoreSameDayTourTasks(state, tours, TODAY));
+  }, [storageReady, tours, TODAY]);
   useEffect(() => {
     if (!storageReady) return;
     setSd((state) => resolveTaskDeferrals(state, ds, TODAY));
@@ -63216,7 +63328,11 @@ function DailyPlanner({ onClearSampleSession }) {
     { style: { minHeight: '100vh', background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
     /*#__PURE__*/ React.createElement(
       'div',
-      { style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '10px 14px' } },
+      {
+        ref: scheduleHeaderRef,
+        style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '10px 14px',
+          ...(editBlockSlot && { position: 'sticky', top: 0, zIndex: 499 }) },
+      },
       /*#__PURE__*/ React.createElement(
         'div',
         {
@@ -64192,10 +64308,13 @@ function DailyPlanner({ onClearSampleSession }) {
                 /*#__PURE__*/ React.createElement(ScheduleTab, {
                   timeBlocks: timeBlocks,
                   tasks: tasks,
-                  getTaskPriority: (id) => {
-                    const taskDate = scheduledTaskDate(sd, ds, id);
-                    const sourceTasks = taskDate && taskDate !== ds ? sd['tasks-' + taskDate] : dayTasks;
-                    return sourceTasks.find((task) => String(task.id) === String(id))?.priority;
+                  getScheduledTaskState: (id) => {
+                    const taskDate = scheduledTaskDate(sd, ds, id) || ds;
+                    const sourceTasks = taskDate === ds ? dayTasks : plannerTasksForDate(sd, taskDate);
+                    return {
+                      priority: sourceTasks.find((task) => String(task.id) === String(id))?.priority,
+                      done: (sd['done-' + taskDate] || []).some((doneId) => String(doneId) === String(id)),
+                    };
                   },
                   done: done,
                   dismissed: dismissed,
@@ -64212,6 +64331,9 @@ function DailyPlanner({ onClearSampleSession }) {
                   isCompact: isCompact,
                   date: ds,
                   features: features,
+                  editSlot: editBlockSlot,
+                  setEditSlot: setEditBlockSlot,
+                  headerRef: scheduleHeaderRef,
                 }),
               tab === 'notes' &&
                 /*#__PURE__*/ React.createElement(NotesTab, {
@@ -64337,6 +64459,8 @@ function DailyPlanner({ onClearSampleSession }) {
     showSettings &&
       /*#__PURE__*/ React.createElement(SettingsModal, {
         onClose: () => setShowSettings(false),
+        plannerState: sd,
+        today: TODAY,
         onClearSampleSession: onClearSampleSession,
         onDedup: dedupeAllDays,
         onStripUndone: stripUndoneByRange,
