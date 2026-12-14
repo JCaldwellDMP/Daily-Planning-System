@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-KGtVEZ5kSwwif31a2tT81ClPVB+LoOAV9BcNDRF5Teg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-+5Bykyq2R6j9eiNMkOn8ydIYzjZchvbmy5NKD8hNxuA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -523,6 +523,7 @@ const _baseStore = (() => {
 const FOLDER_KEYS = [
   'dps-v2', // daily tasks, notes, stats, history
   'dps-agents',
+  'dps-departments',
   'dps-alumni',
   'dps-hires', // roster, DISC profiles, training records
   'dps-absences',
@@ -603,6 +604,7 @@ const BACKUP_ARRAY_RECORDS = new Set([
 ]);
 const BACKUP_OBJECTS = new Set([
   'dps-absences',
+  'dps-departments',
   'dps-dept-projects',
   'dps-seat-pos',
   'dps-seat-roles',
@@ -629,6 +631,38 @@ const BACKUP_BOOLEANS = new Set(['dps-collect-showSchedule', 'dps-collect-showLa
 /** Recognizes a non-array object for the import and bundle validators. */
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+const TECH_SUPPORT_ID = 'tech-support';
+const DEFAULT_DEPARTMENT_CONFIG = {
+  departments: [{ id: TECH_SUPPORT_ID, name: 'Tech Support' }],
+  showTechSupportProducts: false,
+};
+const departmentNameKey = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+function isDepartmentId(id) {
+  return typeof id === 'string' && /^[a-z\d-]{1,80}$/i.test(id);
+}
+
+function isDepartmentConfig(value) {
+  if (!isRecord(value) || !Array.isArray(value.departments) ||
+    !value.departments.every((department) => isRecord(department) && isDepartmentId(department.id) &&
+      typeof department.name === 'string' && department.name.trim() && department.name.length <= 80)) return false;
+  return value.departments.some((department) => department.id === TECH_SUPPORT_ID) &&
+    new Set(value.departments.map((department) => department.id)).size === value.departments.length &&
+    new Set(value.departments.map((department) => departmentNameKey(department.name))).size === value.departments.length &&
+    typeof value.showTechSupportProducts === 'boolean';
+}
+
+function hasValidDepartmentAssignments(agent) {
+  if (Object.hasOwn(agent, 'homeDepartmentId') && !isDepartmentId(agent.homeDepartmentId)) return false;
+  if (!Object.hasOwn(agent, 'departmentAssignments')) return true;
+  const assignments = agent.departmentAssignments;
+  return Array.isArray(assignments) && assignments.every((assignment) =>
+    isRecord(assignment) && isDepartmentId(assignment.departmentId) &&
+    typeof assignment.supervisor === 'string' && assignment.supervisor.length <= 120 &&
+    typeof assignment.role === 'string' && assignment.role.length <= 120) &&
+    new Set(assignments.map((assignment) => assignment.departmentId)).size === assignments.length;
 }
 
 /** Defines which stored records and preferences can be included in or restored from a DPS backup. */
@@ -958,9 +992,12 @@ function validateStoredValue(key, raw) {
           typeof agent.name === 'string' &&
           agent.name.trim() &&
           ['string', 'number'].includes(typeof agent.id) &&
-          hasValidCallReviews(agent)
+          hasValidCallReviews(agent) &&
+          hasValidDepartmentAssignments(agent)
       );
     }
+  } else if (key === 'dps-departments') {
+    valid = isDepartmentConfig(value);
   } else if (BACKUP_OBJECTS.has(key) || SAFE_LUNCH_KEY.test(key)) {
     valid = isRecord(value);
   } else if (BACKUP_LISTS.has(key)) {
@@ -2110,8 +2147,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.12.1';
+const DPS_VERSION = 'v34.13.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.13.0',
+    d: '2026-12-14',
+    items: [
+      'Department Mode has a department selector and department rosters with names and supervisor filters.',
+      'Each person has one home department and can be shared with others using the same profile and training history.',
+      'Active Queue and the SME roster filter stay in Tech Support. Department Products can be enabled for Tech Support in Manage Departments.',
+    ],
+  },
   {
     v: '34.12.1',
     d: '2026-12-14',
@@ -58378,20 +58424,232 @@ function DeptProjectsIndexTab({ allBuckets, setAllBuckets, deptLog, setDeptLog, 
 // Routes between roster, seating, scheduling, queues, and inventory. It passes shared agent updates
 // back to the planner.
 
-/**
- * DepartmentMode — top-level shell for the Department mode tab in DailyPlanner.
- * Routes between sub-tabs: Roster, Leads, Coverage, Seating, Inventory, Projects.
- * Manages agent CRUD (add, deactivate, reactivate, delete).
- * @param {Object[]} agents - Full agent roster array.
- * @param {Function} onUpdateAgent - Persist updates to a single agent.
- * @param {Function} onAddAgent - Add a new agent to the roster.
- * @param {Function} onDeactivateAgent - Set an agent to inactive status.
- * @param {Function} onReactivateAgent - Restore an inactive agent to active.
- * @param {Function} onDeleteAgent - Permanently delete an agent record.
- * @param {string} date - Current date string for coverage context.
- */
+/** Legacy and externally created profiles have a Tech Support home until reassigned. */
+function homeDepartmentFor(person, departments) {
+  return departments.some((department) => department.id === person.homeDepartmentId)
+    ? person.homeDepartmentId : TECH_SUPPORT_ID;
+}
+
+function belongsToDepartment(person, departmentId, departments) {
+  return homeDepartmentFor(person, departments) === departmentId ||
+    (person.departmentAssignments || []).some((assignment) => assignment.departmentId === departmentId);
+}
+
+const departmentFieldStyle = {
+  fontFamily: MO, fontSize: 11, color: C.tx, background: C.ca, border: '1px solid ' + C.bo,
+  borderRadius: 5, padding: '5px 8px', boxSizing: 'border-box', minWidth: 0,
+};
+
+function DepartmentSettings({ config, onChange, onSelect, onClose }) {
+  const h = React.createElement;
+  const [editingId, setEditingId] = useState('');
+  const [name, setName] = useState('');
+  const title = name.trim();
+  const duplicate = config.departments.some((department) =>
+    department.id !== editingId && departmentNameKey(department.name) === departmentNameKey(title));
+  const save = (event) => {
+    event.preventDefault();
+    if (!title || duplicate) return;
+    const department = { id: editingId || 'dept-' + nid(), name: title };
+    onChange((current) => ({
+      ...current,
+      departments: editingId ? current.departments.map((item) =>
+        item.id === editingId ? department : item) : [...current.departments, department],
+    }));
+    if (!editingId) {
+      onSelect(department.id);
+      onClose();
+    } else {
+      setEditingId('');
+      setName('');
+    }
+  };
+  return h(Modal, { onClose, width: 520 },
+    h('section', { role: 'dialog', 'aria-label': 'Manage Departments', style: { padding: 16 } },
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+        h('h2', { style: { margin: 0, fontSize: 17 } }, 'Manage Departments'),
+        h('button', { type: 'button', onClick: onClose, style: snapshotButtonStyle }, 'Close')),
+      h('ul', { style: { paddingLeft: 20, lineHeight: 2 } }, config.departments.map((department) =>
+        h('li', { key: department.id }, department.name, ' ', department.id !== TECH_SUPPORT_ID &&
+          h('button', { type: 'button', style: snapshotButtonStyle, 'aria-label': 'Rename ' + department.name,
+            onClick: () => { setEditingId(department.id); setName(department.name); } }, 'Rename')))),
+      h('form', { onSubmit: save, style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 } },
+        h('input', { 'aria-label': 'Department name', placeholder: 'Department name', value: name, maxLength: 80,
+          style: departmentFieldStyle, onChange: (event) => setName(event.target.value) }),
+        h('button', { type: 'submit', disabled: !title || duplicate, style: snapshotButtonStyle },
+          editingId ? 'Save Department' : 'Add Department'),
+        editingId && h('button', { type: 'button', style: snapshotButtonStyle,
+          onClick: () => { setEditingId(''); setName(''); } }, 'Cancel Rename'),
+        duplicate && h('div', { role: 'status', style: { color: C.yl, width: '100%' } }, 'That department already exists.')),
+      h('label', null, h('input', { type: 'checkbox', checked: config.showTechSupportProducts,
+        onChange: (event) => {
+          const enabled = event.target.checked;
+          onChange((current) => ({ ...current, showTechSupportProducts: enabled }));
+        } }), ' Show Department Products in Tech Support')));
+}
+
+function DepartmentAssignmentEditor({ agents, departments, currentDepartmentId, initialId, addToDepartment,
+  onAddAgent, onSave, onClose }) {
+  const h = React.createElement;
+  const [personId, setPersonId] = useState(initialId == null ? '' : String(initialId));
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [draft, setDraft] = useState(null);
+  const person = agents.find((agent) => String(agent.id) === personId);
+  const blankAssignment = (departmentId) => ({ departmentId, supervisor: '', role: '' });
+  const draftFor = (agent) => {
+    const homeId = agent ? homeDepartmentFor(agent, departments) : currentDepartmentId;
+    const rows = (agent?.departmentAssignments || []).filter((row) =>
+      departments.some((department) => department.id === row.departmentId));
+    const shared = rows.filter(({ departmentId }) => departmentId !== homeId).map(({ departmentId }) => departmentId);
+    if (agent && addToDepartment && homeId !== currentDepartmentId && !shared.includes(currentDepartmentId)) {
+      shared.push(currentDepartmentId);
+    }
+    return { homeId, shared, rows };
+  };
+  const assignment = draft || draftFor(person);
+  const { homeId, shared, rows } = assignment;
+  const members = new Set([homeId, ...shared]);
+  const personName = newName.trim();
+  const matchingProfile = creating && agents.find((agent) => departmentNameKey(agent.name) === departmentNameKey(personName));
+  const save = (event) => {
+    event.preventDefault();
+    if (creating ? !personName || matchingProfile : !person) return;
+    const departmentAssignments = departments.filter(({ id }) => members.has(id)).map(({ id }) =>
+      rows.find((row) => row.departmentId === id) || blankAssignment(id));
+    const membership = { homeDepartmentId: homeId, departmentAssignments };
+    if (creating) onAddAgent(sanitizeAgent({ ...initAgent(personName, localISO()), ...membership, status: 'active' }));
+    else onSave(person.id, membership);
+    onClose();
+  };
+  const choose = (id) => {
+    setCreating(false);
+    setPersonId(id);
+    setDraft(null);
+  };
+  const editField = (id, field, value) => {
+    const row = rows.find((entry) => entry.departmentId === id) || blankAssignment(id);
+    setDraft({ ...assignment, rows: [...rows.filter((entry) => entry.departmentId !== id), { ...row, [field]: value }] });
+  };
+  return h(Modal, { onClose, width: 620 },
+    h('section', { role: 'dialog', 'aria-label': 'Roster Assignments', style: { padding: 16 } },
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+        h('h2', { style: { margin: 0, fontSize: 17 } }, 'Roster Assignments'),
+        h('button', { type: 'button', onClick: onClose, style: snapshotButtonStyle }, 'Close')),
+      h('form', { onSubmit: save, style: { display: 'grid', gap: 10, marginTop: 12 } },
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+          h('select', { 'aria-label': 'Existing person', style: departmentFieldStyle,
+            value: creating ? '' : personId, onChange: (event) => choose(event.target.value) },
+            h('option', { value: '' }, 'Choose an existing person'),
+            [...agents].sort((a, b) => a.name.localeCompare(b.name)).map((agent) =>
+              h('option', { key: agent.id, value: String(agent.id) }, agent.name, agent.status === 'inactive' ? ' (inactive)' : ''))),
+          h('button', { type: 'button', style: snapshotButtonStyle,
+            onClick: () => { setCreating(true); setPersonId(''); setDraft(null); setNewName(''); } }, 'Create New Person')),
+        creating && h('input', { 'aria-label': 'Person name', placeholder: 'Person name', value: newName,
+          onChange: (event) => setNewName(event.target.value), style: departmentFieldStyle, maxLength: 120 }),
+        matchingProfile && h('button', { type: 'button', style: snapshotButtonStyle,
+          onClick: () => choose(String(matchingProfile.id)) }, 'Use existing profile for ' + matchingProfile.name),
+        (person || creating) && h(React.Fragment, null,
+          h('label', { style: { display: 'grid', gap: 4 } }, 'Home department',
+            h('select', { value: homeId, style: departmentFieldStyle, onChange: (event) =>
+              setDraft({ ...assignment, homeId: event.target.value, shared: shared.filter((id) => id !== event.target.value) }) },
+              departments.map((department) => h('option', { key: department.id, value: department.id }, department.name)))),
+          homeId !== (person && homeDepartmentFor(person, departments)) && person &&
+            h('div', { role: 'status', style: { color: C.mu } }, 'To keep the former home on the roster, select it under Shared departments.'),
+          h('fieldset', { style: { border: '1px solid ' + C.bo, borderRadius: 6 } }, h('legend', null, 'Shared departments'),
+            departments.filter(({ id }) => id !== homeId).map(({ id, name }) =>
+              h('label', { key: id, style: { display: 'block' } }, h('input', { type: 'checkbox', checked: shared.includes(id),
+                onChange: (event) => setDraft({ ...assignment, shared: event.target.checked
+                  ? [...shared, id] : shared.filter((item) => item !== id) }) }), ' ', name)),
+            departments.length === 1 && h('span', { style: { color: C.mu } }, 'Add another department to share this profile.')),
+          departments.filter(({ id }) => id !== TECH_SUPPORT_ID && members.has(id)).map(({ id, name }) => {
+            const row = rows.find((entry) => entry.departmentId === id) || blankAssignment(id);
+            return h('fieldset', { key: id, style: { border: '1px solid ' + C.bo, borderRadius: 6 } },
+              h('legend', null, name + ' assignment'),
+              h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+                h('input', { 'aria-label': name + ' supervisor', placeholder: 'Supervisor', value: row.supervisor,
+                  maxLength: 120, style: departmentFieldStyle, onChange: (event) => editField(id, 'supervisor', event.target.value) }),
+                h('input', { 'aria-label': name + ' role', placeholder: 'Role', value: row.role,
+                  maxLength: 120, style: departmentFieldStyle, onChange: (event) => editField(id, 'role', event.target.value) })));
+          }),
+          h('div', null, h('button', { type: 'submit', style: snapshotButtonStyle,
+            disabled: creating && (!personName || Boolean(matchingProfile)) }, creating ? 'Create and Assign' : 'Save Assignments'))))));
+}
+
+function ScopedDepartmentRoster({ people, department, departments, onEdit }) {
+  const h = React.createElement;
+  const [search, setSearch] = useState('');
+  const [supervisor, setSupervisor] = useState('');
+  const [inactive, setInactive] = useState(false);
+  const rows = people.filter((person) => (person.status === 'inactive') === inactive)
+    .map((person) => ({ person, assignment: (person.departmentAssignments || []).find((row) =>
+      row.departmentId === department.id) })).sort((a, b) => a.person.name.localeCompare(b.person.name));
+  const supervisors = [...new Set(rows.map(({ assignment }) => assignment?.supervisor).filter(Boolean))].sort();
+  const visible = rows.filter(({ person, assignment }) => person.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+    (!supervisor || assignment?.supervisor === supervisor));
+  return h('section', { 'aria-label': department.name + ' roster', style: { padding: '0 20px 20px' } },
+    h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 } },
+      h('button', { type: 'button', 'aria-pressed': !inactive, style: snapshotButtonStyle,
+        onClick: () => { setInactive(false); setSupervisor(''); } }, 'Roster'),
+      h('button', { type: 'button', 'aria-pressed': inactive, style: snapshotButtonStyle,
+        onClick: () => { setInactive(true); setSupervisor(''); } }, 'Inactive'),
+      h('input', { 'aria-label': 'Search roster', placeholder: 'Search roster', style: departmentFieldStyle,
+        value: search, onChange: (event) => setSearch(event.target.value) }),
+      h('select', { 'aria-label': 'Filter by supervisor', style: departmentFieldStyle, value: supervisor,
+        onChange: (event) => setSupervisor(event.target.value) },
+        h('option', { value: '' }, 'All Supervisors'), supervisors.map((name) => h('option', { key: name }, name)))),
+    visible.length === 0 ? h('p', { style: { color: C.mu } }, 'No people match this roster view.') :
+      h('div', { style: { overflowX: 'auto' } },
+        h('table', { style: { width: '100%', textAlign: 'left', borderCollapse: 'collapse', fontSize: 13 } },
+          h('thead', null, h('tr', null, ['Name', 'Membership', 'Role', 'Supervisor', ''].map((column) =>
+            h('th', { key: column, scope: 'col', style: { padding: 8, background: C.su } }, column)))),
+          h('tbody', null, visible.map(({ person, assignment }) => {
+            const homeId = homeDepartmentFor(person, departments);
+            const homeName = departments.find(({ id }) => id === homeId)?.name;
+            const cells = [person.name, homeId === department.id ? 'Home' : 'Shared · ' + homeName,
+              assignment?.role || '—', assignment?.supervisor || '—',
+              h('button', { type: 'button', style: snapshotButtonStyle, 'aria-label': 'Edit assignments for ' + person.name,
+                onClick: () => onEdit(person.id) }, 'Edit Assignments')];
+            return h('tr', { key: person.id }, cells.map((cell, index) => h('td',
+              { key: index, style: { borderBottom: '1px solid ' + C.bo, padding: 8 } }, cell)));
+          })))));
+}
+
+function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, onSaveAssignments, ...actions }) {
+  const h = React.createElement;
+  const [showSettings, setShowSettings] = useState(false);
+  const [editor, setEditor] = useState(null);
+  const { departments } = config;
+  const department = departments.find(({ id }) => id === selectedId) ||
+    departments.find(({ id }) => id === TECH_SUPPORT_ID);
+  const techSupport = department.id === TECH_SUPPORT_ID;
+  const people = agents.filter((person) => belongsToDepartment(person, department.id, departments));
+  return h(React.Fragment, null,
+    h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '14px 20px 0' } },
+      h('label', null, 'Department ', h('select', { style: departmentFieldStyle, value: department.id,
+        onChange: (event) => onSelect(event.target.value) },
+        departments.map(({ id, name }) => h('option', { key: id, value: id }, name)))),
+      h('button', { type: 'button', style: snapshotButtonStyle, onClick: () => setShowSettings(true) }, 'Manage Departments'),
+      h('button', { type: 'button', style: snapshotButtonStyle, onClick: () => setEditor({}) }, 'Manage Assignments'),
+      !techSupport && h('button', { type: 'button', style: snapshotButtonStyle,
+        onClick: () => setEditor({ addToDepartment: true }) }, '+ Add Person')),
+    techSupport ? h(DepartmentMode, { ...actions, agents: people,
+      isShared: (person) => homeDepartmentFor(person, departments) !== TECH_SUPPORT_ID,
+      showProducts: config.showTechSupportProducts,
+      onEditAssignments: (id) => setEditor({ initialId: id }) }) :
+      h(ScopedDepartmentRoster, { key: department.id, people, department, departments,
+        onEdit: (id) => setEditor({ initialId: id }) }),
+    showSettings && h(DepartmentSettings, { config, onChange: setConfig, onSelect, onClose: () => setShowSettings(false) }),
+    editor && h(DepartmentAssignmentEditor, { ...editor, agents, departments, currentDepartmentId: department.id,
+      onAddAgent: actions.onAddAgent, onSave: onSaveAssignments, onClose: () => setEditor(null) }));
+}
+
+/** Tech Support's existing roster, seating, staffing, queues, and product tools. */
 function DepartmentMode({
   agents,
+  isShared,
+  showProducts,
+  onEditAssignments,
   onUpdateAgent,
   onAddAgent,
   onDeactivateAgent,
@@ -58405,6 +58663,7 @@ function DepartmentMode({
   const [filterSup, setFilterSup] = useState('');
   const [filterTeam, setFilterTeam] = useState('');
   const [filterQueue, setFilterQueue] = useState('');
+  const [searchRoster, setSearchRoster] = useState('');
   const [showAddAgent, setShowAddAgent] = useState(false);
   const [inactiveModalTarget, setInactiveModalTarget] = useState(null); // {id,name} of agent pending inactive
   const [promoteModalTarget, setPromoteModalTarget] = useState(null); // {id,name} of agent pending promotion
@@ -58452,6 +58711,7 @@ function DepartmentMode({
     .map((a) => a.name)
     .sort();
   const filtered = activeAgents.filter((a) => {
+    if (!a.name.toLowerCase().includes(searchRoster.trim().toLowerCase())) return false;
     if (filterSup && a.supervisor !== filterSup) return false;
     if (filterTeam && (a.team || 'none') !== filterTeam) return false;
     if (filterQueue && !((a.queues || {})[filterQueue] || {}).active) return false;
@@ -58460,6 +58720,9 @@ function DepartmentMode({
   const selectedAgent = [...activeAgents, ...inactiveAgents, ...specializedAgents].find(
     (a) => a.id === selectedId
   );
+  useEffect(() => {
+    if (!showProducts && deptTab === 'inventory') setDeptTab('roster');
+  }, [showProducts, deptTab]);
   const inpS = {
     fontFamily: MO,
     fontSize: 11,
@@ -58963,7 +59226,7 @@ function DepartmentMode({
           ['inactive', '💤 Inactive'],
           ['schedule', '📊 Schedule'],
           ['queues', '🟢 Active Queue'],
-          ['inventory', '📦 Dept. Products'],
+          ...(showProducts ? [['inventory', '📦 Dept. Products']] : []),
         ].map(([k, l]) =>
           /*#__PURE__*/ React.createElement(
             'button',
@@ -59233,6 +59496,8 @@ function DepartmentMode({
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' } },
+          React.createElement('input', { value: searchRoster, placeholder: 'Search roster', 'aria-label': 'Search roster',
+            onChange: (event) => setSearchRoster(event.target.value), style: inpS }),
           /*#__PURE__*/ React.createElement(
             'select',
             { value: filterSup, onChange: (e) => setFilterSup(e.target.value), style: { ...inpS } },
@@ -59408,6 +59673,7 @@ function DepartmentMode({
                           },
                           a.name
                         ),
+                        isShared(a) && React.createElement('span', { style: { fontSize: 9, color: C.te } }, 'Shared'),
                         a.status === 'trainee' &&
                           /*#__PURE__*/ React.createElement(
                             'span',
@@ -59860,7 +60126,9 @@ function DepartmentMode({
                               },
                             },
                             'Promote'
-                          )
+                          ),
+                          React.createElement('button', { type: 'button', style: snapshotButtonStyle,
+                            onClick: () => onEditAssignments(selectedAgent.id) }, 'Edit Assignments')
                         ),
                         /*#__PURE__*/ React.createElement(AgentDetail, {
                           key: selectedAgent.id,
@@ -60332,7 +60600,7 @@ function DepartmentMode({
       }),
     deptTab === 'queues' &&
       /*#__PURE__*/ React.createElement(ActiveQueueGrid, { agents: activeAgents, date: date }),
-    deptTab === 'inventory' && /*#__PURE__*/ React.createElement(InventoryTab, null),
+    showProducts && deptTab === 'inventory' && /*#__PURE__*/ React.createElement(InventoryTab, null),
     deptTab === 'inactive' &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -61997,6 +62265,27 @@ function DailyPlanner({ onClearSampleSession }) {
   const [agents, setAgents] = useState(function () {
     return migrateAgents();
   });
+  const [departmentConfig, setDepartmentConfig] = useState(() => {
+    try {
+      const saved = JSON.parse(store.getItem('dps-departments') || 'null');
+      return isDepartmentConfig(saved) ? saved : DEFAULT_DEPARTMENT_CONFIG;
+    } catch (error) {
+      return DEFAULT_DEPARTMENT_CONFIG;
+    }
+  });
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState(() =>
+    store.getItem('dps-department-selection') || TECH_SUPPORT_ID);
+  useEffect(() => {
+    if (departmentConfig !== DEFAULT_DEPARTMENT_CONFIG) store.setItem('dps-departments', JSON.stringify(departmentConfig));
+  }, [departmentConfig]);
+  const selectDepartment = (id) => {
+    setSelectedDepartmentId(id);
+    try {
+      store.setItem('dps-department-selection', id);
+    } catch (error) {}
+  };
+  const saveDepartmentAssignments = (id, membership) => setAgents((current) =>
+    current.map((person) => person.id === id ? { ...person, ...membership } : person));
   syncSupColors(agents); // supervisor-name -> team color registry (idempotent)
   const trainees = agents.filter(function (a) {
     return a.status === 'trainee';
@@ -62090,7 +62379,9 @@ function DailyPlanner({ onClearSampleSession }) {
   const updateAgent = function (updated) {
     setAgents(function (prev) {
       var next = prev.map(function (a) {
-        return a.id === updated.id ? updated : a;
+        return a.id === updated.id ? {
+          ...updated, homeDepartmentId: a.homeDepartmentId, departmentAssignments: a.departmentAssignments,
+        } : a;
       });
       return next;
     });
@@ -62104,7 +62395,8 @@ function DailyPlanner({ onClearSampleSession }) {
   };
   const addAgent = function (a) {
     var entry = { id: nid(), date: localISO(), type: 'auto', text: 'Agent record created.' };
-    var withHistory = { ...a, agentHistory: [...(a.agentHistory || []), entry] };
+    var withHistory = { ...a, homeDepartmentId: a.homeDepartmentId || TECH_SUPPORT_ID,
+      agentHistory: [...(a.agentHistory || []), entry] };
     setAgents(function (prev) {
       var next = [...prev, withHistory];
       return next;
@@ -64020,8 +64312,13 @@ function DailyPlanner({ onClearSampleSession }) {
           onRemoveTimerLog: removeDeptTimerLog,
         })
       : appMode === 'department'
-        ? /*#__PURE__*/ React.createElement(DepartmentMode, {
+        ? /*#__PURE__*/ React.createElement(DepartmentWorkspace, {
             agents: agents,
+            config: departmentConfig,
+            setConfig: setDepartmentConfig,
+            selectedId: selectedDepartmentId,
+            onSelect: selectDepartment,
+            onSaveAssignments: saveDepartmentAssignments,
             onUpdateAgent: updateAgent,
             onAddAgent: addAgent,
             onDeactivateAgent: deactivateAgent,
