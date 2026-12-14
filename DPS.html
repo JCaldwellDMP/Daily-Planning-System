@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-+5Bykyq2R6j9eiNMkOn8ydIYzjZchvbmy5NKD8hNxuA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-7pNv3qmj71mk4vJu9kf+4bM+DqglVewgzNTVYbY3UGU='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -524,6 +524,7 @@ const FOLDER_KEYS = [
   'dps-v2', // daily tasks, notes, stats, history
   'dps-agents',
   'dps-departments',
+  'dps-department-coverage',
   'dps-alumni',
   'dps-hires', // roster, DISC profiles, training records
   'dps-absences',
@@ -605,6 +606,7 @@ const BACKUP_ARRAY_RECORDS = new Set([
 const BACKUP_OBJECTS = new Set([
   'dps-absences',
   'dps-departments',
+  'dps-department-coverage',
   'dps-dept-projects',
   'dps-seat-pos',
   'dps-seat-roles',
@@ -644,10 +646,23 @@ function isDepartmentId(id) {
   return typeof id === 'string' && /^[a-z\d-]{1,80}$/i.test(id);
 }
 
+function validDepartmentShift(shift) {
+  const isTime = (value) => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  return isRecord(shift) && isTime(shift.start) && isTime(shift.end) && shift.start < shift.end;
+}
+
+function validDepartmentSeats(seats) {
+  return Array.isArray(seats) && seats.every((seat) => isRecord(seat) && isDepartmentId(seat.id) &&
+    typeof seat.name === 'string' && seat.name.trim() && seat.name.length <= 80) &&
+    new Set(seats.map((seat) => seat.id)).size === seats.length &&
+    new Set(seats.map((seat) => departmentNameKey(seat.name))).size === seats.length;
+}
+
 function isDepartmentConfig(value) {
   if (!isRecord(value) || !Array.isArray(value.departments) ||
     !value.departments.every((department) => isRecord(department) && isDepartmentId(department.id) &&
-      typeof department.name === 'string' && department.name.trim() && department.name.length <= 80)) return false;
+      typeof department.name === 'string' && department.name.trim() && department.name.length <= 80 &&
+      (!Object.hasOwn(department, 'seats') || validDepartmentSeats(department.seats)))) return false;
   return value.departments.some((department) => department.id === TECH_SUPPORT_ID) &&
     new Set(value.departments.map((department) => department.id)).size === value.departments.length &&
     new Set(value.departments.map((department) => departmentNameKey(department.name))).size === value.departments.length &&
@@ -661,7 +676,13 @@ function hasValidDepartmentAssignments(agent) {
   return Array.isArray(assignments) && assignments.every((assignment) =>
     isRecord(assignment) && isDepartmentId(assignment.departmentId) &&
     typeof assignment.supervisor === 'string' && assignment.supervisor.length <= 120 &&
-    typeof assignment.role === 'string' && assignment.role.length <= 120) &&
+    typeof assignment.role === 'string' && assignment.role.length <= 120 &&
+    (!Object.hasOwn(assignment, 'archived') || typeof assignment.archived === 'boolean') &&
+    (!Object.hasOwn(assignment, 'seatId') || assignment.seatId === '' || isDepartmentId(assignment.seatId)) &&
+    (!Object.hasOwn(assignment, 'leaderTitle') ||
+      (typeof assignment.leaderTitle === 'string' && assignment.leaderTitle.length <= 120)) &&
+    (!Object.hasOwn(assignment, 'weeklyShifts') || (isRecord(assignment.weeklyShifts) &&
+      Object.entries(assignment.weeklyShifts).every(([day, shift]) => /^[0-6]$/.test(day) && validDepartmentShift(shift))))) &&
     new Set(assignments.map((assignment) => assignment.departmentId)).size === assignments.length;
 }
 
@@ -998,6 +1019,10 @@ function validateStoredValue(key, raw) {
     }
   } else if (key === 'dps-departments') {
     valid = isDepartmentConfig(value);
+  } else if (key === 'dps-department-coverage') {
+    valid = isRecord(value) && Object.entries(value).every(([id, records]) =>
+      isDepartmentId(id) && isRecord(records) && Object.entries(records).every(([recordKey, record]) =>
+        (recordKey === 'dps-absences' || SAFE_LUNCH_KEY.test(recordKey)) && isRecord(record)));
   } else if (BACKUP_OBJECTS.has(key) || SAFE_LUNCH_KEY.test(key)) {
     valid = isRecord(value);
   } else if (BACKUP_LISTS.has(key)) {
@@ -2147,8 +2172,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.13.0';
+const DPS_VERSION = 'v34.14.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.14.0',
+    d: '2026-12-14',
+    items: [
+      'Seating, Schedule, and Specialized follow the selected department. Custom departments can create named seats and assign their own weekly shifts.',
+      'Specialized lets you set department leaders using existing roster profiles.',
+      'Custom departments have separate staffing, absence, and lunch records. Tech Support keeps its existing floor plan and queue tools.',
+    ],
+  },
   {
     v: '34.13.0',
     d: '2026-12-14',
@@ -50610,12 +50644,30 @@ function ActiveQueueGrid({ agents, date }) {
  * @param {string} date - Current date string (YYYY-MM-DD).
  * @param {Function} onQueueUpdate - Persist a queue assignment change for an agent/slot.
  */
-function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
+function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }) {
   const GRID_START = 7 * 60;
   const GRID_END = 19 * 60;
   const SLOT_MIN = 30;
   const NUM_SLOTS = (GRID_END - GRID_START) / SLOT_MIN;
   const TODAY = localISO();
+  const queueTools = !departmentId;
+  // Keep the existing Tech Support files and use a separate private record for other departments.
+  const readCoverage = (key) => {
+    if (!departmentId) return JSON.parse(store.getItem(key) || '{}');
+    const all = JSON.parse(store.getItem('dps-department-coverage') || '{}');
+    return Object.hasOwn(all, departmentId) ? all[departmentId][key] || {} : {};
+  };
+  const writeCoverage = (key, record) => {
+    if (!departmentId) {
+      store.setItem(key, JSON.stringify(record));
+      return;
+    }
+    const all = JSON.parse(store.getItem('dps-department-coverage') || '{}');
+    const previous = Object.hasOwn(all, departmentId) ? all[departmentId] : {};
+    store.setItem('dps-department-coverage', JSON.stringify({
+      ...all, [departmentId]: { ...previous, [key]: record },
+    }));
+  };
   const [filterTeam, setFilterTeam] = React.useState('');
   const [filterQueue, setFilterQueue] = React.useState('');
   const [showQueues, setShowQueues] = React.useState(false);
@@ -50628,7 +50680,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   });
   const [allAbsences, setAllAbsences] = React.useState(() => {
     try {
-      return JSON.parse(store.getItem('dps-absences') || '{}');
+      return readCoverage('dps-absences');
     } catch (e) {
       return {};
     }
@@ -50639,7 +50691,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   const lunchKey = (d) => 'dps-lunch-' + d;
   const [lunchTaken, setLunchTaken] = React.useState(() => {
     try {
-      return JSON.parse(store.getItem(lunchKey(localISO())) || '{}');
+      return readCoverage(lunchKey(gridDate));
     } catch (e) {
       return {};
     }
@@ -50647,7 +50699,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   React.useEffect(
     function () {
       try {
-        setLunchTaken(JSON.parse(store.getItem(lunchKey(gridDate)) || '{}'));
+        setLunchTaken(readCoverage(lunchKey(gridDate)));
       } catch (e) {
         setLunchTaken({});
       }
@@ -50656,7 +50708,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   );
   const persistLunch = (date, next) => {
     try {
-      store.setItem(lunchKey(date), JSON.stringify(next));
+      writeCoverage(lunchKey(date), next);
     } catch (e) {}
   };
   const toggleLunch = (agentId) => {
@@ -50676,7 +50728,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   const lunchOmitKey = (d) => 'dps-lunch-omit-' + d;
   const [lunchOmit, setLunchOmit] = React.useState(() => {
     try {
-      return JSON.parse(store.getItem(lunchOmitKey(localISO())) || '{}');
+      return readCoverage(lunchOmitKey(gridDate));
     } catch (e) {
       return {};
     }
@@ -50684,7 +50736,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   React.useEffect(
     function () {
       try {
-        setLunchOmit(JSON.parse(store.getItem(lunchOmitKey(gridDate)) || '{}'));
+        setLunchOmit(readCoverage(lunchOmitKey(gridDate)));
       } catch (e) {
         setLunchOmit({});
       }
@@ -50693,7 +50745,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   );
   const persistLunchOmit = (date, next) => {
     try {
-      store.setItem(lunchOmitKey(date), JSON.stringify(next));
+      writeCoverage(lunchOmitKey(date), next);
     } catch (e) {}
   };
   const toggleLunchOmit = (agentId) => {
@@ -50720,6 +50772,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
     return obj;
   };
   const [queueMins, setQueueMins] = React.useState(() => {
+    if (!queueTools) return {};
     try {
       const saved = JSON.parse(store.getItem('dps-queue-minimums') || 'null');
       return saved || deriveMins(agents);
@@ -50735,7 +50788,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
   };
   const persistAbsences = (next) => {
     try {
-      store.setItem('dps-absences', JSON.stringify(next));
+      writeCoverage('dps-absences', next);
     } catch (e) {}
   };
   const applyAbsenceRecord = (date, mainRec, partnerRec, rangeEnd) => {
@@ -50960,7 +51013,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
         return countsInCov(m) && inShift(m.baseS, m.baseE, sl);
       }).length
   );
-  const queueMeta = QUEUES.map((q) => ({
+  const queueMeta = (queueTools ? QUEUES : []).map((q) => ({
     q,
     counts: slots.map(
       (sl) =>
@@ -51158,7 +51211,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
           .sort()
           .map((n) => /*#__PURE__*/ React.createElement('option', { key: n, value: n }, n))
       ),
-      /*#__PURE__*/ React.createElement(
+      queueTools && /*#__PURE__*/ React.createElement(
         'select',
         { value: filterQueue, onChange: (e) => setFilterQueue(e.target.value), style: inpS },
         /*#__PURE__*/ React.createElement('option', { value: '' }, 'All Queues'),
@@ -51906,7 +51959,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
           setAbsenceModal(null);
         },
       }),
-    /*#__PURE__*/ React.createElement(
+    queueTools && /*#__PURE__*/ React.createElement(
       'div',
       { style: { marginTop: 12, border: '1px solid ' + C.bo, borderRadius: 8, overflow: 'hidden' } },
       /*#__PURE__*/ React.createElement(
@@ -52140,7 +52193,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate }) {
           )
         )
     ),
-    /*#__PURE__*/ React.createElement(
+    queueTools && /*#__PURE__*/ React.createElement(
       'div',
       { style: { marginTop: 12, border: '1px solid ' + C.bo, borderRadius: 8, overflow: 'hidden' } },
       /*#__PURE__*/ React.createElement(
@@ -58432,7 +58485,34 @@ function homeDepartmentFor(person, departments) {
 
 function belongsToDepartment(person, departmentId, departments) {
   return homeDepartmentFor(person, departments) === departmentId ||
-    (person.departmentAssignments || []).some((assignment) => assignment.departmentId === departmentId);
+    (person.departmentAssignments || []).some((assignment) => assignment.departmentId === departmentId && !assignment.archived);
+}
+
+function departmentAssignmentFor(person, departmentId) {
+  return (person.departmentAssignments || []).find((assignment) => assignment.departmentId === departmentId) ||
+    { departmentId, supervisor: '', role: '' };
+}
+
+/** Applies details for one department without touching the profile or other assignments. */
+function updateDepartmentAssignment(person, departmentId, changes) {
+  const current = departmentAssignmentFor(person, departmentId);
+  return { ...person, departmentAssignments: [
+    ...(person.departmentAssignments || []).filter((assignment) => assignment.departmentId !== departmentId),
+    { ...current, ...changes },
+  ] };
+}
+
+function assignDepartmentSeat(agents, departmentId, departments, seatId, personId) {
+  const selected = personId && agents.find((person) => String(person.id) === personId &&
+    person.status !== 'inactive' && belongsToDepartment(person, departmentId, departments));
+  if (personId && !selected) return agents;
+  return agents.map((person) => {
+    if (person === selected) return updateDepartmentAssignment(person, departmentId, { seatId });
+    if (belongsToDepartment(person, departmentId, departments) && departmentAssignmentFor(person, departmentId).seatId === seatId) {
+      return updateDepartmentAssignment(person, departmentId, { seatId: '' });
+    }
+    return person;
+  });
 }
 
 const departmentFieldStyle = {
@@ -58454,7 +58534,7 @@ function DepartmentSettings({ config, onChange, onSelect, onClose }) {
     onChange((current) => ({
       ...current,
       departments: editingId ? current.departments.map((item) =>
-        item.id === editingId ? department : item) : [...current.departments, department],
+        item.id === editingId ? { ...item, name: department.name } : item) : [...current.departments, department],
     }));
     if (!editingId) {
       onSelect(department.id);
@@ -58501,7 +58581,8 @@ function DepartmentAssignmentEditor({ agents, departments, currentDepartmentId, 
     const homeId = agent ? homeDepartmentFor(agent, departments) : currentDepartmentId;
     const rows = (agent?.departmentAssignments || []).filter((row) =>
       departments.some((department) => department.id === row.departmentId));
-    const shared = rows.filter(({ departmentId }) => departmentId !== homeId).map(({ departmentId }) => departmentId);
+    const shared = rows.filter(({ departmentId, archived }) => departmentId !== homeId && !archived)
+      .map(({ departmentId }) => departmentId);
     if (agent && addToDepartment && homeId !== currentDepartmentId && !shared.includes(currentDepartmentId)) {
       shared.push(currentDepartmentId);
     }
@@ -58515,8 +58596,11 @@ function DepartmentAssignmentEditor({ agents, departments, currentDepartmentId, 
   const save = (event) => {
     event.preventDefault();
     if (creating ? !personName || matchingProfile : !person) return;
-    const departmentAssignments = departments.filter(({ id }) => members.has(id)).map(({ id }) =>
-      rows.find((row) => row.departmentId === id) || blankAssignment(id));
+    const departmentAssignments = departments.flatMap(({ id }) => {
+      const row = rows.find((entry) => entry.departmentId === id);
+      if (members.has(id)) return [{ ...(row || blankAssignment(id)), archived: false }];
+      return row ? [{ ...row, archived: true, seatId: '', leaderTitle: '' }] : [];
+    });
     const membership = { homeDepartmentId: homeId, departmentAssignments };
     if (creating) onAddAgent(sanitizeAgent({ ...initAgent(personName, localISO()), ...membership, status: 'active' }));
     else onSave(person.id, membership);
@@ -58576,23 +58660,18 @@ function DepartmentAssignmentEditor({ agents, departments, currentDepartmentId, 
             disabled: creating && (!personName || Boolean(matchingProfile)) }, creating ? 'Create and Assign' : 'Save Assignments'))))));
 }
 
-function ScopedDepartmentRoster({ people, department, departments, onEdit }) {
+function ScopedDepartmentRoster({ people, department, departments, inactive, onEdit }) {
   const h = React.createElement;
   const [search, setSearch] = useState('');
   const [supervisor, setSupervisor] = useState('');
-  const [inactive, setInactive] = useState(false);
   const rows = people.filter((person) => (person.status === 'inactive') === inactive)
-    .map((person) => ({ person, assignment: (person.departmentAssignments || []).find((row) =>
-      row.departmentId === department.id) })).sort((a, b) => a.person.name.localeCompare(b.person.name));
+    .map((person) => ({ person, assignment: departmentAssignmentFor(person, department.id) }))
+    .sort((a, b) => a.person.name.localeCompare(b.person.name));
   const supervisors = [...new Set(rows.map(({ assignment }) => assignment?.supervisor).filter(Boolean))].sort();
   const visible = rows.filter(({ person, assignment }) => person.name.toLowerCase().includes(search.trim().toLowerCase()) &&
     (!supervisor || assignment?.supervisor === supervisor));
   return h('section', { 'aria-label': department.name + ' roster', style: { padding: '0 20px 20px' } },
     h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 } },
-      h('button', { type: 'button', 'aria-pressed': !inactive, style: snapshotButtonStyle,
-        onClick: () => { setInactive(false); setSupervisor(''); } }, 'Roster'),
-      h('button', { type: 'button', 'aria-pressed': inactive, style: snapshotButtonStyle,
-        onClick: () => { setInactive(true); setSupervisor(''); } }, 'Inactive'),
       h('input', { 'aria-label': 'Search roster', placeholder: 'Search roster', style: departmentFieldStyle,
         value: search, onChange: (event) => setSearch(event.target.value) }),
       h('select', { 'aria-label': 'Filter by supervisor', style: departmentFieldStyle, value: supervisor,
@@ -58615,15 +58694,163 @@ function ScopedDepartmentRoster({ people, department, departments, onEdit }) {
           })))));
 }
 
-function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, onSaveAssignments, ...actions }) {
+function DepartmentSeats({ department, people, onChangeSeats, onAssignSeat }) {
+  const h = React.createElement;
+  const [name, setName] = useState('');
+  const seats = department.seats || [];
+  const eligible = people.filter((person) => person.status !== 'inactive').sort((a, b) => a.name.localeCompare(b.name));
+  const seatName = name.trim();
+  const duplicate = seats.some((seat) => departmentNameKey(seat.name) === departmentNameKey(seatName));
+  const addSeat = (event) => {
+    event.preventDefault();
+    if (!seatName || duplicate) return;
+    const seat = { id: 'seat-' + nid(), name: seatName };
+    onChangeSeats((current) => [...current, seat]);
+    setName('');
+  };
+  return h('section', { 'aria-label': department.name + ' seating' },
+    h('form', { onSubmit: addSeat, style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 } },
+      h('input', { 'aria-label': 'Seat name', placeholder: 'Seat name or desk number', style: departmentFieldStyle,
+        value: name, maxLength: 80, onChange: (event) => setName(event.target.value) }),
+      h('button', { type: 'submit', style: snapshotButtonStyle, disabled: !seatName || duplicate }, 'Add Seat'),
+      duplicate && h('span', { role: 'status' }, 'That seat already exists.')),
+    seats.length === 0 && h('p', { style: { color: C.mu } }, 'No seats yet. Add a desk to assign it to someone on this roster.'),
+    ...seats.map((seat) => {
+      const occupant = people.find((person) => departmentAssignmentFor(person, department.id).seatId === seat.id);
+      return h('div', { key: seat.id, style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center',
+        gap: 8, padding: 8, borderBottom: '1px solid ' + C.bo } },
+        h('strong', { style: { minWidth: 140 } }, seat.name),
+        h('select', { 'aria-label': 'Occupant for ' + seat.name, style: departmentFieldStyle,
+          value: occupant ? String(occupant.id) : '', onChange: (event) => onAssignSeat(seat.id, event.target.value) },
+          h('option', { value: '' }, 'Unassigned'),
+          occupant?.status === 'inactive' && h('option', { value: String(occupant.id) }, occupant.name + ' (inactive)'),
+          eligible.map((person) => h('option', { key: person.id, value: String(person.id) }, person.name))),
+        !occupant && h('button', { type: 'button', style: snapshotButtonStyle, 'aria-label': 'Remove seat ' + seat.name,
+          onClick: () => onChangeSeats((current) => current.filter(({ id }) => id !== seat.id)) }, 'Remove Seat'));
+    }));
+}
+
+function departmentLeaderTitle(person, departmentId) {
+  const assignment = departmentAssignmentFor(person, departmentId);
+  if (Object.hasOwn(assignment, 'leaderTitle')) return assignment.leaderTitle;
+  if (departmentId !== TECH_SUPPORT_ID) return '';
+  if (person.specializedRole === 'supervisor') return person.title || 'Supervisor';
+  if (person.specializedRole === 'directorCX') return person.title || 'Director of Customer Experience';
+  return '';
+}
+
+function DepartmentLeaders({ department, people, onUpdate }) {
+  const h = React.createElement;
+  const [personId, setPersonId] = useState('');
+  const [title, setTitle] = useState('');
+  const eligible = people.filter((person) => person.status !== 'inactive').sort((a, b) => a.name.localeCompare(b.name));
+  const leaders = eligible.filter((person) => departmentLeaderTitle(person, department.id));
+  const choose = (id) => {
+    const person = eligible.find((item) => String(item.id) === id);
+    setPersonId(id);
+    setTitle(person ? departmentLeaderTitle(person, department.id) || 'Department Lead' : '');
+  };
+  return h('section', { 'aria-label': department.name + ' leaders', style: { marginBottom: 16 } },
+    h('h2', { style: { fontSize: 16 } }, 'Department Leaders'),
+    h('form', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }, onSubmit: (event) => {
+      event.preventDefault();
+      if (!personId || !title.trim()) return;
+      onUpdate(personId, { leaderTitle: title.trim() });
+      choose('');
+    } },
+      h('select', { 'aria-label': 'Choose department leader', style: departmentFieldStyle, value: personId,
+        onChange: (event) => choose(event.target.value) }, h('option', { value: '' }, 'Choose someone on this roster'),
+        eligible.map((person) => h('option', { key: person.id, value: String(person.id) }, person.name))),
+      h('input', { 'aria-label': 'Leader title', placeholder: 'Leader title', style: departmentFieldStyle,
+        value: title, maxLength: 120, onChange: (event) => setTitle(event.target.value) }),
+      h('button', { type: 'submit', style: snapshotButtonStyle, disabled: !personId || !title.trim() }, 'Save Leader')),
+    leaders.length === 0 && h('p', { style: { color: C.mu } }, 'No leaders assigned for this department.'),
+    ...leaders.map((person) => h('div', { key: person.id, style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap',
+      gap: 8, padding: '6px 0' } },
+      h('strong', null, person.name), h('span', null, departmentLeaderTitle(person, department.id)),
+      h('button', { type: 'button', style: snapshotButtonStyle, 'aria-label': 'Edit leader ' + person.name,
+        onClick: () => choose(String(person.id)) }, 'Edit'),
+      h('button', { type: 'button', style: snapshotButtonStyle, 'aria-label': 'Remove leader ' + person.name,
+        onClick: () => { onUpdate(String(person.id), { leaderTitle: '' }); if (personId === String(person.id)) choose(''); } }, 'Remove'))));
+}
+
+const STAFFING_WEEKDAYS = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'],
+  [5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']];
+
+function DepartmentWeeklyShifts({ people, departmentId, onUpdate, onClose }) {
+  const h = React.createElement;
+  const [personId, setPersonId] = useState('');
+  const [shifts, setShifts] = useState({});
+  const eligible = people.filter((person) => person.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+  const used = Object.fromEntries(Object.entries(shifts).filter(([, shift]) => shift.start || shift.end));
+  const canSave = personId && Object.values(used).every(validDepartmentShift);
+  return h(Modal, { onClose, width: 510 },
+    h('section', { role: 'dialog', 'aria-label': 'Weekly Shifts', style: { padding: 16 } },
+      h('h2', { style: { fontSize: 16, marginTop: 0 } }, 'Weekly Shifts'),
+      h('form', { style: { display: 'grid', gap: 10 }, onSubmit: (event) => {
+        event.preventDefault();
+        if (!canSave) return;
+        onUpdate(personId, { weeklyShifts: used });
+        onClose();
+      } },
+        h('select', { 'aria-label': 'Schedule person', value: personId, style: departmentFieldStyle, onChange: (event) => {
+          const id = event.target.value;
+          const person = eligible.find((item) => String(item.id) === id);
+          setPersonId(id);
+          setShifts(person ? departmentAssignmentFor(person, departmentId).weeklyShifts || {} : {});
+        } }, h('option', { value: '' }, 'Choose an active roster member'),
+        eligible.map((person) => h('option', { key: person.id, value: String(person.id) }, person.name))),
+        personId && h(React.Fragment, null,
+          h('span', { style: { color: C.mu, fontSize: 11 } }, 'Leave both times blank for a day off. Use the Schedule grid for one-day changes.'),
+          ...STAFFING_WEEKDAYS.map(([day, label]) => h('div', { key: day,
+            style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            h('span', { style: { minWidth: 90 } }, label),
+            ...['start', 'end'].map((field) => h('input', { key: field, type: 'time',
+              'aria-label': label + ' ' + field, style: departmentFieldStyle, value: shifts[day]?.[field] || '',
+              onChange: (event) => {
+                const value = event.target.value;
+                setShifts((current) => ({ ...current, [day]: { start: '', end: '', ...current[day], [field]: value } }));
+              } })))),
+          !canSave && h('span', { role: 'status', style: { color: C.yl } }, 'Enter both times, with the end after the start.')),
+        h('div', { style: { display: 'flex', gap: 8 } },
+          h('button', { type: 'submit', style: snapshotButtonStyle, disabled: !canSave }, 'Save Weekly Shifts'),
+          h('button', { type: 'button', style: snapshotButtonStyle, onClick: onClose }, 'Close')))));
+}
+
+/** Presents scoped shifts to the existing coverage grid without inheriting Tech Support hours. */
+function DepartmentStaffing({ department, people, date, onUpdate }) {
+  const h = React.createElement;
+  const [editing, setEditing] = useState(false);
+  const roster = people.map((person) => {
+    const assignment = departmentAssignmentFor(person, department.id);
+    return { ...person, supervisor: assignment.supervisor, team: assignment.supervisor ? 'dept:' + assignment.supervisor : 'none',
+      employmentType: 'full', ptDays: {}, ptPattern: assignment.weeklyShifts || {}, shiftHistory: [], shiftStart: null, shiftEnd: null };
+  });
+  return h('section', { 'aria-label': department.name + ' schedule' },
+    h('button', { type: 'button', style: { ...snapshotButtonStyle, marginBottom: 10 },
+      onClick: () => setEditing(true) }, 'Edit Weekly Shifts'),
+    h(CoverageGrid, { agents: roster, date, departmentId: department.id }),
+    editing && h(DepartmentWeeklyShifts, { people, departmentId: department.id, onUpdate, onClose: () => setEditing(false) }));
+}
+
+function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, onSaveAssignments,
+  onUpdateDepartmentAssignment, onAssignDepartmentSeat, ...actions }) {
   const h = React.createElement;
   const [showSettings, setShowSettings] = useState(false);
   const [editor, setEditor] = useState(null);
+  const [selectedView, setView] = useState('roster');
   const { departments } = config;
   const department = departments.find(({ id }) => id === selectedId) ||
     departments.find(({ id }) => id === TECH_SUPPORT_ID);
   const techSupport = department.id === TECH_SUPPORT_ID;
   const people = agents.filter((person) => belongsToDepartment(person, department.id, departments));
+  const localViews = [['roster', 'Roster'], ['specialized', 'Specialized'], ['seating', 'Seating'],
+    ['inactive', 'Inactive'], ['schedule', 'Schedule']];
+  const view = techSupport || localViews.some(([id]) => id === selectedView) ? selectedView : 'roster';
+  const updateAssignment = (id, changes) => onUpdateDepartmentAssignment(department.id, id, changes);
+  const leaders = () => h(DepartmentLeaders, {
+    department, people, onUpdate: updateAssignment,
+  });
   return h(React.Fragment, null,
     h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '14px 20px 0' } },
       h('label', null, 'Department ', h('select', { style: departmentFieldStyle, value: department.id,
@@ -58636,9 +58863,23 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, 
     techSupport ? h(DepartmentMode, { ...actions, agents: people,
       isShared: (person) => homeDepartmentFor(person, departments) !== TECH_SUPPORT_ID,
       showProducts: config.showTechSupportProducts,
+      deptTab: view, setDeptTab: setView, renderLeaders: leaders,
       onEditAssignments: (id) => setEditor({ initialId: id }) }) :
-      h(ScopedDepartmentRoster, { key: department.id, people, department, departments,
-        onEdit: (id) => setEditor({ initialId: id }) }),
+      h('section', { key: department.id, style: { padding: '12px 20px 20px' } },
+        h('nav', { 'aria-label': 'Department views', style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 } },
+          localViews.map(([id, label]) => h('button', { key: id, type: 'button', 'aria-pressed': view === id,
+            style: view === id ? { ...snapshotButtonStyle, borderColor: C.bl, color: C.bl } : snapshotButtonStyle,
+            onClick: () => setView(id) }, label))),
+        (view === 'roster' || view === 'inactive') && h(ScopedDepartmentRoster, {
+          key: view, people, department, departments, inactive: view === 'inactive',
+          onEdit: (id) => setEditor({ initialId: id }),
+        }),
+        view === 'specialized' && leaders(),
+        view === 'seating' && h(DepartmentSeats, { department, people,
+          onAssignSeat: (seatId, id) => onAssignDepartmentSeat(department.id, seatId, id),
+          onChangeSeats: (update) => setConfig((current) => ({ ...current, departments: current.departments.map((item) =>
+            item.id === department.id ? { ...item, seats: update(item.seats || []) } : item) })) }),
+        view === 'schedule' && h(DepartmentStaffing, { department, people, date: actions.date, onUpdate: updateAssignment })),
     showSettings && h(DepartmentSettings, { config, onChange: setConfig, onSelect, onClose: () => setShowSettings(false) }),
     editor && h(DepartmentAssignmentEditor, { ...editor, agents, departments, currentDepartmentId: department.id,
       onAddAgent: actions.onAddAgent, onSave: onSaveAssignments, onClose: () => setEditor(null) }));
@@ -58649,6 +58890,9 @@ function DepartmentMode({
   agents,
   isShared,
   showProducts,
+  deptTab,
+  setDeptTab,
+  renderLeaders,
   onEditAssignments,
   onUpdateAgent,
   onAddAgent,
@@ -58657,7 +58901,6 @@ function DepartmentMode({
   onDeleteAgent,
   date,
 }) {
-  const [deptTab, setDeptTab] = useState('roster');
   const [selectedInactive, setSelectedInactive] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [filterSup, setFilterSup] = useState('');
@@ -60166,6 +60409,7 @@ function DepartmentMode({
         return /*#__PURE__*/ React.createElement(
           'div',
           null,
+          renderLeaders(),
           showAddSpec &&
             /*#__PURE__*/ React.createElement(
               'div',
@@ -62286,6 +62530,11 @@ function DailyPlanner({ onClearSampleSession }) {
   };
   const saveDepartmentAssignments = (id, membership) => setAgents((current) =>
     current.map((person) => person.id === id ? { ...person, ...membership } : person));
+  const editDepartmentAssignment = (departmentId, id, changes) => setAgents((current) =>
+    current.map((person) => String(person.id) === id && belongsToDepartment(person, departmentId, departmentConfig.departments)
+      ? updateDepartmentAssignment(person, departmentId, changes) : person));
+  const setDepartmentSeat = (departmentId, seatId, id) => setAgents((current) =>
+    assignDepartmentSeat(current, departmentId, departmentConfig.departments, seatId, id));
   syncSupColors(agents); // supervisor-name -> team color registry (idempotent)
   const trainees = agents.filter(function (a) {
     return a.status === 'trainee';
@@ -64319,6 +64568,8 @@ function DailyPlanner({ onClearSampleSession }) {
             selectedId: selectedDepartmentId,
             onSelect: selectDepartment,
             onSaveAssignments: saveDepartmentAssignments,
+            onUpdateDepartmentAssignment: editDepartmentAssignment,
+            onAssignDepartmentSeat: setDepartmentSeat,
             onUpdateAgent: updateAgent,
             onAddAgent: addAgent,
             onDeactivateAgent: deactivateAgent,
