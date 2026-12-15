@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-X+UaLl1m2VHJa3EF9YmNGPdmHRgg+PrZhOGRnEBalOM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-gHL4hGtZ8wLw3pBkdVMrqhjFmmkYhtlyrIXgXNoGzWg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2232,8 +2232,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.15.3';
+const DPS_VERSION = 'v34.15.4';
 const DPS_CHANGELOG = [
+  {
+    v: '34.15.4',
+    d: '2026-12-15',
+    items: [
+      'Today’s Digest includes up to three unfinished steps per active personal project.',
+      'Project Outlook shows planned To-Do dates and deadlines separately using the existing Send to Date action.',
+    ],
+  },
   {
     v: '34.15.3',
     d: '2026-12-15',
@@ -20836,6 +20844,7 @@ function SendToDatePicker({ itemId, label, onSend }) {
     { style: { display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 } },
     /*#__PURE__*/ React.createElement('input', {
       type: 'date',
+      'aria-label': 'Planned date for ' + label,
       value: date,
       onChange: (e) => setDate(e.target.value),
       autoFocus: true,
@@ -22053,6 +22062,13 @@ function MilestoneRow({
 const STATUS_OPTS = ['active', 'on-hold', 'complete'];
 const STATUS_LABEL = { active: 'Active', 'on-hold': 'On Hold', complete: 'Complete' };
 const STATUS_COLOR = { active: C.gr, 'on-hold': C.yl, complete: C.mu };
+
+/** Matches the title written to To-Do by both personal and department project date pickers. */
+function projectPlannerTitle(project, item, step) {
+  const title = item.type === 'milestone' ? item.title : item.text;
+  return project.title + ': ' + title + (step ? ' - ' + step.text : '');
+}
+
 /**
  * ProjectsTab — personal milestone project tracker tab.
  * Lists all projects with expandable milestones, step progress bars,
@@ -22128,12 +22144,13 @@ function ProjectsTab({ projects, setProjects, setSd, isCompact }) {
     setAddDue('');
     setAddingType(null);
   };
-  const sendItemToDate = (date, projectId, taskText) => {
+  const sendItemToDate = (date, projectId, projectItemId, taskText) => {
     if (!date || !taskText) return;
     const key = `tasks-${date}`;
     setSd((prev) => {
       const existing = prev[key] || [];
-      const newTask = { id: nid(), text: taskText, priority: 'Medium', source: 'project', carried: false };
+      const newTask = { id: nid(), text: taskText, priority: 'Medium', source: 'project', carried: false,
+        projectId, projectItemId };
       return { ...prev, [key]: [...existing, newTask] };
     });
   };
@@ -22978,21 +22995,11 @@ function ProjectsTab({ projects, setProjects, setSd, isCompact }) {
                       },
                       onSend: (date, step) => {
                         if (step) {
-                          sendItemToDate(
-                            date,
-                            selected.id,
-                            `${selected.title}: ${item.title} - ${step.text}`
-                          );
+                          sendItemToDate(date, selected.id, step.id, projectPlannerTitle(selected, item, step));
                         } else if (item.steps && item.steps.length > 0) {
-                          item.steps.forEach(function (s) {
-                            sendItemToDate(
-                              date,
-                              selected.id,
-                              `${selected.title}: ${item.title} - ${s.text}`
-                            );
-                          });
+                          item.steps.forEach((s) => sendItemToDate(date, selected.id, s.id, projectPlannerTitle(selected, item, s)));
                         } else {
-                          sendItemToDate(date, selected.id, `${selected.title}: ${item.title}`);
+                          sendItemToDate(date, selected.id, item.id, projectPlannerTitle(selected, item));
                         }
                       },
                     });
@@ -23022,7 +23029,7 @@ function ProjectsTab({ projects, setProjects, setSd, isCompact }) {
                           allItems.map((i) => (i.id === item.id ? { ...i, notes } : i))
                         ),
                       onSend: (date) =>
-                        sendItemToDate(date, selected.id, `${selected.title}: ${item.text}`),
+                        sendItemToDate(date, selected.id, item.id, projectPlannerTitle(selected, item)),
                       onDelete: () =>
                         updateItems(
                           selected.id,
@@ -62381,7 +62388,7 @@ function snapshotSchedule(blocks) {
 }
 
 /** Picks one open record per task while retaining future deferrals and deadlines. */
-function snapshotOpenTasks(state, today, through) {
+function snapshotOpenTasks(state, today, through, from = today) {
   const lists = Object.entries(state).filter(([key, tasks]) =>
     key.startsWith('tasks-') && isPlannerDate(key.slice(6)) && Array.isArray(tasks)
   );
@@ -62390,7 +62397,7 @@ function snapshotOpenTasks(state, today, through) {
   const completedSubtasks = new Set();
   const parents = new Map();
   const candidates = [];
-  const inWindow = (date) => isPlannerDate(date) && date >= today && date <= through;
+  const inWindow = (date) => isPlannerDate(date) && date >= from && date <= through;
   for (const [key, tasks] of lists) {
     const day = key.slice(6);
     const done = new Set((state['done-' + day] || []).map(String));
@@ -62566,6 +62573,86 @@ function snapshotPriorities(todayTasks, pastDue, completedChildren, today) {
   return [...overdue, ...planned].sort((a, b) => rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item));
 }
 
+/** Lists the schedulable steps of a project in its saved order, including legacy title matches. */
+function projectOutlookSteps(project) {
+  const keyFor = (id) => JSON.stringify([project.id, id]);
+  const items = Array.isArray(project.items) ? project.items.filter(isRecord) : [];
+  return items.flatMap((item) => {
+    const milestone = item.type === 'milestone';
+    const done = item.done || (milestone && item.status === 'done');
+    if (milestone && Array.isArray(item.steps) && item.steps.length) {
+      return item.steps.filter(isRecord).map((step) => ({
+        key: keyFor(step.id), title: step.text, plannerTitle: projectPlannerTitle(project, item, step),
+        done: done || step.done, deadline: step.dueDate, milestone: item.title, milestoneDeadline: item.dueDate,
+      }));
+    }
+    return [{
+      key: keyFor(item.id), title: milestone ? item.title : item.text,
+      plannerTitle: projectPlannerTitle(project, item), done, deadline: item.dueDate,
+    }];
+  });
+}
+
+/** Looks back through saved carryover or deferral links when an older send has no project IDs. */
+function legacyProjectTaskTitle(state, item, day) {
+  if (item.source === 'project') return item.text;
+  const sources = new Set(plannerTaskSources(item, day));
+  for (const key of sources) {
+    const date = key.slice(0, 10);
+    const id = key.slice(11);
+    const sourceTask = (state['tasks-' + date] || []).find((task) => String(task.id) === id);
+    if (sourceTask?.source === 'project') return sourceTask.text;
+    if (sourceTask) for (const source of plannerTaskSources(sourceTask, date)) sources.add(source);
+  }
+  return null;
+}
+
+/** Joins the next three project steps to open To-Do entries without changing either record. */
+function buildProjectOutlook(state, projects, deptProjects, today) {
+  const personal = projects.filter((project) => typeof project?.title === 'string')
+    .map((project) => ({ project, steps: projectOutlookSteps(project) }));
+  const active = personal.filter(({ project }) => project.status === 'active').map(({ project, steps }) => ({
+    title: project.title,
+    steps: steps.filter((step) => !step.done && typeof step.title === 'string' && step.title.trim()).slice(0, 3),
+  }));
+  const plans = new Map(active.flatMap(({ steps }) =>
+    steps.map(({ key, deadline }) => [key, {
+      dates: new Set(), deadlines: new Set(isPlannerDate(deadline) ? [deadline] : []),
+    }])
+  ));
+  if (!plans.size) return active;
+
+  // Older personal and department sends stored the same title format. Ignore ambiguous matches.
+  const legacyKeys = new Map();
+  for (const { steps } of personal) {
+    for (const { key, plannerTitle } of steps) {
+      legacyKeys.set(plannerTitle, legacyKeys.has(plannerTitle) ? null : key);
+    }
+  }
+  for (const projectsInBucket of Object.values(deptProjects || {})) {
+    if (!Array.isArray(projectsInBucket)) continue;
+    for (const project of projectsInBucket.filter(isRecord)) {
+      for (const { plannerTitle } of projectOutlookSteps(project)) legacyKeys.set(plannerTitle, null);
+    }
+  }
+  for (const { item, day, scheduled } of snapshotOpenTasks(state, today, '9999-12-31', '0001-01-01')) {
+    const linked = isTaskId(item.projectId) && isTaskId(item.projectItemId);
+    const key = linked ? JSON.stringify([item.projectId, item.projectItemId])
+      : legacyKeys.get(item.text) && legacyKeys.get(legacyProjectTaskTitle(state, item, day));
+    const plan = plans.get(key);
+    if (!plan) continue;
+    if (scheduled >= today) plan.dates.add(scheduled);
+    if (isPlannerDate(item.dueDate)) plan.deadlines.add(item.dueDate);
+  }
+  return active.map(({ title, steps }) => ({
+    title,
+    steps: steps.map((step) => {
+      const { dates, deadlines } = plans.get(step.key);
+      return { ...step, dates: [...dates].sort(), deadlines: [...deadlines].sort() };
+    }),
+  }));
+}
+
 const snapshotTime = (minutes) => fmtTime(Math.floor(minutes / 60) + ':' + (minutes % 60));
 const snapshotTimeRanges = (events) => events.map(({ start, end }) => snapshotTime(start) + '–' + snapshotTime(end)).join(', ');
 
@@ -62601,7 +62688,7 @@ function shortenKnownDigestNames(text, names) {
 
 /** Formats a digest with aliases or shortened staff names and masks contact details in both. */
 function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
-  const { today, through, schedule, todayTasks, pastDue, upcoming, hires, openTraining } = data;
+  const { today, through, schedule, todayTasks, pastDue, upcoming, hires, openTraining, projectOutlook } = data;
   const aliases = new Map(hires.map(({ hire }, index) => [hire.id, 'Trainee ' + (index + 1)]));
   const label = (agent) => {
     const name = typeof agent.name === 'string' ? agent.name.trim() : '';
@@ -62634,6 +62721,24 @@ function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
     noted.add(key);
     return prefix + line.slice(2);
   });
+  const projectLines = projectOutlook?.flatMap(({ title, steps }) => [
+    '- ' + title,
+    ...(steps.length ? steps.map(({ title, dates, deadlines, milestone, milestoneDeadline }) => {
+      const future = dates.filter((date) => date > today);
+      const planning = [
+        dates.includes(today) && 'On today’s To-Do',
+        future.length > 0 && 'Planned for ' + future.join(', '),
+        dates.length === 0 && 'Unscheduled',
+      ].filter(Boolean);
+      const details = [
+        milestone && 'Milestone: ' + milestone,
+        ...planning,
+        deadlines.length > 0 && 'Deadline: ' + deadlines.join(', '),
+        isPlannerDate(milestoneDeadline) && !deadlines.includes(milestoneDeadline) && 'Milestone deadline: ' + milestoneDeadline,
+      ].filter(Boolean);
+      return '  - ' + title + ' · ' + details.join(' · ');
+    }) : ['  - No unfinished steps.']),
+  ]);
   const text = [
     'DPS Today’s Digest · ' + today,
     '',
@@ -62650,6 +62755,7 @@ function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
     '',
     'NEXT 14 DAYS · Through ' + through,
     ...(upcomingLines.length ? upcomingLines : ['- No upcoming items in DPS.']),
+    ...(projectLines ? ['', 'PROJECT OUTLOOK', ...(projectLines.length ? projectLines : ['- No active personal projects.'])] : []),
     '',
     'NEW-HIRE TRAINING',
     ...(hires.length ? hires.flatMap(({ hire, phase, remaining }) => [
@@ -65303,10 +65409,14 @@ function DailyPlanner({ onClearSampleSession }) {
                       setAppMode('training');
                     }
                   },
-                  onDigest: () => setDigest({
-                    withAliases: formatTodayDigest(data, agents, endTime),
-                    withShortNames: formatTodayDigest(data, agents, endTime, true),
-                  }),
+                  onDigest: () => {
+                    const projectOutlook = features.projects ? buildProjectOutlook(sd, projects, deptProjects, TODAY) : null;
+                    const digestData = { ...data, projectOutlook };
+                    setDigest({
+                      withAliases: formatTodayDigest(digestData, agents, endTime),
+                      withShortNames: formatTodayDigest(digestData, agents, endTime, true),
+                    });
+                  },
                 });
               })(),
               tab === 'todo' &&
