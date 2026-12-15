@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-gHL4hGtZ8wLw3pBkdVMrqhjFmmkYhtlyrIXgXNoGzWg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-rkDZ58dbw++t2asF4CIqS21VsK8M6u6D0M/zBHQ4TUU='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -18,6 +18,101 @@
     ::-webkit-scrollbar-thumb:hover { background: #f9731644; }
     button { transition: transform .08s ease, filter .08s ease; }
     button:not(:disabled):active { transform: scale(0.96); filter: brightness(0.85); }
+    .dps-daily-layout { container: daily-planning / inline-size; }
+    .dps-layout-disclosure, .dps-layout-disclosure-panel, .dps-capture-heading { display: contents; }
+    .dps-layout-trigger, .dps-auto-labels-toggle, .dps-auto-agenda-toggle, .dps-auto-schedule-toggle { display: none; }
+    .dps-daily-layout .dps-daily-nav { flex-wrap: wrap !important; }
+    .dps-snapshot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .dps-todo-labels[data-wide-open="false"], .dps-todo-agenda[data-wide-open="false"],
+    .dps-schedule-tasks[data-wide-open="false"] { display: none; }
+
+    @container daily-planning (width < 1540px) {
+      .dps-planner-header .dps-heading-row { align-items: center !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] { flex-basis: 540px !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] > div { min-width: 0 !important; }
+      .dps-planner-header .dps-header-controls { margin-top: 4px; }
+      .dps-planner-header .dps-mode-switch button { padding-inline: 10px !important; }
+      .dps-header-controls .dps-layout-disclosure { display: block; position: relative; }
+      .dps-header-controls .dps-layout-trigger { display: inline-block; }
+      .dps-header-controls .dps-layout-disclosure-panel,
+      .dps-todo-labels[data-auto-open="false"], .dps-wide-labels-toggle { display: none; }
+      .dps-auto-labels-toggle { display: inline-block; }
+      .dps-header-controls .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
+        display: flex;
+      }
+      .dps-todo-labels[data-auto-open="true"] {
+        display: block; order: -1; width: 100% !important; max-height: min(35dvh, 220px); overflow-y: auto;
+      }
+      .dps-todo-capture { padding: 10px 12px !important; margin-bottom: 12px !important; }
+      .dps-capture-heading { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+      .dps-capture-heading > div { margin-bottom: 0 !important; }
+    }
+
+    @container daily-planning (width < 1100px) {
+      .dps-planner-header .dps-heading-row { flex-wrap: nowrap !important; }
+      .dps-planner-header .dps-header-date { flex: 1 1 240px !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] { flex: 2 1 480px !important; min-width: 0; }
+      .dps-planner-header [aria-label="Today's countdowns"] > div { padding-inline: 8px !important; }
+      .dps-daily-content { padding: 16px 12px !important; }
+      .dps-daily-nav { position: relative; }
+      .dps-daily-nav .dps-layout-disclosure { display: block; }
+      .dps-daily-nav .dps-layout-trigger { display: inline-block; }
+      .dps-daily-nav .dps-layout-disclosure-panel, .dps-daily-nav-spacer,
+      .dps-todo-divider, .dps-wide-agenda-toggle, .dps-wide-schedule-toggle,
+      .dps-todo-agenda[data-auto-open="false"], .dps-schedule-tasks[data-auto-open="false"] { display: none !important; }
+      .dps-daily-nav .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
+        display: flex !important; flex-wrap: wrap; gap: 6px;
+        position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 12px; z-index: 20;
+        width: max-content; max-width: min(380px, calc(100% - 24px));
+        padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
+        box-shadow: 0 8px 20px #0007;
+      }
+      .dps-auto-agenda-toggle, .dps-auto-schedule-toggle { display: inline-block; }
+      .dps-todo-agenda[data-auto-open="true"], .dps-schedule-tasks[data-auto-open="true"] {
+        display: block; order: -1; width: 100% !important; min-width: 0 !important; max-height: min(40dvh, 240px); overflow-y: auto;
+      }
+      .dps-schedule-grid { flex-wrap: wrap; gap: 8px !important; }
+      .dps-todo-main, .dps-schedule-main { flex-basis: 100% !important; }
+    }
+
+    @container daily-planning (width < 700px) {
+      .dps-planner-header .dps-heading-row { flex-wrap: wrap !important; }
+      .dps-planner-header .dps-header-date, .dps-planner-header [aria-label="Today's countdowns"] {
+        flex-basis: 100% !important;
+      }
+      .dps-planner-header [aria-label="Today's countdowns"] > div { flex: 1 1 30% !important; }
+      .dps-planner-header .dps-mode-switch { flex-shrink: 1 !important; max-width: 100%; }
+      .dps-planner-header .dps-mode-switch button { min-width: 0; white-space: normal !important; overflow-wrap: anywhere; }
+      .dps-planner-header .dps-header-actions { margin-left: 0 !important; position: relative; }
+      .dps-header-actions .dps-layout-disclosure { position: static; }
+      .dps-header-actions .dps-layout-disclosure-panel { inset-inline-start: 0 !important; inset-inline-end: auto !important; }
+      .dps-snapshot-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    @container daily-planning (width < 460px) {
+      .dps-planner-header [aria-label="Today's countdowns"] > div { flex-basis: 44% !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] > div:first-child { flex-basis: 100% !important; }
+    }
+
+    @container daily-planning (width < 1540px) {
+      .dps-header-controls .dps-layout-disclosure-panel {
+        position: absolute; z-index: 20; inset-block-start: calc(100% + 4px); inset-inline-end: 0;
+        flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(320px, 80cqw);
+        padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
+        box-shadow: 0 8px 20px #0007;
+      }
+      .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start: 0; inset-inline-end: auto; flex-direction: column; }
+    }
+    @media (max-width: 1099px) {
+      .dps-block-editor { width: min(480px, calc(100vw - 24px)) !important; right: 12px !important; }
+    }
+    @media (max-height: 700px) {
+      .dps-daily-layout .dps-planner-header { position: static !important; }
+      .dps-block-editor { top: 12px !important; max-height: calc(100dvh - 24px) !important; }
+    }
+    @media (max-height: 380px) {
+      .dps-block-editor { top: 6px !important; max-height: calc(100dvh - 12px) !important; }
+    }
     @media print {
       body * { visibility: hidden; }
       #dps-print-root, #dps-print-root * { visibility: visible; -webkit-print-color-adjust: exact; print-color-adjust: exact; color-adjust: exact; }
@@ -2232,8 +2327,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.15.4';
+const DPS_VERSION = 'v34.15.5';
 const DPS_CHANGELOG = [
+  {
+    v: '34.15.5',
+    d: '2026-12-15',
+    items: [
+      'Daily Planning automatically reflows Snapshot, To-Do, Schedule, and their controls to fit the available window.',
+      'Short windows keep the planner scrollable and the Block Editor controls visible.',
+    ],
+  },
   {
     v: '34.15.4',
     d: '2026-12-15',
@@ -15807,6 +15910,8 @@ function CollectTab({
   onImmediateSave,
   features = {},
 }) {
+  const [compactAgendaOpen, setCompactAgendaOpen] = useState(false);
+  const [compactLabelsOpen, setCompactLabelsOpen] = useState(false);
   const [brainInp, setBrainInp] = useState('');
   const [effectiveDate, setEffectiveDate] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -16373,6 +16478,7 @@ function CollectTab({
         /*#__PURE__*/ React.createElement(
           'button',
           {
+            className: 'dps-wide-agenda-toggle',
             onClick: function () {
               toggleShowSchedule(!showSchedule);
             },
@@ -16393,6 +16499,7 @@ function CollectTab({
         /*#__PURE__*/ React.createElement(
           'button',
           {
+            className: 'dps-wide-labels-toggle',
             onClick: function () {
               toggleShowLabels(!showLabels);
             },
@@ -16408,7 +16515,15 @@ function CollectTab({
             },
           },
           '\uD83C\uDFF7 Labels'
-        )
+        ),
+      groups.length > 0 && React.createElement('button', {
+        type: 'button', className: 'dps-auto-agenda-toggle', style: snapshotButtonStyle,
+        'aria-expanded': compactAgendaOpen, onClick: () => setCompactAgendaOpen((open) => !open),
+      }, 'Schedule preview'),
+      tagEntries.length > 0 && React.createElement('button', {
+        type: 'button', className: 'dps-auto-labels-toggle', style: snapshotButtonStyle,
+        'aria-expanded': compactLabelsOpen, onClick: () => setCompactLabelsOpen((open) => !open),
+      }, 'Task Labels')
     ),
     carryCopyCount > 0 &&
       React.createElement(
@@ -16440,6 +16555,7 @@ function CollectTab({
     /*#__PURE__*/ React.createElement(
       'div',
       {
+        className: 'dps-todo-capture',
         style: {
           background: C.su,
           border: '1px solid ' + C.bo,
@@ -16448,17 +16564,15 @@ function CollectTab({
           marginBottom: 16,
         },
       },
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { fontFamily: MO, fontSize: 11, color: C.or, letterSpacing: 2, marginBottom: 10 } },
-        source === 'routines' ? '🔁 ROUTINES' : '📋 TASK DUMP'
-      ),
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' } },
+      React.createElement('div', { className: 'dps-capture-heading' },
+        React.createElement(
+          'div',
+          { style: { fontFamily: MO, fontSize: 11, color: C.or, letterSpacing: 2, marginBottom: 10 } },
+          source === 'routines' ? '🔁 ROUTINES' : '📋 TASK DUMP'
+        ),
         /*#__PURE__*/ React.createElement(
           'div',
-          { style: { marginLeft: 'auto', display: 'flex', gap: 6 } },
+          { style: { display: 'flex', gap: 6, justifyContent: 'flex-end', marginBottom: 10 } },
           features.routines !== false &&
             /*#__PURE__*/ React.createElement(
               'button',
@@ -16612,11 +16726,11 @@ function CollectTab({
           marginBottom: 16,
         },
       },
-      showSchedule &&
-        groups.length > 0 &&
+      groups.length > 0 &&
         /*#__PURE__*/ React.createElement(
           'div',
-          { style: { width: 220, flexShrink: 0, minWidth: 160 } },
+          { className: 'dps-todo-agenda', 'data-wide-open': showSchedule, 'data-auto-open': compactAgendaOpen,
+            role: 'region', 'aria-label': 'Schedule preview', style: { width: 220, flexShrink: 0, minWidth: 160 } },
           /*#__PURE__*/ React.createElement(
             'div',
             {
@@ -16681,11 +16795,12 @@ function CollectTab({
       showSchedule &&
         groups.length > 0 &&
         /*#__PURE__*/ React.createElement('div', {
+          className: 'dps-todo-divider',
           style: { width: 1, background: C.bo, alignSelf: 'stretch', flexShrink: 0, minHeight: 200 },
         }),
       /*#__PURE__*/ React.createElement(
         'div',
-        { style: { flex: 1, minWidth: 0 } },
+        { className: 'dps-todo-main', style: { flex: 1, minWidth: 0 } },
         /*#__PURE__*/ React.createElement(
           'div',
           {
@@ -16985,11 +17100,11 @@ function CollectTab({
                 )
             )
       ),
-      showLabels &&
-        tagEntries.length > 0 &&
+      tagEntries.length > 0 &&
         /*#__PURE__*/ React.createElement(
           'div',
-          { style: { width: 180, flexShrink: 0 } },
+          { className: 'dps-todo-labels', 'data-wide-open': showLabels, 'data-auto-open': compactLabelsOpen,
+            role: 'region', 'aria-label': 'Task Labels', style: { width: 180, flexShrink: 0 } },
           /*#__PURE__*/ React.createElement(
             'div',
             {
@@ -17242,6 +17357,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     {
       role: 'region',
       'aria-label': 'Block editor',
+      className: 'dps-block-editor',
       onClick: (e) => e.stopPropagation(),
       style: {
         position: 'fixed',
@@ -18240,7 +18356,8 @@ function ScheduleTab({
 }) {
   const [showAfter5, setShowAfter5] = useState(false);
   const [showBefore8, setShowBefore8] = useState(false);
-  const [showSidebar, setShowSidebar] = useState(!isCompact);
+  const [showSidebar, setShowSidebar] = useState(true);
+  const [compactSidebarOpen, setCompactSidebarOpen] = useState(false);
   const [nowMin, setNowMin] = useState(() => {
     const n = new Date();
     return n.getHours() * 60 + n.getMinutes();
@@ -18397,6 +18514,7 @@ function ScheduleTab({
         /*#__PURE__*/ React.createElement(
           'button',
           {
+            className: 'dps-wide-schedule-toggle',
             onClick: () => setShowSidebar((p) => !p),
             style: {
               fontFamily: MO,
@@ -18410,7 +18528,11 @@ function ScheduleTab({
             },
           },
           showSidebar ? 'Hide Tasks ▸' : 'Show Tasks ◂'
-        )
+        ),
+      sidebarTasks.length > 0 && React.createElement('button', {
+        type: 'button', className: 'dps-auto-schedule-toggle', style: snapshotButtonStyle,
+        'aria-expanded': compactSidebarOpen, onClick: () => setCompactSidebarOpen((open) => !open),
+      }, compactSidebarOpen ? 'Hide Tasks' : 'Show Tasks')
     ),
     features.deptCoverage !== false &&
       /*#__PURE__*/ React.createElement(CoverageAlertPanel, { agents: agents, date: date }),
@@ -18461,10 +18583,10 @@ function ScheduleTab({
       }),
     /*#__PURE__*/ React.createElement(
       'div',
-      { style: { display: 'flex', gap: 16 } },
+      { className: 'dps-schedule-grid', style: { display: 'flex', gap: 16 } },
       /*#__PURE__*/ React.createElement(
         'div',
-        { style: { flex: 1, minWidth: 0 } },
+        { className: 'dps-schedule-main', style: { flex: 1, minWidth: 0 } },
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { position: 'relative' } },
@@ -18876,11 +18998,11 @@ function ScheduleTab({
             )
         )
       ),
-      showSidebar &&
-        sidebarTasks.length > 0 &&
+      sidebarTasks.length > 0 &&
         /*#__PURE__*/ React.createElement(
           'div',
-          { style: { width: 180, flexShrink: 0 } },
+          { className: 'dps-schedule-tasks', 'data-wide-open': showSidebar, 'data-auto-open': compactSidebarOpen,
+            role: 'region', 'aria-label': 'Schedule tasks', style: { width: 180, flexShrink: 0 } },
           /*#__PURE__*/ React.createElement(
             'div',
             {
@@ -62782,6 +62904,33 @@ const snapshotButtonStyle = {
   borderRadius: 6, padding: '5px 8px', cursor: 'pointer', whiteSpace: 'nowrap',
 };
 
+/** Keeps controls inline until the layout needs a disclosure. */
+function DailyLayoutDisclosure({ label, className = '', closeOnAction = false, children }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  return React.createElement('div', {
+    className: 'dps-layout-disclosure ' + className, 'data-open': open,
+    onBlur: (event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    },
+    onKeyDown: (event) => {
+      if (event.key !== 'Escape' || !open) return;
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    },
+  },
+    React.createElement('button', {
+      className: 'dps-layout-trigger', type: 'button', ref: trigger, style: snapshotButtonStyle,
+      'aria-expanded': open, onClick: () => setOpen((current) => !current),
+    }, label),
+    React.createElement('div', {
+      className: 'dps-layout-disclosure-panel',
+      onClick: closeOnAction ? () => { if (open) trigger.current?.focus(); setOpen(false); } : undefined,
+    }, children)
+  );
+}
+
 /** Presents the four planning summaries, with each row opening its source view. */
 function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   const { today, through, schedule, pastDue, priorityTasks, upcoming, hires, openTraining } = data;
@@ -62844,7 +62993,7 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
       }, 'Today’s Digest')
     ),
     React.createElement('div', {
-      style: { display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 12 },
+      className: 'dps-snapshot-grid',
     }, cards.map(({ title, link, tab, color, rows, empty }) => React.createElement(
       'section',
       {
@@ -64440,6 +64589,28 @@ function DailyPlanner({ onClearSampleSession }) {
     notes: { label: 'Notes', icon: '📝', step: null, color: C.bl },
     stats: { label: 'Stats', icon: '📊', step: null, color: C.pu },
   };
+  const secondaryPlanningTabs = ['wrapup', 'projects', 'meetings', 'dept-projects', 'notes', 'stats']
+    .filter((target) => features[target === 'dept-projects' ? 'deptProjects' : target]);
+  const renderPlanningTab = (target) => {
+    const info = tabInfo[target];
+    const active = tab === target;
+    const color = info.color || C.or;
+    return React.createElement('button', {
+      key: target, type: 'button', 'aria-current': active ? 'page' : undefined,
+      onClick: (event) => {
+        flash(event);
+        if (target === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
+        setTab(target);
+      },
+      style: {
+        fontFamily: MO, fontSize: 12, padding: '5px 12px', borderRadius: 20, cursor: 'pointer',
+        border: active ? 'none' : '1px solid ' + (info.color ? color + '66' : C.bo),
+        background: active ? color : C.ca,
+        color: active ? (target === 'meetings' ? '#111' : '#fff') : (info.color || C.tx),
+        transition: 'all .15s', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap',
+      },
+    }, React.createElement('span', null, info.icon), React.createElement('span', null, info.label));
+  };
   const logAwayMs =
     timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
   const logTrainMs =
@@ -64476,6 +64647,7 @@ function DailyPlanner({ onClearSampleSession }) {
         'Loading your data\u2026'
       )
     );
+  const compactHeader = isCompact && appMode !== 'schedule';
   const cdBoxStyle = {
     flex: '1 1 130px',
     background: C.ca,
@@ -64489,28 +64661,31 @@ function DailyPlanner({ onClearSampleSession }) {
   const meetingNameStyle = { fontFamily: MO, fontSize: 9, color: C.tx, lineHeight: 1.3, wordBreak: 'break-word' };
   return /*#__PURE__*/ React.createElement(
     'div',
-    { style: { minHeight: '100vh', background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
+    { className: appMode === 'schedule' ? 'dps-daily-layout' : undefined,
+      style: { minHeight: '100vh', background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
     /*#__PURE__*/ React.createElement(
       'div',
       {
         ref: scheduleHeaderRef,
+        className: 'dps-planner-header',
         style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '10px 14px',
           ...(editBlockSlot && { position: 'sticky', top: 0, zIndex: 499 }) },
       },
       /*#__PURE__*/ React.createElement(
         'div',
         {
+          className: 'dps-heading-row',
           style: { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 6, flexWrap: 'wrap' },
         },
         /*#__PURE__*/ React.createElement(
           'div',
-          { style: { flex: '1 1 180px', minWidth: 0 } },
+          { className: 'dps-header-date', style: { flex: '1 1 180px', minWidth: 0 } },
           /*#__PURE__*/ React.createElement(
             'div',
             {
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 9 : 11,
+                fontSize: compactHeader ? 9 : 11,
                 color: C.or,
                 letterSpacing: 2,
                 marginBottom: 2,
@@ -64526,7 +64701,7 @@ function DailyPlanner({ onClearSampleSession }) {
             {
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 14 : 16,
+                fontSize: compactHeader ? 14 : 16,
                 fontWeight: 'bold',
                 color: C.tx,
                 marginBottom: 2,
@@ -64535,13 +64710,13 @@ function DailyPlanner({ onClearSampleSession }) {
             'Daily Planning System ',
             /*#__PURE__*/ React.createElement(
               'span',
-              { style: { fontSize: isCompact ? 9 : 11, color: C.mu, fontWeight: 'normal' } },
+              { style: { fontSize: compactHeader ? 9 : 11, color: C.mu, fontWeight: 'normal' } },
               DPS_VERSION
             )
           ),
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: { fontFamily: MO, fontSize: isCompact ? 9 : 10, color: C.mu, marginBottom: 4 } },
+            { style: { fontFamily: MO, fontSize: compactHeader ? 9 : 10, color: C.mu, marginBottom: 4 } },
             'Technical Support Trainer'
           ),
           /*#__PURE__*/ React.createElement(
@@ -64719,7 +64894,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 {
                   style: {
                     fontFamily: MO,
-                    fontSize: isCompact ? 9 : 11,
+                    fontSize: compactHeader ? 9 : 11,
                     color: C.tx,
                     letterSpacing: 1,
                     whiteSpace: 'nowrap',
@@ -64829,7 +65004,7 @@ function DailyPlanner({ onClearSampleSession }) {
               {
                 style: {
                   fontFamily: MO,
-                  fontSize: isCompact ? 9 : 11,
+                  fontSize: compactHeader ? 9 : 11,
                   color: C.tx,
                   letterSpacing: 1,
                   marginBottom: 2,
@@ -64860,7 +65035,7 @@ function DailyPlanner({ onClearSampleSession }) {
               {
                 style: {
                   fontFamily: MO,
-                  fontSize: isCompact ? 9 : 11,
+                  fontSize: compactHeader ? 9 : 11,
                   color: C.tx,
                   letterSpacing: 1,
                   marginBottom: 2,
@@ -64931,11 +65106,11 @@ function DailyPlanner({ onClearSampleSession }) {
       ),
       /*#__PURE__*/ React.createElement(
         'div',
-        { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+        { className: 'dps-header-controls', style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
         features.timers &&
           /*#__PURE__*/ React.createElement(
-            React.Fragment,
-            null,
+            DailyLayoutDisclosure,
+            { label: visibleTimerDefs.some((timer) => timerRun(timer)) ? 'Timers · Running' : 'Timers', className: 'dps-layout-timers' },
             visibleTimerDefs.map((d) =>
               /*#__PURE__*/ React.createElement(TimerCtrl, {
                 key: d.id,
@@ -64947,7 +65122,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 timerToggle: timerToggle,
                 timerAdj: timerAdj,
                 flash: flash,
-                isCompact: isCompact,
+                isCompact: compactHeader,
                 fmtMs: fmtMs,
               })
             )
@@ -64955,6 +65130,7 @@ function DailyPlanner({ onClearSampleSession }) {
         /*#__PURE__*/ React.createElement(
           'div',
           {
+            className: 'dps-mode-switch',
             style: {
               display: 'flex',
               gap: 0,
@@ -64977,9 +65153,9 @@ function DailyPlanner({ onClearSampleSession }) {
               onClick: () => setAppMode('schedule'),
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 10 : 12,
+                fontSize: compactHeader ? 10 : 12,
                 fontWeight: 'bold',
-                padding: isCompact ? '5px 10px' : '6px 18px',
+                padding: compactHeader ? '5px 10px' : '6px 18px',
                 background: appMode === 'schedule' ? C.or : C.ca,
                 border: 'none',
                 borderRight: '1px solid ' + C.bo,
@@ -64991,7 +65167,7 @@ function DailyPlanner({ onClearSampleSession }) {
               },
             },
             '\uD83D\uDCC5 ',
-            isCompact ? 'SCH' : 'SCHEDULE'
+            compactHeader ? 'SCH' : 'SCHEDULE'
           ),
           /*#__PURE__*/ React.createElement(
             'button',
@@ -64999,9 +65175,9 @@ function DailyPlanner({ onClearSampleSession }) {
               onClick: () => setAppMode('training'),
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 10 : 12,
+                fontSize: compactHeader ? 10 : 12,
                 fontWeight: 'bold',
-                padding: isCompact ? '5px 10px' : '6px 18px',
+                padding: compactHeader ? '5px 10px' : '6px 18px',
                 background: appMode === 'training' ? C.pu : C.ca,
                 border: 'none',
                 borderRight: '1px solid ' + C.bo,
@@ -65013,7 +65189,7 @@ function DailyPlanner({ onClearSampleSession }) {
               },
             },
             '\uD83D\uDC65 ',
-            isCompact ? 'TRN' : 'TRAINING'
+            compactHeader ? 'TRN' : 'TRAINING'
           ),
           /*#__PURE__*/ React.createElement(
             'button',
@@ -65021,9 +65197,9 @@ function DailyPlanner({ onClearSampleSession }) {
               onClick: () => setAppMode('department'),
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 10 : 12,
+                fontSize: compactHeader ? 10 : 12,
                 fontWeight: 'bold',
-                padding: isCompact ? '5px 10px' : '6px 18px',
+                padding: compactHeader ? '5px 10px' : '6px 18px',
                 background: appMode === 'department' ? C.bl : C.ca,
                 border: 'none',
                 color: appMode === 'department' ? '#fff' : C.mu,
@@ -65034,12 +65210,13 @@ function DailyPlanner({ onClearSampleSession }) {
               },
             },
             '\uD83C\uDFE2 ',
-            isCompact ? 'DEPT' : 'DEPARTMENT'
+            compactHeader ? 'DEPT' : 'DEPARTMENT'
           )
         ),
         /*#__PURE__*/ React.createElement(
           'div',
-          { style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
+          { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
+          React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { display: 'flex', gap: 0, alignItems: 'center' } },
@@ -65050,7 +65227,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 title: 'Smaller text',
                 style: {
                   fontFamily: MO,
-                  fontSize: isCompact ? 10 : 11,
+                  fontSize: compactHeader ? 10 : 11,
                   padding: '4px 7px',
                   background: C.ca,
                   border: `1px solid ${C.bo}`,
@@ -65069,7 +65246,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 title: 'Larger text',
                 style: {
                   fontFamily: MO,
-                  fontSize: isCompact ? 10 : 11,
+                  fontSize: compactHeader ? 10 : 11,
                   padding: '4px 7px',
                   background: C.ca,
                   border: `1px solid ${C.bo}`,
@@ -65091,7 +65268,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 onClick: () => setShowTL(true),
                 style: {
                   fontFamily: MO,
-                  fontSize: isCompact ? 10 : 11,
+                  fontSize: compactHeader ? 10 : 11,
                   padding: '4px 8px',
                   background: C.ca,
                   border: `1px solid ${C.bo}`,
@@ -65102,7 +65279,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 },
               },
               '\u23F1 ',
-              isCompact ? '' : 'TIMER LOG'
+              compactHeader ? '' : 'TIMER LOG'
             ),
           /*#__PURE__*/ React.createElement(
             'button',
@@ -65110,7 +65287,7 @@ function DailyPlanner({ onClearSampleSession }) {
               onClick: () => setShowHist(true),
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 10 : 11,
+                fontSize: compactHeader ? 10 : 11,
                 padding: '4px 8px',
                 background: C.ca,
                 border: `1px solid ${C.bo}`,
@@ -65121,15 +65298,15 @@ function DailyPlanner({ onClearSampleSession }) {
               },
             },
             '\u25A0 ',
-            isCompact ? 'HIST' : 'HISTORY'
-          ),
+              compactHeader ? 'HIST' : 'HISTORY'
+            )),
           /*#__PURE__*/ React.createElement(
             'button',
             {
               onClick: () => setShowObsLog(true),
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 10 : 11,
+                fontSize: compactHeader ? 10 : 11,
                 padding: '4px 8px',
                 background: '#0d0d1a',
                 border: `1px solid ${C.pu}`,
@@ -65140,7 +65317,7 @@ function DailyPlanner({ onClearSampleSession }) {
               },
             },
             '\uD83D\uDCDD ',
-            isCompact ? 'LOG' : 'LOG OBSERVATION'
+            compactHeader ? 'LOG' : 'LOG OBSERVATION'
           ),
           /*#__PURE__*/ React.createElement(
             'button',
@@ -65148,7 +65325,7 @@ function DailyPlanner({ onClearSampleSession }) {
               onClick: () => setShowSettings(true),
               style: {
                 fontFamily: MO,
-                fontSize: isCompact ? 10 : 11,
+                fontSize: compactHeader ? 10 : 11,
                 padding: '4px 8px',
                 background: '#0d0d1a',
                 border: `1px solid ${C.bl}`,
@@ -65162,7 +65339,7 @@ function DailyPlanner({ onClearSampleSession }) {
               },
             },
             '\u2699 ',
-            isCompact ? '' : 'SETTINGS'
+            compactHeader ? '' : 'SETTINGS'
           )
         )
       )
@@ -65205,196 +65382,21 @@ function DailyPlanner({ onClearSampleSession }) {
             React.Fragment,
             null,
             /*#__PURE__*/ React.createElement(
-              'div',
-              {
-                style: {
-                  background: C.su,
-                  borderBottom: `1px solid ${C.bo}`,
-                  padding: '6px 12px',
-                  display: 'flex',
-                  gap: 4,
-                  alignItems: 'center',
-                  flexWrap: 'nowrap',
-                },
-              },
-              TABS
-                .filter((t) => t !== 'wrapup' || features.wrapup)
-                .map((t) => {
-                  const info = tabInfo[t],
-                    active = tab === t;
-                  return /*#__PURE__*/ React.createElement(
-                    'button',
-                    {
-                      key: t,
-                      onClick: (e) => {
-                        flash(e);
-                        if (t === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
-                        setTab(t);
-                      },
-                      style: {
-                        fontFamily: MO,
-                        fontSize: isCompact ? 11 : 12,
-                        padding: isCompact ? '4px 8px' : '5px 12px',
-                        borderRadius: 20,
-                        cursor: 'pointer',
-                        border: active ? 'none' : `1px solid ${C.bo}`,
-                        background: active ? C.or : C.ca,
-                        color: active ? '#fff' : C.tx,
-                        transition: 'all .15s',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        whiteSpace: 'nowrap',
-                      },
-                    },
-                    /*#__PURE__*/ React.createElement('span', null, info.icon),
-                    /*#__PURE__*/ React.createElement('span', null, info.label),
-                    info.step &&
-                      /*#__PURE__*/ React.createElement(
-                        'span',
-                        { style: { fontFamily: MO, fontSize: 9, opacity: 0.5 } },
-                        info.step
-                      )
-                  );
-                }),
-              !isMobile &&
-                features.projects &&
-                (() => {
-                  const t = 'projects',
-                    info = tabInfo[t],
-                    active = tab === t;
-                  return /*#__PURE__*/ React.createElement(
-                    'button',
-                    {
-                      onClick: (e) => {
-                        flash(e);
-                        setTab(t);
-                      },
-                      style: {
-                        fontFamily: MO,
-                        fontSize: isCompact ? 11 : 12,
-                        padding: isCompact ? '4px 8px' : '5px 12px',
-                        borderRadius: 20,
-                        cursor: 'pointer',
-                        border: active ? 'none' : `1px solid ${C.te}66`,
-                        background: active ? C.te : C.ca,
-                        color: active ? '#fff' : C.te,
-                        transition: 'all .15s',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        whiteSpace: 'nowrap',
-                      },
-                    },
-                    /*#__PURE__*/ React.createElement('span', null, info.icon),
-                    /*#__PURE__*/ React.createElement('span', null, info.label)
-                  );
-                })(),
-              !isMobile &&
-                features.meetings &&
-                (() => {
-                  const t = 'meetings',
-                    info = tabInfo[t],
-                    active = tab === t;
-                  return /*#__PURE__*/ React.createElement(
-                    'button',
-                    {
-                      onClick: (e) => {
-                        flash(e);
-                        setTab(t);
-                      },
-                      style: {
-                        fontFamily: MO,
-                        fontSize: isCompact ? 11 : 12,
-                        padding: isCompact ? '4px 8px' : '5px 12px',
-                        borderRadius: 20,
-                        cursor: 'pointer',
-                        border: active ? 'none' : `1px solid ${C.yl}66`,
-                        background: active ? C.yl : C.ca,
-                        color: active ? '#111' : C.yl,
-                        transition: 'all .15s',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        whiteSpace: 'nowrap',
-                      },
-                    },
-                    /*#__PURE__*/ React.createElement('span', null, info.icon),
-                    /*#__PURE__*/ React.createElement('span', null, info.label)
-                  );
-                })(),
-              !isMobile &&
-                features.deptProjects &&
-                (() => {
-                  const t = 'dept-projects',
-                    info = tabInfo[t],
-                    active = tab === t;
-                  return /*#__PURE__*/ React.createElement(
-                    'button',
-                    {
-                      onClick: (e) => {
-                        flash(e);
-                        setTab(t);
-                      },
-                      style: {
-                        fontFamily: MO,
-                        fontSize: isCompact ? 11 : 12,
-                        padding: isCompact ? '4px 8px' : '5px 12px',
-                        borderRadius: 20,
-                        cursor: 'pointer',
-                        border: active ? 'none' : `1px solid ${C.bl}66`,
-                        background: active ? C.bl : C.ca,
-                        color: active ? '#fff' : C.bl,
-                        transition: 'all .15s',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        whiteSpace: 'nowrap',
-                      },
-                    },
-                    /*#__PURE__*/ React.createElement('span', null, info.icon),
-                    /*#__PURE__*/ React.createElement('span', null, info.label)
-                  );
-                })(),
-              /*#__PURE__*/ React.createElement('div', { style: { flex: 1, minWidth: 12 } }),
-              ['notes', 'stats']
-                .filter((t) => features[t])
-                .map((t) => {
-                  const info = tabInfo[t],
-                    active = tab === t,
-                    col = info.color;
-                  return /*#__PURE__*/ React.createElement(
-                    'button',
-                    {
-                      key: t,
-                      onClick: (e) => {
-                        flash(e);
-                        setTab(t);
-                      },
-                      style: {
-                        fontFamily: MO,
-                        fontSize: isCompact ? 11 : 12,
-                        padding: isCompact ? '4px 8px' : '5px 12px',
-                        borderRadius: 20,
-                        cursor: 'pointer',
-                        border: active ? 'none' : `1px solid ${col}66`,
-                        background: active ? col : C.ca,
-                        color: active ? '#fff' : col,
-                        transition: 'all .15s',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        whiteSpace: 'nowrap',
-                      },
-                    },
-                    /*#__PURE__*/ React.createElement('span', null, info.icon),
-                    /*#__PURE__*/ React.createElement('span', null, info.label)
-                  );
-                })
+              'nav',
+              { className: 'dps-daily-nav', 'aria-label': 'Daily Planning views',
+                style: { background: C.su, borderBottom: '1px solid ' + C.bo,
+                  padding: '6px 12px', display: 'flex', gap: 4, alignItems: 'center' } },
+              TABS.filter((target) => target !== 'wrapup').map(renderPlanningTab),
+              secondaryPlanningTabs.length > 0 && React.createElement(
+                DailyLayoutDisclosure, { label: 'More views', closeOnAction: true },
+                secondaryPlanningTabs.filter((target) => target !== 'notes' && target !== 'stats').map(renderPlanningTab),
+                React.createElement('div', { className: 'dps-daily-nav-spacer', style: { flex: 1, minWidth: 12 } }),
+                secondaryPlanningTabs.filter((target) => target === 'notes' || target === 'stats').map(renderPlanningTab)
+              )
             ),
             /*#__PURE__*/ React.createElement(
               'div',
-              { style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
+              { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
               tab === 'snapshot' && (() => {
                 const data = buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
                 return React.createElement(PlannerSnapshot, {
