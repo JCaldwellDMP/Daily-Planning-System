@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-1Ej+CMNJj5NG6M9D5qBvFiFMeY/QXulvKc8VseiW4+U='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-wkSi6315Z+ta2Nf5uBYaU+o1AaP0Naj8KyaxbMGtSJ4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2232,8 +2232,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.15.1';
+const DPS_VERSION = 'v34.15.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.15.2',
+    d: '2026-12-15',
+    items: [
+      'Snapshot ranks tasks by assigned priority, then due date, and shows deadline status separately.',
+      'Snapshot cards show more rows on larger screens and scroll independently to show the full lists.',
+    ],
+  },
   {
     v: '34.15.1',
     d: '2026-12-14',
@@ -62449,12 +62457,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
     }))
     .sort((a, b) => compareTodoTasks(a.item, b.item));
   const completedChildren = new Set(groups.flatMap((group) => group.completedSubtaskIds));
-  const priorityTasks = [
-    ...pastDue.map(({ item, day, parent }) => ({ item, day, parent: parent?.text, status: 'Past Due' })),
-    ...todayTasks.filter(({ item, returnDate }) => !isTaskPastDue(item.dueDate, today) &&
-      !completedChildren.has(item.subtaskId) && (item.dueDate === today || (!returnDate && item.priority === 'High')))
-      .map((record) => ({ ...record, status: record.item.dueDate === today ? 'Due today' : 'High' })),
-  ];
+  const priorityTasks = snapshotPriorities(todayTasks, pastDue, completedChildren, today);
   const hires = agents.filter((agent) => agent.status === 'trainee' &&
     (!isPlannerDate(agent.startDate) || agent.startDate <= today))
     .map((agent) => snapshotNewHire(agent, outline));
@@ -62497,6 +62500,17 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
   upcoming.sort((a, b) => a.date.localeCompare(b.date) ||
     (a.event?.start ?? 1440) - (b.event?.start ?? 1440) || a.text.localeCompare(b.text));
   return { today, through, schedule: scheduleByDay.get(today), todayTasks, pastDue, priorityTasks, hires, openTraining, upcoming };
+}
+
+/** Keeps deadline urgency visible while ranking Snapshot by the priority assigned in To-Do. */
+function snapshotPriorities(todayTasks, pastDue, completedChildren, today) {
+  const overdue = pastDue.map(({ item, day, parent }) => ({ item, day, parent: parent?.text, status: 'Past Due' }));
+  const planned = todayTasks.filter(({ item, returnDate }) =>
+    !isTaskPastDue(item.dueDate, today) && !completedChildren.has(item.subtaskId) &&
+    (item.dueDate === today || (Object.hasOwn(priOrder, item.priority) && (!returnDate || returnDate <= today)))
+  ).map((record) => ({ ...record, status: record.item.dueDate === today ? 'Due today' : null }));
+  const rank = (item) => Object.hasOwn(priOrder, item.priority) ? priOrder[item.priority] : 3;
+  return [...overdue, ...planned].sort((a, b) => rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item));
 }
 
 const snapshotTime = (minutes) => fmtTime(Math.floor(minutes / 60) + ':' + (minutes % 60));
@@ -62611,6 +62625,8 @@ const snapshotButtonStyle = {
 /** Presents the four planning summaries, with each row opening its source view. */
 function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   const { today, through, schedule, pastDue, priorityTasks, upcoming, hires, openTraining } = data;
+  const listHeight = isMobile ? 208 : 'clamp(208px, 27vh, 260px)';
+  const badgeStyle = { background: C.ca, borderRadius: 4, padding: '2px 4px', fontSize: 10, whiteSpace: 'nowrap' };
   const training = [
     ...hires.map(({ hire, phase, next, ready }) => ({
       text: hire.name, detail: [phase, next].filter(Boolean).join(' · '), tab: 'new-hire', date: today, ready,
@@ -62628,10 +62644,10 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   }));
   const cards = [
     {
-      title: 'Priorities', link: 'To-Do', tab: 'todo', color: C.or, empty: 'No overdue, due-today, or high-priority tasks.',
+      title: 'Priorities', link: 'To-Do', tab: 'todo', color: C.or, empty: 'No prioritized tasks or deadlines to review today.',
       rows: priorityTasks.map(({ item, day, parent, status }) => ({
         text: item.text, detail: [parent, item.dueDate && 'Due ' + fmtShortDate(item.dueDate)].filter(Boolean).join(' · '),
-        badge: status, tab: 'todo', date: day,
+        priority: item.priority, badge: status, tab: 'todo', date: day,
       })),
     },
     {
@@ -62671,12 +62687,13 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
       'section',
       {
         key: title, 'aria-label': title,
-        style: { minWidth: 0, background: C.su, border: '1px solid ' + C.bo, borderRadius: 8, padding: '10px 12px' },
+        style: { minWidth: 0, background: C.su, border: '1px solid ' + C.bo, borderRadius: 8, padding: '12px 14px' },
       },
       React.createElement(
         'div',
-        { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 6 } },
+        { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 } },
         React.createElement('h3', { style: { color, margin: 0, fontSize: 14, flex: 1 } }, title),
+        rows.length > 5 && React.createElement('span', { style: { color: C.mu, fontSize: 10 } }, rows.length + ' items'),
         tab === 'todo' && pastDue.length > 0 && React.createElement('button', {
           type: 'button', onClick: () => onOpen('todo', today, true),
           style: { ...snapshotButtonStyle, color: C.rd, borderColor: C.rd + '55' },
@@ -62686,29 +62703,39 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
           style: snapshotButtonStyle, 'aria-label': link + ' from ' + title,
         }, link)
       ),
-      rows.length === 0 && React.createElement('div', { style: { color: C.mu, padding: '12px 0', fontSize: 12 } }, empty),
-      rows.slice(0, 4).map(({ text, detail, badge, tab, date }, rowIndex) => React.createElement(
-        'button',
+      React.createElement(
+        'div',
         {
-          key: rowIndex, type: 'button', onClick: () => onOpen(tab, date), title: text,
+          ...(rows.length > 4 && { role: 'region', 'aria-label': title + ' items', tabIndex: 0 }),
           style: {
-            display: 'flex', gap: 8, width: '100%', alignItems: 'center', justifyContent: 'space-between',
-            color: C.tx, padding: '8px 0', background: 'none', border: 0, borderTop: '1px solid ' + C.bo,
-            textAlign: 'left', font: 'inherit', cursor: 'pointer',
+            maxHeight: listHeight, overflowY: 'auto', overscrollBehaviorY: 'contain', scrollbarGutter: 'stable',
+            padding: '0 3px',
           },
         },
-        React.createElement(
-          'span', { style: { minWidth: 0, display: 'grid', gap: 2 } },
-          React.createElement('span', { style: { fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, text),
-          detail && React.createElement('span', { style: { color: C.mu, fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, detail)
-        ),
-        badge && React.createElement('span', {
-          style: { color: badge === 'Past Due' ? C.rd : color, background: C.ca, borderRadius: 4, padding: '2px 4px', fontSize: 10, whiteSpace: 'nowrap' },
-        }, badge)
-      )),
-      rows.length > 4 && React.createElement(
-        'div', { style: { borderTop: '1px solid ' + C.bo, color: C.mu, paddingTop: 6, fontSize: 10 } },
-        '+' + (rows.length - 4) + ' more'
+        rows.length === 0 && React.createElement('div', { style: { color: C.mu, padding: '12px 0', fontSize: 12 } }, empty),
+        rows.map(({ text, detail, priority, badge, tab, date }, rowIndex) => React.createElement(
+          'button',
+          {
+            key: rowIndex, type: 'button', onClick: () => onOpen(tab, date), title: text,
+            style: {
+              display: 'flex', gap: 8, width: '100%', minHeight: 52, alignItems: 'center', justifyContent: 'space-between',
+              color: C.tx, padding: '7px 3px', background: 'none', border: 0, borderTop: '1px solid ' + C.bo,
+              textAlign: 'left', font: 'inherit', cursor: 'pointer',
+            },
+          },
+          React.createElement(
+            'span', { style: { minWidth: 0, display: 'grid', gap: 2 } },
+            React.createElement('span', { style: { fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, text),
+            detail && React.createElement('span', { style: { color: C.mu, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, detail)
+          ),
+          (priority || badge) && React.createElement(
+            'span', { style: { flexShrink: 0, maxWidth: '45%', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 4 } },
+            priority && React.createElement('span', { style: { ...badgeStyle, color: PD[priority] || C.mu } }, priority),
+            badge && React.createElement('span', {
+              style: { ...badgeStyle, color: badge === 'Past Due' ? C.rd : badge === 'Due today' ? C.yl : color },
+            }, badge)
+          )
+        ))
       )
     )))
   );
