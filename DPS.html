@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-wkSi6315Z+ta2Nf5uBYaU+o1AaP0Naj8KyaxbMGtSJ4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-X+UaLl1m2VHJa3EF9YmNGPdmHRgg+PrZhOGRnEBalOM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2232,8 +2232,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.15.2';
+const DPS_VERSION = 'v34.15.3';
 const DPS_CHANGELOG = [
+  {
+    v: '34.15.3',
+    d: '2026-12-15',
+    items: [
+      'Upcoming combines a task’s linked schedule blocks and deadline in one row.',
+      'Completed subtasks appear below the unfinished work within their main task.',
+    ],
+  },
   {
     v: '34.15.2',
     d: '2026-12-15',
@@ -15482,14 +15490,22 @@ function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate }) {
       },
     },
     /*#__PURE__*/ React.createElement(
-      'div',
+      'button',
       {
+        type: 'button',
+        'aria-label': 'Reopen ' + item.text,
+        onClick: (event) => {
+          event.stopPropagation();
+          onToggle(item.id);
+        },
         style: {
           width: 20,
           height: 20,
           borderRadius: 3,
           border: '2px solid ' + C.gr,
           background: C.gr,
+          padding: 0,
+          cursor: 'pointer',
           flexShrink: 0,
           display: 'flex',
           alignItems: 'center',
@@ -15940,6 +15956,8 @@ function CollectTab({
   const completedItems = workItems.filter((item) => doneSet.has(String(item.id)));
   const activeItems = openItems.filter((item) => !isDeferred(item)).sort(compareTodoTasks);
   const visibleGroupIds = new Set(taskGroups.map((group) => group.id));
+  const standaloneCompleted = completedItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
+  const completedHere = new Map(completedItems.filter((item) => item.subtaskId).map((item) => [item.subtaskId, item]));
   const completedSubtaskIds = new Set(taskGroups.flatMap((group) => group.completedSubtaskIds));
   const dismissedIds = new Set((dismissed || []).map(String));
   const carryCopyGroups = getCarryForwardCopies(activeItems.filter((item) =>
@@ -16209,7 +16227,8 @@ function CollectTab({
         item, completed, deferred: !completed && !!movedTo,
         date: completedDay || movedTo || day,
       };
-    }).sort((a, b) => compareTodoTasks(a.item, b.item));
+    }).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || compareTodoTasks(a.item, b.item));
+    const firstCompleted = members.findIndex(({ completed }) => completed);
     return React.createElement(
       MainTaskCard,
       {
@@ -16237,28 +16256,37 @@ function CollectTab({
         },
       },
       members.length
-        ? members.map(({ item, active, completed, deferred: moved, date }) => {
+        ? members.map(({ item, active, completed, deferred: moved, date }, index) => {
             if (active) return renderTask(item);
+            const doneItem = completed && completedHere.get(item.subtaskId);
             const status = (completed ? 'Completed ' : moved ? 'Deferred to ' : 'On ') + fmtShortDate(date);
             const statusStyle = { color: completed ? C.gr : C.bl, fontSize: 10, whiteSpace: 'nowrap' };
             return React.createElement(
-              'div',
-              {
-                key: item.subtaskId,
-                style: {
-                  display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px', marginBottom: 4,
-                  background: C.ca, border: '1px solid ' + C.bo, borderRadius: 5,
-                },
-              },
-              React.createElement('span', { style: { flex: 1, minWidth: 100, color: C.tx, fontSize: 12 } }, item.text),
-              date !== ds && isPlannerDate(date)
-                ? React.createElement('button', {
-                    type: 'button', onClick: () => onOpenTaskDay(date),
-                    'aria-label': status + ' · Open date for ' + item.text,
-                    style: { ...statusStyle, fontFamily: 'inherit', textDecoration: 'underline', background: 'none',
-                      border: 'none', padding: 0, cursor: 'pointer' },
-                  }, status)
-                : React.createElement('span', { style: statusStyle }, status)
+              React.Fragment, { key: item.subtaskId },
+              firstCompleted > 0 && index === firstCompleted && React.createElement('h4', {
+                style: { color: C.mu, fontSize: 10, fontWeight: 400, margin: '10px 0 5px' },
+              }, 'Completed subtasks'),
+              doneItem
+                ? React.createElement(CompletedTaskRow, { item: doneItem, onToggle: toggle, onUpdateTaskDueDate })
+                : React.createElement(
+                    'div',
+                    { style: {
+                      display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px', marginBottom: 4,
+                      background: C.ca, border: '1px solid ' + C.bo, borderRadius: 5,
+                    } },
+                    React.createElement('span', { style: {
+                      flex: 1, minWidth: 100, color: completed ? C.mu : C.tx, fontSize: 12,
+                      textDecoration: completed ? 'line-through' : undefined,
+                    } }, item.text),
+                    date !== ds && isPlannerDate(date)
+                      ? React.createElement('button', {
+                          type: 'button', onClick: () => onOpenTaskDay(date),
+                          'aria-label': status + ' · Open date for ' + item.text,
+                          style: { ...statusStyle, fontFamily: 'inherit', textDecoration: 'underline', background: 'none',
+                            border: 'none', padding: 0, cursor: 'pointer' },
+                        }, status)
+                      : React.createElement('span', { style: statusStyle }, status)
+                  )
             );
           })
         : React.createElement('div', { style: { color: C.mu, fontSize: 11 } }, 'No subtasks in this group.')
@@ -16918,7 +16946,7 @@ function CollectTab({
                     );
                   })
                 ),
-              (completedItems.length > 0 || completedGroups.length > 0) &&
+              (standaloneCompleted.length > 0 || completedGroups.length > 0) &&
                 /*#__PURE__*/ React.createElement(
                   React.Fragment,
                   null,
@@ -16938,7 +16966,7 @@ function CollectTab({
                     'COMPLETED'
                   ),
                   completedGroups.map(renderMainTask),
-                  completedItems.map(function (item) {
+                  standaloneCompleted.map(function (item) {
                     return /*#__PURE__*/ React.createElement(CompletedTaskRow, {
                       key: item.id,
                       item: item,
@@ -62337,12 +62365,13 @@ function snapshotSchedule(blocks) {
     for (const block of slotArr(blocks?.[slot])) {
       const text = typeof block === 'string' ? block : block.text;
       if (typeof text !== 'string' || !text.trim()) continue;
-      const key = JSON.stringify([block.itemId, text]);
+      const itemId = block.itemId;
+      const key = JSON.stringify([itemId, text]);
       const previous = lastByTask.get(key);
       if (previous?.end === start) {
         previous.end = start + 15;
       } else if (previous?.start !== start && previous?.end !== start + 15) {
-        const event = { text, start, end: start + 15 };
+        const event = { text, itemId, start, end: start + 15 };
         events.push(event);
         lastByTask.set(key, event);
       }
@@ -62471,16 +62500,40 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
     }))
   );
   const upcoming = [];
+  const withinUpcoming = (date) => isPlannerDate(date) && date > today && date <= through;
   const addUpcoming = (date, entry) => {
-    if (isPlannerDate(date) && date > today && date <= through) upcoming.push({ ...entry, date });
+    if (withinUpcoming(date)) upcoming.push({ ...entry, date });
   };
+  const scheduledByTask = new Map();
   for (const [date, events] of scheduleByDay) {
-    for (const event of events) addUpcoming(date, { text: event.text, event, kind: 'Schedule', tab: 'schedule' });
+    if (!withinUpcoming(date)) continue;
+    for (const event of events) {
+      const key = isTaskId(event.itemId) ? plannerTaskKey(date, event.itemId) : null;
+      const existing = scheduledByTask.get(key);
+      if (existing) {
+        existing.events.push(event);
+        continue;
+      }
+      const entry = { text: event.text, date, events: [event], kind: 'Scheduled', tab: 'schedule' };
+      upcoming.push(entry);
+      if (key) scheduledByTask.set(key, entry);
+    }
   }
   for (const task of tasks) {
     const { item, scheduled, returnDate } = task;
     const deferred = !!returnDate || Boolean(item.deferSrcDate);
     const scheduleKind = deferred ? 'Deferred' : 'Task';
+    // Combine only records linked by a task ID and date, so repeated titles stay independent.
+    const calendarEntry = scheduledByTask.get(task.identity) || scheduledByTask.get(plannerTaskKey(scheduled, item.id));
+    if (calendarEntry) {
+      calendarEntry.task = task;
+      calendarEntry.text = item.text;
+      if (isPlannerDate(item.dueDate)) calendarEntry.kind = 'Scheduled · Due';
+      if (deferred && scheduled !== calendarEntry.date) {
+        addUpcoming(scheduled, { text: item.text, task, kind: 'Deferred', tab: 'todo' });
+      }
+      continue;
+    }
     if (scheduled !== item.dueDate || deferred) {
       const kind = scheduled === item.dueDate ? scheduleKind + ' · Due' : scheduleKind;
       addUpcoming(scheduled, { text: item.text, task, kind, tab: 'todo' });
@@ -62498,7 +62551,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
     }
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date) ||
-    (a.event?.start ?? 1440) - (b.event?.start ?? 1440) || a.text.localeCompare(b.text));
+    (a.events?.[0].start ?? 1440) - (b.events?.[0].start ?? 1440) || a.text.localeCompare(b.text));
   return { today, through, schedule: scheduleByDay.get(today), todayTasks, pastDue, priorityTasks, hires, openTraining, upcoming };
 }
 
@@ -62514,6 +62567,7 @@ function snapshotPriorities(todayTasks, pastDue, completedChildren, today) {
 }
 
 const snapshotTime = (minutes) => fmtTime(Math.floor(minutes / 60) + ':' + (minutes % 60));
+const snapshotTimeRanges = (events) => events.map(({ start, end }) => snapshotTime(start) + '–' + snapshotTime(end)).join(', ');
 
 /** Formats roster names in either First Last or Last, First order. */
 function formatDigestStaffName(name) {
@@ -62572,8 +62626,8 @@ function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
   const noted = new Set(todayTasks.map(identity));
   const otherPastDue = pastDue.filter((row) => !noted.has(identity(row)));
   for (const row of otherPastDue) noted.add(identity(row));
-  const upcomingLines = upcoming.map(({ date, text, kind, event, task, agent }) => {
-    const prefix = '- ' + date + ' · ' + kind + (event ? ' · ' + snapshotTime(event.start) + '–' + snapshotTime(event.end) : '') + ' · ';
+  const upcomingLines = upcoming.map(({ date, text, kind, events, task, agent }) => {
+    const prefix = '- ' + date + ' · ' + kind + (events ? ' · ' + snapshotTimeRanges(events) : '') + ' · ';
     if (!task) return prefix + text + (agent ? ' · ' + label(agent) : '');
     const key = identity(task);
     const line = taskLine(task, !noted.has(key));
@@ -62660,9 +62714,11 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
     },
     {
       title: 'Upcoming', link: 'View 14 days', tab: 'digest', color: C.te, empty: 'No upcoming items in the next 14 days.',
-      rows: upcoming.map(({ text, date, kind, event, tab, agent, task }) => ({
+      rows: upcoming.map(({ text, date, kind, events, tab, agent, task }) => ({
         text, date: task && kind === 'Due' && task.scheduled !== date ? task.day : date, tab,
-        detail: [fmtShortDate(date), event && snapshotTime(event.start), agent?.name].filter(Boolean).join(' · '), badge: kind,
+        detail: [fmtShortDate(date), events && snapshotTimeRanges(events),
+          events && isPlannerDate(task?.item.dueDate) && task.item.dueDate !== date && 'Due ' + fmtShortDate(task.item.dueDate),
+          agent?.name].filter(Boolean).join(' · '), badge: kind,
       })),
     },
   ];
