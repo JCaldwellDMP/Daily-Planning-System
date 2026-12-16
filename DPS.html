@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-FB0WJh0TYwWYv2Dg/SiPrrEr4IGnHF6NvSERfjnjABY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-wct7QucoZEZEeSAgqDlRLz89OdgxTNwtT91V3FVmz/4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2356,8 +2356,21 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.18.0';
+const DPS_VERSION = 'v34.19.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.19.0',
+    d: '2026-12-16',
+    items: [
+      'Group previously sent Personal Project steps by milestone on a chosen To-Do date, preserving notes, deadlines, and completion history.',
+      'Default to today when sending project work, adding a tour, or marking inventory as loaned. Prefill the selected work date when adding a To-Do task.',
+      'Remember the Active Training Only filter and list open, undated assignments under Need to Schedule in Training Overview.',
+      'Rename timers while keeping their history and training links. Add new timers with preset colors or a custom color.',
+      'Collapse finished subtasks behind a count within each main task so unfinished work is easier to scan.',
+      'Default Stats to the last seven calendar days through today, exclude future days from every range, and show task counts with the other task metrics.',
+      'Hide retired timers without recorded time in the selected Stats range from the breakdown, tooltips, and totals.',
+    ],
+  },
   {
     v: '34.18.0',
     d: '2026-12-16',
@@ -4536,6 +4549,25 @@ const DEFAULT_TIMER_DEFS = [
     retiredDate: null,
   },
 ];
+const TIMER_COLOR_PRESETS = [
+  ['Red', C.rd], ['Orange', C.or], ['Yellow', C.yl], ['Green', C.gr],
+  ['Teal', C.te], ['Blue', C.bl], ['Purple', C.pu], ['Gray', C.mu],
+];
+
+/** Checks both display names and saved log types so new names cannot collide with older logs. */
+function timerNameError(defs, name, ownId) {
+  if (!name) return 'Enter a name.';
+  if (name.length > 20) return 'Use 20 characters or fewer.';
+  const normalized = name.toLowerCase();
+  return defs.some((def) => def.id !== ownId && [def.label, def.logType].some((label) =>
+    typeof label === 'string' && label.toLowerCase() === normalized
+  )) ? 'A timer with that name already exists (active or retired).' : '';
+}
+
+/** Reads a current label for an existing timer or uses the saved label for older summaries. */
+function timerDisplayLabel(defs, id, fallback) {
+  return defs.find((def) => def.id === id)?.label || fallback;
+}
 const loadTimerDefs = function () {
   try {
     var s = store.getItem('dps-timer-defs');
@@ -9533,9 +9565,10 @@ function HistoryModal({ sums, idx, timerDefs = [], onClose, onLoad, onDelete, on
                       .filter(
                         (x) => x.ms > 0 || builtinTimerShown(timerDefs, x.k, chosen.dateKey || '', false)
                       )
+                      .map((x) => ({ ...x, label: timerDisplayLabel(timerDefs, x.k, x.label).toUpperCase() }))
                       .concat(
                         Object.keys(tt.custom || {}).map((id) => ({
-                          label: String(tt.custom[id].label || id).toUpperCase(),
+                          label: String(timerDisplayLabel(timerDefs, id, tt.custom[id].label || id)).toUpperCase(),
                           ms: tt.custom[id].ms || 0,
                           color: tt.custom[id].color || C.mu,
                         }))
@@ -10328,8 +10361,9 @@ function TimerLogModal({
     rows.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
   const [showSettings, setShowSettings] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newColor, setNewColor] = useState('#14b8a6');
+  const [newColor, setNewColor] = useState(C.te);
   const [setErr, setSetErr] = useState('');
+  const [rename, setRename] = useState(null);
   const isRetired = (d) => !!d.retiredDate && d.retiredDate <= todayStr;
   const activeDefs = timerDefs.filter((d) => !isRetired(d));
   const retiredDefs = timerDefs.filter(isRetired);
@@ -10359,17 +10393,9 @@ function TimerLogModal({
   };
   const addDef = () => {
     const name = newName.trim();
-    if (!name) {
-      setSetErr('Enter a name.');
-      return;
-    }
-    if (
-      timerDefs.some(
-        (d) =>
-          d.label.toLowerCase() === name.toLowerCase() || d.logType.toLowerCase() === name.toLowerCase()
-      )
-    ) {
-      setSetErr('A timer with that name already exists (active or retired).');
+    const error = timerNameError(timerDefs, name);
+    if (error) {
+      setSetErr(error);
       return;
     }
     const id = 't' + Date.now().toString(36);
@@ -10388,6 +10414,22 @@ function TimerLogModal({
     ]);
     setNewName('');
     setSetErr('');
+  };
+  const saveTimerName = (event, def) => {
+    event.preventDefault();
+    const name = rename.value.trim();
+    if (name === def.label) {
+      setRename(null);
+      return;
+    }
+    const error = timerNameError(timerDefs, name, def.id);
+    if (error) {
+      setRename({ ...rename, error });
+      return;
+    }
+    // Logs, counters, and linked department sessions still reference the original timer identity.
+    onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: name } : timer));
+    setRename(null);
   };
   const upField = (i, k, v) => {
     setRows((p) => {
@@ -10423,8 +10465,10 @@ function TimerLogModal({
     onSave(rows);
     setSaved(true);
   };
+  const defByLogType = new Map(timerDefs.map((def) => [def.logType, def]));
+  const labelForLogType = (type) => defByLogType.get(type)?.label || type;
   const tc = (t) => {
-    const d = timerDefs.find((x) => x.logType === t);
+    const d = defByLogType.get(t);
     return d ? timerDefColor(d) : C.mu;
   };
   const inp = {
@@ -10439,6 +10483,36 @@ function TimerLogModal({
     boxSizing: 'border-box',
     outline: 'none',
   };
+  const h = React.createElement;
+  const editTimerButton = (def) => h('button', {
+    type: 'button',
+    onClick: () => setRename({ id: def.id, value: def.label, error: '' }),
+    style: { ...inp, width: 'auto', fontSize: 10, padding: '3px 8px', cursor: 'pointer' },
+    'aria-label': 'Rename ' + def.label,
+  }, 'Rename');
+  const nameEditor = (def) => rename?.id === def.id && h('form', {
+    onSubmit: (event) => saveTimerName(event, def),
+    style: { flex: '1 0 100%', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  },
+    h('input', {
+      'aria-label': 'New name for ' + def.label,
+      'aria-invalid': Boolean(rename.error),
+      value: rename.value, maxLength: 20, autoFocus: true,
+      onFocus: (event) => event.target.select(),
+      onChange: (event) => setRename({ id: def.id, value: event.target.value, error: '' }),
+      onKeyDown: (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setRename(null);
+        }
+      },
+      style: { ...inp, width: 'auto', flex: '1 1 140px', minWidth: 0 },
+    }),
+    h('button', { type: 'submit', style: { ...inp, width: 'auto', cursor: 'pointer', color: C.te } }, 'Save'),
+    h('button', {
+      type: 'button', onClick: () => setRename(null), style: { ...inp, width: 'auto', cursor: 'pointer' },
+    }, 'Cancel'),
+    rename.error && h('div', { role: 'alert', style: { flexBasis: '100%', color: C.rd, fontSize: 11 } }, rename.error));
   return /*#__PURE__*/ React.createElement(
     Modal,
     { onClose: onClose, width: 680, maxH: '95vh', flex: true },
@@ -10473,7 +10547,7 @@ function TimerLogModal({
         { style: { display: 'flex', gap: 6 } },
         /*#__PURE__*/ React.createElement(
           Btn,
-          { onClick: () => setShowSettings((v) => !v), style: { padding: '4px 10px' } },
+          { onClick: () => { setRename(null); setShowSettings((v) => !v); }, style: { padding: '4px 10px' } },
           showSettings ? '← Log' : '⚙ Timers'
         ),
         /*#__PURE__*/ React.createElement(
@@ -10500,6 +10574,7 @@ function TimerLogModal({
                 style: {
                   display: 'flex',
                   alignItems: 'center',
+                  flexWrap: 'wrap',
                   gap: 8,
                   marginBottom: 6,
                   background: C.ca,
@@ -10522,6 +10597,7 @@ function TimerLogModal({
                 { style: { fontFamily: MO, fontSize: 12, color: C.tx, flex: 1 } },
                 d.label
               ),
+              editTimerButton(d),
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
@@ -10576,7 +10652,8 @@ function TimerLogModal({
                   },
                 },
                 'Retire'
-              )
+              ),
+              nameEditor(d)
             )
           ),
           /*#__PURE__*/ React.createElement(
@@ -10614,6 +10691,7 @@ function TimerLogModal({
             }),
             /*#__PURE__*/ React.createElement('input', {
               type: 'color',
+              'aria-label': 'Custom timer color',
               value: newColor,
               onChange: (e) => setNewColor(e.target.value),
               style: {
@@ -10628,6 +10706,18 @@ function TimerLogModal({
             }),
             /*#__PURE__*/ React.createElement(OBtn, { onClick: addDef }, '+ Add')
           ),
+          h('div', {
+            role: 'group', 'aria-label': 'Preset timer colors',
+            style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+          }, TIMER_COLOR_PRESETS.map(([label, color]) => h('button', {
+            key: label, type: 'button', title: label, 'aria-label': label, 'aria-pressed': newColor === color,
+            onClick: () => setNewColor(color),
+            style: {
+              width: 24, height: 24, background: color, cursor: 'pointer', borderRadius: 5,
+              border: `2px solid ${newColor === color ? C.tx : C.bo}`,
+              color: C.bg, fontFamily: MO, fontWeight: 'bold',
+            },
+          }, newColor === color ? '\u2713' : null))),
           setErr &&
             /*#__PURE__*/ React.createElement(
               'div',
@@ -10659,6 +10749,7 @@ function TimerLogModal({
                     style: {
                       display: 'flex',
                       alignItems: 'center',
+                      flexWrap: 'wrap',
                       gap: 8,
                       marginBottom: 6,
                       opacity: 0.7,
@@ -10686,7 +10777,9 @@ function TimerLogModal({
                     { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
                     'retired ',
                     d.retiredDate
-                  )
+                  ),
+                  editTimerButton(d),
+                  nameEditor(d)
                 )
               )
             )
@@ -10714,12 +10807,13 @@ function TimerLogModal({
                   color: timerDefColor(d),
                   type: d.id,
                   logType: d.logType,
+                  name: d.label,
                 }))
                 .map((x) =>
                   /*#__PURE__*/ React.createElement(
                     'div',
                     {
-                      key: x.label,
+                      key: x.type,
                       style: {
                         background: C.ca,
                         border: '1px solid ' + x.color + '44',
@@ -10754,7 +10848,7 @@ function TimerLogModal({
                           flash(e);
                           if (
                             window.confirm(
-                              'Reset the ' + x.logType + ' timer and clear its live and manual entries for this date? ' +
+                              'Reset the ' + x.name + ' timer and clear its live and manual entries for this date? ' +
                               'Linked training sessions will stay.'
                             )
                           ) {
@@ -10839,7 +10933,7 @@ function TimerLogModal({
                           background: C.pu + '11',
                         },
                       },
-                      '\uD83D\uDD17 Training'
+                      '\uD83D\uDD17 ' + labelForLogType(r.type)
                     )
                   : /*#__PURE__*/ React.createElement(
                       'select',
@@ -10860,7 +10954,7 @@ function TimerLogModal({
                       [
                         ...visibleDefs.map((d) => d.logType),
                         ...(visibleDefs.some((d) => d.logType === r.type) ? [] : [r.type]),
-                      ].map((t) => /*#__PURE__*/ React.createElement('option', { key: t }, t))
+                      ].map((t) => /*#__PURE__*/ React.createElement('option', { key: t, value: t }, labelForLogType(t)))
                     ),
                 /*#__PURE__*/ React.createElement(TimePicker, {
                   value: r.startTime || '',
@@ -11345,7 +11439,7 @@ function FullBackupRestoreModal({ onRestore, onClose }) {
 function TourModal({ onSave, onClose, existing }) {
   var isEdit = !!(existing && existing.id);
   var [dealer, setDealer] = useState(isEdit ? existing.dealer : '');
-  var [date, setDate] = useState(isEdit ? existing.date : '');
+  var [date, setDate] = useState(() => isEdit ? existing.date : localISO());
   var [time, setTime] = useState(isEdit ? existing.time : '10:00');
   var [endTime, setEndTime] = useState(isEdit ? existing.endTime : '10:30');
   var [dndEnabled, setDndEnabled] = useState(isEdit ? existing.dndEnabled !== false : true);
@@ -16234,7 +16328,7 @@ function CollectTab({
   const [compactAgendaOpen, setCompactAgendaOpen] = useState(false);
   const [compactLabelsOpen, setCompactLabelsOpen] = useState(false);
   const [brainInp, setBrainInp] = useState('');
-  const [effectiveDate, setEffectiveDate] = useState('');
+  const [effectiveDate, setEffectiveDate] = useState(null);
   const [dueDate, setDueDate] = useState('');
   const [source, setSource] = useState('dump');
   const [editId, setEditId] = useState(null);
@@ -16636,13 +16730,14 @@ function CollectTab({
     setBatch(null);
   };
   const addTask = function () {
-    if (!brainInp.trim() || (dueDate && !isPlannerDate(dueDate))) return;
+    if (!brainInp.trim() || (dueDate && !isPlannerDate(dueDate)) ||
+      (effectiveDate && !isPlannerDate(effectiveDate))) return;
     const newTask = { id: nid(), text: brainInp.trim(), priority: null, source };
     if (dueDate) newTask.dueDate = dueDate;
     onUpdateTasks([...tasks, newTask]);
-    if (effectiveDate) onUpdateDeferred({ ...deferred, [newTask.id]: effectiveDate });
+    if (effectiveDate && effectiveDate !== ds) onUpdateDeferred({ ...deferred, [newTask.id]: effectiveDate });
     setBrainInp('');
-    setEffectiveDate('');
+    setEffectiveDate(null);
     setDueDate('');
   };
   const toggleShowSchedule = function (v) {
@@ -16702,8 +16797,53 @@ function CollectTab({
         item, day, completed, completion, deferred: !completed && !!movedTo,
         date: completion?.day || movedTo || day,
       };
-    }).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || compareTodoTasks(a.item, b.item));
-    const firstCompleted = members.findIndex(({ completed }) => completed);
+    }).sort((a, b) => compareTodoTasks(a.item, b.item));
+    const unfinished = members.filter(({ completed }) => !completed);
+    const finished = members.filter(({ completed }) => completed);
+    const renderMember = ({ item, day, active, completed, completion, deferred: moved, date }) => {
+      if (active) return renderTask(item);
+      const doneItem = completed && completedHere.get(item.subtaskId);
+      if (doneItem) return React.createElement(CompletedTaskRow, {
+        key: item.subtaskId, item: doneItem, onToggle: toggle, onUpdateTaskDueDate, onUpdateTaskWebUrl,
+        projectControl: renderProjectLink(doneItem), completionDateControl: renderCompletionDate(doneItem, ds),
+      });
+      const pendingHere = moved && !completed && deferredGroupIds.has(group.id) && Object.hasOwn(deferred, item.id);
+      const status = (completed ? 'Open task day ' : moved ? 'Deferred to ' : 'On ') + fmtShortDate(date);
+      const statusStyle = { color: completed ? C.gr : C.bl, fontSize: 10, whiteSpace: 'nowrap' };
+      return React.createElement(
+        'div',
+        { key: item.subtaskId, style: {
+          display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px', marginBottom: 4,
+          background: C.ca, border: '1px solid ' + C.bo, borderRadius: 5,
+        } },
+        React.createElement('span', { style: {
+          flex: 1, minWidth: 100, color: completed ? C.mu : C.tx, fontSize: 12,
+          textDecoration: completed ? 'line-through' : undefined,
+        } }, item.text),
+        React.createElement(TaskWebLink, {
+          task: completion?.item || item,
+          onUpdate: (id, value) => onUpdateTaskWebUrl(id, value, completion?.day || day),
+        }),
+        renderProjectLink(item),
+        completion && renderCompletionDate(completion.item, completion.day),
+        date !== ds && isPlannerDate(date)
+          ? React.createElement('button', {
+              type: 'button', onClick: () => onOpenTaskDay(date),
+              'aria-label': status + ' · Open date for ' + item.text,
+              style: { ...statusStyle, fontFamily: 'inherit', textDecoration: 'underline', background: 'none',
+                border: 'none', padding: 0, cursor: 'pointer' },
+            }, status)
+          : React.createElement('span', { style: statusStyle }, status),
+        pendingHere && React.createElement('button', {
+          type: 'button', style: snapshotButtonStyle, 'aria-label': 'Un-defer ' + item.text,
+          onClick: () => {
+            const next = { ...deferred };
+            delete next[item.id];
+            onUpdateDeferred(next);
+          },
+        }, 'Un-defer')
+      );
+    };
     return React.createElement(
       MainTaskCard,
       {
@@ -16738,59 +16878,14 @@ function CollectTab({
           }
         },
       },
-      members.length
-        ? members.map(({ item, day, active, completed, completion, deferred: moved, date }, index) => {
-            if (active) return renderTask(item);
-            const doneItem = completed && completedHere.get(item.subtaskId);
-            const pendingHere = moved && !completed && deferredGroupIds.has(group.id) &&
-              Object.hasOwn(deferred, item.id);
-            const status = (completed ? 'Open task day ' : moved ? 'Deferred to ' : 'On ') + fmtShortDate(date);
-            const statusStyle = { color: completed ? C.gr : C.bl, fontSize: 10, whiteSpace: 'nowrap' };
-            return React.createElement(
-              React.Fragment, { key: item.subtaskId },
-              firstCompleted > 0 && index === firstCompleted && React.createElement('h4', {
-                style: { color: C.mu, fontSize: 10, fontWeight: 400, margin: '10px 0 5px' },
-              }, 'Completed subtasks'),
-              doneItem
-                ? React.createElement(CompletedTaskRow, { item: doneItem, onToggle: toggle, onUpdateTaskDueDate, onUpdateTaskWebUrl,
-                    projectControl: renderProjectLink(doneItem),
-                    completionDateControl: renderCompletionDate(doneItem, ds) })
-                : React.createElement(
-                    'div',
-                    { style: {
-                      display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px', marginBottom: 4,
-                      background: C.ca, border: '1px solid ' + C.bo, borderRadius: 5,
-                    } },
-                    React.createElement('span', { style: {
-                      flex: 1, minWidth: 100, color: completed ? C.mu : C.tx, fontSize: 12,
-                      textDecoration: completed ? 'line-through' : undefined,
-                    } }, item.text),
-                    React.createElement(TaskWebLink, {
-                      task: completion?.item || item,
-                      onUpdate: (id, value) => onUpdateTaskWebUrl(id, value, completion?.day || day),
-                    }),
-                    renderProjectLink(item),
-                    completion && renderCompletionDate(completion.item, completion.day),
-                    date !== ds && isPlannerDate(date)
-                      ? React.createElement('button', {
-                          type: 'button', onClick: () => onOpenTaskDay(date),
-                          'aria-label': status + ' · Open date for ' + item.text,
-                          style: { ...statusStyle, fontFamily: 'inherit', textDecoration: 'underline', background: 'none',
-                            border: 'none', padding: 0, cursor: 'pointer' },
-                        }, status)
-                      : React.createElement('span', { style: statusStyle }, status),
-                    pendingHere && React.createElement('button', {
-                      type: 'button', style: snapshotButtonStyle, 'aria-label': 'Un-defer ' + item.text,
-                      onClick: () => {
-                        const next = { ...deferred };
-                        delete next[item.id];
-                        onUpdateDeferred(next);
-                      },
-                    }, 'Un-defer')
-                  )
-            );
-          })
-        : React.createElement('div', { style: { color: C.mu, fontSize: 11 } }, 'No subtasks in this group.')
+      unfinished.map(renderMember),
+      finished.length > 0 && React.createElement('details', { style: { marginTop: unfinished.length ? 6 : 0 } },
+        React.createElement('summary', {
+          style: { cursor: 'pointer', color: C.mu, fontSize: 11, padding: '4px 0' },
+        }, 'Completed subtasks (' + finished.length + ')'),
+        React.createElement('div', { style: { marginTop: 4 } }, finished.map(renderMember))
+      ),
+      members.length === 0 && React.createElement('div', { style: { color: C.mu, fontSize: 11 } }, 'No subtasks in this group.')
     );
   };
   const renderPastDueTask = ({ item, day, parent }) => {
@@ -17029,7 +17124,7 @@ function CollectTab({
             /*#__PURE__*/ React.createElement('input', {
               type: 'date',
               'aria-label': 'Effective date',
-              value: effectiveDate,
+              value: effectiveDate ?? ds,
               onChange: (e) => setEffectiveDate(e.target.value),
               style: {
                 fontFamily: MO,
@@ -17043,11 +17138,11 @@ function CollectTab({
                 colorScheme: 'dark',
               },
             }),
-            effectiveDate &&
+            effectiveDate && effectiveDate !== ds &&
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
-                  onClick: () => setEffectiveDate(''),
+                  onClick: () => setEffectiveDate(null),
                   style: {
                     fontFamily: MO,
                     fontSize: 10,
@@ -17058,13 +17153,7 @@ function CollectTab({
                     padding: '0 2px',
                   },
                 },
-                '\u2715 Today'
-              ),
-            !effectiveDate &&
-              /*#__PURE__*/ React.createElement(
-                'span',
-                { style: { fontFamily: MO, fontSize: 10, color: C.mu, fontStyle: 'italic' } },
-                'Leave blank to use the selected day'
+                '\u2715 Use selected day'
               ),
             React.createElement(
               'label',
@@ -19509,7 +19598,7 @@ function WrapUpTab({
     ['Away', awayTotal, 'away'],
   ]
     .filter((x) => shown[x[2]])
-    .map((x) => [x[0], x[1]])
+    .map(([label, ms, id]) => [timerDisplayLabel(timerDefs, id, label), ms])
     .concat(customTimers.map((t) => [t.label, t.ms]));
   const timerLines = timerList.map(
     (x) => '  ' + (x[0] + ':').padEnd(Math.max(11, x[0].length + 2)) + fmtMsShort(x[1])
@@ -19735,6 +19824,7 @@ function WrapUpTab({
       { label: 'TIME AWAY', ms: awayMs + logAway, color: C.rd, k: 'away' },
     ]
       .filter((x) => shown[x.k])
+      .map((x) => ({ ...x, label: timerDisplayLabel(timerDefs, x.k, x.label).toUpperCase() }))
       .concat(customTimers.map((t) => ({ label: t.label.toUpperCase(), ms: t.ms, color: t.color })))
       .map((x) =>
         /*#__PURE__*/ React.createElement(
@@ -20388,16 +20478,61 @@ function NotesTab({ notes = [], onUpdateNotes, fontSize }) {
 // ── Section 15: Stats Tab ──
 // Summarizes saved day history for completion, timer totals, streaks, and task carry-forward.
 
+/** Finds the first calendar day of a Stats preset, including today in the count. */
+function statsRangeStart(today, days) {
+  const start = new Date(today + 'T12:00:00');
+  start.setDate(start.getDate() - (days - 1));
+  return localISO(start);
+}
+
+/** Limits Stats to historical summaries in the chosen window without changing the saved data. */
+function statsHistoryDays(idx, today, range, customFrom, customTo) {
+  const past = [...new Set(idx)].filter((day) => isPlannerDate(day) && day <= today).sort();
+  if (range === 'all') return past;
+  if (range === 'custom') {
+    if (!isPlannerDate(customFrom) || !isPlannerDate(customTo)) return [];
+    return past.filter((day) => day >= customFrom && day <= customTo);
+  }
+  const start = statsRangeStart(today, Number(range));
+  return past.filter((day) => day >= start);
+}
+
+/** Gives the timer chart and totals one list of current timers and retired timers with recorded time. */
+function statsTimerSeries(summaries, defs, today) {
+  const builtins = [
+    { id: 'training', key: 'training', label: 'Training', color: C.pu },
+    { id: 'watching', key: 'watching', label: 'Watching', color: C.bl },
+    { id: 'pull', key: 'pulling', label: 'Pull Calls', color: C.yl },
+    { id: 'away', key: 'away', label: 'Away', color: C.rd },
+  ];
+  const isCurrent = (def) => !def.retiredDate || def.retiredDate > today;
+  const saved = new Map();
+  for (const totals of summaries) {
+    for (const [id, record] of Object.entries(totals.custom || {})) {
+      if (record?.ms > 0) saved.set(id, record);
+    }
+  }
+  const custom = new Map(defs.filter((def) => !BUILTIN_TIMER_IDS[def.id] && (isCurrent(def) || saved.has(def.id)))
+    .map((def) => [def.id, { key: 'c_' + def.id, label: def.label, color: timerDefColor(def) }]));
+  for (const [id, record] of saved) {
+    if (!custom.has(id)) custom.set(id, { key: 'c_' + id, label: record.label || id, color: record.color || C.mu });
+  }
+  return builtins.filter(({ id, key }) => {
+    const def = defs.find((item) => item.id === id);
+    return !def || isCurrent(def) || summaries.some((totals) => totals[key] > 0);
+  }).map((timer) => ({ ...timer, label: timerDisplayLabel(defs, timer.id, timer.label) }))
+    .concat([...custom.values()]);
+}
+
 /**
- * StatsTab — historical performance statistics and chart tab.
- * Renders line/bar charts of task completion, timer usage, and deferred counts
- * from the saved daily summary history.
- * @param {Object[]} sums - Array of saved daily summary objects.
- * @param {number} idx - Index of the currently active day.
+ * StatsTab charts saved task completion and timer usage through the current local day.
+ * @param {Object} sums - Daily summaries keyed by date.
+ * @param {string[]} idx - Dates with a saved daily summary.
+ * @param {string} today - Current local date, independent of the work day being viewed.
  * @param {boolean} isMobile - Mobile layout mode flag.
  */
-function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
-  const [range, setRange] = useState('30');
+function StatsTab({ sums, idx, today, isMobile, timerDefs = [] }) {
+  const [range, setRange] = useState('7');
   const [soloTimer, setSoloTimer] = useState(null);
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
@@ -20406,28 +20541,7 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
     const h = Math.floor(m / 60);
     return h > 0 ? h + 'h ' + (m % 60) + 'm' : (m % 60) + 'm';
   };
-  const allDays = [...idx].filter(Boolean).sort();
-  var cutoff = null;
-  if (range !== 'all' && range !== 'custom') {
-    var cd = new Date();
-    cd.setDate(cd.getDate() - parseInt(range));
-    cutoff = cd;
-  }
-  var filtered = [];
-  if (range === 'custom' && customFrom && customTo) {
-    var cfrom = new Date(customFrom + 'T00:00:00');
-    var cto = new Date(customTo + 'T23:59:59');
-    filtered = allDays.filter(function (d) {
-      var dt = new Date(d + 'T12:00:00');
-      return dt >= cfrom && dt <= cto;
-    });
-  } else {
-    filtered = cutoff
-      ? allDays.filter(function (d) {
-          return new Date(d + 'T12:00:00') >= cutoff;
-        })
-      : allDays;
-  }
+  const filtered = statsHistoryDays(idx, today, range, customFrom, customTo);
   const getActiveTasks = (s) => {
     const deferredIds = new Set(Object.keys((s.snapshot || {}).deferred || {}).map(String));
     if (!deferredIds.size) return { comp: s.completed || [], undo: s.undone || [] };
@@ -20466,20 +20580,8 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
     };
   });
   const avgPct = dayData.length ? Math.round(dayData.reduce((s, d) => s + d.pct, 0) / dayData.length) : 0;
-  const totalTrain = dayData.reduce((s, d) => s + d.training, 0);
-  const totalWatch = dayData.reduce((s, d) => s + d.watching, 0);
-  const totalAway = dayData.reduce((s, d) => s + d.away, 0);
-  const totalPull = dayData.reduce((s, d) => s + d.pulling, 0);
-  const customMeta = {};
-  filtered.forEach((d) => {
-    const cu = ((sums[d] || {}).timerTotals || {}).custom || {};
-    Object.keys(cu).forEach((id) => {
-      customMeta[id] = { id: id, label: cu[id].label || id, color: cu[id].color || C.mu };
-    });
-  });
-  const customList = Object.keys(customMeta).map((id) => customMeta[id]);
-  const pullDefS = timerDefs.find((x) => x.id === 'pull');
-  const pullShownStats = totalPull > 0 || !(pullDefS && pullDefS.retiredDate);
+  const timerSeries = statsTimerSeries(filtered.map((day) => sums[day]?.timerTotals || {}), timerDefs, today);
+  const visibleSoloTimer = timerSeries.some(({ key }) => key === soloTimer) ? soloTimer : null;
   const totalComp = dayData.reduce((s, d) => s + d.comp, 0);
   const totalTasks = dayData.reduce((s, d) => s + d.total, 0);
   const avgTasks = dayData.length ? Math.round(totalTasks / dayData.length) : 0;
@@ -20611,26 +20713,6 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
       },
       title
     );
-  if (!filtered.length)
-    return /*#__PURE__*/ React.createElement(
-      'div',
-      { style: { textAlign: 'center', padding: '80px 0' } },
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { fontSize: 40, marginBottom: 16 } },
-        '\uD83D\uDCCA'
-      ),
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { fontFamily: MO, fontSize: 13, color: C.mu } },
-        'No history data in this range.'
-      ),
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { fontFamily: MO, fontSize: 11, color: C.mu + '88', marginTop: 8 } },
-        'Save daily summaries in the Wrap Up tab to see statistics.'
-      )
-    );
   return /*#__PURE__*/ React.createElement(
     'div',
     null,
@@ -20667,11 +20749,16 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
           'button',
           {
             onClick: function () {
+              if (!showCustom && !customFrom && !customTo) {
+                setCustomFrom(statsRangeStart(today, 7));
+                setCustomTo(today);
+              }
               setRange('custom');
               setShowCustom(function (p) {
                 return !p;
               });
             },
+            'aria-pressed': range === 'custom',
             style: {
               fontFamily: MO,
               fontSize: 11,
@@ -20698,6 +20785,7 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
             'button',
             {
               key: v,
+              'aria-pressed': range === v,
               onClick: function () {
                 setRange(v);
                 setShowCustom(false);
@@ -20730,6 +20818,8 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
         ),
         /*#__PURE__*/ React.createElement('input', {
           type: 'date',
+          'aria-label': 'Stats from date',
+          max: today,
           value: customFrom,
           onChange: function (e) {
             setCustomFrom(e.target.value);
@@ -20752,6 +20842,8 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
         ),
         /*#__PURE__*/ React.createElement('input', {
           type: 'date',
+          'aria-label': 'Stats through date',
+          max: today,
           value: customTo,
           onChange: function (e) {
             setCustomTo(e.target.value);
@@ -20768,6 +20860,9 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
           },
         })
       ),
+    !filtered.length ? React.createElement('div', {
+      style: { textAlign: 'center', padding: '64px 0', fontFamily: MO, color: C.mu, fontSize: 13 },
+    }, 'No saved daily summaries in this range.') : React.createElement(React.Fragment, null,
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 24 } },
@@ -20798,7 +20893,7 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
         label: 'AVG TASKS/DAY',
         value: avgTasks,
         color: C.bl,
-        sub: totalComp + ' done',
+        sub: `${totalComp} completed · ${totalTasks - totalComp} left undone`,
       }),
       /*#__PURE__*/ React.createElement(StatCard, {
         label: 'CARRY RATE',
@@ -20908,22 +21003,8 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },
-          [
-            { key: 'training', label: 'Training', color: C.pu },
-            { key: 'watching', label: 'Watching', color: C.bl },
-            { key: 'pulling', label: 'Pull Calls', color: C.yl },
-            { key: 'away', label: 'Away', color: C.rd },
-          ]
-            .filter(function (t) {
-              return t.key !== 'pulling' || pullShownStats;
-            })
-            .concat(
-              customList.map(function (t) {
-                return { key: 'c_' + t.id, label: t.label, color: t.color };
-              })
-            )
-            .map(function (t) {
-              var active = soloTimer === null || soloTimer === t.key;
+          timerSeries.map(function (t) {
+              var active = visibleSoloTimer === null || visibleSoloTimer === t.key;
               return /*#__PURE__*/ React.createElement(
                 'button',
                 {
@@ -20973,47 +21054,11 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
                 },
               })
             ),
-            (soloTimer === null || soloTimer === 'training') &&
-              /*#__PURE__*/ React.createElement(Bar, {
-                dataKey: 'training',
-                stackId: 'a',
-                fill: C.pu,
-                name: 'Training',
-              }),
-            (soloTimer === null || soloTimer === 'watching') &&
-              /*#__PURE__*/ React.createElement(Bar, {
-                dataKey: 'watching',
-                stackId: 'a',
-                fill: C.bl,
-                name: 'Watching',
-              }),
-            (soloTimer === null || soloTimer === 'pulling') &&
-              /*#__PURE__*/ React.createElement(Bar, {
-                dataKey: 'pulling',
-                stackId: 'a',
-                fill: C.yl,
-                name: 'Pull Calls',
-              }),
-            customList.map(function (t) {
-              return (
-                (soloTimer === null || soloTimer === 'c_' + t.id) &&
-                /*#__PURE__*/ React.createElement(Bar, {
-                  key: t.id,
-                  dataKey: 'c_' + t.id,
-                  stackId: 'a',
-                  fill: t.color,
-                  name: t.label,
-                })
-              );
-            }),
-            (soloTimer === null || soloTimer === 'away') &&
-              /*#__PURE__*/ React.createElement(Bar, {
-                dataKey: 'away',
-                stackId: 'a',
-                fill: C.rd,
-                name: 'Away',
-                radius: [3, 3, 0, 0],
-              })
+            timerSeries.filter(({ key }) => !visibleSoloTimer || visibleSoloTimer === key)
+              .map(({ key, color, label }) => React.createElement(Bar, {
+                key, dataKey: key, stackId: 'a', fill: color, name: label,
+                ...(key === 'away' && { radius: [3, 3, 0, 0] }),
+              }))
           )
         )
       ),
@@ -21093,49 +21138,15 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
         'div',
         { style: { background: C.ca, border: '1px solid ' + C.bo, borderRadius: 8, padding: 16 } },
         /*#__PURE__*/ React.createElement(SHead, { title: 'TIMER TOTALS' }),
-        [
-          {
-            label: 'Total Training',
-            val: fmtMin(totalTrain),
-            color: C.pu,
-            avg: fmtMin(Math.round(totalTrain / filtered.length)),
-          },
-          {
-            label: 'Total Watching',
-            val: fmtMin(totalWatch),
-            color: C.bl,
-            avg: fmtMin(Math.round(totalWatch / filtered.length)),
-          },
-          {
-            label: 'Total Pull Calls',
-            val: fmtMin(totalPull),
-            color: C.yl,
-            avg: fmtMin(Math.round(totalPull / filtered.length)),
-          },
-          {
-            label: 'Total Away',
-            val: fmtMin(totalAway),
-            color: C.rd,
-            avg: fmtMin(Math.round(totalAway / filtered.length)),
-          },
-        ]
-          .filter((x) => x.label !== 'Total Pull Calls' || pullShownStats)
-          .concat(
-            customList.map((t) => {
-              const tot = dayData.reduce((q, d) => q + (d['c_' + t.id] || 0), 0);
-              return {
-                label: 'Total ' + t.label,
-                val: fmtMin(tot),
-                color: t.color,
-                avg: fmtMin(Math.round(tot / filtered.length)),
-              };
-            })
-          )
+        timerSeries.map(({ key, label, color }) => {
+          const total = dayData.reduce((sum, day) => sum + (day[key] || 0), 0);
+          return { key, label: 'Total ' + label, color, val: fmtMin(total), avg: fmtMin(Math.round(total / filtered.length)) };
+        })
           .map((x) =>
             /*#__PURE__*/ React.createElement(
               'div',
               {
-                key: x.label,
+                key: x.key,
                 style: {
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -21169,52 +21180,9 @@ function StatsTab({ sums, idx, isMobile, timerDefs = [] }) {
                   )
               )
             )
-          ),
-        /*#__PURE__*/ React.createElement(
-          'div',
-          {
-            style: {
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '9px 0',
-              borderBottom: '1px solid ' + C.bo,
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'span',
-            { style: { fontFamily: MO, fontSize: 12, color: C.tx } },
-            'Completed'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'span',
-            { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: C.gr } },
-            totalComp
           )
-        ),
-        /*#__PURE__*/ React.createElement(
-          'div',
-          {
-            style: {
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '9px 0',
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'span',
-            { style: { fontFamily: MO, fontSize: 12, color: C.tx } },
-            'Left Undone'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'span',
-            { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: C.yl } },
-            totalTasks - totalComp
-          )
-        )
       )
-    )
+    ))
   );
 }
 
@@ -21253,7 +21221,10 @@ function SendToDatePicker({ itemId, label, onSend }) {
     return /*#__PURE__*/ React.createElement(
       'button',
       {
-        onClick: () => setOpen(true),
+        onClick: () => {
+          setDate(localISO());
+          setOpen(true);
+        },
         title: `Send "${label}" to a date`,
         style: {
           fontFamily: MO,
@@ -22544,16 +22515,157 @@ function sendMilestoneStepsToDate(state, date, project, milestone, steps) {
   return { ...state, [key]: [...tasks, ...heading, ...additions] };
 }
 
+/** Finds ungrouped step families on a work date using their stored project and step IDs. */
+function planPreviouslySentProjectSteps(state, date, project) {
+  const moves = [];
+  let skipped = 0;
+  if (!isPlannerDate(date) || !isTaskId(project.id)) return { moves, skipped };
+  const steps = new Map();
+  for (const milestone of project.items || []) {
+    if (milestone.type !== 'milestone' || !isTaskId(milestone.id) || !milestone.title?.trim()) continue;
+    for (const step of milestone.steps || []) {
+      if (!isTaskId(step.id)) continue;
+      const id = String(step.id);
+      steps.set(id, steps.has(id) ? null : { milestone, step });
+    }
+  }
+  if (!steps.size) return { moves, skipped };
+
+  const lists = Object.entries(state).filter(([key, tasks]) => /^tasks-\d{4}-\d{2}-\d{2}$/.test(key) && Array.isArray(tasks));
+  const links = plannerTaskLinkIndex(lists);
+  const saved = new Map();
+  const candidates = new Map();
+  const matches = (task, stepId) => !task.isMainTask &&
+    String(task.projectId) === String(project.id) && String(task.projectItemId) === stepId;
+  for (const [key, tasks] of lists) {
+    const day = key.slice(6);
+    const deferred = state['deferred-' + day] || {};
+    for (const task of tasks) {
+      if (!task || !isTaskId(task.id)) continue;
+      const identity = plannerTaskKey(day, task.id);
+      saved.set(identity, saved.has(identity) ? null : task);
+      const stepId = String(task.projectItemId);
+      if ((day !== date && deferred[task.id] !== date) || !steps.has(stepId) || !matches(task, stepId)) continue;
+      if (!candidates.has(stepId)) candidates.set(stepId, []);
+      candidates.get(stepId).push({ identity, day, task });
+    }
+  }
+
+  const groups = plannerTaskGroupsForDate(state, date, date);
+  for (const [stepId, rows] of candidates) {
+    const candidate = rows.find(({ task }) => !task.taskGroupId);
+    if (!candidate) continue;
+    const match = steps.get(stepId);
+    const identities = linkedPlannerTaskKeys(links, candidate.day, candidate.task.id);
+    const family = [...identities].filter((identity) => saved.has(identity)).map((identity) => saved.get(identity));
+    const matchingGroups = match ? groups.filter(({ parent }) =>
+      String(parent.projectId) === String(project.id) &&
+      String(parent.projectMilestoneId) === String(match.milestone.id)) : [];
+    const [group] = matchingGroups;
+    if (
+      !match || matchingGroups.length > 1 ||
+      rows.some(({ identity }) => !identities.has(identity)) ||
+      family.some((task) => !task || !matches(task, stepId) || task.taskGroupId || task.subtaskId) ||
+      group?.members.some(({ item }) => matches(item, stepId))
+    ) {
+      skipped++;
+      continue;
+    }
+    const { milestone, step } = match;
+    // Shorten the former generated title only when every saved copy still uses it.
+    const oldTitle = projectPlannerTitle(project, milestone, step);
+    const title = step.text?.trim() && family.every((task) => task.text === oldTitle) ? step.text : null;
+    moves.push({ ...candidate, identities, milestone, title, groupId: group?.id });
+  }
+  return { moves, skipped };
+}
+
+/** Attaches existing rows and their history to milestone headings without creating new task copies. */
+function groupPreviouslySentProjectSteps(state, date, project) {
+  const { moves } = planPreviouslySentProjectSteps(state, date, project);
+  if (!moves.length) return state;
+  let next = state;
+  const headings = new Map();
+  const assignments = new Map();
+  for (const { identities, milestone, day, task, title, groupId } of moves) {
+    const context = { projectId: project.id, projectMilestoneId: milestone.id, projectTitle: project.title };
+    const milestoneId = String(milestone.id);
+    if (!groupId && !headings.has(milestoneId)) {
+      headings.set(milestoneId, {
+        ...context, id: nid(), text: milestone.title, taskGroupId: nid(), isMainTask: true,
+        priority: null, source: 'project',
+      });
+    }
+    const grouping = { ...context, taskGroupId: groupId || headings.get(milestoneId).taskGroupId, subtaskId: nid() };
+    for (const identity of identities) assignments.set(identity, grouping);
+    if (title) next = renamePlannerTask(next, day, task.id, title);
+  }
+  const updated = { ...next };
+  for (const [key, tasks] of Object.entries(next)) {
+    if (!key.startsWith('tasks-') || !Array.isArray(tasks)) continue;
+    const day = key.slice(6);
+    const grouped = tasks.map((task) => {
+      const grouping = task && assignments.get(plannerTaskKey(day, task.id));
+      return grouping ? { ...task, ...grouping } : task;
+    });
+    if (grouped.some((task, index) => task !== tasks[index])) updated[key] = grouped;
+  }
+  const key = 'tasks-' + date;
+  if (headings.size) updated[key] = [...plannerTasksForDate(updated, date), ...headings.values()];
+  return updated;
+}
+
+/** Previews the selected day's eligible steps and applies the same checks again when grouping them. */
+function GroupSentProjectSteps({ state, setSd, project, onClose }) {
+  const h = React.createElement;
+  const [date, setDate] = useState(localISO);
+  const { moves, skipped } = React.useMemo(() => planPreviouslySentProjectSteps(state, date, project), [state, date, project]);
+  const button = {
+    font: 'inherit', padding: '5px 10px', cursor: 'pointer',
+    background: C.ca, border: `1px solid ${C.bo}`, borderRadius: 5,
+  };
+  return h(Modal, { onClose, width: 440 },
+    h('form', {
+      style: { padding: 20, display: 'grid', gap: 12, fontFamily: MO, fontSize: 12 },
+      onSubmit: (event) => {
+        event.preventDefault();
+        if (!moves.length) return;
+        setSd((current) => groupPreviouslySentProjectSteps(current, date, project));
+        onClose();
+      },
+    },
+    h('strong', { style: { fontSize: 14 } }, 'Group previously sent steps'),
+    h('label', { style: { display: 'flex', alignItems: 'center', gap: 10 } },
+      'To-Do date',
+      h('input', {
+        type: 'date', required: true, value: date,
+        style: { font: 'inherit', colorScheme: 'dark' },
+        onChange: (event) => setDate(event.target.value),
+      })),
+    h('div', { role: 'status', style: { color: C.mu } },
+      moves.length ? `${moves.length} linked ${moves.length === 1 ? 'step' : 'steps'} ready to group under their milestones.`
+        : 'No ungrouped steps ready on this date.',
+      skipped > 0 && h('div', { style: { color: C.yl, marginTop: 6 } },
+        `${skipped} ${skipped === 1 ? 'step needs' : 'steps need'} review because of conflicting saved copies or links.`)),
+    h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
+      h('button', { type: 'button', onClick: onClose, style: { ...button, color: C.tx } }, 'Cancel'),
+      h('button', {
+        type: 'submit', disabled: !moves.length,
+        style: { ...button, color: moves.length ? C.te : C.mu },
+      }, 'Group steps'))));
+}
+
 /**
  * ProjectsTab — personal milestone project tracker tab.
  * Lists all projects with expandable milestones, step progress bars,
  * and add/edit/delete/reorder controls.
  * @param {Object[]} projects - Array of project objects.
  * @param {Function} setProjects - State setter for projects array.
- * @param {Function} setSd - DPS state setter (used for day-level task injection).
+ * @param {Object} state - Planner state for finding previously sent steps.
+ * @param {Function} setSd - Planner state setter for sending and grouping steps.
  * @param {boolean} isCompact - Compact layout mode flag.
  */
-function ProjectsTab({ projects, setProjects, setSd, isCompact, initialProjectId }) {
+function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialProjectId }) {
   const [filter, setFilter] = useState(() =>
     projects.some((project) => project.id === initialProjectId && project.status !== 'active') ? 'all' : 'active');
   const [selectedId, setSelectedId] = useState(initialProjectId ?? null);
@@ -22568,6 +22680,7 @@ function ProjectsTab({ projects, setProjects, setSd, isCompact, initialProjectId
   const [addInp, setAddInp] = useState('');
   const [addDue, setAddDue] = useState('');
   const [sortBy, setSortBy] = useState('created');
+  const [showGroupSent, setShowGroupSent] = useState(false);
   const save = (next) => {
     setProjects(next);
   };
@@ -22639,6 +22752,7 @@ function ProjectsTab({ projects, setProjects, setSd, isCompact, initialProjectId
     setAddDue('');
     setEditingId(null);
     setEditTitle('');
+    setShowGroupSent(false);
   }, [selectedId]);
   const createProject = () => {
     if (!newTitle.trim()) return;
@@ -23381,7 +23495,7 @@ function ProjectsTab({ projects, setProjects, setSd, isCompact, initialProjectId
                 )
               : /*#__PURE__*/ React.createElement(
                   'div',
-                  { style: { display: 'flex', gap: 6, marginBottom: 12 } },
+                  { style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 } },
                   /*#__PURE__*/ React.createElement(
                     'button',
                     {
@@ -23415,8 +23529,16 @@ function ProjectsTab({ projects, setProjects, setSd, isCompact, initialProjectId
                       },
                     },
                     '\uFF0B Task'
-                  )
+                  ),
+                  selected.items?.some((item) => item.type === 'milestone' && item.steps?.length > 0) &&
+                    React.createElement(Btn, {
+                      onClick: () => setShowGroupSent(true),
+                      style: { fontSize: 11, padding: '4px 10px' },
+                    }, 'Group previously sent steps')
                 ),
+            showGroupSent && React.createElement(GroupSentProjectSteps, {
+              state, setSd, project: selected, onClose: () => setShowGroupSent(false),
+            }),
             /*#__PURE__*/ React.createElement(
               'div',
               null,
@@ -42839,7 +42961,13 @@ function DeptTrainingTab({
   const [filterSup, setFilterSup] = useState('');
   const [filterQueue, setFilterQueue] = useState('');
   const [filterShift, setFilterShift] = useState('');
-  const [filterActive, setFilterActive] = useState(false);
+  const activeTrainingFilterKey = 'dps-dept-training-active-only';
+  const [filterActive, setFilterActive] = useState(() => store.getItem(activeTrainingFilterKey) === 'true');
+  const changeActiveTrainingFilter = (event) => {
+    const checked = event.target.checked;
+    setFilterActive(checked);
+    store.setItem(activeTrainingFilterKey, String(checked));
+  };
   const supervisors = [
     ...new Set(
       agents
@@ -43794,7 +43922,7 @@ function DeptTrainingTab({
           /*#__PURE__*/ React.createElement('input', {
             type: 'checkbox',
             checked: filterActive,
-            onChange: (e) => setFilterActive(e.target.checked),
+            onChange: changeActiveTrainingFilter,
             style: { accentColor: C.pu },
           }),
           'Active Training Only'
@@ -49460,12 +49588,15 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
   // ── Dept Training data ─────────────────────────────────────────────────────
   const TODAY_MS = new Date(TODAY).getTime();
   const STALL_DAYS = 7;
-  const allActiveRecs = agents
-    .filter((a) => a.status === 'active' && !a.specializedRole)
-    .flatMap((a) => (a.extTraining || []).filter((r) => !r.signedOff).map((r) => ({ agent: a, rec: r })));
-  const awaitingSignOff = allActiveRecs.filter(
-    ({ rec }) => rec.steps.length > 0 && rec.steps.every((s) => s.completed)
-  );
+  const openDeptTraining = agents.filter(isDeptTrainingAgent)
+    .flatMap((agent) => (agent.extTraining || []).filter((rec) => !rec.signedOff).map((rec) => ({
+      agent, rec, readyForSignOff: rec.steps?.length > 0 && rec.steps.every((step) => step.completed),
+    })));
+  const allActiveRecs = openDeptTraining.filter(({ agent }) => agent.status === 'active');
+  const awaitingSignOff = allActiveRecs.filter(({ readyForSignOff }) => readyForSignOff);
+  const needToSchedule = openDeptTraining.filter(({ rec, readyForSignOff }) =>
+    !readyForSignOff && !isPlannerDate(rec.plannedStartDate)
+  ).sort((a, b) => a.agent.name.localeCompare(b.agent.name));
   const needsAttention = allActiveRecs
     .filter(({ rec }) => !rec.steps.every((s) => s.completed))
     .map(({ agent, rec }) => {
@@ -49829,6 +49960,18 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
               /*#__PURE__*/ React.createElement(RecRow, { key: i, agent: agent, rec: rec })
             )
           ),
+      React.createElement('section', { 'aria-label': 'Need to Schedule', style: { marginBottom: 14 } },
+        React.createElement('h3', {
+          style: { fontFamily: MO, fontSize: 9, fontWeight: 'normal', color: C.bl, letterSpacing: 2, margin: '0 0 8px' },
+        }, 'NEED TO SCHEDULE'),
+        needToSchedule.length
+          ? needToSchedule.map(({ agent, rec }) => React.createElement(RecRow, {
+            key: JSON.stringify([agent.id, rec.id]), agent, rec,
+          }))
+          : React.createElement('div', {
+            style: { fontFamily: MO, fontSize: 10, color: C.mu, fontStyle: 'italic' },
+          }, 'No training needs a date.')
+      ),
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { fontFamily: MO, fontSize: 9, color: C.yl, letterSpacing: 2, marginBottom: 8 } },
@@ -56589,6 +56732,13 @@ function InventoryTab() {
       return n;
     });
   }
+  function setInventoryStatus(status) {
+    const today = localISO();
+    setDraft((item) => ({
+      ...item, status,
+      ...(status === 'Loaner' && item.status !== 'Loaner' && !item.loanedDate && { loanedDate: today }),
+    }));
+  }
   function setIdField(type, k, v) {
     setDraft(function (d) {
       var n = Object.assign({}, d);
@@ -57073,7 +57223,7 @@ function InventoryTab() {
                 {
                   key: s,
                   onClick: function () {
-                    setField('status', s);
+                    setInventoryStatus(s);
                   },
                   style: {
                     fontFamily: MO2,
@@ -65839,6 +65989,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 /*#__PURE__*/ React.createElement(StatsTab, {
                   sums: sums,
                   idx: idx,
+                  today: TODAY,
                   isMobile: isMobile,
                   timerDefs: timerDefs,
                 }),
@@ -65846,6 +65997,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 features.projects &&
                 /*#__PURE__*/ React.createElement(ProjectsTab, {
                   projects: projects,
+                  state: sd,
                   initialProjectId: projectToOpen,
                   setProjects: setProjects,
                   setSd: setSd,
