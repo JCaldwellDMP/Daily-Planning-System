@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-IrOptO7OXH+0hGgIpwaDQiCYAvhMd/rc/NVOH1yp3jo='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-U3bzqZKRpR8WNNnkmQgNRzp6C1hVtlYRixLn2qfDmfc='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2356,8 +2356,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.16.1';
+const DPS_VERSION = 'v34.16.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.16.2',
+    d: '2026-12-16',
+    items: [
+      'Today’s Digest includes saved notes under the schedule blocks, tasks, project steps, and training items it already shares.',
+      'The Schedule grid shows 7:45 AM through 6:00 PM and keeps blocks outside those hours saved.',
+      'Edit a main task’s optional priority independently of its subtasks. Main tasks sort by due date first, then priority.',
+    ],
+  },
   {
     v: '34.16.1',
     d: '2026-12-15',
@@ -4054,6 +4063,10 @@ const TIME_SLOTS = (() => {
   return s;
 })();
 const ALL_TIME_SLOTS = [...BEFORE8_SLOTS, ...TIME_SLOTS, ...AFTER5_SLOTS];
+const SCHEDULE_GRID_END = '6:00 PM';
+const SCHEDULE_GRID_SLOTS = ALL_TIME_SLOTS.slice(
+  ALL_TIME_SLOTS.indexOf('7:45 AM'), ALL_TIME_SLOTS.indexOf(SCHEDULE_GRID_END)
+);
 
 // ── Flash animation style injection ──────────────────────────────────────────
 if (!document.getElementById('dps-flash-style')) {
@@ -15926,7 +15939,7 @@ function PlannerDateControl({ buttonText, fieldLabel, context, initialDate, min,
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onRename, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, selectingTasks, expanded, onExpand }) {
+function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, selectingTasks, expanded, onExpand }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -15958,6 +15971,7 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
         completed + ' of ' + total + ' complete' + (deferredCount ? ' · ' + deferredCount + ' deferred' : '')
       ),
       React.createElement(PastDueBadge, { count: group.pastDue }),
+      Object.hasOwn(priOrder, parent.priority) && React.createElement(PriBadge, { p: parent.priority }),
       React.createElement(TaskWebLink, { task: parent, onUpdate: selectingTasks ? null : onUpdateTaskWebUrl }),
       !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
@@ -15969,8 +15983,9 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
       !selectingTasks && React.createElement(
         'button',
         {
-          type: 'button', 'aria-label': 'Rename main task ' + parent.text,
-          onClick: () => { onExpand(true); onRename(); }, style: control,
+          type: 'button', 'aria-label': 'Edit main task ' + parent.text,
+          title: 'Edit main task title and priority',
+          onClick: () => { onExpand(true); onEdit(); }, style: control,
         },
         '✏'
       ),
@@ -16047,7 +16062,7 @@ function CollectTab({
   onAssignSubtask,
   onGroupTasks,
   onDetachSubtask,
-  onRenameMainTask,
+  onEditMainTask,
   onDeleteMainTask,
   onDeferMainTask,
   onEditCompletedDate,
@@ -16313,11 +16328,13 @@ function CollectTab({
       onDetachSubtask(item.id);
       return;
     }
-    setSubtaskEditor({ action, item, day, value: action === 'rename' ? item.text : '' });
+    setSubtaskEditor(action === 'edit'
+      ? { action, item, day, value: item.text, priority: Object.hasOwn(priOrder, item.priority) ? item.priority : '' }
+      : { action, item, day, value: '' });
   };
   const renderSubtaskEditor = (item, day) => {
     if (!subtaskEditor || subtaskEditor.day !== day || subtaskEditor.item.id !== item.id) return null;
-    const { action, value } = subtaskEditor;
+    const { action, value, priority } = subtaskEditor;
     const targets = action === 'move' ? parentOptions.filter(({ item: parent, day: parentDay }) =>
       plannerTaskKey(parentDay, parent.id) !== plannerTaskKey(day, item.id) &&
       (!item.taskGroupId || parent.taskGroupId !== item.taskGroupId)
@@ -16329,8 +16346,8 @@ function CollectTab({
       if (action === 'add') {
         onAssignSubtask(day, item.id, null, title);
         setSubtaskEditor({ ...subtaskEditor, value: '' });
-      } else if (action === 'rename') {
-        onRenameMainTask(item.id, day, title);
+      } else if (action === 'edit') {
+        onEditMainTask(item.id, day, title, priority);
         setSubtaskEditor(null);
       } else {
         const target = targets.find(({ day: parentDay, item: parent }) => plannerTaskKey(parentDay, parent.id) === value);
@@ -16347,7 +16364,7 @@ function CollectTab({
       'form',
       {
         onSubmit: submit,
-        'aria-label': action === 'move' ? 'Move sub-task' : action === 'rename' ? 'Rename main task' : 'Add sub-task',
+        'aria-label': action === 'move' ? 'Move sub-task' : action === 'edit' ? 'Edit main task' : 'Add sub-task',
         style: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 0 8px', alignItems: 'center' },
       },
       action === 'move'
@@ -16358,15 +16375,27 @@ function CollectTab({
             parentOptionElements(targets)
           )
         : React.createElement('input', {
-            'aria-label': action === 'rename' ? 'Main task title' : 'Sub-task title',
-            placeholder: action === 'rename' ? 'Main task title' : 'Type a sub-task and press Enter',
+            'aria-label': action === 'edit' ? 'Main task title' : 'Sub-task title',
+            placeholder: action === 'edit' ? 'Main task title' : 'Type a sub-task and press Enter',
             value, autoFocus: true, onChange: changeValue,
             style: { ...batchControlStyle, flex: '1 1 180px' },
           }),
+      action === 'edit' && React.createElement(
+        'select',
+        {
+          'aria-label': 'Main task priority', value: priority, style: batchControlStyle,
+          onChange: (event) => {
+            const priority = event.target.value;
+            setSubtaskEditor((current) => current && { ...current, priority });
+          },
+        },
+        React.createElement('option', { value: '' }, 'No priority'),
+        Object.keys(priOrder).map((level) => React.createElement('option', { key: level, value: level }, level))
+      ),
       React.createElement(
         'button',
         { type: 'submit', disabled: !value.trim(), style: batchControlStyle },
-        action === 'move' ? 'Move under task' : action === 'rename' ? 'Save title' : 'Add'
+        action === 'move' ? 'Move under task' : action === 'edit' ? 'Save main task' : 'Add'
       ),
       React.createElement(
         'button',
@@ -16551,7 +16580,7 @@ function CollectTab({
         }),
         deferredCount: members.filter((member) => member.deferred).length,
         onAdd: () => openSubtaskEditor('add', group.parent, group.parentDay),
-        onRename: () => openSubtaskEditor('rename', group.parent, group.parentDay),
+        onEdit: () => openSubtaskEditor('edit', group.parent, group.parentDay),
         onDelete: () => {
           const prompt = 'Delete the main task "' + group.parent.text + '"?' +
             (group.total ? ' Its subtasks will stay on their existing dates as separate tasks.' : '');
@@ -18571,8 +18600,6 @@ function ScheduleTab({
   setEditSlot,
   headerRef,
 }) {
-  const [showAfter5, setShowAfter5] = useState(false);
-  const [showBefore8, setShowBefore8] = useState(false);
   const [showSidebar, setShowSidebar] = useState(true);
   const [compactSidebarOpen, setCompactSidebarOpen] = useState(false);
   const [nowMin, setNowMin] = useState(() => {
@@ -18605,10 +18632,6 @@ function ScheduleTab({
     };
   }, []);
   const deferredTaskIds = new Set(Object.keys(deferred).map(String));
-  const allSlots = [
-    ...(showBefore8 ? BEFORE8_SLOTS : []),
-    ...(showAfter5 ? [...TIME_SLOTS, ...AFTER5_SLOTS] : TIME_SLOTS),
-  ];
   const pMin = (t) => {
     if (!t) return null;
     const m12 = t.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
@@ -18658,7 +18681,7 @@ function ScheduleTab({
       if (!col) return;
       let fi = -1,
         la = -1;
-      allSlots.forEach((s, i) => {
+      SCHEDULE_GRID_SLOTS.forEach((s, i) => {
         const sm = slotToMin(s);
         if (ls < sm + 15 && le > sm) {
           if (fi === -1) fi = i;
@@ -18666,11 +18689,11 @@ function ScheduleTab({
         }
       });
       if (fi === -1) return;
-      const firstEl = slotRefs.current[allSlots[fi]];
-      const lastEl = slotRefs.current[allSlots[la]];
+      const firstEl = slotRefs.current[SCHEDULE_GRID_SLOTS[fi]];
+      const lastEl = slotRefs.current[SCHEDULE_GRID_SLOTS[la]];
       if (!firstEl || !lastEl) return;
-      const fsm = slotToMin(allSlots[fi]);
-      const lsm = slotToMin(allSlots[la]);
+      const fsm = slotToMin(SCHEDULE_GRID_SLOTS[fi]);
+      const lsm = slotToMin(SCHEDULE_GRID_SLOTS[la]);
       const fh = firstEl.offsetHeight;
       const lh = lastEl.offsetHeight;
       const topPx = firstEl.offsetTop + Math.max(0, ((ls - fsm) / 15) * fh);
@@ -18679,7 +18702,7 @@ function ScheduleTab({
       out.push({ col, top: topPx, height: Math.max(6, botPx - topPx), key: li });
     });
     setOverlays(out);
-  }, [timerLogs, timerDefs, showAfter5, showBefore8, timeBlocks]);
+  }, [timerLogs, timerDefs, timeBlocks]);
   const removeSlotItem = (slot, idx, e) => {
     e.stopPropagation();
     const cur = slotArr(timeBlocks[slot]),
@@ -18807,49 +18830,7 @@ function ScheduleTab({
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { position: 'relative' } },
-          /*#__PURE__*/ React.createElement(
-            'div',
-            {
-              onClick: () => setShowBefore8((p) => !p),
-              style: {
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                cursor: 'pointer',
-                padding: '10px 12px',
-                marginBottom: 2,
-                borderRadius: 6,
-                border: '1px dashed ' + C.bo,
-                background: showBefore8 ? C.ca : 'transparent',
-                transition: 'all .2s',
-              },
-            },
-            /*#__PURE__*/ React.createElement(
-              'span',
-              { style: { fontFamily: MO, fontSize: 10, color: C.mu, letterSpacing: 1 } },
-              showBefore8 ? '▲ HIDE BEFORE 8 AM' : '▼ EXPAND BEFORE 8 AM (from 7:00 AM)'
-            ),
-            !showBefore8 &&
-              BEFORE8_SLOTS.some((s) => slotArr(timeBlocks[s]).length > 0) &&
-              /*#__PURE__*/ React.createElement(
-                'span',
-                {
-                  style: {
-                    fontFamily: MO,
-                    fontSize: 9,
-                    color: C.or,
-                    border: '1px solid ' + C.or + '66',
-                    borderRadius: 3,
-                    padding: '1px 6px',
-                  },
-                },
-                BEFORE8_SLOTS.filter((s) => slotArr(timeBlocks[s]).length > 0).length,
-                ' slot',
-                BEFORE8_SLOTS.filter((s) => slotArr(timeBlocks[s]).length > 0).length !== 1 ? 's' : '',
-                ' scheduled'
-              )
-          ),
-          allSlots.map((slot) => {
+          SCHEDULE_GRID_SLOTS.map((slot) => {
             const m = slotToMin(slot),
               isCurrentSlot = nowMin >= m && nowMin < m + 15;
             const measuredSlotH = (slotRefs.current[slot] && slotRefs.current[slot].offsetHeight) || 40;
@@ -19169,50 +19150,8 @@ function ScheduleTab({
                 lineHeight: '18px',
               },
             },
-            '5:00 PM'
+            SCHEDULE_GRID_END
           )
-        ),
-        /*#__PURE__*/ React.createElement(
-          'div',
-          {
-            onClick: () => setShowAfter5((p) => !p),
-            style: {
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              cursor: 'pointer',
-              padding: '10px 12px',
-              marginTop: 2,
-              borderRadius: 6,
-              border: '1px dashed ' + C.bo,
-              background: showAfter5 ? C.ca : 'transparent',
-              transition: 'all .2s',
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'span',
-            { style: { fontFamily: MO, fontSize: 10, color: C.mu, letterSpacing: 1 } },
-            showAfter5 ? '▲ HIDE AFTER 5 PM' : '▼ EXPAND AFTER 5 PM (up to 9:00 PM)'
-          ),
-          !showAfter5 &&
-            AFTER5_SLOTS.some((s) => slotArr(timeBlocks[s]).length > 0) &&
-            /*#__PURE__*/ React.createElement(
-              'span',
-              {
-                style: {
-                  fontFamily: MO,
-                  fontSize: 9,
-                  color: C.or,
-                  border: '1px solid ' + C.or + '66',
-                  borderRadius: 3,
-                  padding: '1px 6px',
-                },
-              },
-              AFTER5_SLOTS.filter((s) => slotArr(timeBlocks[s]).length > 0).length,
-              ' slot',
-              AFTER5_SLOTS.filter((s) => slotArr(timeBlocks[s]).length > 0).length !== 1 ? 's' : '',
-              ' scheduled'
-            )
         )
       ),
       sidebarTasks.length > 0 &&
@@ -62632,7 +62571,7 @@ function deletePlannerMainTask(state, groupId) {
 }
 
 /** Updates one task field on the original and any linked carryover or deferred copies. */
-function setLinkedPlannerTaskField(state, date, id, field, value) {
+function setLinkedPlannerTaskField(state, date, id, field, value, matchesTask = null) {
   const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
   const related = linkedPlannerTaskKeys(plannerTaskLinkIndex(lists), date, id);
   let next = state;
@@ -62641,6 +62580,7 @@ function setLinkedPlannerTaskField(state, date, id, field, value) {
     let changed = false;
     const updated = tasks.map((task) => {
       if (!task || (task[field] ?? null) === value || !related.has(plannerTaskKey(day, task.id))) return task;
+      if (matchesTask && !matchesTask(task)) return task;
       changed = true;
       return { ...task, [field]: value };
     });
@@ -62649,6 +62589,15 @@ function setLinkedPlannerTaskField(state, date, id, field, value) {
     next[key] = updated;
   }
   return next;
+}
+
+/** Saves the main task edit across linked copies while leaving its children independent. */
+function editPlannerMainTask(state, date, id, title, priority) {
+  const parent = (state['tasks-' + date] || []).find((task) => String(task.id) === String(id));
+  if (!parent?.isMainTask || !title.trim() || (priority !== '' && !Object.hasOwn(priOrder, priority))) return state;
+  const next = parent.text === title ? state : renamePlannerTask(state, date, id, title);
+  return setLinkedPlannerTaskField(next, date, id, 'priority', priority || null,
+    (task) => task.isMainTask && task.taskGroupId === parent.taskGroupId);
 }
 
 /** Saves a deadline without changing the task's planned date or any group member. */
@@ -62785,12 +62734,16 @@ function snapshotSchedule(blocks) {
       const itemId = block.itemId;
       const key = JSON.stringify([itemId, text]);
       const previous = lastByTask.get(key);
+      const notes = typeof block.notes === 'string' ? [block.notes] : [];
       if (previous?.end === start) {
         previous.end = start + 15;
+        previous.notes.push(...notes);
       } else if (previous?.start !== start && previous?.end !== start + 15) {
-        const event = { text, itemId, start, end: start + 15 };
+        const event = { text, itemId, start, end: start + 15, notes };
         events.push(event);
         lastByTask.set(key, event);
+      } else {
+        previous.notes.push(...notes);
       }
     }
   }
@@ -62861,14 +62814,18 @@ function snapshotNewHire(hire, outline) {
   const unrated = ratings.filter((rating) => rating.rating == null).length;
   const remaining = [];
   if (!hire.trainingDaysComplete) {
-    remaining.push(unfinishedDays.length
-      ? 'Training days left: ' + unfinishedDays.map((day) => 'Day ' + day.day + (day.title ? ' – ' + day.title : '')).join(', ')
-      : 'Mark training days complete');
+    remaining.push(unfinishedDays.length ? {
+      text: 'Training days left',
+      days: unfinishedDays.map((day) => ({
+        text: 'Day ' + day.day + (day.title ? ' – ' + day.title : ''),
+        notes: hire.days?.[day.id]?.notes,
+      })),
+    } : { text: 'Mark training days complete' });
   }
-  if (!hire.mockCallsComplete) remaining.push('Complete Mock Calls (' + mocks + ')');
-  if (!hire.buddyCallsComplete) remaining.push('Complete Buddy Calls (' + buddy + ')');
-  if (unrated) remaining.push('Finish ' + unrated + ' evaluation rating' + (unrated === 1 ? '' : 's'));
-  if (!hire.trainingEval?.signedOff) remaining.push('Clear for Solo sign-off');
+  if (!hire.mockCallsComplete) remaining.push({ text: 'Complete Mock Calls (' + mocks + ')' });
+  if (!hire.buddyCallsComplete) remaining.push({ text: 'Complete Buddy Calls (' + buddy + ')' });
+  if (unrated) remaining.push({ text: 'Finish ' + unrated + ' evaluation rating' + (unrated === 1 ? '' : 's') });
+  if (!hire.trainingEval?.signedOff) remaining.push({ text: 'Clear for Solo sign-off' });
   const phase = hire.trainingEval?.signedOff ? 'Signed off'
     : !hire.trainingDaysComplete ? 'Training days (' + days + '/' + outline.length + ')'
       : !hire.mockCallsComplete ? 'Mock Calls (' + mocks + ')'
@@ -62876,7 +62833,7 @@ function snapshotNewHire(hire, outline) {
           : evalAllRatedGlobal(hire) ? 'Ready for sign-off' : 'Final evaluation';
   const nextDay = unfinishedDays[0];
   const next = !hire.trainingDaysComplete && nextDay ? 'Next: Day ' + nextDay.day + (nextDay.title ? ' – ' + nextDay.title : '')
-    : remaining[0];
+    : remaining[0]?.text;
   return { hire, phase, remaining, next, ready: phase === 'Ready for sign-off' };
 }
 
@@ -62912,7 +62869,11 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
       agent,
       title: record.subjectLabel || record.label || 'Department training',
       date: isPlannerDate(record.plannedStartDate) ? record.plannedStartDate : null,
-      remaining: (record.steps || []).filter((step) => !step.completed).map((step) => step.label || step.type || 'Training step'),
+      notes: record.notes,
+      remaining: (record.steps || []).filter((step) => !step.completed).map((step) => ({
+        text: step.label || step.type || 'Training step',
+        notes: step.notes,
+      })),
       hasSteps: Boolean(record.steps?.length),
     }))
   );
@@ -62960,7 +62921,9 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
     }
   }
   for (const training of openTraining) {
-    addUpcoming(training.date, { text: training.title, agent: training.agent, kind: 'Training start', tab: 'dept-training' });
+    addUpcoming(training.date, {
+      text: training.title, agent: training.agent, notes: training.notes, kind: 'Training start', tab: 'dept-training',
+    });
   }
   for (const agent of agents) {
     if (agent.status === 'prehire' || agent.status === 'trainee') {
@@ -62991,14 +62954,16 @@ function projectOutlookSteps(project) {
     const milestone = item.type === 'milestone';
     const done = item.done || (milestone && item.status === 'done');
     if (milestone && Array.isArray(item.steps) && item.steps.length) {
+      const milestoneInfo = { title: item.title, deadline: item.dueDate, notes: item.notes };
       return item.steps.filter(isRecord).map((step) => ({
         key: keyFor(step.id), title: step.text, plannerTitle: projectPlannerTitle(project, item, step),
-        done: done || step.done, deadline: step.dueDate, milestone: item.title, milestoneDeadline: item.dueDate,
+        done: done || step.done, deadline: step.dueDate, notes: step.notes,
+        milestone: milestoneInfo,
       }));
     }
     return [{
       key: keyFor(item.id), title: milestone ? item.title : item.text,
-      plannerTitle: projectPlannerTitle(project, item), done, deadline: item.dueDate,
+      plannerTitle: projectPlannerTitle(project, item), done, deadline: item.dueDate, notes: item.notes,
     }];
   });
 }
@@ -63023,6 +62988,7 @@ function buildProjectOutlook(state, projects, deptProjects, today) {
     .map((project) => ({ project, steps: projectOutlookSteps(project) }));
   const active = personal.filter(({ project }) => project.status === 'active').map(({ project, steps }) => ({
     title: project.title,
+    notes: project.notes,
     steps: steps.filter((step) => !step.done && typeof step.title === 'string' && step.title.trim()).slice(0, 3),
   }));
   const plans = new Map(active.flatMap(({ steps }) =>
@@ -63054,8 +63020,9 @@ function buildProjectOutlook(state, projects, deptProjects, today) {
     if (scheduled >= today) plan.dates.add(scheduled);
     if (isPlannerDate(item.dueDate)) plan.deadlines.add(item.dueDate);
   }
-  return active.map(({ title, steps }) => ({
+  return active.map(({ title, notes, steps }) => ({
     title,
+    notes,
     steps: steps.map((step) => {
       const { dates, deadlines } = plans.get(step.key);
       return { ...step, dates: [...dates].sort(), deadlines: [...deadlines].sort() };
@@ -63096,8 +63063,30 @@ function shortenKnownDigestNames(text, names) {
   });
 }
 
+/** Places nonblank notes below their item and keeps embedded line breaks. */
+function digestNotes(indent, ...notes) {
+  const entries = [...new Set(notes.filter((note) => typeof note === 'string')
+    .map((note) => note.replace(/\r\n?/g, '\n').trim()).filter(Boolean))];
+  return entries.map((note) => '\n' + indent + 'Notes: ' + note.replace(/\n/g, '\n' + indent + '       ')).join('');
+}
+
+/** Reads notes from the displayed schedule blocks and the exact tasks those blocks reference. */
+function digestScheduleNotes(state, date, events, linkedTask) {
+  const blockNotes = events.flatMap((event) => event.notes);
+  if (linkedTask) return [...blockNotes, linkedTask.notes];
+  const taskNotes = events.map(({ itemId }) => {
+    if (!isTaskId(itemId)) return null;
+    const sameTask = (item) => String(item.id) === String(itemId);
+    const current = plannerTasksForDate(state, date).find(sameTask);
+    if (current) return current.notes;
+    const sourceDate = scheduledTaskDate(state, date, itemId);
+    return sourceDate ? plannerTasksForDate(state, sourceDate).find(sameTask)?.notes : null;
+  });
+  return [...blockNotes, ...taskNotes];
+}
+
 /** Formats a digest with aliases or shortened staff names and masks contact details in both. */
-function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
+function formatTodayDigest(data, state, agents, endTime, includeShortNames = false) {
   const { today, through, schedule, todayTasks, pastDue, upcoming, hires, openTraining, projectOutlook } = data;
   const aliases = new Map(hires.map(({ hire }, index) => [hire.id, 'Trainee ' + (index + 1)]));
   const label = (agent) => {
@@ -63106,9 +63095,7 @@ function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
     if (!aliases.has(agent.id)) aliases.set(agent.id, 'Agent ' + (aliases.size + 1 - hires.length));
     return aliases.get(agent.id);
   };
-  const appendNotes = (notes) => typeof notes === 'string' && notes.trim()
-    ? '\n  Notes: ' + notes.trim().replace(/\r?\n/g, '\n  ') : '';
-  const taskLine = ({ item, parent, returnDate, scheduled }, includeNotes) => {
+  const taskText = ({ item, parent, returnDate, scheduled }) => {
     const details = [
       item.priority,
       isPlannerDate(item.dueDate) && (item.dueDate < today ? 'Past due ' : 'Due ') + item.dueDate,
@@ -63116,51 +63103,54 @@ function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
       !returnDate && scheduled > today && (item.deferSrcDate ? 'Deferred to ' : 'Planned for ') + scheduled,
       parent && 'Under ' + parent,
     ].filter(Boolean);
-    return '- ' + item.text + (details.length ? ' (' + details.join(' · ') + ')' : '') +
-      (includeNotes ? appendNotes(item.notes) : '');
+    return item.text + (details.length ? ' (' + details.join(' · ') + ')' : '');
   };
+  const taskLine = (task) => '- ' + taskText(task) + digestNotes('  ', task.item.notes);
   const identity = ({ item, day }) => item.subtaskId || plannerTaskKey(day, item.id);
-  const noted = new Set(todayTasks.map(identity));
-  const otherPastDue = pastDue.filter((row) => !noted.has(identity(row)));
-  for (const row of otherPastDue) noted.add(identity(row));
-  const upcomingLines = upcoming.map(({ date, text, kind, events, task, agent }) => {
+  const todayIds = new Set(todayTasks.map(identity));
+  const otherPastDue = pastDue.filter((row) => !todayIds.has(identity(row)));
+  const upcomingLines = upcoming.map(({ date, text, kind, events, task, agent, notes }) => {
     const prefix = '- ' + date + ' · ' + kind + (events ? ' · ' + snapshotTimeRanges(events) : '') + ' · ';
-    if (!task) return prefix + text + (agent ? ' · ' + label(agent) : '');
-    const key = identity(task);
-    const line = taskLine(task, !noted.has(key));
-    noted.add(key);
-    return prefix + line.slice(2);
+    const itemText = task ? taskText(task) : text + (agent ? ' · ' + label(agent) : '');
+    const entryNotes = events ? digestScheduleNotes(state, date, events, task?.item) : [task?.item.notes, notes];
+    return prefix + itemText + digestNotes('  ', ...entryNotes);
   });
-  const projectLines = projectOutlook?.flatMap(({ title, steps }) => [
-    '- ' + title,
-    ...(steps.length ? steps.map(({ title, dates, deadlines, milestone, milestoneDeadline }) => {
+  const projectLines = projectOutlook?.flatMap(({ title, notes, steps }) => {
+    const lines = ['- ' + title + digestNotes('  ', notes)];
+    if (!steps.length) lines.push('  - No unfinished steps.');
+    let previousMilestone = null;
+    for (const { title, dates, deadlines, milestone, notes } of steps) {
+      if (milestone && milestone !== previousMilestone) {
+        lines.push('  - Milestone: ' + milestone.title +
+          (isPlannerDate(milestone.deadline) ? ' · Deadline: ' + milestone.deadline : '') +
+          digestNotes('    ', milestone.notes));
+      }
+      previousMilestone = milestone;
       const future = dates.filter((date) => date > today);
-      const planning = [
+      const details = [
         dates.includes(today) && 'On today’s To-Do',
         future.length > 0 && 'Planned for ' + future.join(', '),
         dates.length === 0 && 'Unscheduled',
-      ].filter(Boolean);
-      const details = [
-        milestone && 'Milestone: ' + milestone,
-        ...planning,
         deadlines.length > 0 && 'Deadline: ' + deadlines.join(', '),
-        isPlannerDate(milestoneDeadline) && !deadlines.includes(milestoneDeadline) && 'Milestone deadline: ' + milestoneDeadline,
       ].filter(Boolean);
-      return '  - ' + title + ' · ' + details.join(' · ');
-    }) : ['  - No unfinished steps.']),
-  ]);
+      const indent = milestone ? '    ' : '  ';
+      lines.push(indent + '- ' + title + ' · ' + details.join(' · ') + digestNotes(indent + '  ', notes));
+    }
+    return lines;
+  });
   const text = [
     'DPS Today’s Digest · ' + today,
     '',
     'TODAY’S SCHEDULE',
-    ...(schedule.length ? schedule.map((event) => '- ' + snapshotTime(event.start) + '–' + snapshotTime(event.end) + ' · ' + event.text)
+    ...(schedule.length ? schedule.map((event) => '- ' + snapshotTime(event.start) + '–' + snapshotTime(event.end) +
+      ' · ' + event.text + digestNotes('  ', ...digestScheduleNotes(state, today, [event])))
       : ['- No schedule blocks in DPS.']),
     ...(endTime ? ['- Shift ends at ' + fmtTime(endTime)] : []),
     '',
     'TODAY’S OPEN TASKS',
-    ...(todayTasks.length ? todayTasks.map((task) => taskLine(task, true)) : ['- No open tasks for today.']),
+    ...(todayTasks.length ? todayTasks.map(taskLine) : ['- No open tasks for today.']),
     ...(otherPastDue.length ? ['', 'OTHER PAST-DUE TASKS IN TODAY’S LIST',
-      ...otherPastDue.map((row) => taskLine({ ...row, parent: row.parent?.text }, true))
+      ...otherPastDue.map((row) => taskLine({ ...row, parent: row.parent?.text }))
     ] : []),
     '',
     'NEXT 14 DAYS · Through ' + through,
@@ -63170,13 +63160,19 @@ function formatTodayDigest(data, agents, endTime, includeShortNames = false) {
     'NEW-HIRE TRAINING',
     ...(hires.length ? hires.flatMap(({ hire, phase, remaining }) => [
       '- ' + label(hire) + ' · ' + phase,
-      ...remaining.map((step) => '  - ' + step),
+      ...remaining.flatMap(({ text, days }) => days ? [
+        '  - ' + text + ':',
+        ...days.map((day) => '    - ' + day.text + digestNotes('      ', day.notes)),
+      ] : ['  - ' + text]),
     ]) : ['- No active new hires.']),
     '',
     'OPEN DEPARTMENT TRAININGS',
-    ...(openTraining.length ? openTraining.flatMap(({ agent, title, date, remaining, hasSteps }) => [
-      '- ' + title + ' · ' + label(agent) + (date ? ' · Planned start ' + date : ''),
-      '  ' + (remaining.length ? 'Remaining: ' + remaining.join('; ') : hasSteps ? 'Ready for sign-off' : 'Open · No steps listed'),
+    ...(openTraining.length ? openTraining.flatMap(({ agent, title, date, notes, remaining, hasSteps }) => [
+      '- ' + title + ' · ' + label(agent) + (date ? ' · Planned start ' + date : '') + digestNotes('  ', notes),
+      ...(remaining.length ? [
+        '  Remaining:',
+        ...remaining.map((step) => '  - ' + step.text + digestNotes('    ', step.notes)),
+      ] : ['  ' + (hasSteps ? 'Ready for sign-off' : 'Open · No steps listed')]),
     ]) : ['- No open department trainings.']),
   ].join('\n');
   const staffNames = agents.flatMap((agent) => [agent.name, agent.supervisor]);
@@ -63231,7 +63227,7 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
     ...openTraining.filter(({ date, remaining, hasSteps }) => (date && date <= through) || (hasSteps && !remaining.length))
       .map(({ agent, title, date, remaining, hasSteps }) => ({
         text: title, detail: [agent.name, hasSteps && !remaining.length ? 'Ready for sign-off' :
-          [date && 'Start ' + fmtShortDate(date), remaining[0]].filter(Boolean).join(' · ')].filter(Boolean).join(' · '),
+          [date && 'Start ' + fmtShortDate(date), remaining[0]?.text].filter(Boolean).join(' · ')].filter(Boolean).join(' · '),
         tab: 'dept-training', date: today, ready: hasSteps && !remaining.length,
       })),
   ].sort((a, b) => Number(b.ready) - Number(a.ready));
@@ -63376,8 +63372,8 @@ function TodayDigestModal({ previews, onClose }) {
         'Use aliases'
       ),
       React.createElement('p', { style: { color: C.mu, fontSize: 11, margin: '4px 0 9px' } },
-        useAliases ? 'Review task notes before copying into DOT.'
-          : 'DPS shortens names it recognizes to first name and last initial. Review task notes before copying into DOT.'),
+        useAliases ? 'Review notes before copying.'
+          : 'DPS shortens names it recognizes to first name and last initial. Review notes before copying.'),
       React.createElement('textarea', {
         'aria-label': 'Digest preview', value: draft, autoFocus: true, spellCheck: false,
         onChange: (event) => {
@@ -65719,8 +65715,8 @@ function DailyPlanner({ onClearSampleSession }) {
                     const projectOutlook = features.projects ? buildProjectOutlook(sd, projects, deptProjects, TODAY) : null;
                     const digestData = { ...data, projectOutlook };
                     setDigest({
-                      withAliases: formatTodayDigest(digestData, agents, endTime),
-                      withShortNames: formatTodayDigest(digestData, agents, endTime, true),
+                      withAliases: formatTodayDigest(digestData, sd, agents, endTime),
+                      withShortNames: formatTodayDigest(digestData, sd, agents, endTime, true),
                     });
                   },
                 });
@@ -65745,7 +65741,7 @@ function DailyPlanner({ onClearSampleSession }) {
                     setSd((p) => assignPlannerSubtasks(p, ds, parentDay, parentId, requests, groupId));
                   },
                   onDetachSubtask: (id) => setSd((p) => detachPlannerSubtask(p, ds, id)),
-                  onRenameMainTask: updateTaskText,
+                  onEditMainTask: (id, day, title, priority) => setSd((p) => editPlannerMainTask(p, day, id, title, priority)),
                   onDeleteMainTask: (groupId) => setSd((p) => deletePlannerMainTask(p, groupId)),
                   onDeferMainTask: (groupId, target) => setSd((p) => deferPlannerTaskGroup(p, ds, groupId, target, TODAY)),
                   onEditCompletedDate: (day, id, value) => setSd((p) => setPlannerCompletedDate(p, day, id, value, TODAY)),
