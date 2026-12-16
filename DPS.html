@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-kcdKbZv4Xv/OSB4qSUto3BdkukdFrpBdLU2zzfymwQ4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-rNUAPVvJs/38izFVUGcJ1rkFoeUPQwkt1tA3mZSPqF0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -27,25 +27,20 @@
     .dps-schedule-tasks[data-wide-open="false"] { display: none; }
     .dps-planner-header { container: planner-header / inline-size; }
     .dps-header-controls {
-      display: grid !important; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
     .dps-header-timers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-column: 1; grid-row: 1; min-width: 0; }
-    .dps-header-controls .dps-mode-switch { grid-column: 2; grid-row: 1; justify-self: center; }
     .dps-header-controls .dps-header-actions {
-      grid-column: 3; grid-row: 1; margin-left: 0 !important; justify-content: flex-end; min-width: 0;
+      grid-column: 2; grid-row: 1; margin-left: 0 !important; justify-content: flex-end; min-width: 0;
     }
 
     @container planner-header (width < 960px) {
       .dps-header-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-      .dps-header-controls .dps-mode-switch { grid-column: 1 / -1; max-width: 100%; }
-      .dps-header-controls .dps-mode-switch button { min-width: 0; white-space: normal !important; overflow-wrap: anywhere; }
-      .dps-header-timers { grid-row: 2; }
-      .dps-header-controls .dps-header-actions { grid-column: 2; grid-row: 2; }
     }
 
     @container planner-header (width < 480px) {
       .dps-header-timers { grid-column: 1 / -1; }
-      .dps-header-controls .dps-header-actions { grid-column: 1 / -1; grid-row: 3; justify-content: flex-start; }
+      .dps-header-controls .dps-header-actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
     }
 
     @container daily-planning (width < 1540px) {
@@ -53,7 +48,6 @@
       .dps-planner-header [aria-label="Today's countdowns"] { flex-basis: 540px !important; }
       .dps-planner-header [aria-label="Today's countdowns"] > div { min-width: 0 !important; }
       .dps-planner-header .dps-header-controls { margin-top: 4px; }
-      .dps-planner-header .dps-mode-switch button { padding-inline: 10px !important; }
       .dps-header-controls .dps-layout-disclosure { display: block; position: relative; }
       .dps-header-controls .dps-layout-trigger { display: inline-block; }
       .dps-header-controls .dps-layout-disclosure-panel { display: none; }
@@ -74,7 +68,7 @@
       .dps-daily-nav { position: relative; }
       .dps-daily-nav .dps-layout-disclosure { display: block; }
       .dps-daily-nav .dps-layout-trigger { display: inline-block; }
-      .dps-daily-nav .dps-layout-disclosure-panel, .dps-daily-nav-spacer,
+      .dps-daily-nav .dps-layout-disclosure-panel,
       .dps-todo-divider, .dps-wide-agenda-toggle, .dps-wide-schedule-toggle,
       .dps-todo-agenda[data-auto-open="false"], .dps-schedule-tasks[data-auto-open="false"] { display: none !important; }
       .dps-daily-nav .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
@@ -112,8 +106,6 @@
         flex-basis: 100% !important;
       }
       .dps-planner-header [aria-label="Today's countdowns"] > div { flex: 1 1 30% !important; }
-      .dps-planner-header .dps-mode-switch { flex-shrink: 1 !important; max-width: 100%; }
-      .dps-planner-header .dps-mode-switch button { min-width: 0; white-space: normal !important; overflow-wrap: anywhere; }
       .dps-planner-header .dps-header-actions { margin-left: 0 !important; position: relative; }
       .dps-header-actions .dps-layout-disclosure { position: static; }
       .dps-header-actions .dps-layout-disclosure-panel { inset-inline-start: 0 !important; inset-inline-end: auto !important; }
@@ -2358,8 +2350,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.20.0';
+const DPS_VERSION = 'v34.21.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.21.0',
+    d: '2026-12-16',
+    items: [
+      'Use one navigation bar for planning, Training, and Department, with secondary views under More on smaller windows.',
+      'Start the stalled-training clock on the planned start date when no steps have been completed. Future training stays out of Stalled.',
+      'Open Need to Schedule in Snapshot by default and remember its expanded or collapsed state.',
+    ],
+  },
   {
     v: '34.20.0',
     d: '2026-12-16',
@@ -49626,6 +49627,19 @@ function NewHireTraining({
 }
 
 // ── TrainingOverview ──────────────────────────────────────────────────────────
+/** Returns elapsed calendar days for unfinished department training that has stalled. */
+function stalledTrainingDays(record, today) {
+  const planned = isPlannerDate(record.plannedStartDate) ? record.plannedStartDate : null;
+  if (planned > today || !(record.steps || []).some((step) => !step.completed)) return null;
+  const lastCompleted = (record.steps || [])
+    .filter((step) => step.completed && isPlannerDate(step.completedDate))
+    .map((step) => step.completedDate).sort().at(-1);
+  const anchor = lastCompleted || planned || record.createdDate;
+  if (!isPlannerDate(anchor)) return null;
+  const days = (Date.parse(today) - Date.parse(anchor)) / 86400000;
+  return days >= 7 ? days : null;
+}
+
 /**
  * TrainingOverview — high-level training dashboard showing all trainees at a glance.
  * Displays phase progress, day count, mock call totals, and buddy call status
@@ -49683,7 +49697,6 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
 
   // ── Dept Training data ─────────────────────────────────────────────────────
   const TODAY_MS = new Date(TODAY).getTime();
-  const STALL_DAYS = 7;
   const openDeptTraining = agents.filter(isDeptTrainingAgent)
     .flatMap((agent) => (agent.extTraining || []).filter((rec) => !rec.signedOff).map((rec) => ({
       agent, rec, readyForSignOff: rec.steps?.length > 0 && rec.steps.every((step) => step.completed),
@@ -49703,12 +49716,9 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
     })
     .filter(Boolean);
   const stalled = allActiveRecs
-    .filter(({ rec }) => !rec.steps.every((s) => s.completed))
     .map(({ agent, rec }) => {
-      const dates = rec.steps.filter((s) => s.completed && s.completedDate).map((s) => s.completedDate);
-      const lastDate = dates.length > 0 ? dates.sort().slice(-1)[0] : rec.createdDate;
-      const daysSince = Math.round((TODAY_MS - new Date(lastDate).getTime()) / 86400000);
-      return daysSince >= STALL_DAYS ? { agent, rec, daysSince } : null;
+      const daysSince = stalledTrainingDays(rec, TODAY);
+      return daysSince === null ? null : { agent, rec, daysSince };
     })
     .filter(Boolean)
     .sort((a, b) => b.daysSince - a.daysSince);
@@ -50209,6 +50219,8 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
 function TrainingMode({
   agents,
   departments,
+  departmentView,
+  setDepartmentView,
   onUpdateAgent,
   onAddAgent,
   onGraduateAgent,
@@ -50223,7 +50235,6 @@ function TrainingMode({
   onOutlineChanged,
 }) {
   const [trainingTab, setTrainingTab] = useState(() => store.getItem('dps-training-subtab') || 'overview');
-  const [departmentView, setDepartmentView] = useState('training');
   const [departmentFilter, setDepartmentFilter] = useState(() => store.getItem('dps-training-department') || '');
   const departmentId = departments.some((department) => department.id === departmentFilter) ? departmentFilter : '';
   const roster = departmentId ? agents.filter((agent) => belongsToDepartment(agent, departmentId, departments)) : agents;
@@ -50260,12 +50271,14 @@ function TrainingMode({
       {
         style: {
           display: 'flex',
+          flexWrap: 'wrap',
           gap: 0,
           borderRadius: 8,
           overflow: 'hidden',
           border: '1px solid ' + C.bo,
           marginBottom: 20,
           width: 'fit-content',
+          maxWidth: '100%',
         },
       },
       [
@@ -59779,12 +59792,11 @@ function DepartmentStaffing({ department, people, date, onUpdate }) {
     editing && h(DepartmentWeeklyShifts, { people, departmentId: department.id, onUpdate, onClose: () => setEditing(false) }));
 }
 
-function DepartmentWorkspace({ agents, config, setConfig, selectedId, onSelect, onSaveAssignments,
+function DepartmentWorkspace({ agents, config, setConfig, selectedId, selectedView, setView, onSelect, onSaveAssignments,
   onUpdateDepartmentAssignment, onAssignDepartmentSeats, onDeleteDepartment, ...actions }) {
   const h = React.createElement;
   const [showSettings, setShowSettings] = useState(false);
   const [editor, setEditor] = useState(null);
-  const [selectedView, setView] = useState('roster');
   const { departments } = config;
   const department = departments.find(({ id }) => id === selectedId) ||
     departments.find(({ id }) => id === TECH_SUPPORT_ID);
@@ -63545,6 +63557,8 @@ function DailyLayoutDisclosure({ label, className = '', closeOnAction = false, c
 /** Presents the four planning summaries, with each row opening its source view. */
 function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   const { today, through, schedule, pastDue, priorityTasks, upcoming, hires, openTraining } = data;
+  const [unscheduledOpen, setUnscheduledOpen] = useState(() =>
+    store.getItem('dps-snapshot-unscheduled-open') !== 'false');
   const listHeight = isMobile ? 208 : 'clamp(208px, 27vh, 260px)';
   const badgeStyle = { background: C.ca, borderRadius: 4, padding: '2px 4px', fontSize: 10, whiteSpace: 'nowrap' };
   const training = [
@@ -63607,7 +63621,14 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
     },
     {
       title: 'Training', link: 'Training overview', tab: 'overview', color: C.pu, empty: 'No active new hires or upcoming training actions.',
-      rows: training, disclosure: { label: 'Need to Schedule', rows: unscheduled },
+      rows: training, disclosure: { label: 'Need to Schedule', rows: unscheduled,
+        open: unscheduledOpen, onToggle: (event) => {
+          const open = event.currentTarget.open;
+          if (open === unscheduledOpen) return;
+          setUnscheduledOpen(open);
+          try { store.setItem('dps-snapshot-unscheduled-open', String(open)); } catch (error) {}
+        },
+      },
     },
     {
       title: 'Upcoming', link: 'View 14 days', tab: 'digest', color: C.te, empty: 'No upcoming items in the next 14 days.',
@@ -63669,6 +63690,7 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
         rows.map(renderRow(color))
       ),
       disclosure?.rows.length > 0 && React.createElement('details', {
+        open: disclosure.open, onToggle: disclosure.onToggle,
         style: { marginTop: 8, padding: '4px 3px', borderTop: '1px solid ' + C.bo },
       },
         React.createElement('summary', {
@@ -63806,6 +63828,8 @@ function DailyPlanner({ onClearSampleSession }) {
     }
   });
   const scheduleHeaderRef = useRef(null);
+  const [trainingDepartmentView, setTrainingDepartmentView] = useState('training');
+  const [departmentView, setDepartmentView] = useState('roster');
   const [editBlockSlot, setEditBlockSlot] = useState(null);
   useLayoutEffect(() => {
     setEditBlockSlot(null);
@@ -65195,8 +65219,6 @@ function DailyPlanner({ onClearSampleSession }) {
       alert('Restore failed: ' + folderErrText(error));
     }
   };
-  const TABS = ['snapshot', 'todo', 'schedule', 'wrapup'];
-  const ALL_TABS = [...TABS, 'projects', 'meetings', 'notes', 'stats'];
   useEffect(() => {
     const handler = (e) => {
       const tag = ((e.target || {}).tagName || '').toUpperCase();
@@ -65217,6 +65239,8 @@ function DailyPlanner({ onClearSampleSession }) {
     snapshot: { label: 'Snapshot', icon: '▤', step: null },
     todo: { label: 'To-Do', icon: '☑', step: null },
     schedule: { label: 'Schedule', icon: '📅', step: null },
+    training: { label: 'Training', icon: '👥', color: C.pu },
+    department: { label: 'Department', icon: '🏢', color: C.bl },
     wrapup: { label: 'Wrap Up', icon: '🎁', step: null },
     projects: { label: 'Personal Projects', icon: '🗂', step: null, color: C.te },
     meetings: { label: 'Standup & Meetings', icon: '🗒', step: null, color: C.yl },
@@ -65228,14 +65252,18 @@ function DailyPlanner({ onClearSampleSession }) {
     .filter((target) => features[target === 'dept-projects' ? 'deptProjects' : target]);
   const renderPlanningTab = (target) => {
     const info = tabInfo[target];
-    const active = tab === target;
+    const area = target === 'training' || target === 'department' ? target : 'schedule';
+    const active = appMode === area && (area !== 'schedule' || tab === target);
     const color = info.color || C.or;
     return React.createElement('button', {
       key: target, type: 'button', 'aria-current': active ? 'page' : undefined,
       onClick: (event) => {
         flash(event);
-        if (target === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
-        setTab(target);
+        setAppMode(area);
+        if (area === 'schedule') {
+          if (target === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
+          setTab(target);
+        }
       },
       style: {
         fontFamily: MO, fontSize: 12, padding: '5px 12px', borderRadius: 20, cursor: 'pointer',
@@ -65296,7 +65324,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const meetingNameStyle = { fontFamily: MO, fontSize: 9, color: C.tx, lineHeight: 1.3, wordBreak: 'break-word' };
   return /*#__PURE__*/ React.createElement(
     'div',
-    { className: appMode === 'schedule' ? 'dps-daily-layout' : undefined,
+    { className: 'dps-daily-layout',
       style: { minHeight: '100vh', background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
     /*#__PURE__*/ React.createElement(
       'div',
@@ -65764,92 +65792,6 @@ function DailyPlanner({ onClearSampleSession }) {
           )),
         /*#__PURE__*/ React.createElement(
           'div',
-          {
-            className: 'dps-mode-switch',
-            style: {
-              display: 'flex',
-              gap: 0,
-              borderRadius: 8,
-              overflow: 'hidden',
-              border: `2px solid ${appMode === 'training' ? C.pu : appMode === 'department' ? C.bl : C.or}`,
-              flexShrink: 0,
-              boxShadow:
-                appMode === 'training'
-                  ? `0 0 10px ${C.pu}44`
-                  : appMode === 'department'
-                    ? `0 0 10px ${C.bl}44`
-                    : `0 0 10px ${C.or}44`,
-              transition: 'border-color .2s, box-shadow .2s',
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setAppMode('schedule'),
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 12,
-                fontWeight: 'bold',
-                padding: compactHeader ? '5px 10px' : '6px 18px',
-                background: appMode === 'schedule' ? C.or : C.ca,
-                border: 'none',
-                borderRight: '1px solid ' + C.bo,
-                color: appMode === 'schedule' ? '#fff' : C.mu,
-                cursor: 'pointer',
-                letterSpacing: 1,
-                transition: 'all .15s',
-                whiteSpace: 'nowrap',
-              },
-            },
-            '\uD83D\uDCC5 ',
-            compactHeader ? 'SCH' : 'SCHEDULE'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setAppMode('training'),
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 12,
-                fontWeight: 'bold',
-                padding: compactHeader ? '5px 10px' : '6px 18px',
-                background: appMode === 'training' ? C.pu : C.ca,
-                border: 'none',
-                borderRight: '1px solid ' + C.bo,
-                color: appMode === 'training' ? '#fff' : C.mu,
-                cursor: 'pointer',
-                letterSpacing: 1,
-                transition: 'all .15s',
-                whiteSpace: 'nowrap',
-              },
-            },
-            '\uD83D\uDC65 ',
-            compactHeader ? 'TRN' : 'TRAINING'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setAppMode('department'),
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 12,
-                fontWeight: 'bold',
-                padding: compactHeader ? '5px 10px' : '6px 18px',
-                background: appMode === 'department' ? C.bl : C.ca,
-                border: 'none',
-                color: appMode === 'department' ? '#fff' : C.mu,
-                cursor: 'pointer',
-                letterSpacing: 1,
-                transition: 'all .15s',
-                whiteSpace: 'nowrap',
-              },
-            },
-            '\uD83C\uDFE2 ',
-            compactHeader ? 'DEPT' : 'DEPARTMENT'
-          )
-        ),
-        /*#__PURE__*/ React.createElement(
-          'div',
           { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
           React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
@@ -65980,11 +65922,23 @@ function DailyPlanner({ onClearSampleSession }) {
         )
       )
     ),
+    React.createElement('nav', {
+      className: 'dps-daily-nav', 'aria-label': 'DPS views',
+      style: { background: C.su, borderBottom: '1px solid ' + C.bo,
+        padding: '6px 12px', display: 'flex', gap: 4, alignItems: 'center' },
+    },
+      ['snapshot', 'todo', 'schedule', 'training', 'department'].map(renderPlanningTab),
+      secondaryPlanningTabs.length > 0 && React.createElement(DailyLayoutDisclosure, {
+        label: 'More', closeOnAction: true,
+      }, secondaryPlanningTabs.map(renderPlanningTab))
+    ),
     appMode === 'training'
       ? /*#__PURE__*/ React.createElement(TrainingMode, {
           onOutlineChanged: resanitizeAgents,
           agents: agents,
           departments: departmentConfig.departments,
+          departmentView: trainingDepartmentView,
+          setDepartmentView: setTrainingDepartmentView,
           onUpdateAgent: updateAgent,
           onAddAgent: addAgent,
           onGraduateAgent: graduateAgent,
@@ -66003,6 +65957,8 @@ function DailyPlanner({ onClearSampleSession }) {
             config: departmentConfig,
             setConfig: setDepartmentConfig,
             selectedId: selectedDepartmentId,
+            selectedView: departmentView,
+            setView: setDepartmentView,
             onSelect: selectDepartment,
             onSaveAssignments: saveDepartmentAssignments,
             onUpdateDepartmentAssignment: editDepartmentAssignment,
@@ -66019,19 +65975,6 @@ function DailyPlanner({ onClearSampleSession }) {
             React.Fragment,
             null,
             /*#__PURE__*/ React.createElement(
-              'nav',
-              { className: 'dps-daily-nav', 'aria-label': 'Daily Planning views',
-                style: { background: C.su, borderBottom: '1px solid ' + C.bo,
-                  padding: '6px 12px', display: 'flex', gap: 4, alignItems: 'center' } },
-              TABS.filter((target) => target !== 'wrapup').map(renderPlanningTab),
-              secondaryPlanningTabs.length > 0 && React.createElement(
-                DailyLayoutDisclosure, { label: 'More views', closeOnAction: true },
-                secondaryPlanningTabs.filter((target) => target !== 'notes' && target !== 'stats').map(renderPlanningTab),
-                React.createElement('div', { className: 'dps-daily-nav-spacer', style: { flex: 1, minWidth: 12 } }),
-                secondaryPlanningTabs.filter((target) => target === 'notes' || target === 'stats').map(renderPlanningTab)
-              )
-            ),
-            /*#__PURE__*/ React.createElement(
               'div',
               { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
               tab === 'snapshot' && (() => {
@@ -66045,6 +65988,7 @@ function DailyPlanner({ onClearSampleSession }) {
                       setTab(target);
                     } else {
                       store.setItem('dps-training-subtab', target);
+                      if (target === 'dept-training') setTrainingDepartmentView('training');
                       setAppMode('training');
                     }
                   },
