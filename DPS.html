@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-0h37k4hxlaJ+9c19U5jOebbwYAKA+jlnWHailnSfS5o='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-kcdKbZv4Xv/OSB4qSUto3BdkukdFrpBdLU2zzfymwQ4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -91,6 +91,8 @@
       .dps-schedule-grid { flex-wrap: wrap; gap: 8px !important; }
       .dps-schedule-main { flex-basis: 100% !important; }
     }
+
+    [data-todo-task-id]:focus { outline: 2px solid #f97316; outline-offset: 2px; border-radius: 5px; }
 
     @container daily-planning (width < 820px) {
       .dps-wide-labels-toggle, .dps-todo-labels[data-auto-open="false"] { display: none; }
@@ -2356,8 +2358,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.19.3';
+const DPS_VERSION = 'v34.20.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.20.0',
+    d: '2026-12-16',
+    items: [
+      'Jump from Department Training to the linked To-Do task on its current work date.',
+      'Focus Snapshot Priorities on High-priority tasks and deadlines due today. The Past Due badge still opens the full overdue list.',
+      'Browse elapsed schedule blocks under Earlier today and find undated assignments under Need to Schedule in Snapshot.',
+    ],
+  },
   {
     v: '34.19.3',
     d: '2026-12-16',
@@ -15509,7 +15520,7 @@ function CollectTaskRow({
   };
   return /*#__PURE__*/ React.createElement(
     'div',
-    { style: { marginBottom: 4 } },
+    { 'data-todo-task-id': item.id, tabIndex: -1, style: { marginBottom: 4 } },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -15973,6 +15984,7 @@ function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, onUpdateTaskWeb
   return /*#__PURE__*/ React.createElement(
     'div',
     {
+      'data-todo-task-id': item.id, tabIndex: -1,
       onClick: function () {
         onToggle(item.id);
       },
@@ -16198,6 +16210,7 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
     'section',
     {
       'aria-label': 'Main task ' + parent.text,
+      'data-todo-task-id': parent.id, tabIndex: -1,
       style: { padding: 8, marginBottom: 6, border: '1px solid ' + C.bo, borderRadius: 6, background: C.su },
     },
     React.createElement(
@@ -16301,6 +16314,8 @@ function CarryForwardReview({ groups, onClose }) {
 /** Collects tasks for the selected day and manages their priority, deferral, and group controls. */
 function CollectTab({
   tasks,
+  focusedTaskId,
+  onTaskFocused,
   personalProjects = [],
   onOpenProject,
   collapsedGroups,
@@ -16348,6 +16363,18 @@ function CollectTab({
   onImmediateSave,
   features = {},
 }) {
+  const boardRef = useRef(null);
+  useEffect(() => {
+    if (focusedTaskId == null) return;
+    const row = Array.from(boardRef.current?.querySelectorAll('[data-todo-task-id]') || [])
+      .find((element) => element.dataset.todoTaskId === String(focusedTaskId));
+    if (!row) return;
+    const details = row.closest('details');
+    if (details) details.open = true;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'center' });
+    onTaskFocused();
+  }, [focusedTaskId, collapsedGroups, onTaskFocused]);
   const [compactAgendaOpen, setCompactAgendaOpen] = useState(false);
   const [compactLabelsOpen, setCompactLabelsOpen] = useState(false);
   const [brainInp, setBrainInp] = useState('');
@@ -16835,7 +16862,7 @@ function CollectTab({
       const statusStyle = { color: completed ? C.gr : C.bl, fontSize: 10, whiteSpace: 'nowrap' };
       return React.createElement(
         'div',
-        { key: item.subtaskId, style: {
+        { key: item.subtaskId, 'data-todo-task-id': completion?.item.id || item.id, tabIndex: -1, style: {
           display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px', marginBottom: 4,
           background: C.ca, border: '1px solid ' + C.bo, borderRadius: 5,
         } },
@@ -17222,7 +17249,7 @@ function CollectTab({
     /*#__PURE__*/ React.createElement(
       'div',
       {
-        className: 'dps-todo-board',
+        className: 'dps-todo-board', ref: boardRef,
         style: {
           display: source === 'routines' ? 'none' : 'flex',
           gap: 16,
@@ -17512,7 +17539,7 @@ function CollectTab({
                     return /*#__PURE__*/ React.createElement(
                       'div',
                       {
-                        key: item.id,
+                        key: item.id, 'data-todo-task-id': item.id, tabIndex: -1,
                         style: {
                           display: 'flex',
                           gap: 8,
@@ -42956,6 +42983,7 @@ function DeptTrainingTab({
   onCreateTask,
   onUpdateTask,
   onMoveTask,
+  onViewTask,
   sd,
   onUpsertTimerLog,
   onRemoveTimerLog,
@@ -43065,15 +43093,20 @@ function DeptTrainingTab({
     const linked = findDeptTrainingTask(sd, rec.deferredTaskId);
     if (linked?.conflict) return React.createElement('span', { style: { color: C.yl, fontSize: 10 } },
       'More than one task uses this link. Review it in To-Do.');
+    const view = linked && React.createElement('button', {
+      type: 'button', style: snapshotButtonStyle, 'aria-label': 'View To-Do Task for ' + rec.subjectLabel,
+      onClick: () => onViewTask(rec.deferredTaskId),
+    }, 'View To-Do Task');
     if (linked?.completed || linked?.task.isMainTask) return React.createElement('span', {
       style: { color: C.mu, fontSize: 10 },
     }, linked.completed ? 'To-Do completed ' + fmtShortDate(plannerCompletedDate(linked.task, linked.day))
-      : 'Move the linked task group from To-Do.');
+      : 'Move the linked task group from To-Do.', ' ', view);
 
     const label = linked ? 'Move To-Do Task' : 'Create To-Do Task';
     return React.createElement(React.Fragment, null,
       linked && React.createElement('span', { style: { color: C.mu, fontSize: 10 } },
         'To-Do · ' + fmtShortDate(linked.date)),
+      view,
       React.createElement(PlannerDateControl, {
         key: selectedAgent.id + ':' + rec.id, buttonText: label, fieldLabel: label, context: rec.subjectLabel,
         initialDate: linked?.date || (isPlannerDate(rec.plannedStartDate) ? rec.plannedStartDate : TODAY),
@@ -50183,6 +50216,7 @@ function TrainingMode({
   onCreateTask,
   onUpdateTask,
   onMoveTask,
+  onViewTask,
   sd,
   onUpsertTimerLog,
   onRemoveTimerLog,
@@ -50327,6 +50361,7 @@ function TrainingMode({
               onCreateTask,
               onUpdateTask,
               onMoveTask,
+              onViewTask,
               sd,
               onUpsertTimerLog,
               onRemoveTimerLog,
@@ -63206,10 +63241,11 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
 
 /** Keeps deadline urgency visible while ranking Snapshot by the priority assigned in To-Do. */
 function snapshotPriorities(todayTasks, pastDue, completedChildren, today) {
-  const overdue = pastDue.map(({ item, day, parent }) => ({ item, day, parent: parent?.text, status: 'Past Due' }));
+  const overdue = pastDue.filter(({ item }) => item.priority === 'High')
+    .map(({ item, day, parent }) => ({ item, day, parent: parent?.text, status: 'Past Due' }));
   const planned = todayTasks.filter(({ item, returnDate }) =>
     !isTaskPastDue(item.dueDate, today) && !completedChildren.has(item.subtaskId) &&
-    (item.dueDate === today || (Object.hasOwn(priOrder, item.priority) && (!returnDate || returnDate <= today)))
+    (item.dueDate === today || (item.priority === 'High' && (!returnDate || returnDate <= today)))
   ).map((record) => ({ ...record, status: record.item.dueDate === today ? 'Due today' : null }));
   const rank = (item) => Object.hasOwn(priOrder, item.priority) ? priOrder[item.priority] : 3;
   return [...overdue, ...planned].sort((a, b) => rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item));
@@ -63522,25 +63558,56 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
         tab: 'dept-training', date: today, ready: hasSteps && !remaining.length,
       })),
   ].sort((a, b) => Number(b.ready) - Number(a.ready));
-  const todaySchedule = schedule.filter((event) => event.end > nowMin).map((event) => ({
+  const scheduleRow = (event) => ({
     text: event.text, detail: snapshotTime(event.start) + '–' + snapshotTime(event.end),
-    badge: event.start <= nowMin ? 'Now' : null, tab: 'schedule', date: today,
+    badge: event.start <= nowMin && event.end > nowMin ? 'Now' : null,
+    elapsed: event.end <= nowMin, tab: 'schedule', date: today,
+  });
+  const todaySchedule = schedule.filter((event) => event.end > nowMin).map(scheduleRow);
+  const earlier = schedule.filter((event) => event.end <= nowMin).map(scheduleRow);
+  const unscheduled = openTraining.filter(({ date, hasSteps, remaining }) =>
+    !date && (!hasSteps || remaining.length > 0)
+  ).map(({ agent, title, remaining }) => ({
+    text: title, detail: [agent.name, remaining[0]?.text].filter(Boolean).join(' · '), tab: 'dept-training', date: today,
   }));
+  const renderRow = (color) => ({ text, detail, priority, badge, tab, date, elapsed }, rowIndex) => React.createElement(
+    'button',
+    {
+      key: rowIndex, type: 'button', onClick: () => onOpen(tab, date), title: text,
+      style: {
+        display: 'flex', gap: 8, width: '100%', minHeight: 52, alignItems: 'center', justifyContent: 'space-between',
+        color: C.tx, padding: '7px 3px', background: 'none', border: 0, borderTop: '1px solid ' + C.bo,
+        textAlign: 'left', font: 'inherit', cursor: 'pointer',
+      },
+    },
+    React.createElement(
+      'span', { style: { minWidth: 0, display: 'grid', gap: 2 } },
+      React.createElement('span', { style: { fontSize: 13, textDecoration: elapsed ? 'line-through' : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, text),
+      detail && React.createElement('span', { style: { color: C.mu, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, detail)
+    ),
+    (priority || badge) && React.createElement(
+      'span', { style: { flexShrink: 0, maxWidth: '45%', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 4 } },
+      priority && React.createElement('span', { style: { ...badgeStyle, color: PD[priority] || C.mu } }, priority),
+      badge && React.createElement('span', {
+        style: { ...badgeStyle, color: badge === 'Past Due' ? C.rd : badge === 'Due today' ? C.yl : color },
+      }, badge)
+    )
+  );
   const cards = [
     {
-      title: 'Priorities', link: 'To-Do', tab: 'todo', color: C.or, empty: 'No prioritized tasks or deadlines to review today.',
+      title: 'Priorities', link: 'To-Do', tab: 'todo', color: C.or, empty: 'No High-priority tasks or deadlines due today.',
       rows: priorityTasks.map(({ item, day, parent, status }) => ({
         text: item.text, detail: [parent, item.dueDate && 'Due ' + fmtShortDate(item.dueDate)].filter(Boolean).join(' · '),
         priority: item.priority, badge: status, tab: 'todo', date: day,
       })),
     },
     {
-      title: 'Today’s Schedule', link: 'Schedule', tab: 'schedule', color: C.bl, empty: 'No remaining schedule blocks today.',
-      rows: todaySchedule,
+      title: 'Today’s Schedule', link: 'Schedule', tab: 'schedule', color: C.bl, empty: 'No upcoming blocks today.',
+      rows: todaySchedule, disclosure: { label: 'Earlier today', rows: earlier },
     },
     {
       title: 'Training', link: 'Training overview', tab: 'overview', color: C.pu, empty: 'No active new hires or upcoming training actions.',
-      rows: training,
+      rows: training, disclosure: { label: 'Need to Schedule', rows: unscheduled },
     },
     {
       title: 'Upcoming', link: 'View 14 days', tab: 'digest', color: C.te, empty: 'No upcoming items in the next 14 days.',
@@ -63569,7 +63636,7 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
     ),
     React.createElement('div', {
       className: 'dps-snapshot-grid',
-    }, cards.map(({ title, link, tab, color, rows, empty }) => React.createElement(
+    }, cards.map(({ title, link, tab, color, rows, empty, disclosure }) => React.createElement(
       'section',
       {
         key: title, 'aria-label': title,
@@ -63599,29 +63666,17 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
           },
         },
         rows.length === 0 && React.createElement('div', { style: { color: C.mu, padding: '12px 0', fontSize: 12 } }, empty),
-        rows.map(({ text, detail, priority, badge, tab, date }, rowIndex) => React.createElement(
-          'button',
-          {
-            key: rowIndex, type: 'button', onClick: () => onOpen(tab, date), title: text,
-            style: {
-              display: 'flex', gap: 8, width: '100%', minHeight: 52, alignItems: 'center', justifyContent: 'space-between',
-              color: C.tx, padding: '7px 3px', background: 'none', border: 0, borderTop: '1px solid ' + C.bo,
-              textAlign: 'left', font: 'inherit', cursor: 'pointer',
-            },
-          },
-          React.createElement(
-            'span', { style: { minWidth: 0, display: 'grid', gap: 2 } },
-            React.createElement('span', { style: { fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, text),
-            detail && React.createElement('span', { style: { color: C.mu, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, detail)
-          ),
-          (priority || badge) && React.createElement(
-            'span', { style: { flexShrink: 0, maxWidth: '45%', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 4 } },
-            priority && React.createElement('span', { style: { ...badgeStyle, color: PD[priority] || C.mu } }, priority),
-            badge && React.createElement('span', {
-              style: { ...badgeStyle, color: badge === 'Past Due' ? C.rd : badge === 'Due today' ? C.yl : color },
-            }, badge)
-          )
-        ))
+        rows.map(renderRow(color))
+      ),
+      disclosure?.rows.length > 0 && React.createElement('details', {
+        style: { marginTop: 8, padding: '4px 3px', borderTop: '1px solid ' + C.bo },
+      },
+        React.createElement('summary', {
+          style: { cursor: 'pointer', padding: '6px 0', fontSize: 12, color },
+        }, disclosure.label + ' (' + disclosure.rows.length + ')'),
+        React.createElement('div', {
+          style: { maxHeight: listHeight, overflowY: 'auto', overscrollBehaviorY: 'contain' },
+        }, disclosure.rows.map(renderRow(color)))
       )
     )))
   );
@@ -63704,6 +63759,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const isCompact = w < 1050;
   const [ds, setDs] = useState(TODAY);
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
+  const [todoJump, setTodoJump] = useState(null);
   const [tab, setTab] = useState(onClearSampleSession ? 'schedule' : 'collect');
   const [projectToOpen, setProjectToOpen] = useState(null);
   useEffect(() => {
@@ -64607,6 +64663,26 @@ function DailyPlanner({ onClearSampleSession }) {
       setSd((p) => openPlannerDay(p, ns));
     }
   };
+  const viewTrainingTask = (id) => {
+    const linked = findDeptTrainingTask(sd, id);
+    if (!linked || linked.conflict) return;
+    const date = linked.completed ? linked.day : linked.date;
+    const groupId = linked.task.taskGroupId;
+    if (groupId) setCollapsedGroups((current) => {
+      const next = new Set(current);
+      next.delete(groupId);
+      return next;
+    });
+    setPastDueFilterDate(null);
+    setDs(date);
+    setDateInp(inputFmt(date));
+    setSd((current) => resolveTaskDeferrals(openPlannerDay(current, date), date, TODAY));
+    setTodoJump({ id, date });
+    setAppMode('schedule');
+    setTab('todo');
+  };
+  const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
+    ? findDeptTrainingTask(sd, todoJump.id) : null;
   const timerToggle = (type) => {
     const _td = timerDefs.find((x) => x.id === type);
     if (!_td) return;
@@ -65916,6 +65992,7 @@ function DailyPlanner({ onClearSampleSession }) {
           onCreateTask: createTaskForDate,
           onUpdateTask: updateTaskText,
           onMoveTask: rescheduleTrainingTask,
+          onViewTask: viewTrainingTask,
           sd: sd,
           onUpsertTimerLog: upsertDeptTimerLog,
           onRemoveTimerLog: removeDeptTimerLog,
@@ -65984,6 +66061,8 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
                   tasks: dayTasks,
+                  focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : null,
+                  onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
                   onOpenProject: features.projects ? (id) => {
                     setProjectToOpen(id);
