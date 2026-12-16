@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-U3bzqZKRpR8WNNnkmQgNRzp6C1hVtlYRixLn2qfDmfc='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-NdHWevHs2rIRyGDXIKcLuJBPCN6NN9ZafFyeu6XXbvg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2356,8 +2356,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.16.2';
+const DPS_VERSION = 'v34.16.3';
 const DPS_CHANGELOG = [
+  {
+    v: '34.16.3',
+    d: '2026-12-16',
+    items: [
+      'Individual and group training sessions update the Timer Log on the session date and remove old entries when moved or deleted.',
+      'Timer Log Reset clears live and manual entries for the chosen timer while preserving linked training sessions.',
+      'Opening a planner date for the first time preserves entries already saved on that date.',
+    ],
+  },
   {
     v: '34.16.2',
     d: '2026-12-16',
@@ -5745,6 +5754,11 @@ const initDay = (ds) => ({
   [`pullMs-${ds}`]: 0,
   [`pullStart-${ds}`]: null,
 });
+
+/** Adds defaults when first opening a day while keeping records already saved for that date. */
+function openPlannerDay(state, date) {
+  return state[`tasks-${date}`] !== undefined ? state : { ...initDay(date), ...state };
+}
 /**
  * flash — briefly highlight a DOM element with an orange border flash.
  * Used to draw attention after task adds or edits.
@@ -10179,12 +10193,46 @@ function SettingsModal({
     )
   );
 }
+/** Keeps linked training rows when clearing a timer category. */
+function timerRowsAfterReset(rows, logType) {
+  return rows.filter((row) => row.type !== logType || row.source === 'dept');
+}
+
+/** Removes a session’s row from its saved day and cleans up any older copies with the same ID. */
+function removeLinkedTrainingTimerLog(state, id, savedDate) {
+  if (!isTaskId(id)) return state;
+  const keys = new Set(['timerLogs-' + savedDate, ...Object.keys(state).filter((key) => key.startsWith('timerLogs-'))]);
+  let next = state;
+  for (const key of keys) {
+    const rows = state[key];
+    if (!Array.isArray(rows)) continue;
+    const remaining = rows.filter((row) => row.source !== 'dept' || String(row.id) !== String(id));
+    if (remaining.length === rows.length) continue;
+    if (next === state) next = { ...state };
+    next[key] = remaining;
+  }
+  return next;
+}
+
+/** Places a linked entry on its session date after clearing its previous placement. */
+function saveLinkedTrainingTimerLog(state, id, startTime, endTime, duration, savedDate) {
+  if (!isTaskId(id) || !isPlannerDate(savedDate) || !Number.isFinite(duration) || duration <= 0) return state;
+  const next = removeLinkedTrainingTimerLog(state, id, savedDate);
+  const key = 'timerLogs-' + savedDate;
+  const entry = { id, type: 'Training', startTime, endTime, duration, source: 'dept' };
+  const minutes = (row) => {
+    const [hours, mins] = (row.startTime || '').split(':').map(Number);
+    return hours * 60 + (mins || 0);
+  };
+  return { ...next, [key]: [...(next[key] || []), entry].sort((a, b) => minutes(a) - minutes(b)) };
+}
+
 /**
  * TimerLogModal — timer log editor for categorizing tracked time blocks.
  * Displays Away, Training, Watchlist, and Pull timer totals with log entries.
  * @param {Object[]} logs - Array of timer log entries for the day.
  * @param {Function} onSave - Persist updated logs.
- * @param {Function} onReset - Reset all timer log entries.
+ * @param {Function} onReset - Clear the selected timer’s live and manual entries.
  */
 function TimerLogModal({
   logs,
@@ -10194,6 +10242,7 @@ function TimerLogModal({
   visibleDefs = [],
   timerMsMap = {},
   todayStr,
+  logDate,
   onSaveDefs,
   onReset,
 }) {
@@ -10377,7 +10426,7 @@ function TimerLogModal({
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { color: C.tx, fontFamily: MO, fontSize: 15, fontWeight: 'bold' } },
-          'Session History \u2014 Today'
+          'Session History \u2014 ' + (logDate === todayStr ? 'Today' : fmtShortDate(logDate))
         )
       ),
       /*#__PURE__*/ React.createElement(
@@ -10625,6 +10674,7 @@ function TimerLogModal({
                   ms: (timerMsMap[d.id] || 0) + rowTotal(d),
                   color: timerDefColor(d),
                   type: d.id,
+                  logType: d.logType,
                 }))
                 .map((x) =>
                   /*#__PURE__*/ React.createElement(
@@ -10665,10 +10715,13 @@ function TimerLogModal({
                           flash(e);
                           if (
                             window.confirm(
-                              'Reset the ' + x.label.replace(' TOTAL', '').toLowerCase() + ' timer to 0?'
+                              'Reset the ' + x.logType + ' timer and clear its live and manual entries for this date? ' +
+                              'Linked training sessions will stay.'
                             )
-                          )
+                          ) {
+                            setRows((current) => timerRowsAfterReset(current, x.logType));
                             onReset(x.type);
+                          }
                         },
                         style: {
                           fontFamily: MO,
@@ -26057,61 +26110,65 @@ function CTOverview({ agents, onUpdateAgent }) {
 // ── Section 19: Training: Log and Timer ──
 // Records time spent in group training and feeds training timer totals in the planner.
 
+/** Indexes group sessions across saved dates so changing the date in the form keeps the original session selected. */
+function trainingTimeGroups(agents) {
+  const groups = new Map();
+  for (const agent of agents) {
+    for (const record of agent.extTraining || []) {
+      for (const sess of record.timeSessions || []) {
+        if (!sess.groupId) continue;
+        if (!groups.has(sess.groupId)) {
+          groups.set(sess.groupId, {
+            groupId: sess.groupId, date: sess.date, start: sess.start, end: sess.end,
+            topic: record.subjectLabel, entries: [],
+          });
+        }
+        groups.get(sess.groupId).entries.push({
+          agentId: agent.id, agentName: agent.name, timerLogId: sess.timerLogId, date: sess.date,
+        });
+      }
+    }
+  }
+  return groups;
+}
+
 /**
  * LogGroupTimeModal — group timer log entry modal for training sessions.
  * Lets supervisors log tracked training time (templates, campaigns, CT sessions)
  * against one or more agents in a single operation.
- * @param {Object[]} agents - Full agent roster array.
+ * @param {Object[]} agents - Agent roster shown by the current department filter.
+ * @param {Object[]} allAgents - Full roster used to preserve all copies of a group session.
+ * @param {Object|null} initialSession - Existing session selected from an individual’s training record.
  * @param {Function} onUpdateAgent - Persist updates to a single agent.
  * @param {Function} onUpsertTimerLog - Add or update a timer log entry.
- * @param {Function} onRemoveTimerLog - Remove a timer log entry by ID.
+ * @param {Function} onRemoveTimerLog - Remove a linked entry by ID and saved date.
  * @param {Function} onClose - Modal close handler.
  */
-function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onClose }) {
+function LogGroupTimeModal({ agents, allAgents, initialSession, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onClose }) {
   var TODAY = localISO();
-  var [topic, setTopic] = useState('');
-  var [selIds, setSelIds] = useState({});
-  var [date, setDate] = useState(TODAY);
-  var [start, setStart] = useState('');
-  var [end, setEnd] = useState('');
-  var [editingGrpId, setEditGrp] = useState(null);
+  var grpMap = trainingTimeGroups(allAgents);
+  var initialGroup = grpMap.get(initialSession?.groupId);
+  var [topic, setTopic] = useState(initialGroup?.topic || '');
+  var [selIds, setSelIds] = useState(() => Object.fromEntries((initialGroup?.entries || []).map(({ agentId }) => [agentId, true])));
+  var [date, setDate] = useState(initialSession?.date || TODAY);
+  var [start, setStart] = useState(initialGroup?.start || '');
+  var [end, setEnd] = useState(initialGroup?.end || '');
+  var [editingGrpId, setEditGrp] = useState(initialGroup?.groupId || null);
   var t2m = function (t) {
     var p = (t || '').split(':').map(Number);
     return p[0] * 60 + (p[1] || 0);
   };
   var dur = start && end ? t2m(end) - t2m(start) : 0;
-  var validTime = dur > 0;
+  var validTime = isPlannerDate(date) && dur > 0;
+  var editingGroup = grpMap.get(editingGrpId);
+  var editingAgentIds = new Set(editingGroup?.entries.map(({ agentId }) => agentId));
   var activeAgents = agents.filter(function (a) {
     return a.status !== 'inactive' && a.status !== 'prehire';
-  }); // Build group session history for selected date
-  var grpMap = {};
-  activeAgents.forEach(function (a) {
-    (a.extTraining || []).forEach(function (rec) {
-      (rec.timeSessions || []).forEach(function (sess) {
-        if (sess.groupId && sess.date === date) {
-          if (!grpMap[sess.groupId])
-            grpMap[sess.groupId] = {
-              groupId: sess.groupId,
-              timerLogId: sess.timerLogId,
-              date: sess.date,
-              start: sess.start,
-              end: sess.end,
-              topic: rec.subjectLabel,
-              entries: [],
-            };
-          grpMap[sess.groupId].entries.push({
-            agentId: a.id,
-            agentName: a.name,
-            sessId: sess.id,
-            recId: rec.id,
-          });
-        }
-      });
-    });
   });
-  var grpList = Object.values(grpMap).sort(function (a, b) {
-    return a.start < b.start ? -1 : 1;
-  }); // Topic options
+  var activeAgentIds = new Set(activeAgents.map(({ id }) => id));
+  var grpList = [...grpMap.values()].filter((group) =>
+    group.entries.some((entry) => entry.date === date && activeAgentIds.has(entry.agentId))
+  ).sort((a, b) => (a.start || '').localeCompare(b.start || '')); // Topic options
   var topicSet = {};
   activeAgents.forEach(function (a) {
     (a.extTraining || []).forEach(function (r) {
@@ -26121,7 +26178,7 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
   var topics = Object.keys(topicSet).sort(); // Eligible agents for selected topic
   var eligibleAgents = topic
     ? activeAgents.filter(function (a) {
-        return (a.extTraining || []).some(function (r) {
+        return editingAgentIds.has(a.id) || (a.extTraining || []).some(function (r) {
           return !r.signedOff && r.subjectLabel === topic;
         });
       })
@@ -26185,87 +26242,52 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
     setSelIds({});
     prevTopic.current = '';
   };
+  const removeGroupLogs = (grp, keepId) => {
+    const links = new Map(grp.entries.map(({ timerLogId, date }) => [timerLogId, date]));
+    for (const [id, savedDate] of links) {
+      if (isTaskId(id) && id !== keepId) onRemoveTimerLog?.(id, savedDate);
+    }
+  };
   var handleDelete = function (grp) {
-    if (grp.timerLogId && onRemoveTimerLog) onRemoveTimerLog(grp.timerLogId);
-    var toUpdate = [];
-    grp.entries.forEach(function (entry) {
-      var agent = activeAgents.find(function (a) {
-        return a.id === entry.agentId;
-      });
-      if (!agent) return;
-      var newExt = (agent.extTraining || []).map(function (rec) {
-        return Object.assign({}, rec, {
-          timeSessions: (rec.timeSessions || []).filter(function (s) {
-            return s.groupId !== grp.groupId;
-          }),
-        });
-      });
-      toUpdate.push(Object.assign({}, agent, { extTraining: newExt }));
-    });
-    batchUpdate(toUpdate);
+    const members = new Set(grp.entries.map(({ agentId }) => agentId));
+    batchUpdate(allAgents.filter(({ id }) => members.has(id)).map((agent) => ({
+      ...agent,
+      extTraining: agent.extTraining.map((record) => ({
+        ...record, timeSessions: (record.timeSessions || []).filter((sess) => sess.groupId !== grp.groupId),
+      })),
+    })));
+    removeGroupLogs(grp);
   };
   var handleSubmit = function () {
     if (!topic || selectedAgents.length === 0 || !date || !validTime) return;
     if (editingGrpId) {
       // EDIT: update existing group session
-      var grp = grpMap[editingGrpId];
+      var grp = editingGroup;
       if (!grp) return;
-      var oldIds = new Set(
-        grp.entries.map(function (e) {
-          return e.agentId;
-        })
-      );
-      var newIds = new Set(
-        selectedAgents.map(function (a) {
-          return a.id;
-        })
-      );
-      var toUpdate = []; // Remove agents dropped from group
-      grp.entries.forEach(function (entry) {
-        if (newIds.has(entry.agentId)) return;
-        var agent = activeAgents.find(function (a) {
-          return a.id === entry.agentId;
-        });
-        if (!agent) return;
-        var newExt = (agent.extTraining || []).map(function (rec) {
-          return Object.assign({}, rec, {
-            timeSessions: (rec.timeSessions || []).filter(function (s) {
-              return s.groupId !== editingGrpId;
-            }),
-          });
-        });
-        toUpdate.push(Object.assign({}, agent, { extTraining: newExt }));
-      }); // Update time on agents staying in group
-      grp.entries.forEach(function (entry) {
-        if (!newIds.has(entry.agentId)) return;
-        var agent = activeAgents.find(function (a) {
-          return a.id === entry.agentId;
-        });
-        if (!agent) return;
-        var newExt = (agent.extTraining || []).map(function (rec) {
-          return Object.assign({}, rec, {
-            timeSessions: (rec.timeSessions || []).map(function (s) {
-              return s.groupId === editingGrpId
-                ? Object.assign({}, s, { start: start, end: end, date: date })
-                : s;
-            }),
-          });
-        });
-        toUpdate.push(Object.assign({}, agent, { extTraining: newExt }));
-      }); // Add newly included agents
+      const timerLogId = grp.entries.find(({ timerLogId }) => isTaskId(timerLogId))?.timerLogId || nid();
+      const selectedIds = new Set(selectedAgents.map(({ id }) => id));
+      const sessionTime = { start, end, date, timerLogId };
+      const toUpdate = allAgents.filter(({ id }) => editingAgentIds.has(id)).map((agent) => ({
+        ...agent,
+        extTraining: agent.extTraining.map((record) => ({
+          ...record,
+          timeSessions: (record.timeSessions || []).flatMap((sess) => {
+            if (sess.groupId !== editingGrpId) return [sess];
+            // Department filters limit who can be deselected, while the session date applies to the whole group.
+            return !activeAgentIds.has(agent.id) || selectedIds.has(agent.id) ? [{ ...sess, ...sessionTime }] : [];
+          }),
+        })),
+      }));
       selectedAgents.forEach(function (a) {
-        if (oldIds.has(a.id)) return;
+        if (editingAgentIds.has(a.id)) return;
         var rec = (a.extTraining || []).find(function (r) {
           return !r.signedOff && r.subjectLabel === topic;
         });
         if (!rec) return;
         var newSess = {
           id: nid(),
-          date: date,
-          start: start,
-          end: end,
           groupId: editingGrpId,
-          timerLogId: grp.timerLogId,
+          ...sessionTime,
         };
         var newExt = (a.extTraining || []).map(function (r) {
           return r.id !== rec.id
@@ -26275,7 +26297,8 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
         toUpdate.push(Object.assign({}, a, { extTraining: newExt }));
       });
       batchUpdate(toUpdate);
-      if (onUpsertTimerLog) onUpsertTimerLog(grp.timerLogId, start, end, dur, date);
+      removeGroupLogs(grp, timerLogId);
+      onUpsertTimerLog?.(timerLogId, start, end, dur, date);
       handleCancelEdit();
     } else {
       // ADD: create new group session
@@ -26389,6 +26412,7 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
             },
           },
           React.createElement('option', { value: '' }, '— Select a topic —'),
+          topic && !topics.includes(topic) && React.createElement('option', { value: topic }, topic),
           topics.map(function (t) {
             return React.createElement('option', { key: t, value: t }, t);
           })
@@ -26450,6 +26474,7 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
           ),
           React.createElement('input', {
             type: 'date',
+            'aria-label': 'Group session date',
             value: date,
             onChange: function (e) {
               setDate(e.target.value);
@@ -26478,6 +26503,7 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
           ),
           React.createElement('input', {
             type: 'time',
+            'aria-label': 'Group session start',
             value: start,
             onChange: function (e) {
               setStart(e.target.value);
@@ -26506,6 +26532,7 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
           ),
           React.createElement('input', {
             type: 'time',
+            'aria-label': 'Group session end',
             value: end,
             onChange: function (e) {
               setEnd(e.target.value);
@@ -26648,11 +26675,11 @@ function LogGroupTimeModal({ agents, onUpdateAgent, onUpsertTimerLog, onRemoveTi
                 React.createElement(
                   'div',
                   { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
-                  grp.entries
-                    .map(function (e) {
-                      return e.agentName.split(' ')[0];
-                    })
-                    .join(', ')
+                  grp.entries.filter(({ agentId }) => activeAgentIds.has(agentId))
+                    .map(({ agentName }) => agentName.split(' ')[0]).join(', '),
+                  grp.entries.some(({ agentId }) => !activeAgentIds.has(agentId)) &&
+                    ' · ' + new Set(grp.entries.filter(({ agentId }) => !activeAgentIds.has(agentId)).map(({ agentId }) => agentId)).size +
+                    ' other attendees'
                 )
               ),
               React.createElement(
@@ -42639,6 +42666,7 @@ function CallReviewDialog({ agent, reviews, onSave, onDelete, onClose }) {
  */
 function DeptTrainingTab({
   agents,
+  allAgents = agents,
   departmentFiltered = false,
   onUpdateAgent,
   onCreateTask,
@@ -42692,7 +42720,7 @@ function DeptTrainingTab({
     : campaigns;
   const [showCampaigns, setShowCampaigns] = useState(false);
   const [showCT, setShowCT] = useState(false);
-  const [showGroupTime, setShowGroupTime] = useState(false);
+  const [groupTimeTarget, setGroupTimeTarget] = useState(null);
   const [selCampaignId, setSelCampaignId] = useState(null);
   const [showNewCampaign, setShowNewCampaign] = useState(false);
   const [cName, setCName] = useState('');
@@ -42763,38 +42791,27 @@ function DeptTrainingTab({
     }, 0);
   };
   const handleSessionChange = function (recId, sessId, field, value, sessions) {
-    var t2m = function (t) {
-      var p = (t || '').split(':').map(Number);
-      return p[0] * 60 + (p[1] || 0);
-    };
-    var updated = sessions.map(function (x) {
-      return x.id !== sessId ? x : { ...x, [field]: value };
-    });
-    var sess = updated.find(function (x) {
-      return x.id === sessId;
-    });
-    var oldSess = sessions.find(function (x) {
-      return x.id === sessId;
-    });
-    if (sess && onUpsertTimerLog) {
-      var isToday = sess.date === TODAY;
-      var wasToday = oldSess && oldSess.date === TODAY;
-      var dur = sess.start && sess.end ? t2m(sess.end) - t2m(sess.start) : 0;
-      var valid = dur > 0;
-      if (isToday && valid) {
-        var tlId = sess.timerLogId || nid();
-        updated = updated.map(function (x) {
-          return x.id !== sessId ? x : { ...x, timerLogId: tlId };
-        });
-        onUpsertTimerLog(tlId, sess.start, sess.end, dur);
-      } else if (wasToday && oldSess.timerLogId && (!isToday || !valid)) {
-        if (onRemoveTimerLog) onRemoveTimerLog(oldSess.timerLogId);
-        updated = updated.map(function (x) {
-          return x.id !== sessId ? x : { ...x, timerLogId: null };
-        });
-      }
+    const oldSession = sessions.find((sess) => sess.id === sessId);
+    if (!oldSession || oldSession.groupId) return;
+    const session = { ...oldSession, [field]: value };
+    const duration = calcSessionMins(session.start, session.end);
+    if (onUpsertTimerLog && isPlannerDate(session.date) && duration > 0) {
+      session.timerLogId ||= nid();
+      onUpsertTimerLog(session.timerLogId, session.start, session.end, duration, session.date);
+    } else if (oldSession.timerLogId) {
+      onRemoveTimerLog?.(oldSession.timerLogId, oldSession.date);
     }
-    updateRec(recId, { timeSessions: updated });
+    updateRec(recId, { timeSessions: sessions.map((sess) => sess.id === sessId ? session : sess) });
+  };
+  const removeSessionLogs = (record, removedSessions) => {
+    const removedIds = new Set(removedSessions.map(({ id }) => id));
+    for (const session of removedSessions) {
+      if (!isTaskId(session.timerLogId)) continue;
+      const shared = session.groupId && allAgents.some((agent) => (agent.extTraining || []).some((rec) =>
+        (rec.timeSessions || []).some((other) => other.groupId === session.groupId &&
+          !(agent.id === selectedAgent.id && rec.id === record.id && removedIds.has(other.id)))));
+      if (!shared) onRemoveTimerLog?.(session.timerLogId, session.date);
+    }
   };
   const editTraining = (rec) => {
     if (!selectedAgent) return;
@@ -43834,7 +43851,7 @@ function DeptTrainingTab({
             'button',
             {
               onClick: () => {
-                setShowGroupTime(true);
+                setGroupTimeTarget({});
               },
               style: {
                 fontFamily: MO,
@@ -43920,14 +43937,16 @@ function DeptTrainingTab({
           '\u2699 Templates'
         )
       ),
-      showGroupTime &&
+      groupTimeTarget &&
         /*#__PURE__*/ React.createElement(LogGroupTimeModal, {
           agents: agents,
+          allAgents,
+          initialSession: groupTimeTarget,
           onUpdateAgent: onUpdateAgent,
           onUpsertTimerLog: onUpsertTimerLog,
           onRemoveTimerLog: onRemoveTimerLog,
           onClose: function () {
-            setShowGroupTime(false);
+            setGroupTimeTarget(null);
           },
         }),
       showCT &&
@@ -45630,15 +45649,7 @@ function DeptTrainingTab({
                         /*#__PURE__*/ React.createElement(
                           'button',
                           {
-                            onClick: function () {
-                              var enabling = !(rec.timeLogEnabled || false);
-                              if (!enabling && onRemoveTimerLog) {
-                                (rec.timeSessions || []).forEach(function (s) {
-                                  if (s.timerLogId) onRemoveTimerLog(s.timerLogId);
-                                });
-                              }
-                              updateRec(rec.id, { timeLogEnabled: enabling });
-                            },
+                            onClick: () => updateRec(rec.id, { timeLogEnabled: !rec.timeLogEnabled }),
                             style: {
                               fontFamily: MO,
                               fontSize: 9,
@@ -45710,13 +45721,15 @@ function DeptTrainingTab({
                                     selectedAgent.name +
                                     '? This cannot be undone.'
                                 )
-                              )
+                              ) {
+                                removeSessionLogs(rec, rec.timeSessions || []);
                                 onUpdateAgent({
                                   ...selectedAgent,
                                   extTraining: (selectedAgent.extTraining || []).filter(
                                     (r) => r.id !== rec.id
                                   ),
                                 });
+                              }
                             },
                             style: {
                               fontFamily: MO,
@@ -45949,7 +45962,9 @@ function DeptTrainingTab({
                           { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
                           /*#__PURE__*/ React.createElement('input', {
                             type: 'date',
+                            'aria-label': 'Training session date',
                             value: sess.date || '',
+                            readOnly: isGrouped,
                             onChange: function (e) {
                               handleSessionChange(
                                 rec.id,
@@ -45979,7 +45994,9 @@ function DeptTrainingTab({
                           ),
                           /*#__PURE__*/ React.createElement('input', {
                             type: 'time',
+                            'aria-label': 'Training session start',
                             value: sess.start || '',
+                            readOnly: isGrouped,
                             onChange: function (e) {
                               handleSessionChange(
                                 rec.id,
@@ -46010,7 +46027,9 @@ function DeptTrainingTab({
                           ),
                           /*#__PURE__*/ React.createElement('input', {
                             type: 'time',
+                            'aria-label': 'Training session end',
                             value: sess.end || '',
+                            readOnly: isGrouped,
                             onChange: function (e) {
                               handleSessionChange(
                                 rec.id,
@@ -46046,8 +46065,10 @@ function DeptTrainingTab({
                             ),
                           isGrouped &&
                             /*#__PURE__*/ React.createElement(
-                              'span',
+                              'button',
                               {
+                                type: 'button',
+                                onClick: () => setGroupTimeTarget(sess),
                                 style: {
                                   fontFamily: MO,
                                   fontSize: 9,
@@ -46055,21 +46076,24 @@ function DeptTrainingTab({
                                   borderRadius: 3,
                                   border: '1px solid ' + C.or + '55',
                                   color: C.or,
+                                  background: 'transparent',
+                                  cursor: 'pointer',
                                   flexShrink: 0,
                                 },
                               },
-                              '\uD83D\uDD17 Group'
+                              '\uD83D\uDD17 Edit group'
                             ),
                           /*#__PURE__*/ React.createElement(
                             'button',
                             {
                               onClick: function () {
-                                if (sess.timerLogId && onRemoveTimerLog) onRemoveTimerLog(sess.timerLogId);
+                                removeSessionLogs(rec, [sess]);
                                 var s = (rec.timeSessions || []).filter(function (x) {
                                   return x.id !== sess.id;
                                 });
                                 updateRec(rec.id, { timeSessions: s });
                               },
+                              'aria-label': isGrouped ? 'Remove attendee from group session' : 'Delete training session',
                               style: {
                                 fontFamily: MO,
                                 fontSize: 10,
@@ -50123,6 +50147,7 @@ function TrainingMode({
           : React.createElement(DeptTrainingTab, {
               key: departmentId,
               agents: roster,
+              allAgents: agents,
               departmentFiltered: Boolean(departmentId),
               onUpdateAgent,
               onCreateTask,
@@ -63827,48 +63852,12 @@ function DailyPlanner({ onClearSampleSession }) {
       return Object.assign({}, p, { [key]: nb });
     });
   }, []);
-  const upsertDeptTimerLog = useCallback(
-    function (tlId, startTime, endTime, dur, dateKey) {
-      var entry = {
-        id: tlId,
-        type: 'Training',
-        startTime: startTime,
-        endTime: endTime,
-        duration: dur,
-        source: 'dept',
-      };
-      setSd(function (p) {
-        var key = 'timerLogs-' + (dateKey || ds);
-        var t2m = function (t) {
-          var pts = (t || '').split(':').map(Number);
-          return pts[0] * 60 + (pts[1] || 0);
-        };
-        var existing = (p[key] || []).filter(function (e) {
-          return e.id !== tlId;
-        });
-        return Object.assign({}, p, {
-          [key]: [...existing, entry].sort(function (a, b) {
-            return t2m(a.startTime) - t2m(b.startTime);
-          }),
-        });
-      });
-    },
-    [ds]
-  );
-  const removeDeptTimerLog = useCallback(
-    function (tlId) {
-      if (!tlId) return;
-      setSd(function (p) {
-        var key = 'timerLogs-' + ds;
-        return Object.assign({}, p, {
-          [key]: (p[key] || []).filter(function (e) {
-            return e.id !== tlId;
-          }),
-        });
-      });
-    },
-    [ds]
-  );
+  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate) => {
+    setSd((current) => saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate));
+  }, []);
+  const removeDeptTimerLog = useCallback((id, savedDate) => {
+    setSd((current) => removeLinkedTrainingTimerLog(current, id, savedDate));
+  }, []);
   const dayTasks = plannerTasksForDate(sd, ds);
   const tasks = plannerWorkItems(dayTasks);
   const dismissed = gd('dismissed') || [];
@@ -64320,7 +64309,7 @@ function DailyPlanner({ onClearSampleSession }) {
     const ns = d.toISOString().split('T')[0];
     setDs(ns);
     setDateInp(inputFmt(ns));
-    setSd((p) => (p[`tasks-${ns}`] !== undefined ? p : { ...p, ...initDay(ns) }));
+    setSd((p) => openPlannerDay(p, ns));
   };
   const shiftWeekday = (dir) => {
     const d = new Date(ds + 'T12:00:00');
@@ -64335,14 +64324,14 @@ function DailyPlanner({ onClearSampleSession }) {
     const ns = d.toISOString().split('T')[0];
     setDs(ns);
     setDateInp(inputFmt(ns));
-    setSd((p) => (p[`tasks-${ns}`] !== undefined ? p : { ...p, ...initDay(ns) }));
+    setSd((p) => openPlannerDay(p, ns));
   };
   const handleDateInput = (v) => {
     setDateInp(v);
     const ns = parseFmt(v);
     if (ns) {
       setDs(ns);
-      setSd((p) => (p[`tasks-${ns}`] !== undefined ? p : { ...p, ...initDay(ns) }));
+      setSd((p) => openPlannerDay(p, ns));
     }
   };
   const timerToggle = (type) => {
@@ -64399,7 +64388,7 @@ function DailyPlanner({ onClearSampleSession }) {
       [`${k}Ms-${ds}`]: 0,
       [`${k}Run-${ds}`]: false,
       [`${k}Start-${ds}`]: null,
-      [`timerLogs-${ds}`]: (p[`timerLogs-${ds}`] || []).filter((r) => r.type !== logType),
+      [`timerLogs-${ds}`]: timerRowsAfterReset(p[`timerLogs-${ds}`] || [], logType),
     }));
   };
   const skipRoutineFn = (task) => {
@@ -65117,7 +65106,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   if (v) {
                     setDs(v);
                     setDateInp(inputFmt(v));
-                    setSd((p) => (p[`tasks-${v}`] !== undefined ? p : { ...p, ...initDay(v) }));
+                    setSd((p) => openPlannerDay(p, v));
                   }
                 },
                 style: {
@@ -65138,7 +65127,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   onClick: () => {
                     setDs(TODAY);
                     setDateInp(inputFmt(TODAY));
-                    setSd((p) => (p[`tasks-${TODAY}`] !== undefined ? p : { ...p, ...initDay(TODAY) }));
+                    setSd((p) => openPlannerDay(p, TODAY));
                   },
                   style: {
                     fontFamily: MO,
@@ -65903,6 +65892,7 @@ function DailyPlanner({ onClearSampleSession }) {
         visibleDefs: visibleTimerDefs,
         timerMsMap: Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)])),
         todayStr: TODAY,
+        logDate: ds,
         onSaveDefs: updateTimerDefs,
         onSave: function (rows) {
           setSd(function (p) {
