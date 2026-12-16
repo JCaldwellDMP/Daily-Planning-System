@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-C+TzEJf4GE2TtB1jKmUqWcdGslpdtfd1k6vOGY5cm5w='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-hV81Y4wJDFwI30lCDyX6Bx5FS4H4oBdtY0fAICJ4e7E='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2356,8 +2356,15 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.19.1';
+const DPS_VERSION = 'v34.19.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.19.2',
+    d: '2026-12-16',
+    items: [
+      'Hide empty auto-created stand-ups after five workdays. Show them again from the meeting list without changing their records.',
+    ],
+  },
   {
     v: '34.19.1',
     d: '2026-12-16',
@@ -24793,6 +24800,7 @@ function MeetingsTab({
   const [selectedId, setSelectedId] = useState(null);
   const [showNew, setShowNew] = useState(false);
   const [showTeams, setShowTeams] = useState(false);
+  const [showEmptyStandups, setShowEmptyStandups] = useState(false);
   const [newType, setNewType] = useState(meetingTypes[0] || '');
   const [newWhen, setNewWhen] = useState(() => toLocalDT(new Date()));
   const [newAttendees, setNewAttendees] = useState(EMPTY_ATTENDEE_SELECTION);
@@ -24958,11 +24966,18 @@ function MeetingsTab({
   const firstRecentDay = localISO(cutoff);
   const recent = [];
   const weeks = new Map();
+  let hiddenEmptyStandups = 0;
   for (const meeting of sorted) {
     const date = new Date(meeting.timestamp);
     if (!Number.isFinite(date.getTime()) || localISO(date) >= firstRecentDay) {
       recent.push(meeting);
       continue;
+    }
+    // Teams can populate attendees automatically. Keep meetings edited by hand and any with an agenda.
+    if (meeting.routineId && isStandupType(meeting.type) && !meeting.routineDetailsEdited &&
+      !meeting.notes?.trim() && !meeting.topics?.length) {
+      hiddenEmptyStandups++;
+      if (!showEmptyStandups) continue;
     }
     date.setDate(date.getDate() - (date.getDay() + 6) % 7);
     const week = localISO(date);
@@ -25197,7 +25212,11 @@ function MeetingsTab({
           style: { cursor: 'pointer', color: C.tx, fontFamily: MO, fontSize: 11, padding: '3px 0' },
         }, 'Week of ' + fmtShortDate(week) + ' (' + records.length + ')'),
         React.createElement('div', { style: { marginTop: 6 } }, records.map(renderMeeting))
-      ))
+      )),
+      hiddenEmptyStandups > 0 && React.createElement('button', {
+        type: 'button', 'aria-expanded': showEmptyStandups, style: snapshotButtonStyle,
+        onClick: () => setShowEmptyStandups((current) => !current),
+      }, (showEmptyStandups ? 'Hide empty stand-ups' : 'Show empty stand-ups') + ' (' + hiddenEmptyStandups + ')')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
