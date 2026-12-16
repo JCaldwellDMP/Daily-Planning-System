@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-H5QZIXtoV4d1g9d7BpTk0n5kfAy2ikF2z/EmGjiHl4c='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-IrOptO7OXH+0hGgIpwaDQiCYAvhMd/rc/NVOH1yp3jo='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2356,8 +2356,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.16.0';
+const DPS_VERSION = 'v34.16.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.16.1',
+    d: '2026-12-15',
+    items: [
+      'Save an optional clickable web link on any To-Do task, including main tasks and subtasks.',
+      'Set a due date for a main task independently of its subtasks, with support for sorting and the Past Due filter.',
+    ],
+  },
   {
     v: '34.16.0',
     d: '2026-12-15',
@@ -14989,6 +14997,23 @@ function isTaskPastDue(dueDate, today) {
   return isPlannerDate(dueDate) && dueDate < today;
 }
 
+/** Accepts web addresses for To-Do links, including links loaded from saved planner data. */
+function plannerTaskWebUrl(value) {
+  if (typeof value !== 'string') return null;
+  const address = value.trim();
+  if (!address || address.length > 4096 || /[\s\x00-\x1f\x7f\\]/u.test(address)) return null;
+  const candidate = /^(?:[a-z0-9-]+\.)+[a-z0-9-]+(?::\d{1,5})?(?:[/?#]|$)/i.test(address)
+    ? 'https://' + address
+    : address;
+  if (!/^https?:\/\/[^/?#]/i.test(candidate)) return null;
+  try {
+    const url = new URL(candidate);
+    return url.hostname && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 const TODO_TASK_LABEL = /^([A-Za-z]+(?:[- ][A-Za-z]+){0,2})\s*:/;
 
 /** Accents a recognized label while keeping the full task title as selectable text. */
@@ -15013,9 +15038,13 @@ function plannerPastDueRows(openItems, taskGroups, day, today) {
   return [
     ...openItems.filter((item) => !groupIds.has(item.taskGroupId) && isTaskPastDue(item.dueDate, today))
       .map((item) => ({ item, day })),
-    ...taskGroups.flatMap((group) =>
-      group.pastDueMembers.map(({ item, day }) => ({ item, day, parent: group.parent }))
-    ),
+    ...taskGroups.flatMap(({ parent, parentDay, completed, total, pastDueMembers }) => {
+      const rows = pastDueMembers.map(({ item, day }) => ({ item, day, parent }));
+      if ((!total || completed < total) && isTaskPastDue(parent.dueDate, today)) {
+        rows.push({ item: parent, day: parentDay });
+      }
+      return rows;
+    }),
   ];
 }
 
@@ -15109,6 +15138,65 @@ function TaskDueDate({ task, onUpdate, completed = false }) {
   );
 }
 
+/** Opens the saved task URL or exposes a small editor for the task's optional link. */
+function TaskWebLink({ task, onUpdate }) {
+  const address = plannerTaskWebUrl(task.webUrl);
+  const [draft, setDraft] = useState(null);
+  const [invalid, setInvalid] = useState(false);
+  const close = () => { setDraft(null); setInvalid(false); };
+  const control = {
+    font: 'inherit', fontSize: 10, color: C.mu, whiteSpace: 'nowrap', cursor: 'pointer',
+    background: 'none', border: '1px solid ' + C.bo, borderRadius: 4, padding: '2px 6px',
+  };
+  if (!address && !onUpdate) return null;
+  return React.createElement(
+    'div',
+    { onClick: (event) => event.stopPropagation(),
+      style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, maxWidth: '100%' } },
+    draft === null ? React.createElement(React.Fragment, null,
+      address && React.createElement('a', {
+        href: address, target: '_blank', rel: 'noopener noreferrer',
+        'aria-label': 'Open link for ' + task.text + ' in a new tab',
+        title: 'Open ' + new URL(address).hostname + ' in a new tab',
+        style: { color: '#8caee3', padding: '2px 3px', fontSize: 10, whiteSpace: 'nowrap' },
+      }, '↗ Link'),
+      onUpdate && React.createElement('button', {
+        type: 'button', 'aria-label': (address ? 'Edit link for ' : 'Add link for ') + task.text,
+        title: address ? 'Edit link' : 'Add link',
+        onClick: () => setDraft(address || ''), style: control,
+      }, address ? '✏' : '+ Link')
+    ) : React.createElement('form', {
+      style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' },
+      onSubmit: (event) => {
+        event.preventDefault();
+        const value = draft.trim();
+        if (value && !plannerTaskWebUrl(value)) {
+          setInvalid(true);
+          return;
+        }
+        onUpdate(task.id, value);
+        close();
+      },
+    },
+      React.createElement('input', {
+        type: 'text', inputMode: 'url', placeholder: 'https://example.com',
+        'aria-label': 'Web address for ' + task.text, 'aria-invalid': invalid,
+        value: draft, maxLength: 4096, autoFocus: true,
+        onChange: (event) => { setDraft(event.target.value); setInvalid(false); },
+        onKeyDown: (event) => { if (event.key === 'Escape') close(); },
+        style: { ...control, color: C.tx, width: 'min(220px, 100%)', cursor: 'text', padding: '3px 5px' },
+      }),
+      React.createElement('button', { type: 'submit', style: control }, 'Save'),
+      address && React.createElement('button', {
+        type: 'button', style: control, onClick: () => { onUpdate(task.id, ''); close(); },
+      }, 'Remove'),
+      React.createElement('button', { type: 'button', style: control, onClick: close }, 'Cancel'),
+      invalid && React.createElement('span', { role: 'alert', style: { color: C.rd, fontSize: 10 } },
+        'Enter a valid web address like https://example.com.')
+    )
+  );
+}
+
 /**
  * CollectTaskRow — single task row in the Collect tab.
  * Renders task text, priority badge, done toggle, defer picker, and edit/delete controls.
@@ -15136,6 +15224,7 @@ function CollectTaskRow({
   onDelete,
   onSkipRoutine,
   onUpdateTaskDueDate,
+  onUpdateTaskWebUrl,
   dueDateCompleted,
   onRenameTask,
   batchChecked,
@@ -15305,6 +15394,7 @@ function CollectTaskRow({
             },
             todoTaskTitle(item.text)
           ),
+      !isEditing && React.createElement(TaskWebLink, { task: item, onUpdate: onBatchSelect ? null : onUpdateTaskWebUrl }),
       !isEditing && React.createElement(TaskDueDate, {
         task: item,
         onUpdate: onUpdateTaskDueDate,
@@ -15590,7 +15680,7 @@ function CollectTaskRow({
  * @param {Object} item - Completed task object.
  * @param {Function} onToggle - Toggle task completion state.
  */
-function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, completionDateControl }) {
+function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, onUpdateTaskWebUrl, completionDateControl }) {
   var hasNotes = !!(item.notes && item.notes.trim());
   var [showTip, setShowTip] = useState(false);
   var [tipPos, setTipPos] = useState(null);
@@ -15639,6 +15729,7 @@ function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, completionDateC
         marginBottom: 4,
         cursor: 'pointer',
         opacity: 0.65,
+        flexWrap: 'wrap',
       },
     },
     /*#__PURE__*/ React.createElement(
@@ -15676,6 +15767,7 @@ function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, completionDateC
       { style: { fontFamily: MO, fontSize: 12, color: C.mu, flex: 1, textDecoration: 'line-through' } },
       item.text
     ),
+    React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
     completionDateControl,
     React.createElement(TaskDueDate, { task: item, onUpdate: onUpdateTaskDueDate, completed: true }),
     hasNotes &&
@@ -15834,7 +15926,7 @@ function PlannerDateControl({ buttonText, fieldLabel, context, initialDate, min,
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onRename, onDelete, selectingTasks, expanded, onExpand }) {
+function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onRename, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, selectingTasks, expanded, onExpand }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -15866,6 +15958,8 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
         completed + ' of ' + total + ' complete' + (deferredCount ? ' · ' + deferredCount + ' deferred' : '')
       ),
       React.createElement(PastDueBadge, { count: group.pastDue }),
+      React.createElement(TaskWebLink, { task: parent, onUpdate: selectingTasks ? null : onUpdateTaskWebUrl }),
+      !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
       !selectingTasks && React.createElement(
         'button',
@@ -15964,6 +16058,7 @@ function CollectTab({
   deferred = {},
   onUpdateTasks,
   onUpdateTaskDueDate,
+  onUpdateTaskWebUrl,
   onRenameTask,
   onUpdateDone,
   onUpdateDismissed,
@@ -16404,7 +16499,7 @@ function CollectTab({
     React.createElement(CollectTaskRow, {
       item, editId, setEditId, editDraft, setEditDraft, done: doneIds, onToggleDone: toggle,
       deferred, onUpdateDeferred, deferDates, setDeferDates, tasks, onUpdateTasks,
-      onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onRenameTask,
+      onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onUpdateTaskWebUrl, onRenameTask,
       dueDateCompleted: completedSubtaskIds.has(item.subtaskId),
       batchChecked: batch?.selected.has(String(item.id)),
       batchAction: isGrouping ? 'grouping' : 'defer',
@@ -16428,7 +16523,7 @@ function CollectTab({
       if (active && !completed) return { item: active, active: true };
       const movedTo = groupDeferredDate(member);
       return {
-        item, completed, completion, deferred: !completed && !!movedTo,
+        item, day, completed, completion, deferred: !completed && !!movedTo,
         date: completion?.day || movedTo || day,
       };
     }).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || compareTodoTasks(a.item, b.item));
@@ -16447,6 +16542,8 @@ function CollectTab({
         }),
         editor: renderSubtaskEditor(group.parent, group.parentDay),
         selectingTasks: !!batch,
+        onUpdateTaskDueDate: (id, value) => onUpdateTaskDueDate(id, value, group.parentDay),
+        onUpdateTaskWebUrl: (id, value) => onUpdateTaskWebUrl(id, value, group.parentDay),
         deferControl: !batch && group.completed < group.total && React.createElement(PlannerDateControl, {
           buttonText: 'Defer main task', fieldLabel: 'Defer main task', context: group.parent.text,
           initialDate: defaultBatchDate, min: minBatchDate,
@@ -16465,7 +16562,7 @@ function CollectTab({
         },
       },
       members.length
-        ? members.map(({ item, active, completed, completion, deferred: moved, date }, index) => {
+        ? members.map(({ item, day, active, completed, completion, deferred: moved, date }, index) => {
             if (active) return renderTask(item);
             const doneItem = completed && completedHere.get(item.subtaskId);
             const pendingHere = moved && !completed && deferredGroupIds.has(group.id) &&
@@ -16478,7 +16575,7 @@ function CollectTab({
                 style: { color: C.mu, fontSize: 10, fontWeight: 400, margin: '10px 0 5px' },
               }, 'Completed subtasks'),
               doneItem
-                ? React.createElement(CompletedTaskRow, { item: doneItem, onToggle: toggle, onUpdateTaskDueDate,
+                ? React.createElement(CompletedTaskRow, { item: doneItem, onToggle: toggle, onUpdateTaskDueDate, onUpdateTaskWebUrl,
                     completionDateControl: renderCompletionDate(doneItem, ds) })
                 : React.createElement(
                     'div',
@@ -16490,6 +16587,10 @@ function CollectTab({
                       flex: 1, minWidth: 100, color: completed ? C.mu : C.tx, fontSize: 12,
                       textDecoration: completed ? 'line-through' : undefined,
                     } }, item.text),
+                    React.createElement(TaskWebLink, {
+                      task: completion?.item || item,
+                      onUpdate: (id, value) => onUpdateTaskWebUrl(id, value, completion?.day || day),
+                    }),
                     completion && renderCompletionDate(completion.item, completion.day),
                     date !== ds && isPlannerDate(date)
                       ? React.createElement('button', {
@@ -16515,7 +16616,7 @@ function CollectTab({
   };
   const renderPastDueTask = ({ item, day, parent }) => {
     // The task editor can update only active copies on the selected day.
-    const editable = day === ds && !isDeferred(item);
+    const editable = !item.isMainTask && day === ds && !isDeferred(item);
     const deferredTo = item.subtaskMovedTo || (day === ds && deferred[item.id]);
     return React.createElement(
       'li',
@@ -16534,11 +16635,14 @@ function CollectTab({
           },
         },
         React.createElement('span', { style: { color: C.tx, fontSize: 12, flex: 1 } }, item.text),
-        React.createElement('span', { style: { color: C.rd, fontSize: 10 } }, 'Past Due · ' + inputFmt(item.dueDate)),
+        React.createElement(TaskWebLink, { task: item, onUpdate: (id, value) => onUpdateTaskWebUrl(id, value, day) }),
+        item.isMainTask
+          ? React.createElement(TaskDueDate, { task: item, onUpdate: (id, value) => onUpdateTaskDueDate(id, value, day) })
+          : React.createElement('span', { style: { color: C.rd, fontSize: 10 } }, 'Past Due · ' + inputFmt(item.dueDate)),
         React.createElement(
           'span',
           { style: { color: C.mu, fontSize: 10 } },
-          deferredTo ? 'Deferred to ' + inputFmt(deferredTo) : 'On ' + inputFmt(day)
+          item.isMainTask ? 'Main task' : deferredTo ? 'Deferred to ' + inputFmt(deferredTo) : 'On ' + inputFmt(day)
         )
       )
     );
@@ -17136,6 +17240,7 @@ function CollectTab({
                         { style: { fontFamily: MO, fontSize: 12, color: C.mu, flex: 1, minWidth: 100 } },
                         item.text
                       ),
+                      React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
                       React.createElement(TaskDueDate, {
                         task: item,
                         onUpdate: onUpdateTaskDueDate,
@@ -17205,6 +17310,7 @@ function CollectTab({
                       item: item,
                       onToggle: toggle,
                       onUpdateTaskDueDate,
+                      onUpdateTaskWebUrl,
                       completionDateControl: renderCompletionDate(item, ds),
                     });
                   })
@@ -62525,10 +62631,8 @@ function deletePlannerMainTask(state, groupId) {
   return next;
 }
 
-/** Changes the deadline for a task and its linked copies, regardless of which date is open. */
-function setPlannerTaskDueDate(state, date, id, value) {
-  if (value !== '' && !isPlannerDate(value)) return state;
-  const deadline = value || null;
+/** Updates one task field on the original and any linked carryover or deferred copies. */
+function setLinkedPlannerTaskField(state, date, id, field, value) {
   const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
   const related = linkedPlannerTaskKeys(plannerTaskLinkIndex(lists), date, id);
   let next = state;
@@ -62536,15 +62640,28 @@ function setPlannerTaskDueDate(state, date, id, value) {
     const day = key.slice(6);
     let changed = false;
     const updated = tasks.map((task) => {
-      if (!task || (task.dueDate ?? null) === deadline || !related.has(plannerTaskKey(day, task.id))) return task;
+      if (!task || (task[field] ?? null) === value || !related.has(plannerTaskKey(day, task.id))) return task;
       changed = true;
-      return { ...task, dueDate: deadline };
+      return { ...task, [field]: value };
     });
     if (!changed) continue;
     if (next === state) next = { ...state };
     next[key] = updated;
   }
   return next;
+}
+
+/** Saves a deadline without changing the task's planned date or any group member. */
+function setPlannerTaskDueDate(state, date, id, value) {
+  if (value !== '' && !isPlannerDate(value)) return state;
+  return setLinkedPlannerTaskField(state, date, id, 'dueDate', value || null);
+}
+
+/** Stores the normalized web address, or clears the link when the editor is emptied. */
+function setPlannerTaskWebUrl(state, date, id, value) {
+  const address = plannerTaskWebUrl(value);
+  if (value !== '' && !address) return state;
+  return setLinkedPlannerTaskField(state, date, id, 'webUrl', address);
 }
 
 /** Resolves a schedule block to its task, including blocks scheduled on a different date. */
@@ -65639,7 +65756,8 @@ function DailyPlanner({ onClearSampleSession }) {
                   deferred: deferred,
                   onUpdateTasks: (v) => upd('tasks', v),
                   onRenameTask: (id, title) => updateTaskText(id, ds, title),
-                  onUpdateTaskDueDate: (id, value) => setSd((p) => setPlannerTaskDueDate(p, ds, id, value)),
+                  onUpdateTaskDueDate: (id, value, day = ds) => setSd((p) => setPlannerTaskDueDate(p, day, id, value)),
+                  onUpdateTaskWebUrl: (id, value, day = ds) => setSd((p) => setPlannerTaskWebUrl(p, day, id, value)),
                   onUpdateDone: (v) => upd('done', v),
                   onUpdateDismissed: (v) => upd('dismissed', v),
                   onUpdateDeferred: (v) => upd('deferred', v),
