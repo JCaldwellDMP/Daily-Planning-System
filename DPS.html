@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-wct7QucoZEZEeSAgqDlRLz89OdgxTNwtT91V3FVmz/4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-C+TzEJf4GE2TtB1jKmUqWcdGslpdtfd1k6vOGY5cm5w='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2356,8 +2356,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.19.0';
+const DPS_VERSION = 'v34.19.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.19.1',
+    d: '2026-12-16',
+    items: [
+      'Select reusable teams and individual attendees when editing a stand-up or meeting.',
+      'Show recent and upcoming meetings directly and collapse older meetings by week.',
+    ],
+  },
   {
     v: '34.19.0',
     d: '2026-12-16',
@@ -24792,7 +24800,7 @@ function MeetingsTab({
   const [editingHeader, setEditingHeader] = useState(false);
   const [headerType, setHeaderType] = useState('');
   const [headerWhen, setHeaderWhen] = useState('');
-  const [headerAttendees, setHeaderAttendees] = useState([]);
+  const [headerAttendees, setHeaderAttendees] = useState(EMPTY_ATTENDEE_SELECTION);
   const [addingTopic, setAddingTopic] = useState(false);
   const [topicInp, setTopicInp] = useState('');
   const [notesVal, setNotesVal] = useState('');
@@ -24922,7 +24930,7 @@ function MeetingsTab({
     updateMeeting(selected.id, {
       type: isStandupType(headerType) ? STANDUP_TYPE : headerType.trim() || 'Meeting',
       timestamp: when.toISOString(),
-      attendees: headerAttendees,
+      attendees: resolveMeetingAttendees(headerAttendees, meetingTeams, meetingRoster),
       ...(selected.routineId ? { routineDetailsEdited: true } : {}),
     });
     if (!isStandupType(headerType) && headerType.trim() && !meetingTypes.includes(headerType.trim()))
@@ -24941,6 +24949,68 @@ function MeetingsTab({
     } catch (e) {
       return iso;
     }
+  };
+  // Keep the newest five Mon–Fri days and all upcoming meetings in the main list.
+  const cutoff = new Date(localISO() + 'T12:00:00');
+  for (let days = 5; ; cutoff.setDate(cutoff.getDate() - 1)) {
+    if (cutoff.getDay() >= 1 && cutoff.getDay() <= 5 && --days === 0) break;
+  }
+  const firstRecentDay = localISO(cutoff);
+  const recent = [];
+  const weeks = new Map();
+  for (const meeting of sorted) {
+    const date = new Date(meeting.timestamp);
+    if (!Number.isFinite(date.getTime()) || localISO(date) >= firstRecentDay) {
+      recent.push(meeting);
+      continue;
+    }
+    date.setDate(date.getDate() - (date.getDay() + 6) % 7);
+    const week = localISO(date);
+    if (!weeks.has(week)) weeks.set(week, []);
+    weeks.get(week).push(meeting);
+  }
+  const renderMeeting = (m) => {
+      var topics = m.topics || [];
+      var openItems = topics.reduce((n, t) => n + (t.actionItems || []).filter((a) => !a.done).length, 0);
+      return /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          key: m.id,
+          onClick: () => openMeeting(m),
+          style: {
+            padding: '8px 10px',
+            marginBottom: 6,
+            borderRadius: 6,
+            cursor: 'pointer',
+            border: `1px solid ${selectedId === m.id ? C.yl : C.bo}`,
+            background: selectedId === m.id ? C.yl + '15' : C.ca,
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 12, fontWeight: 'bold', color: C.tx } },
+            m.title || (isStandupType(m.type) ? null : m.type),
+            isStandupType(m.type) && React.createElement('span', { style: { marginLeft: m.title ? 6 : 0 } },
+              React.createElement(StandupBadge))
+          ),
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+            fmtWhen(m.timestamp)
+          )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
+          topics.length,
+          ' topic',
+          topics.length !== 1 ? 's' : '',
+          openItems > 0 ? ` · ${openItems} open action item${openItems !== 1 ? 's' : ''}` : ''
+        )
+      );
   };
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -25119,49 +25189,15 @@ function MeetingsTab({
           { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
           'No meetings logged yet.'
         ),
-      sorted.map((m) => {
-        var topics = m.topics || [];
-        var openItems = topics.reduce((n, t) => n + (t.actionItems || []).filter((a) => !a.done).length, 0);
-        return /*#__PURE__*/ React.createElement(
-          'div',
-          {
-            key: m.id,
-            onClick: () => openMeeting(m),
-            style: {
-              padding: '8px 10px',
-              marginBottom: 6,
-              borderRadius: 6,
-              cursor: 'pointer',
-              border: `1px solid ${selectedId === m.id ? C.yl : C.bo}`,
-              background: selectedId === m.id ? C.yl + '15' : C.ca,
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-            /*#__PURE__*/ React.createElement(
-              'span',
-              { style: { fontFamily: MO, fontSize: 12, fontWeight: 'bold', color: C.tx } },
-              m.title || (isStandupType(m.type) ? null : m.type),
-              isStandupType(m.type) && React.createElement('span', { style: { marginLeft: m.title ? 6 : 0 } },
-                React.createElement(StandupBadge))
-            ),
-            /*#__PURE__*/ React.createElement(
-              'span',
-              { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
-              fmtWhen(m.timestamp)
-            )
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
-            topics.length,
-            ' topic',
-            topics.length !== 1 ? 's' : '',
-            openItems > 0 ? ` · ${openItems} open action item${openItems !== 1 ? 's' : ''}` : ''
-          )
-        );
-      })
+      recent.map(renderMeeting),
+      [...weeks].map(([week, records]) => React.createElement('details', {
+        key: week, style: { marginBottom: 6, border: `1px solid ${C.bo}`, borderRadius: 6, padding: '6px 10px' },
+      },
+        React.createElement('summary', {
+          style: { cursor: 'pointer', color: C.tx, fontFamily: MO, fontSize: 11, padding: '3px 0' },
+        }, 'Week of ' + fmtShortDate(week) + ' (' + records.length + ')'),
+        React.createElement('div', { style: { marginTop: 6 } }, records.map(renderMeeting))
+      ))
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -25261,14 +25297,10 @@ function MeetingsTab({
                       colorScheme: 'dark',
                     },
                   }),
-                  /*#__PURE__*/ React.createElement(
-                    'div',
-                    { style: { marginBottom: 8 } },
-                    /*#__PURE__*/ React.createElement(AttendeeTagInput, {
-                      names: headerAttendees,
-                      onChange: setHeaderAttendees,
-                    })
-                  ),
+                  React.createElement(MeetingAttendeePicker, {
+                    teams: meetingTeams, roster: meetingRoster, selection: headerAttendees,
+                    onChange: setHeaderAttendees,
+                  }),
                   /*#__PURE__*/ React.createElement(
                     'div',
                     { style: { display: 'flex', gap: 6 } },
@@ -25320,7 +25352,7 @@ function MeetingsTab({
                     onClick: () => {
                       setHeaderType(selected.type);
                       setHeaderWhen(toLocalDT(selected.timestamp));
-                      setHeaderAttendees(normAttendees(selected.attendees));
+                      setHeaderAttendees({ ...EMPTY_ATTENDEE_SELECTION, individuals: normAttendees(selected.attendees) });
                       setEditingHeader(true);
                     },
                     style: {
