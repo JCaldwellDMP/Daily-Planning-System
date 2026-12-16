@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-rNUAPVvJs/38izFVUGcJ1rkFoeUPQwkt1tA3mZSPqF0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-J3Zk0gsscbC0jYJijVSWhZT9SBgT/3kopg7MNu2bcGg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -21,7 +21,10 @@
     .dps-daily-layout { container: daily-planning / inline-size; }
     .dps-layout-disclosure, .dps-layout-disclosure-panel, .dps-capture-heading { display: contents; }
     .dps-layout-trigger, .dps-auto-labels-toggle, .dps-auto-agenda-toggle, .dps-auto-schedule-toggle { display: none; }
-    .dps-daily-layout .dps-daily-nav { flex-wrap: wrap !important; }
+    .dps-nav-wide { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+    .dps-nav-wide > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+    .dps-nav-wide .dps-nav-right { justify-content: flex-end; }
+    .dps-nav-compact { display: none; }
     .dps-snapshot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .dps-todo-labels[data-wide-open="false"], .dps-todo-agenda[data-wide-open="false"],
     .dps-schedule-tasks[data-wide-open="false"] { display: none; }
@@ -59,18 +62,13 @@
       .dps-capture-heading > div { margin-bottom: 0 !important; }
     }
 
-    @container daily-planning (width < 1100px) {
-      .dps-planner-header .dps-heading-row { flex-wrap: nowrap !important; }
-      .dps-planner-header .dps-header-date { flex: 1 1 240px !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] { flex: 2 1 480px !important; min-width: 0; }
-      .dps-planner-header [aria-label="Today's countdowns"] > div { padding-inline: 8px !important; }
-      .dps-daily-content { padding: 16px 12px !important; }
+    @container daily-planning (width < 1300px) {
       .dps-daily-nav { position: relative; }
+      .dps-nav-wide { display: none; }
+      .dps-nav-compact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
       .dps-daily-nav .dps-layout-disclosure { display: block; }
       .dps-daily-nav .dps-layout-trigger { display: inline-block; }
-      .dps-daily-nav .dps-layout-disclosure-panel,
-      .dps-todo-divider, .dps-wide-agenda-toggle, .dps-wide-schedule-toggle,
-      .dps-todo-agenda[data-auto-open="false"], .dps-schedule-tasks[data-auto-open="false"] { display: none !important; }
+      .dps-daily-nav .dps-layout-disclosure-panel { display: none; }
       .dps-daily-nav .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
         display: flex !important; flex-wrap: wrap; gap: 6px;
         position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 12px; z-index: 20;
@@ -78,6 +76,16 @@
         padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
         box-shadow: 0 8px 20px #0007;
       }
+    }
+
+    @container daily-planning (width < 1100px) {
+      .dps-planner-header .dps-heading-row { flex-wrap: nowrap !important; }
+      .dps-planner-header .dps-header-date { flex: 1 1 240px !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] { flex: 2 1 480px !important; min-width: 0; }
+      .dps-planner-header [aria-label="Today's countdowns"] > div { padding-inline: 8px !important; }
+      .dps-daily-content { padding: 16px 12px !important; }
+      .dps-todo-divider, .dps-wide-agenda-toggle, .dps-wide-schedule-toggle,
+      .dps-todo-agenda[data-auto-open="false"], .dps-schedule-tasks[data-auto-open="false"] { display: none !important; }
       .dps-auto-agenda-toggle, .dps-auto-schedule-toggle { display: inline-block; }
       .dps-todo-agenda[data-auto-open="true"], .dps-schedule-tasks[data-auto-open="true"] {
         display: block; order: -1; width: 100% !important; min-width: 0 !important; max-height: min(40dvh, 240px); overflow-y: auto;
@@ -2350,8 +2358,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.21.0';
+const DPS_VERSION = 'v34.21.1';
 const DPS_CHANGELOG = [
+  {
+    v: '34.21.1',
+    d: '2026-12-16',
+    items: [
+      'Use Save next to Settings to back up the data folder and download the planner export in one click.',
+      'Open Personal and Department projects from one Projects view. On the wide row, keep Projects and Standup & Meetings after Schedule, center Training and Department, and align Stats to the right.',
+    ],
+  },
   {
     v: '34.21.0',
     d: '2026-12-16',
@@ -3934,9 +3950,9 @@ const FEATURE_DEFS =
     },
     { key: 'routines', label: 'Routines', desc: 'Show routine and tour management in To-Do' },
     { key: 'wrapup', label: 'Wrap Up pill', desc: 'Wrap Up workflow tab pill' },
-    { key: 'projects', label: 'Personal Projects', desc: 'Show the Personal Projects tab' },
+    { key: 'projects', label: 'Personal projects', desc: 'Show personal projects in Projects' },
     { key: 'meetings', label: 'Standup & Meetings', desc: 'Show the Standup & Meetings tab' },
-    { key: 'deptProjects', label: 'Dept. Projects pill', desc: 'Department Projects tab pill' },
+    { key: 'deptProjects', label: 'Department projects', desc: 'Show department projects in Projects' },
     { key: 'deptCoverage', label: 'Dept Coverage box', desc: 'Coverage alert panel on the Schedule tab' },
   ];
 /** loadFeatures — merge saved dps-features overrides over all-ON defaults. Visibility only. */
@@ -22911,7 +22927,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
         /*#__PURE__*/ React.createElement(
           'span',
           { style: { fontSize: 11, color: C.te, letterSpacing: 2 } },
-          'PERSONAL PROJECTS'
+          'PROJECTS'
         ),
         /*#__PURE__*/ React.createElement(
           'button',
@@ -63784,8 +63800,10 @@ function DailyPlanner({ onClearSampleSession }) {
   const [todoJump, setTodoJump] = useState(null);
   const [tab, setTab] = useState(onClearSampleSession ? 'schedule' : 'collect');
   const [projectToOpen, setProjectToOpen] = useState(null);
+  const [lastProjectView, setLastProjectView] = useState('projects');
   useEffect(() => {
     if (tab === 'projects' && projectToOpen != null) setProjectToOpen(null);
+    if (tab === 'projects' || tab === 'dept-projects') setLastProjectView(tab);
   }, [tab, projectToOpen]);
   const [sd, setSd] = useState(() => initDay(TODAY));
   const sdRef = useRef(sd);
@@ -63828,6 +63846,8 @@ function DailyPlanner({ onClearSampleSession }) {
     }
   });
   const scheduleHeaderRef = useRef(null);
+  const [quickSavePending, setQuickSavePending] = useState(false);
+  const [quickSaveStatus, setQuickSaveStatus] = useState('');
   const [trainingDepartmentView, setTrainingDepartmentView] = useState('training');
   const [departmentView, setDepartmentView] = useState('roster');
   const [editBlockSlot, setEditBlockSlot] = useState(null);
@@ -63845,7 +63865,9 @@ function DailyPlanner({ onClearSampleSession }) {
         saveFeatures(n);
         return n;
       });
-      if (!val && key === tab && (key === 'projects' || key === 'meetings')) setTab('collect');
+      if (!val && key === 'projects' && tab === 'projects') setTab(features.deptProjects ? 'dept-projects' : 'snapshot');
+      if (!val && key === 'deptProjects' && tab === 'dept-projects') setTab(features.projects ? 'projects' : 'snapshot');
+      if (!val && key === 'meetings' && tab === 'meetings') setTab('collect');
       if (!val && key === 'observationLog') setShowObsLog(false);
     };
   const [tours, setTours] = useState(() => loadTours());
@@ -65190,12 +65212,38 @@ function DailyPlanner({ onClearSampleSession }) {
     });
   };
 
+  const exportPlannerDay = () =>
+    downloadBlob(new Blob([exportJson], { type: 'application/json' }), `dps-planner-session-${ds}.json`);
+  const backupToDataFolder = () => FolderIO.writeBackup('manual', exportJson);
+  const quickSave = async () => {
+    if (quickSavePending) return;
+    setQuickSavePending(true);
+    setQuickSaveStatus('Saving…');
+    // Start the download while the browser still has the click's user activation.
+    let downloadResult = 'Planner download started.';
+    try {
+      exportPlannerDay();
+    } catch (error) {
+      downloadResult = 'Planner export failed. ' + folderErrText(error);
+    }
+    let backupResult = 'Backup saved to the data folder.';
+    try {
+      if (onClearSampleSession) backupResult = 'Sample data stays out of folder backups.';
+      else await backupToDataFolder();
+    } catch (error) {
+      backupResult = 'Backup failed. ' + folderErrText(error);
+    } finally {
+      setQuickSaveStatus(backupResult + ' ' + downloadResult);
+      setQuickSavePending(false);
+    }
+  };
+
   /**
    * Connects Settings’ Back Up Now action to the manual folder backup and reports the resulting
    * filename or error.
    */
   const exportFullBackup = () => {
-    FolderIO.writeBackup('manual')
+    backupToDataFolder()
       .then(function (name) {
         alert('Backup saved to the data folder:\n' + name + '\n\n(The last 30 days of backups are kept.)');
       })
@@ -65242,18 +65290,20 @@ function DailyPlanner({ onClearSampleSession }) {
     training: { label: 'Training', icon: '👥', color: C.pu },
     department: { label: 'Department', icon: '🏢', color: C.bl },
     wrapup: { label: 'Wrap Up', icon: '🎁', step: null },
-    projects: { label: 'Personal Projects', icon: '🗂', step: null, color: C.te },
+    projects: { label: 'Projects', icon: '🗂', step: null, color: C.te },
     meetings: { label: 'Standup & Meetings', icon: '🗒', step: null, color: C.yl },
-    'dept-projects': { label: 'Dept. Projects', icon: '🏢', step: null, color: C.bl },
     notes: { label: 'Notes', icon: '📝', step: null, color: C.bl },
     stats: { label: 'Stats', icon: '📊', step: null, color: C.pu },
   };
-  const secondaryPlanningTabs = ['wrapup', 'projects', 'meetings', 'dept-projects', 'notes', 'stats']
-    .filter((target) => features[target === 'dept-projects' ? 'deptProjects' : target]);
+  const inProjects = tab === 'projects' || tab === 'dept-projects';
+  const projectDestination = features.deptProjects && (!features.projects || lastProjectView === 'dept-projects')
+    ? 'dept-projects' : 'projects';
+  const secondaryPlanningTabs = ['wrapup', 'projects', 'meetings', 'notes', 'stats']
+    .filter((target) => features[target] || (target === 'projects' && features.deptProjects));
   const renderPlanningTab = (target) => {
     const info = tabInfo[target];
     const area = target === 'training' || target === 'department' ? target : 'schedule';
-    const active = appMode === area && (area !== 'schedule' || tab === target);
+    const active = appMode === area && (area !== 'schedule' || tab === target || (target === 'projects' && inProjects));
     const color = info.color || C.or;
     return React.createElement('button', {
       key: target, type: 'button', 'aria-current': active ? 'page' : undefined,
@@ -65262,7 +65312,7 @@ function DailyPlanner({ onClearSampleSession }) {
         setAppMode(area);
         if (area === 'schedule') {
           if (target === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
-          setTab(target);
+          setTab(target === 'projects' ? projectDestination : target);
         }
       },
       style: {
@@ -65897,6 +65947,15 @@ function DailyPlanner({ onClearSampleSession }) {
             '\uD83D\uDCDD ',
             compactHeader ? 'LOG' : 'LOG OBSERVATION'
           ),
+          React.createElement('button', {
+            type: 'button', onClick: quickSave, disabled: quickSavePending,
+            'aria-label': 'Save backup and export planner day',
+            title: 'Save backup and export planner day',
+            style: {
+              ...snapshotButtonStyle, width: 34, minHeight: 32, padding: 0, fontSize: 16,
+              color: C.gr, borderColor: C.gr + '66', opacity: quickSavePending ? 0.6 : 1,
+            },
+          }, React.createElement('span', { 'aria-hidden': true }, '💾')),
           /*#__PURE__*/ React.createElement(
             'button',
             {
@@ -65922,15 +65981,31 @@ function DailyPlanner({ onClearSampleSession }) {
         )
       )
     ),
+    React.createElement('div', {
+      role: 'status', style: {
+        padding: quickSaveStatus ? '5px 12px' : 0,
+        fontFamily: MO, fontSize: 11, color: C.tx, textAlign: 'right',
+      },
+    }, quickSaveStatus),
     React.createElement('nav', {
       className: 'dps-daily-nav', 'aria-label': 'DPS views',
       style: { background: C.su, borderBottom: '1px solid ' + C.bo,
-        padding: '6px 12px', display: 'flex', gap: 4, alignItems: 'center' },
+        padding: '6px 12px' },
     },
-      ['snapshot', 'todo', 'schedule', 'training', 'department'].map(renderPlanningTab),
-      secondaryPlanningTabs.length > 0 && React.createElement(DailyLayoutDisclosure, {
-        label: 'More', closeOnAction: true,
-      }, secondaryPlanningTabs.map(renderPlanningTab))
+      React.createElement('div', { className: 'dps-nav-wide' },
+        React.createElement('div', null,
+          ['snapshot', 'todo', 'schedule', ...secondaryPlanningTabs.filter((target) =>
+            target === 'projects' || target === 'meetings')].map(renderPlanningTab)),
+        React.createElement('div', null, ['training', 'department'].map(renderPlanningTab)),
+        React.createElement('div', { className: 'dps-nav-right' },
+          secondaryPlanningTabs.filter((target) => target !== 'projects' && target !== 'meetings').map(renderPlanningTab))
+      ),
+      React.createElement('div', { className: 'dps-nav-compact' },
+        ['snapshot', 'todo', 'schedule', 'training', 'department'].map(renderPlanningTab),
+        secondaryPlanningTabs.length > 0 && React.createElement(DailyLayoutDisclosure, {
+          label: 'More', closeOnAction: true,
+        }, secondaryPlanningTabs.map(renderPlanningTab))
+      )
     ),
     appMode === 'training'
       ? /*#__PURE__*/ React.createElement(TrainingMode, {
@@ -66136,6 +66211,18 @@ function DailyPlanner({ onClearSampleSession }) {
                   isMobile: isMobile,
                   timerDefs: timerDefs,
                 }),
+              inProjects && features.projects && features.deptProjects &&
+                React.createElement('div', {
+                  role: 'group', 'aria-label': 'Project views',
+                  style: { display: 'flex', gap: 6, marginBottom: 12 },
+                }, [['projects', 'Personal'], ['dept-projects', 'Department']].map(([target, label]) =>
+                  React.createElement('button', {
+                    key: target, type: 'button', 'aria-pressed': tab === target, onClick: () => setTab(target),
+                    style: {
+                      ...snapshotButtonStyle,
+                      ...(tab === target && { color: C.te, borderColor: C.te + '80', background: C.te + '18' }),
+                    },
+                  }, label))),
               tab === 'projects' &&
                 features.projects &&
                 /*#__PURE__*/ React.createElement(ProjectsTab, {
@@ -66159,7 +66246,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   setSd: setSd,
                   isCompact: isCompact,
                 }),
-              tab === 'dept-projects' &&
+              tab === 'dept-projects' && features.deptProjects &&
                 /*#__PURE__*/ React.createElement(DeptProjectsIndexTab, {
                   allBuckets: deptProjects,
                   setAllBuckets: setDeptProjects,
@@ -66249,15 +66336,7 @@ function DailyPlanner({ onClearSampleSession }) {
         onClearSampleSession: onClearSampleSession,
         onDedup: dedupeAllDays,
         onStripUndone: stripUndoneByRange,
-        onExportSession: () => {
-          const b = new Blob([exportJson], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(b);
-          a.download = `dps-planner-session-${ds}.json`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-        },
+        onExportSession: exportPlannerDay,
         onRestoreSession: () => setShowRest(true),
         onExportFullBackup: exportFullBackup,
         onOpenFullRestore: function () {
