@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-J3Zk0gsscbC0jYJijVSWhZT9SBgT/3kopg7MNu2bcGg='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-RLuFxLtCQiZXu3kCWS0Hs3vo372ln+XIpEoFg1/vbQc='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2358,8 +2358,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.21.1';
+const DPS_VERSION = 'v34.21.2';
 const DPS_CHANGELOG = [
+  {
+    v: '34.21.2',
+    d: '2026-12-17',
+    items: ['Keep Completion Trend hover dates aligned with the chart when the DPS text size changes.'],
+  },
   {
     v: '34.21.1',
     d: '2026-12-16',
@@ -20598,7 +20603,7 @@ function statsTimerSeries(summaries, defs, today) {
  * @param {string} today - Current local date, independent of the work day being viewed.
  * @param {boolean} isMobile - Mobile layout mode flag.
  */
-function StatsTab({ sums, idx, today, isMobile, timerDefs = [] }) {
+function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] }) {
   const [range, setRange] = useState('7');
   const [soloTimer, setSoloTimer] = useState(null);
   const [customFrom, setCustomFrom] = useState('');
@@ -20976,29 +20981,35 @@ function StatsTab({ sums, idx, today, isMobile, timerDefs = [] }) {
         'div',
         { style: { background: C.ca, border: '1px solid ' + C.bo, borderRadius: 8, padding: 16 } },
         /*#__PURE__*/ React.createElement(SHead, { title: 'COMPLETION TREND' }),
+        // This chart's bundled pointer math uses viewport pixels. Size the chart explicitly
+        // at the chosen text scale so the plot and the pointer share the same coordinates.
+        React.createElement('div', { style: { zoom: 1 / fontScale } },
         /*#__PURE__*/ React.createElement(
           ResponsiveContainer,
-          { width: '100%', height: 180 },
+          { width: '100%', height: Math.round(180 * fontScale) },
           /*#__PURE__*/ React.createElement(
             LineChart,
-            { data: dayData, margin: { top: 4, right: 8, left: 0, bottom: 0 } },
+            { data: dayData, margin: { top: 4 * fontScale, right: 8 * fontScale, left: 0, bottom: 0 } },
             /*#__PURE__*/ React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: C.bo }),
             /*#__PURE__*/ React.createElement(XAxis, {
               dataKey: 'label',
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
+              tick: { fontFamily: MO, fontSize: 9 * fontScale, fill: C.mu },
+              padding: { left: 16 * fontScale, right: 16 * fontScale },
               interval: 'preserveStartEnd',
             }),
             /*#__PURE__*/ React.createElement(YAxis, {
               domain: [0, 100],
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
+              tick: { fontFamily: MO, fontSize: 9 * fontScale, fill: C.mu },
               tickFormatter: function (v) {
                 return v + '%';
               },
-              width: 32,
+              width: Math.round(32 * fontScale),
             }),
             /*#__PURE__*/ React.createElement(
               Tooltip,
               _extends({}, ttCfg, {
+                wrapperStyle: { pointerEvents: 'none' },
+                contentStyle: { ...ttCfg.contentStyle, fontSize: 11 * fontScale },
                 formatter: function (v) {
                   return [v + '%', 'Completion'];
                 },
@@ -21008,12 +21019,12 @@ function StatsTab({ sums, idx, today, isMobile, timerDefs = [] }) {
               type: 'monotone',
               dataKey: 'pct',
               stroke: C.or,
-              strokeWidth: 2,
+              strokeWidth: 2 * fontScale,
               dot: false,
-              activeDot: { r: 4, fill: C.or },
+              activeDot: { r: 4 * fontScale, fill: C.or },
             })
           )
-        )
+        ))
       ),
       /*#__PURE__*/ React.createElement(
         'div',
@@ -66208,6 +66219,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   sums: sums,
                   idx: idx,
                   today: TODAY,
+                  fontScale: fontScale,
                   isMobile: isMobile,
                   timerDefs: timerDefs,
                 }),
