@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-gdEelRfaDXGQtkJTfAISzK0gN6gVJsL28TU4hZcJzM0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-ZJ8yNptL0w1kDlQNaNMO7Ps8HHZ5q42IjY2Q3UlV1tk='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2358,8 +2358,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.21.3';
+const DPS_VERSION = 'v34.21.4';
 const DPS_CHANGELOG = [
+  {
+    v: '34.21.4',
+    d: '2026-12-17',
+    items: ['Add a Restore to this day action for a stuck grouped subtask on its deferred date. Preserve task details and completion history.'],
+  },
   {
     v: '34.21.3',
     d: '2026-12-17',
@@ -16363,6 +16368,7 @@ function CollectTab({
   onEditMainTask,
   onDeleteMainTask,
   onDeferMainTask,
+  onRestoreDeferredSubtask,
   onEditCompletedDate,
   onOpenTaskDay,
   done = [],
@@ -16922,7 +16928,11 @@ function CollectTab({
             delete next[item.id];
             onUpdateDeferred(next);
           },
-        }, 'Un-defer')
+        }, 'Un-defer'),
+        !batch && moved && !completed && date === ds && React.createElement('button', {
+          type: 'button', style: snapshotButtonStyle, 'aria-label': 'Restore ' + item.text + ' to this day',
+          onClick: () => onRestoreDeferredSubtask(group.id, item.subtaskId),
+        }, 'Restore to this day')
       );
     };
     return React.createElement(
@@ -62905,6 +62915,43 @@ function deferPlannerTaskGroup(state, date, groupId, targetDate, today) {
   return next;
 }
 
+/** Restores an explicitly selected stuck grouped member without reopening completed work. */
+function restoreDeferredPlannerSubtask(state, date, groupId, subtaskId, today) {
+  if (!isPlannerDate(date) || !groupId || !subtaskId) return state;
+  const group = plannerTaskGroupsForDate(state, date, today).find(({ id }) => id === groupId);
+  const member = group?.members.find(({ item }) => item.subtaskId === subtaskId);
+  if (!member || member.completed || member.deferredTo !== date) return state;
+  const { day, item } = member;
+  const sourceKey = 'tasks-' + day;
+  const destinationKey = 'tasks-' + date;
+  const destination = state[destinationKey] || [];
+  const deferredHere = state['deferred-' + date] || {};
+  // An active copy already exists; never create a second one.
+  if (destination.some((task) => task.subtaskId === subtaskId &&
+      !task.subtaskMovedTo && !Object.hasOwn(deferredHere, task.id))) return state;
+
+  const { subtaskMovedTo, ...restored } = item;
+  const next = { ...state };
+  if (day === date) {
+    // Keep the original task ID and any same-day references.
+    next[sourceKey] = state[sourceKey].map((task) => task === item ? restored : task);
+  } else {
+    // Keep the source day historical and use the normal dated-copy identity.
+    next[sourceKey] = state[sourceKey].map((task) =>
+      task === item ? { ...task, subtaskMovedTo: date } : task);
+    next[destinationKey] = [...destination, {
+      ...restored, id: nid(), deferSrcId: String(item.id), deferSrcDate: day, carried: true, source: 'brain',
+    }];
+  }
+  const deferredKey = 'deferred-' + day;
+  if (Object.hasOwn(state[deferredKey] || {}, item.id)) {
+    const deferred = { ...state[deferredKey] };
+    delete deferred[item.id];
+    next[deferredKey] = deferred;
+  }
+  return next;
+}
+
 /** Uses the original planner day for completions saved before editable dates. */
 function plannerCompletedDate(item, day) {
   return isPlannerDate(item.completedOn) ? item.completedOn : day;
@@ -66229,6 +66276,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   onEditMainTask: (id, day, title, priority) => setSd((p) => editPlannerMainTask(p, day, id, title, priority)),
                   onDeleteMainTask: (groupId) => setSd((p) => deletePlannerMainTask(p, groupId)),
                   onDeferMainTask: (groupId, target) => setSd((p) => deferPlannerTaskGroup(p, ds, groupId, target, TODAY)),
+                  onRestoreDeferredSubtask: (groupId, subtaskId) => setSd((p) => restoreDeferredPlannerSubtask(p, ds, groupId, subtaskId, TODAY)),
                   onEditCompletedDate: (day, id, value) => setSd((p) => setPlannerCompletedDate(p, day, id, value, TODAY)),
                   onOpenTaskDay: (date) => handleDateInput(inputFmt(date)),
                   done: done,
