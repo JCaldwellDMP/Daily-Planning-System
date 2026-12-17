@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-RLuFxLtCQiZXu3kCWS0Hs3vo372ln+XIpEoFg1/vbQc='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-gdEelRfaDXGQtkJTfAISzK0gN6gVJsL28TU4hZcJzM0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2358,8 +2358,17 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.21.2';
+const DPS_VERSION = 'v34.21.3';
 const DPS_CHANGELOG = [
+  {
+    v: '34.21.3',
+    d: '2026-12-17',
+    items: [
+      'Keep hover tooltips aligned at larger text sizes on the remaining Stats charts.',
+      'Keep Save and Clear All in the Block Editor header and move Custom and Defaults above the task list.',
+      'Copy project milestones, steps, and tasks into a new or existing project, with optional dates and completion status.',
+    ],
+  },
   {
     v: '34.21.2',
     d: '2026-12-17',
@@ -17943,7 +17952,9 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          padding: '12px 14px',
+          flexWrap: 'wrap',
+          gap: 10,
+          padding: '10px 14px',
           borderBottom: '1px solid ' + C.bo,
           flexShrink: 0,
         },
@@ -17953,21 +17964,65 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
         { style: { fontFamily: MO, fontSize: 11, color: C.or, letterSpacing: 2 } },
         'BLOCK EDITOR'
       ),
-      /*#__PURE__*/ React.createElement(
-        'button',
-        {
-          onClick: onClose,
-          'aria-label': 'Close block editor',
-          style: {
-            background: 'none',
-            border: 'none',
-            color: C.mu,
-            cursor: 'pointer',
-            fontSize: 14,
-            padding: '0 2px',
+      React.createElement(
+        'div',
+        { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 } },
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            disabled: !canSave,
+            onClick: (e) => {
+              flash(e);
+              save();
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 12,
+              padding: '7px 12px',
+              background: canSave ? C.or : C.bo,
+              color: canSave ? '#000' : C.mu,
+              border: 'none',
+              borderRadius: 6,
+              cursor: canSave ? 'pointer' : 'default',
+              fontWeight: 'bold',
+            },
           },
-        },
-        '\u2715'
+          'Save'
+        ),
+        slotArr(timeBlocks[startSlot]).length > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: clearAll,
+              style: {
+                fontFamily: MO,
+                fontSize: 11,
+                padding: '7px 10px',
+                background: 'transparent',
+                color: C.rd,
+                border: '1px solid ' + C.rd + '44',
+                borderRadius: 6,
+                cursor: 'pointer',
+              },
+            },
+            'Clear All'
+          ),
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            onClick: onClose,
+            'aria-label': 'Close block editor',
+            style: {
+              background: 'none',
+              border: 'none',
+              color: C.mu,
+              cursor: 'pointer',
+              fontSize: 14,
+              padding: '0 2px',
+            },
+          },
+          '\u2715'
+        )
       )
     ),
     /*#__PURE__*/ React.createElement(
@@ -18019,6 +18074,129 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
           )
         )
       ),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { marginBottom: 12 } },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 4 } },
+          'CUSTOM'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { display: 'flex', gap: 6 } },
+          /*#__PURE__*/ React.createElement('input', {
+            value: custom,
+            onChange: (e) => {
+              setCustom(e.target.value);
+              setSelTaskId(null);
+            },
+            onKeyDown: (e) => e.key === 'Enter' && addItem(),
+            placeholder: 'Type custom and press Enter or +',
+            style: {
+              flex: 1,
+              minWidth: 0,
+              fontFamily: MO,
+              fontSize: 12,
+              color: C.tx,
+              background: C.ca,
+              border: '1px solid ' + C.bo,
+              borderRadius: 6,
+              padding: '7px 8px',
+              outline: 'none',
+            },
+          }),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => addItem(),
+              disabled: !custom.trim(),
+              style: {
+                fontFamily: MO,
+                fontSize: 13,
+                padding: '7px 10px',
+                background: custom.trim() ? C.or : C.mu,
+                color: '#fff',
+                border: 'none',
+                borderRadius: 6,
+                cursor: custom.trim() ? 'pointer' : 'default',
+                fontWeight: 'bold',
+                flexShrink: 0,
+              },
+            },
+            '+'
+          )
+        )
+      ),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { marginBottom: 12 } },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 6,
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2 } },
+            'DEFAULTS'
+          ),
+          onSaveDefaults &&
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: function () {
+                  setShowDefaultsEditor(true);
+                },
+                style: {
+                  fontFamily: MO,
+                  fontSize: 9,
+                  padding: '1px 5px',
+                  borderRadius: 3,
+                  border: '1px solid ' + C.bo,
+                  background: C.ca,
+                  color: C.mu,
+                  cursor: 'pointer',
+                  lineHeight: 1,
+                },
+              },
+              '\u270E'
+            )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { display: 'flex', flexWrap: 'wrap', gap: 4 } },
+          (blockDefaults || DEFAULTS).map((d) =>
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                key: d,
+                onClick: () => pickDefault(d),
+                className: flashId === 'default-' + d ? 'dps-flash' : '',
+                style: tagStyle(!selTaskId && custom === d),
+              },
+              d
+            )
+          )
+        )
+      ),
+      showDefaultsEditor &&
+        onSaveDefaults &&
+        /*#__PURE__*/ React.createElement(BlockDefaultsEditorModal, {
+          current: blockDefaults || DEFAULTS,
+          onSave: function (arr) {
+            onSaveDefaults(arr);
+            setShowDefaultsEditor(false);
+          },
+          onClose: function () {
+            setShowDefaultsEditor(false);
+          },
+        }),
       items.length > 0 &&
         /*#__PURE__*/ React.createElement(
           'div',
@@ -18147,174 +18325,6 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
               );
             })
           )
-        ),
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { marginBottom: 12 } },
-        /*#__PURE__*/ React.createElement(
-          'div',
-          {
-            style: {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 6,
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2 } },
-            'DEFAULTS'
-          ),
-          onSaveDefaults &&
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: function () {
-                  setShowDefaultsEditor(true);
-                },
-                style: {
-                  fontFamily: MO,
-                  fontSize: 9,
-                  padding: '1px 5px',
-                  borderRadius: 3,
-                  border: '1px solid ' + C.bo,
-                  background: C.ca,
-                  color: C.mu,
-                  cursor: 'pointer',
-                  lineHeight: 1,
-                },
-              },
-              '\u270E'
-            )
-        ),
-        /*#__PURE__*/ React.createElement(
-          'div',
-          { style: { display: 'flex', flexWrap: 'wrap', gap: 4 } },
-          (blockDefaults || DEFAULTS).map((d) =>
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                key: d,
-                onClick: () => pickDefault(d),
-                className: flashId === 'default-' + d ? 'dps-flash' : '',
-                style: tagStyle(!selTaskId && custom === d),
-              },
-              d
-            )
-          )
-        )
-      ),
-      showDefaultsEditor &&
-        onSaveDefaults &&
-        /*#__PURE__*/ React.createElement(BlockDefaultsEditorModal, {
-          current: blockDefaults || DEFAULTS,
-          onSave: function (arr) {
-            onSaveDefaults(arr);
-            setShowDefaultsEditor(false);
-          },
-          onClose: function () {
-            setShowDefaultsEditor(false);
-          },
-        }),
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { marginBottom: 12 } },
-        /*#__PURE__*/ React.createElement(
-          'div',
-          { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 4 } },
-          'CUSTOM'
-        ),
-        /*#__PURE__*/ React.createElement(
-          'div',
-          { style: { display: 'flex', gap: 6 } },
-          /*#__PURE__*/ React.createElement('input', {
-            value: custom,
-            onChange: (e) => {
-              setCustom(e.target.value);
-              setSelTaskId(null);
-            },
-            onKeyDown: (e) => e.key === 'Enter' && addItem(),
-            placeholder: 'Type custom and press Enter or +',
-            style: {
-              flex: 1,
-              fontFamily: MO,
-              fontSize: 12,
-              color: C.tx,
-              background: C.ca,
-              border: '1px solid ' + C.bo,
-              borderRadius: 6,
-              padding: '7px 8px',
-              outline: 'none',
-            },
-          }),
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => addItem(),
-              disabled: !custom.trim(),
-              style: {
-                fontFamily: MO,
-                fontSize: 13,
-                padding: '7px 10px',
-                background: custom.trim() ? C.or : C.mu,
-                color: '#fff',
-                border: 'none',
-                borderRadius: 6,
-                cursor: custom.trim() ? 'pointer' : 'default',
-                fontWeight: 'bold',
-                flexShrink: 0,
-              },
-            },
-            '+'
-          )
-        )
-      )
-    ),
-    /*#__PURE__*/ React.createElement(
-      'div',
-      { style: { display: 'flex', flexWrap: 'wrap', gap: 6, flexShrink: 0, padding: '10px 14px',
-        borderTop: '1px solid ' + C.bo } },
-      /*#__PURE__*/ React.createElement(
-        'button',
-        {
-          disabled: !canSave,
-          onClick: (e) => {
-            flash(e);
-            save();
-          },
-          style: {
-            flex: 1,
-            fontFamily: MO,
-            fontSize: 12,
-            padding: '9px 0',
-            background: C.or,
-            color: '#000',
-            border: 'none',
-            borderRadius: 6,
-            cursor: 'pointer',
-            fontWeight: 'bold',
-          },
-        },
-        'Save'
-      ),
-      slotArr(timeBlocks[startSlot]).length > 0 &&
-        /*#__PURE__*/ React.createElement(
-          'button',
-          {
-            onClick: clearAll,
-            style: {
-              fontFamily: MO,
-              fontSize: 11,
-              padding: '9px 10px',
-              background: '#2a1515',
-              color: C.rd,
-              border: '1px solid ' + C.rd + '44',
-              borderRadius: 6,
-              cursor: 'pointer',
-            },
-          },
-          'Clear All'
         )
     )
   ), document.body);
@@ -20725,8 +20735,15 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
     .map(([tag, count]) => ({ tag, count }));
+  const tick = { fontFamily: MO, fontSize: 9 * fontScale, fill: C.mu };
+  const chartMargin = (right = 8, left = 0) => ({ top: 4 * fontScale, right: right * fontScale, left: left * fontScale, bottom: 0 });
+  // Recharts compares browser pointer coordinates with unzoomed chart dimensions.
+  // Cancel the parent zoom and size each chart in the same pixels as the pointer.
+  const chartArea = (height, chart) => React.createElement('div', { style: { zoom: 1 / fontScale } },
+    React.createElement(ResponsiveContainer, { width: '100%', height: Math.round(height * fontScale) }, chart));
   const ttCfg = {
-    contentStyle: { background: C.su, border: '1px solid ' + C.bo, fontFamily: MO, fontSize: 11 },
+    wrapperStyle: { pointerEvents: 'none' },
+    contentStyle: { background: C.su, border: '1px solid ' + C.bo, fontFamily: MO, fontSize: 11 * fontScale },
     labelStyle: { color: C.tx },
     itemStyle: { color: C.tx },
   };
@@ -20981,25 +20998,20 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
         'div',
         { style: { background: C.ca, border: '1px solid ' + C.bo, borderRadius: 8, padding: 16 } },
         /*#__PURE__*/ React.createElement(SHead, { title: 'COMPLETION TREND' }),
-        // This chart's bundled pointer math uses viewport pixels. Size the chart explicitly
-        // at the chosen text scale so the plot and the pointer share the same coordinates.
-        React.createElement('div', { style: { zoom: 1 / fontScale } },
-        /*#__PURE__*/ React.createElement(
-          ResponsiveContainer,
-          { width: '100%', height: Math.round(180 * fontScale) },
+        chartArea(180,
           /*#__PURE__*/ React.createElement(
             LineChart,
-            { data: dayData, margin: { top: 4 * fontScale, right: 8 * fontScale, left: 0, bottom: 0 } },
+            { data: dayData, margin: chartMargin() },
             /*#__PURE__*/ React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: C.bo }),
             /*#__PURE__*/ React.createElement(XAxis, {
               dataKey: 'label',
-              tick: { fontFamily: MO, fontSize: 9 * fontScale, fill: C.mu },
+              tick,
               padding: { left: 16 * fontScale, right: 16 * fontScale },
               interval: 'preserveStartEnd',
             }),
             /*#__PURE__*/ React.createElement(YAxis, {
               domain: [0, 100],
-              tick: { fontFamily: MO, fontSize: 9 * fontScale, fill: C.mu },
+              tick,
               tickFormatter: function (v) {
                 return v + '%';
               },
@@ -21008,8 +21020,6 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
             /*#__PURE__*/ React.createElement(
               Tooltip,
               _extends({}, ttCfg, {
-                wrapperStyle: { pointerEvents: 'none' },
-                contentStyle: { ...ttCfg.contentStyle, fontSize: 11 * fontScale },
                 formatter: function (v) {
                   return [v + '%', 'Completion'];
                 },
@@ -21023,31 +21033,28 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
               dot: false,
               activeDot: { r: 4 * fontScale, fill: C.or },
             })
-          )
-        ))
+          ))
       ),
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { background: C.ca, border: '1px solid ' + C.bo, borderRadius: 8, padding: 16 } },
         /*#__PURE__*/ React.createElement(SHead, { title: 'BY DAY OF WEEK' }),
-        /*#__PURE__*/ React.createElement(
-          ResponsiveContainer,
-          { width: '100%', height: 180 },
+        chartArea(180,
           /*#__PURE__*/ React.createElement(
             BarChart,
-            { data: dowData, margin: { top: 4, right: 8, left: 0, bottom: 0 } },
+            { data: dowData, margin: chartMargin() },
             /*#__PURE__*/ React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: C.bo }),
             /*#__PURE__*/ React.createElement(XAxis, {
               dataKey: 'dow',
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
+              tick,
             }),
             /*#__PURE__*/ React.createElement(YAxis, {
               domain: [0, 100],
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
+              tick,
               tickFormatter: function (v) {
                 return v + '%';
               },
-              width: 32,
+              width: Math.round(32 * fontScale),
             }),
             /*#__PURE__*/ React.createElement(
               Tooltip,
@@ -21059,7 +21066,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
             ),
             /*#__PURE__*/ React.createElement(
               Bar,
-              { dataKey: 'avg', radius: [3, 3, 0, 0] },
+              { dataKey: 'avg', radius: [3 * fontScale, 3 * fontScale, 0, 0] },
               dowData.map(function (d, i) {
                 return /*#__PURE__*/ React.createElement(Cell, {
                   key: i,
@@ -21067,8 +21074,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
                 });
               })
             )
-          )
-        )
+          ))
       )
     ),
     /*#__PURE__*/ React.createElement(
@@ -21108,21 +21114,19 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
               );
             })
         ),
-        /*#__PURE__*/ React.createElement(
-          ResponsiveContainer,
-          { width: '100%', height: 180 },
+        chartArea(180,
           /*#__PURE__*/ React.createElement(
             BarChart,
-            { data: dayData, margin: { top: 4, right: 8, left: 0, bottom: 0 } },
+            { data: dayData, margin: chartMargin() },
             /*#__PURE__*/ React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: C.bo }),
             /*#__PURE__*/ React.createElement(XAxis, {
               dataKey: 'label',
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
+              tick,
               interval: 'preserveStartEnd',
             }),
             /*#__PURE__*/ React.createElement(YAxis, {
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
-              width: 32,
+              tick,
+              width: Math.round(32 * fontScale),
             }),
             /*#__PURE__*/ React.createElement(
               Tooltip,
@@ -21135,34 +21139,31 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
             timerSeries.filter(({ key }) => !visibleSoloTimer || visibleSoloTimer === key)
               .map(({ key, color, label }) => React.createElement(Bar, {
                 key, dataKey: key, stackId: 'a', fill: color, name: label,
-                ...(key === 'away' && { radius: [3, 3, 0, 0] }),
+                ...(key === 'away' && { radius: [3 * fontScale, 3 * fontScale, 0, 0] }),
               }))
-          )
-        )
+          ))
       ),
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { background: C.ca, border: '1px solid ' + C.bo, borderRadius: 8, padding: 16 } },
         /*#__PURE__*/ React.createElement(SHead, { title: 'PRIORITY BREAKDOWN' }),
-        /*#__PURE__*/ React.createElement(
-          ResponsiveContainer,
-          { width: '100%', height: 180 },
+        chartArea(180,
           /*#__PURE__*/ React.createElement(
             BarChart,
-            { data: priData, layout: 'vertical', margin: { top: 4, right: 8, left: 10, bottom: 0 } },
+            { data: priData, layout: 'vertical', margin: chartMargin(8, 10) },
             /*#__PURE__*/ React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: C.bo }),
             /*#__PURE__*/ React.createElement(XAxis, {
               type: 'number',
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
+              tick,
             }),
             /*#__PURE__*/ React.createElement(YAxis, {
               dataKey: 'name',
               type: 'category',
-              tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
-              width: 48,
+              tick,
+              width: Math.round(48 * fontScale),
             }),
             /*#__PURE__*/ React.createElement(Tooltip, ttCfg),
-            /*#__PURE__*/ React.createElement(Legend, { wrapperStyle: { fontFamily: MO, fontSize: 10 } }),
+            /*#__PURE__*/ React.createElement(Legend, { wrapperStyle: { fontFamily: MO, fontSize: 10 * fontScale } }),
             /*#__PURE__*/ React.createElement(
               Bar,
               { dataKey: 'completed', stackId: 'a', name: 'Completed' },
@@ -21173,10 +21174,9 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
               stackId: 'a',
               fill: C.bo,
               name: 'Left Undone',
-              radius: [0, 3, 3, 0],
+              radius: [0, 3 * fontScale, 3 * fontScale, 0],
             })
-          )
-        )
+          ))
       )
     ),
     /*#__PURE__*/ React.createElement(
@@ -21187,30 +21187,27 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
           'div',
           { style: { background: C.ca, border: '1px solid ' + C.bo, borderRadius: 8, padding: 16 } },
           /*#__PURE__*/ React.createElement(SHead, { title: 'TOP TASK LABELS' }),
-          /*#__PURE__*/ React.createElement(
-            ResponsiveContainer,
-            { width: '100%', height: 200 },
+          chartArea(200,
             /*#__PURE__*/ React.createElement(
               BarChart,
-              { data: tagData, layout: 'vertical', margin: { top: 4, right: 16, left: 8, bottom: 0 } },
+              { data: tagData, layout: 'vertical', margin: chartMargin(16, 8) },
               /*#__PURE__*/ React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: C.bo }),
               /*#__PURE__*/ React.createElement(XAxis, {
                 type: 'number',
-                tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
+                tick,
               }),
               /*#__PURE__*/ React.createElement(YAxis, {
                 dataKey: 'tag',
                 type: 'category',
-                tick: { fontFamily: MO, fontSize: 9, fill: C.mu },
-                width: 110,
+                tick,
+                width: Math.round(110 * fontScale),
               }),
               /*#__PURE__*/ React.createElement(
                 Tooltip,
                 _extends({}, ttCfg, { formatter: (v) => [v, 'Tasks'] })
               ),
-              /*#__PURE__*/ React.createElement(Bar, { dataKey: 'count', fill: C.or, radius: [0, 3, 3, 0] })
-            )
-          )
+              /*#__PURE__*/ React.createElement(Bar, { dataKey: 'count', fill: C.or, radius: [0, 3 * fontScale, 3 * fontScale, 0] })
+            ))
         ),
       /*#__PURE__*/ React.createElement(
         'div',
@@ -22733,6 +22730,99 @@ function GroupSentProjectSteps({ state, setSd, project, onClose }) {
       }, 'Group steps'))));
 }
 
+// Copy only project content. Planner links and history belong to the original IDs.
+function copyProjectItems(items, selectedIds, keepDates, keepProgress) {
+  const copyContent = (item) => ({
+    id: nid(),
+    done: keepProgress && Boolean(item.done || (item.type === 'milestone' && item.status === 'done')),
+    ...(typeof item.notes === 'string' && { notes: item.notes }),
+    ...(typeof item.webUrl === 'string' && { webUrl: item.webUrl }),
+    ...(keepDates && isPlannerDate(item.dueDate) && { dueDate: item.dueDate }),
+    ...(keepDates && isPlannerDate(item.plannedDate) && { plannedDate: item.plannedDate }),
+  });
+  return items.filter((item) => selectedIds.has(item.id)).map((item) => {
+    const content = copyContent(item);
+    if (item.type === 'task') return { ...content, type: 'task', text: item.text };
+    return {
+      ...content,
+      type: 'milestone',
+      title: item.title,
+      status: content.done ? 'done' : keepProgress && item.status === 'in-progress' ? 'in-progress' : 'not-started',
+      steps: (item.steps || []).filter(isRecord).map((step) => ({ ...copyContent(step), text: step.text })),
+    };
+  });
+}
+
+function CopyToProject({ project, projects, onCopy, onClose }) {
+  const h = React.createElement;
+  const items = (project.items || []).filter((item) => item?.type === 'milestone' || item?.type === 'task');
+  const destinations = projects.filter((candidate) => candidate.id !== project.id);
+  const [selectedIds, setSelectedIds] = useState(() => new Set(items.map((item) => item.id)));
+  const [destination, setDestination] = useState('');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState(project.description || '');
+  const [keepDates, setKeepDates] = useState(false);
+  const [keepProgress, setKeepProgress] = useState(false);
+  const existing = destinations.find((candidate) => String(candidate.id) === destination);
+  const creating = destination === '';
+  const canCopy = selectedIds.size > 0 && (creating ? title.trim().length > 0 : Boolean(existing));
+  const allSelected = items.every((item) => selectedIds.has(item.id));
+  const field = { font: 'inherit', color: C.tx, colorScheme: 'dark', background: C.bg,
+    border: '1px solid ' + C.bo, borderRadius: 5, padding: '7px 9px', width: '100%', boxSizing: 'border-box' };
+  const label = { display: 'grid', gap: 5 };
+  return h(Modal, { onClose, width: 540 },
+    h('form', {
+      'aria-label': 'Copy to Project',
+      style: { padding: 20, display: 'grid', gap: 12, fontFamily: MO, fontSize: 12 },
+      onSubmit: (event) => {
+        event.preventDefault();
+        if (!canCopy) return;
+        const target = existing || {
+          id: nid(), title: title.trim(), description: description.trim(),
+          status: 'active', created: new Date().toISOString(), items: [],
+        };
+        onCopy(target, creating, selectedIds, keepDates, keepProgress);
+      },
+    },
+    h('strong', { style: { fontSize: 15 } }, 'Copy to Project'),
+    h('div', { style: { color: C.mu, overflowWrap: 'anywhere' } }, 'From ', project.title),
+    h('label', { style: label }, 'Destination',
+      h('select', { style: field, value: destination, onChange: (event) => setDestination(event.target.value) },
+        h('option', { value: '' }, 'New Project'),
+        destinations.map((candidate) => h('option', { key: candidate.id, value: String(candidate.id) }, candidate.title)))),
+    creating && h('label', { style: label }, 'New project name',
+      h('input', { autoFocus: true, required: true, style: field, value: title, onChange: (event) => setTitle(event.target.value) })),
+    creating && h('label', { style: label }, 'Project description',
+      h('textarea', { rows: 2, style: field, value: description, onChange: (event) => setDescription(event.target.value) })),
+    h('fieldset', { style: { minWidth: 0, margin: 0, padding: 10, border: '1px solid ' + C.bo, borderRadius: 5 } },
+      h('legend', null, 'Milestones and tasks'),
+      h('label', null, h('input', { type: 'checkbox', checked: allSelected, onChange: (event) =>
+        setSelectedIds(new Set(event.target.checked ? items.map((item) => item.id) : [])) }), ' Select all'),
+      h('div', { style: { display: 'grid', gap: 5, marginTop: 8, maxHeight: '25vh', overflowY: 'auto' } },
+        items.map((item) => h('label', { key: item.id, style: { display: 'flex', alignItems: 'flex-start', gap: 6, overflowWrap: 'anywhere' } },
+          h('input', { type: 'checkbox', checked: selectedIds.has(item.id), onChange: (event) => {
+            const checked = event.target.checked;
+            setSelectedIds((current) => {
+              const next = new Set(current);
+              if (checked) next.add(item.id);
+              else next.delete(item.id);
+              return next;
+            });
+          } }),
+          h('span', null, item.type === 'milestone' ? item.title : item.text,
+            item.type === 'milestone' && h('small', { style: { marginLeft: 6, color: C.mu } },
+              (item.steps || []).length + ' steps')))))),
+    h('label', null, h('input', { type: 'checkbox', checked: keepDates,
+      onChange: (event) => setKeepDates(event.target.checked) }), ' Keep planned dates and deadlines'),
+    h('label', null, h('input', { type: 'checkbox', checked: keepProgress,
+      onChange: (event) => setKeepProgress(event.target.checked) }), ' Keep completion status'),
+    h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' } },
+      h(Btn, { type: 'button', onClick: onClose }, 'Cancel'),
+      h('button', { type: 'submit', disabled: !canCopy,
+        style: { ...field, width: 'auto', color: canCopy ? C.te : C.mu, cursor: canCopy ? 'pointer' : 'default' } },
+      creating ? 'Create Project and Copy' : 'Copy Selected Items'))));
+}
+
 /**
  * ProjectsTab — personal milestone project tracker tab.
  * Lists all projects with expandable milestones, step progress bars,
@@ -22759,6 +22849,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
   const [addDue, setAddDue] = useState('');
   const [sortBy, setSortBy] = useState('created');
   const [showGroupSent, setShowGroupSent] = useState(false);
+  const [showCopyProject, setShowCopyProject] = useState(false);
   const save = (next) => {
     setProjects(next);
   };
@@ -22831,6 +22922,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     setEditingId(null);
     setEditTitle('');
     setShowGroupSent(false);
+    setShowCopyProject(false);
   }, [selectedId]);
   const createProject = () => {
     if (!newTitle.trim()) return;
@@ -22848,6 +22940,18 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     setShowNew(false);
     setNewTitle('');
     setNewDesc('');
+  };
+  const copyToProject = (target, creating, selectedIds, keepDates, keepProgress) => {
+    const copies = copyProjectItems(selected.items || [], selectedIds, keepDates, keepProgress);
+    if (!copies.length) return;
+    setProjects((current) => creating
+      ? [...current, { ...target, items: copies }]
+      : current.map((project) => project.id === target.id
+        ? { ...project, items: [...(project.items || []), ...copies] }
+        : project));
+    if (filter !== 'all' && filter !== target.status) setFilter('all');
+    setSelectedId(target.id);
+    setShowCopyProject(false);
   };
   const deleteProject = (id) => {
     if (!window.confirm('Delete this project and all its content?')) return;
@@ -23608,12 +23712,19 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                     },
                     '\uFF0B Task'
                   ),
+                  selected.items?.length > 0 && React.createElement(Btn, {
+                    onClick: () => setShowCopyProject(true),
+                    style: { fontSize: 11, padding: '4px 10px' },
+                  }, 'Copy to Project'),
                   selected.items?.some((item) => item.type === 'milestone' && item.steps?.length > 0) &&
                     React.createElement(Btn, {
                       onClick: () => setShowGroupSent(true),
                       style: { fontSize: 11, padding: '4px 10px' },
                     }, 'Group previously sent steps')
                 ),
+            showCopyProject && React.createElement(CopyToProject, {
+              project: selected, projects, onCopy: copyToProject, onClose: () => setShowCopyProject(false),
+            }),
             showGroupSent && React.createElement(GroupSentProjectSteps, {
               state, setSd, project: selected, onClose: () => setShowGroupSent(false),
             }),
