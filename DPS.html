@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-OMokWBgRKfhr9o32zFB051v34GSPnXKunDxkZfXs/Gw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-TV8nyd2bdY8KlmWCR1OLMvUVyoCmM8gont6hKcm3LLQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -63,19 +63,8 @@
     }
 
     @container daily-planning (width < 1300px) {
-      .dps-daily-nav { position: relative; }
       .dps-nav-wide { display: none; }
       .dps-nav-compact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-      .dps-daily-nav .dps-layout-disclosure { display: block; }
-      .dps-daily-nav .dps-layout-trigger { display: inline-block; }
-      .dps-daily-nav .dps-layout-disclosure-panel { display: none; }
-      .dps-daily-nav .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
-        display: flex !important; flex-wrap: wrap; gap: 6px;
-        position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 12px; z-index: 20;
-        width: max-content; max-width: min(380px, calc(100% - 24px));
-        padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
-        box-shadow: 0 8px 20px #0007;
-      }
     }
 
     @container daily-planning (width < 1100px) {
@@ -2358,20 +2347,20 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.22.0';
+const DPS_VERSION = 'v34.23.0';
 const DPS_CHANGELOG = [
   {
-    v: '34.22.0',
+    v: '34.23.0',
     d: '2026-12-18',
     items: [
-      'Pin open To-Do tasks independently of priority, keeping prioritized pinned tasks first.',
-      'Open Snapshot on a fresh load and use matching navigation label sizing.',
-      'Copy a main task and its subtasks as a formatted plain-text list.',
-      'Edit Date Created on projects, milestones, and standalone project tasks.',
-      'Set project and milestone priorities, archive projects, and restore them without losing their work or links.',
-      'Double the next meeting countdown size when five minutes or less remain.',
-      'Group qualifying Snapshot priorities under their master tasks and include active pinned tasks.',
-      'Close Today\'s Digest automatically after a successful clipboard copy.'
+      'Show only the next scheduled stand-up draft; remove untouched drafts after three days and retain meeting history when a recurring routine is deleted.',
+      'Show all enabled views directly in the navigation and wrap tabs on narrower screens.',
+      'Use distinct Active, On Hold, Complete, and Archived project colors; keep purple reserved for training.',
+      'Keep pinned projects above unpinned projects while preserving the selected project sort.',
+      'Rename Make Sub-task to Move as a Sub-task.',
+      'Keep Add Step open for rapid entry and close it when focus moves away.',
+      'Copy the complete To-Do list, including grouped tasks, subtasks, and notes.',
+      'Keep the enlarged meeting countdown only before a meeting starts; return to normal size once it begins.'
     ],
   },
   {
@@ -15322,6 +15311,10 @@ function TodoPinControl({ task, onToggle }) {
 /** One bullet per member, with nested notes and preserved line breaks. */
 function formatMainTaskClipboard(parent, members) {
   const lines = [parent.text];
+  if (typeof parent.notes === 'string' && parent.notes.trim()) {
+    const notes = parent.notes.replace(/\r\n?/g, '\n').split('\n');
+    lines.push('  - Notes: ' + notes[0], ...notes.slice(1).map((line) => '    ' + line));
+  }
   for (const item of members) {
     const fields = [Object.hasOwn(priOrder, item.priority) ? 'Priority: ' + item.priority : '',
       isPlannerDate(item.dueDate) ? 'Due: ' + inputFmt(item.dueDate) : ''].filter(Boolean);
@@ -15671,8 +15664,8 @@ function CollectTaskRow({
               },
             },
             (item.subtaskId
-              ? [['move', 'Make Sub-task'], ['detach', 'Remove from Main Task']]
-              : [['move', 'Make Sub-task'], ['add', 'Add Sub-task']]
+              ? [['move', 'Move as a Sub-task'], ['detach', 'Remove from Main Task']]
+              : [['move', 'Move as a Sub-task'], ['add', 'Add Sub-task']]
             ).map(([action, label]) => React.createElement(
               'button',
               {
@@ -16498,6 +16491,8 @@ function CollectTab({
   const [batch, setBatch] = useState(null);
   const [subtaskEditor, setSubtaskEditor] = useState(null);
   const [showCarryReview, setShowCarryReview] = useState(false);
+  const [copyTodoStatus, setCopyTodoStatus] = useState('');
+  const [copyTodoManual, setCopyTodoManual] = useState(null);
   useEffect(() => {
     setBatch(null);
     setSubtaskEditor(null);
@@ -16705,6 +16700,46 @@ function CollectTab({
     const key = plannerTaskKey(day, item.id);
     return React.createElement('option', { key, value: key }, item.text);
   });
+  const copyTodoList = async () => {
+    const lines = ['To-Do — ' + fmtDate(ds), ''];
+    const appendItem = (item, indent, completed) => {
+      const fields = [
+        Object.hasOwn(priOrder, item.priority) ? 'Priority: ' + item.priority : '',
+        isPlannerDate(item.dueDate) ? 'Due: ' + inputFmt(item.dueDate) : '',
+      ].filter(Boolean);
+      const details = fields.length ? ' (' + fields.join('; ') + ')' : '';
+      lines.push(indent + (completed ? '[x] ' : '[ ] ') + item.text + details);
+      if (typeof item.notes === 'string' && item.notes.trim()) {
+        const notes = item.notes.replace(/\r\n?/g, '\n').split('\n');
+        lines.push(indent + '  Notes: ' + notes[0], ...notes.slice(1).map((line) => indent + '    ' + line));
+      }
+    };
+    const orderedGroups = [...taskGroups].sort((a, b) => compareTodoTasks(a.parent, b.parent));
+    for (const group of orderedGroups) {
+      appendItem(group.parent, '', group.total > 0 && group.completed === group.total);
+      const members = group.members.map((member) => ({
+        item: member.completed
+          ? member.completion?.item || member.item
+          : activeSubtasks.get(member.item.subtaskId) || member.item,
+        completed: member.completed,
+      })).sort((a, b) => compareTodoTasks(a.item, b.item));
+      for (const member of members) appendItem(member.item, '  - ', member.completed);
+      lines.push('');
+    }
+    for (const item of [...workItems].filter((task) =>
+      !task.isMainTask && !visibleGroupIds.has(task.taskGroupId)).sort(compareTodoTasks)) {
+      appendItem(item, '', doneSet.has(String(item.id)));
+    }
+    const content = lines.join('\n').trim();
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopyTodoStatus('Copied');
+      setCopyTodoManual(null);
+    } catch (error) {
+      setCopyTodoStatus('Select and copy the text below');
+      setCopyTodoManual(content);
+    }
+  };
   const isGrouping = batch?.action === 'group';
   const batchParent = isGrouping && parentOptions.find(({ day, item }) => plannerTaskKey(day, item.id) === batch.parent);
   const canSelectForBatch = (item, parent = batchParent) =>
@@ -17504,6 +17539,17 @@ function CollectTab({
                 )
             )
         ),
+        !batch && (workItems.length > 0 || taskGroups.length > 0) && React.createElement('button', {
+          type: 'button',
+          onClick: copyTodoList,
+          title: 'Copy all tasks, subtasks, and notes from this To-Do list',
+          style: { ...batchControlStyle, cursor: 'pointer' },
+        }, copyTodoStatus === 'Copied' ? '✓ Copied' : copyTodoStatus ? 'Copy failed — select below' : '📋 Copy All'),
+        copyTodoManual !== null && React.createElement('textarea', {
+          readOnly: true, value: copyTodoManual, rows: 7,
+          'aria-label': 'Copyable complete To-Do list', onFocus: (event) => event.target.select(),
+          style: { width: '100%', marginBottom: 8, background: C.bg, color: C.tx, fontFamily: MO },
+        }),
         batch &&
           React.createElement(
             'form',
@@ -22050,10 +22096,10 @@ function MilestoneRow({
     onUpdate({ steps: next });
   };
   const addStep = () => {
-    if (!stepInp.trim()) return;
-    onUpdate({ steps: [...steps, { id: nid(), text: stepInp.trim(), done: false, notes: '' }] });
+    const text = stepInp.trim();
+    if (!text) return;
+    onUpdate({ steps: [...steps, { id: nid(), text, done: false, notes: '' }] });
     setStepInp('');
-    setAddingStep(false);
   };
   const isDone = !!milestone.done;
   const effStatus = isDone ? 'done' : milestone.status || 'not-started';
@@ -22549,7 +22595,13 @@ function MilestoneRow({
         addingStep
           ? /*#__PURE__*/ React.createElement(
               'div',
-              { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 } },
+              { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 },
+                onBlur: (event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setAddingStep(false);
+                    setStepInp('');
+                  }
+                } },
               /*#__PURE__*/ React.createElement('input', {
                 autoFocus: true,
                 placeholder: 'Step text\u2026',
@@ -22635,7 +22687,10 @@ function MilestoneRow({
 // ── DailyPlanner ──────────────────────────────────────────────────────────────
 const STATUS_OPTS = ['active', 'on-hold', 'complete'];
 const STATUS_LABEL = { active: 'Active', 'on-hold': 'On Hold', complete: 'Complete' };
-const STATUS_COLOR = { active: C.gr, 'on-hold': C.yl, complete: C.mu };
+const STATUS_COLOR = { active: C.bl, 'on-hold': C.or, complete: C.gr };
+const ARCHIVED_PROJECT_COLOR = '#858da1';
+const projectStatusColor = (project) => project.archived === true
+  ? ARCHIVED_PROJECT_COLOR : STATUS_COLOR[project.status] || C.bo;
 
 /** Existing projects have an ISO creation timestamp; legacy items with no date remain unknown. */
 function projectCreatedDate(item) {
@@ -23130,6 +23185,8 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     return dates.length ? dates.sort()[0] : null;
   };
   const sorted = [...projects.filter((p) => projectMatchesFilter(p, filter))].sort((a, b) => {
+    const pinOrder = Number(b.pinned === true) - Number(a.pinned === true);
+    if (pinOrder) return pinOrder;
     if (sortBy === 'alpha') return a.title.localeCompare(b.title);
     if (sortBy === 'created') return projectCreatedDate(b).localeCompare(projectCreatedDate(a)) || (b.created || '').localeCompare(a.created || '');
     if (sortBy === 'due') {
@@ -23411,7 +23468,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 cursor: 'pointer',
                 border: `1px solid ${active ? C.te : C.bo}`,
                 background: active ? C.te + '11' : C.ca,
-                borderLeft: `3px solid ${active ? C.te : STATUS_COLOR[p.status] || C.bo}`,
+                borderLeft: `3px solid ${active ? C.te : projectStatusColor(p)}`,
                 transition: 'all .12s',
                 position: 'relative',
               },
@@ -23437,8 +23494,8 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 {
                   style: {
                     fontSize: 9,
-                    color: STATUS_COLOR[p.status],
-                    border: `1px solid ${STATUS_COLOR[p.status]}44`,
+                    color: projectStatusColor(p),
+                    border: `1px solid ${projectStatusColor(p)}44`,
                     padding: '1px 5px',
                     borderRadius: 3,
                   },
@@ -23484,6 +23541,31 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 )
               );
             })(),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                type: 'button',
+                onClick: (e) => {
+                  e.stopPropagation();
+                  updateProject(p.id, { pinned: p.pinned !== true });
+                },
+                'aria-label': (p.pinned ? 'Unpin ' : 'Pin ') + p.title,
+                title: p.pinned ? 'Unpin project' : 'Pin project',
+                style: {
+                  position: 'absolute',
+                  top: 5,
+                  right: 22,
+                  background: 'none',
+                  border: 'none',
+                  color: p.pinned ? C.bl : C.mu,
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  padding: '0 2px',
+                  opacity: p.pinned ? 1 : 0.55,
+                },
+              },
+              '📌'
+            ),
             /*#__PURE__*/ React.createElement(
               'button',
               {
@@ -62544,22 +62626,50 @@ function planStandupMeeting(routine, day, state, teams, roster) {
   };
 }
 
-/** Refreshes future routine details and creates today's records without replacing agendas or history. */
+/** Finds one next scheduled occurrence after today for a recurring stand-up. */
+function nextRoutineStandup(routine, state, teams, roster, today) {
+  const anchor = new Date(today + 'T12:00:00');
+  for (let offset = 1; offset <= 366; offset++) {
+    const day = new Date(anchor);
+    day.setDate(day.getDate() + offset);
+    const planned = planStandupMeeting(routine, localISO(day), state, teams, roster);
+    if (planned) return planned;
+  }
+  return null;
+}
+
+/** Refreshes future routine details, expires empty drafts after three days, and preserves meeting history. */
 function syncStandupMeetings(meetings, routines, state, teams, roster, today, now) {
   const routineById = new Map(routines.map((routine) => [routine.id, routine]));
+  const nextByRoutine = new Map(routines.map((routine) =>
+    [routine.id, nextRoutineStandup(routine, state, teams, roster, today)]));
+  const draftMaxAgeMs = 3 * 24 * 60 * 60 * 1000;
   let changed = false;
   const next = meetings.flatMap((meeting) => {
-    if (!meeting.routineId || meeting.cancelled || meeting.routineDate < today) return [meeting];
+    if (!meeting.routineId || meeting.cancelled) return [meeting];
+    const emptyDraft = !meeting.routineDetailsEdited && !meeting.notes?.trim() && !meeting.topics?.length;
+    const scheduledAt = Date.parse(meeting.timestamp);
+    if (emptyDraft && Number.isFinite(scheduledAt) && now - scheduledAt >= draftMaxAgeMs) {
+      changed = true;
+      return [];
+    }
+    if (meeting.routineDate < today) return [meeting];
+
     const routine = routineById.get(meeting.routineId);
     const planned = routine && planStandupMeeting(routine, meeting.routineDate, state, teams, roster);
-    if (!planned) {
-      if (meeting.routineDate === today && Date.parse(meeting.timestamp) <= now) return [meeting];
+    const nextOccurrence = nextByRoutine.get(meeting.routineId);
+    if (emptyDraft && nextOccurrence && meeting.routineDate > nextOccurrence.routineDate) {
       changed = true;
-      if (!meeting.routineDetailsEdited && !meeting.notes?.trim() && !meeting.topics?.length) return [];
+      return [];
+    }
+    if (!planned) {
+      if (meeting.routineDate === today && Number.isFinite(scheduledAt) && scheduledAt <= now) return [meeting];
+      changed = true;
+      if (emptyDraft) return [];
       const { routineId, routineDate, routineDetailsEdited, ...detached } = meeting;
       return [detached];
     }
-    if (meeting.routineDetailsEdited || Date.parse(meeting.timestamp) <= now) return [meeting];
+    if (meeting.routineDetailsEdited || scheduledAt <= now) return [meeting];
     if (meeting.timestamp === planned.timestamp && meeting.endTimestamp === planned.endTimestamp &&
       meeting.title === planned.title && JSON.stringify(meeting.attendees) === JSON.stringify(planned.attendees)) return [meeting];
     const { title, timestamp, endTimestamp, attendees } = planned;
@@ -62577,14 +62687,9 @@ function syncStandupMeetings(meetings, routines, state, teams, roster, today, no
   return changed ? next : meetings;
 }
 
-/** Keeps future stand-ups visible before their dated records are opened. */
+/** Shows only the next scheduled stand-up for each recurring routine. */
 function upcomingRoutineStandups(routines, state, teams, roster, today) {
-  const start = new Date(today + 'T12:00:00');
-  return Array.from({ length: 14 }, (_, offset) => {
-    const day = new Date(start);
-    day.setDate(day.getDate() + offset + 1);
-    return localISO(day);
-  }).flatMap((day) => routines.map((routine) => planStandupMeeting(routine, day, state, teams, roster)).filter(Boolean));
+  return routines.map((routine) => nextRoutineStandup(routine, state, teams, roster, today)).filter(Boolean);
 }
 
 /** Adds tasks and grid blocks by ID so a retry can reuse the same occurrence. */
@@ -65755,7 +65860,7 @@ function DailyPlanner({ onClearSampleSession }) {
     minWidth: isMobile ? 0 : 130,
   };
   const cdValSize = isMobile ? 18 : 22;
-  const meetingCountdownUrgent = isMeetingCountdownUrgent(apptDiff);
+  const meetingCountdownUrgent = Boolean(nextEvent && nextEvent.startMin > nowMin && isMeetingCountdownUrgent(apptDiff));
   const meetingNameStyle = { fontFamily: MO, fontSize: 9, color: C.tx, lineHeight: 1.3, wordBreak: 'break-word' };
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -66387,10 +66492,7 @@ function DailyPlanner({ onClearSampleSession }) {
           secondaryPlanningTabs.filter((target) => target !== 'projects' && target !== 'meetings').map(renderPlanningTab))
       ),
       React.createElement('div', { className: 'dps-nav-compact' },
-        ['snapshot', 'todo', 'schedule', 'training', 'department'].map(renderPlanningTab),
-        secondaryPlanningTabs.length > 0 && React.createElement(DailyLayoutDisclosure, {
-          label: 'More', closeOnAction: true,
-        }, secondaryPlanningTabs.map(renderPlanningTab))
+        ['snapshot', 'todo', 'schedule', 'training', 'department', ...secondaryPlanningTabs].map(renderPlanningTab)
       )
     ),
     appMode === 'training'
