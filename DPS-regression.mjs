@@ -24,7 +24,7 @@ export async function runDpsRegression(source, fixture = null) {
   const names = ['isRecord','isPlannerDate','isTaskId','checkSafeData','validatePlannerSession','validateStoredValue',
     'plannerTaskSources','plannerTaskLinkIndex','linkedPlannerTaskKeys','plannerIdentityKeys','plannerTaskIdentitySet','hasPlannerIdentity',
     'latestTaskDayBefore','unfinishedCarrySources','carryOpenPlannerTasks','resolveTaskDeferrals','repairMovedDeferrals',
-    'plannerTaskGroupsForDate','restoreDeferredPlannerSubtask','removeCompletedCarryovers','plannerTimerElapsed','adjustPlannerTimer','togglePlannerTimer'];
+    'plannerTaskGroupsForDate','restoreDeferredPlannerSubtask','removeCompletedCarryovers','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerRunningTimerDay','plannerTimerElapsed','adjustPlannerTimer','togglePlannerTimer'];
   const api = new Function(
     constBlock('const MAX_IMPORT_BYTES =', '/** Recognizes a non-array object') +
     constBlock('const localISO =', '/**\n * snapToWeekday') +
@@ -104,7 +104,7 @@ export async function runDpsRegression(source, fixture = null) {
     const n=api.removeCompletedCarryovers(s);
     equal(n['tasks-'+t].map(x=>x.id),['b']); equal(n['done-'+p],['a']);
   });
-  const def={id:'training',key:'train',logType:'Training'}, start=Date.UTC(2026,11,18,14,0);
+  const def={id:'training',key:'train',logType:'Training'}, start=+new Date(t+'T08:00:00');
   await test('Timer display advances without mutating persistent state; start/stop records duration', () => {
     const s=api.togglePlannerTimer({},t,def,start,'log').state, before=JSON.stringify(s);
     equal(api.plannerTimerElapsed(s,t,'train',start+10*60000),600000);
@@ -129,10 +129,12 @@ export async function runDpsRegression(source, fixture = null) {
     equal(api.plannerTimerElapsed(s,t,'train',start+2*60000),0);
   });
   await test('Legacy timer checkpoint and date navigation preserve elapsed value', () => {
-    const s={['trainRun-'+p]:true,['trainStart-'+p]:start,['trainMs-'+p]:8*60000};
-    equal(api.plannerTimerElapsed(s,p,'train',start+5*60000),8*60000);
-    equal(api.plannerTimerElapsed(s,t,'train',start+5*60000),0);
-    equal(api.plannerTimerElapsed(s,p,'train',start+10*60000),10*60000);
+    const pastStart=+new Date(p+'T08:00:00');
+    const s={['trainRun-'+p]:true,['trainStart-'+p]:pastStart,['trainMs-'+p]:8*60000};
+    equal(api.plannerTimerElapsed(s,p,'train',pastStart+5*60000),8*60000);
+    equal(api.plannerTimerElapsed(s,t,'train',pastStart+5*60000),0);
+    equal(api.plannerTimerElapsed(s,p,'train',pastStart+10*60000),10*60000);
+    equal(api.plannerTimerElapsed(s,p,'train',start),0);
   });
   await test('Custom timer uses same persisted checkpoint and logs under custom category', () => {
     const custom={id:'custom',key:'customKey',logType:'Reading'};
@@ -460,8 +462,8 @@ export async function runDpsRegression(source, fixture = null) {
   const planningNames=['plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
     'routineMatchesDate','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
-    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerRunningTimerDay','restorePlannerHistory','plannerDaySnapshot',
-    'plannerTasksForDate','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','compareTodoTasks','plannerTaskWebUrl'];
+    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','restorePlannerHistory','plannerDaySnapshot',
+    'plannerTasksForDate','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
     'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed}=api;'+
@@ -560,9 +562,49 @@ export async function runDpsRegression(source, fixture = null) {
     assert(next['tasks-'+t][1].subtaskId!==child.subtaskId);equal(next['tasks-'+p],s['tasks-'+p]);equal(next['done-'+p],['d']);
     assert(planning.restorePlannerHistory(next,summary,t,'copy')===next);
   });
-  await test('Running timer follows start date and ignores inactive or malformed timer keys',()=>{
-    const s={['focusRun-'+p]:true,['focusRun-'+t]:false,focusRun_bad:true};
-    equal(planning.plannerRunningTimerDay(s,'focus'),p);equal(planning.plannerRunningTimerDay(s,'other'),null);
+  await test('Only today’s valid timer follows date navigation; previous-day and malformed flags are ignored',()=>{
+    const ts=+new Date(t+'T09:00:00'),old=+new Date(p+'T09:00:00');
+    const s={['focusRun-'+p]:true,['focusStart-'+p]:old,['focusRun-'+t]:true,['focusStart-'+t]:ts,focusRun_bad:true};
+    equal(api.plannerRunningTimerDay(s,'focus',ts+1000),t);
+    equal(api.plannerRunningTimerDay({...s,['focusRun-'+t]:false},'focus',ts+1000),null);
+    equal(api.plannerRunningTimerDay(s,'other',ts+1000),null);
+  });
+  await test('Historical abandoned timers clear without creating logs, preserving valid logs and unaffected timers',()=>{
+    const oldDay='2026-06-19',old=+new Date(oldDay+'T14:00:00'),now=+new Date(t+'T14:00:00');
+    const logs=[{id:'kept',type:'Watching',duration:25}],todayLogs=[{id:'today',duration:5}],notes=[{text:'keep'}];
+    const s={['watchRun-'+oldDay]:true,['watchStart-'+oldDay]:old,['watchMs-'+oldDay]:9999999999,['timerLogs-'+oldDay]:logs,
+      ['notes-'+oldDay]:notes,['timerLogs-'+t]:todayLogs,['trainRun-'+t]:true,['trainStart-'+t]:now-60000,['trainAnchor-'+t]:now-60000};
+    equal(api.plannerTimerElapsed(s,oldDay,'watch',now),0);
+    const n=api.clearExpiredPlannerTimers(s,now);equal(n['watchRun-'+oldDay],false);equal(n['watchMs-'+oldDay],0);
+    equal(n['watchStart-'+oldDay],null);equal(n['watchAnchor-'+oldDay],null);
+    assert(n['timerLogs-'+oldDay]===logs&&n['timerLogs-'+t]===todayLogs&&n['notes-'+oldDay]===notes);
+    equal(api.plannerTimerElapsed(n,t,'train',now),60000);assert(api.clearExpiredPlannerTimers(n,now)===n);
+    assert(s['watchRun-'+oldDay]===true,'Original untouched');
+  });
+  await test('Midnight cutoff discards an unclosed session, never creates a phantom duration, starts fresh today',()=>{
+    const before=+new Date(p+'T23:58:00'),after=+new Date(t+'T00:01:00');
+    let s=api.togglePlannerTimer({},p,def,before,'late').state;
+    equal(api.plannerTimerElapsed(s,p,def.key,before+60000),60000);
+    equal(api.plannerTimerElapsed(s,p,def.key,after),0);
+    const stopped=api.togglePlannerTimer(s,p,def,after,'expired');equal(stopped.log,null);assert(!stopped.state['trainRun-'+p]);assert(!stopped.state['timerLogs-'+p]);
+    const fresh=api.togglePlannerTimer(s,t,def,after,'new');equal(fresh.log,null);assert(!fresh.state['trainRun-'+p]);assert(fresh.state['trainRun-'+t]);
+    equal(api.plannerTimerElapsed(fresh.state,t,def.key,after+60000),60000);
+    equal(api.togglePlannerTimer(fresh.state,t,def,after+60000,'today-log').log.duration,1);
+  });
+  await test('Expired custom timer, mismatched date checkpoints and future running flags cannot inflate times',()=>{
+    const now=+new Date(t+'T10:00:00'),old=+new Date(p+'T10:00:00');
+    const s={['customRun-'+p]:true,['customStart-'+p]:old,['watchRun-'+t]:true,['watchStart-'+t]:old,['watchAnchor-'+t]:now-60000,
+      ['awayRun-'+mon]:true,['awayStart-'+mon]:+new Date(mon+'T08:00:00'),['pullRun-'+t]:true,['pullStart-'+t]:null};
+    const n=api.clearExpiredPlannerTimers(s,now);
+    for(const field of ['customRun-'+p,'watchRun-'+t,'awayRun-'+mon,'pullRun-'+t])equal(n[field],false);
+    equal(api.plannerTimerElapsed(s,t,'watch',now),0);
+    const adjust=api.adjustPlannerTimer(s,t,'watch',1,now);
+    equal(adjust['watchMs-'+t],60000);assert(!adjust['watchRun-'+t]);
+  });
+  await test('Hydration, restored sessions and local-day transitions all invoke expiry cleanup',()=>{
+    assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })))'));
+    assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })))'));
+    assert(source.includes('setSd(current=>clearExpiredPlannerTimers(current));\n  },[storageReady,timerToday]);'));
   });
   await test('Linked project and meeting sends retain metadata and never duplicate destination or deferred target',()=>{
     const identity={projectId:'p1',projectItemId:'i1'},details={...original,webUrl:'https://example.com/'};
@@ -620,6 +662,25 @@ export async function runDpsRegression(source, fixture = null) {
     const newer={...child,text:'Updated child',notes:'Updated notes',subtaskMovedTo:undefined};
     const out=planning.buildTodoClipboard(t,'detailed',[clipboardGroups[0]],[],[],{},new Map([[child.subtaskId,newer]]));
     assert(out.includes('Updated child')&&out.includes('Updated notes')&&out.includes('Completed - 12/16/2026')&&!out.includes('Deferred to '));
+  });
+  await test('Per-master clipboard delegates to exactly the full-list formatting rules for that master only',()=>{
+    const group=clipboardGroups[0];
+    for(const format of ['detailed','simple','completed']){
+      const out=planning.formatMainTaskClipboard(t,format,group,new Map(),{});
+      let expected=planning.buildTodoClipboard(t,format,[group],[],[],{},new Map());
+      if(format==='detailed')expected=expected.replace('To-Do — '+t+'\n\n','');
+      equal(out,expected);
+      assert(!out.includes('Standalone complete')&&!out.includes('Only open'));
+    }
+    equal(planning.formatMainTaskClipboard(t,'completed',clipboardGroups[1],new Map(),{}),'');
+    equal(planning.formatMainTaskClipboard(t,'simple',clipboardGroups[2],new Map(),{}),'');
+    assert(planning.formatMainTaskClipboard(t,'detailed',group,new Map(),{}).includes('[Completed - 12/16/2026]'));
+  });
+  await test('Per-master Copy list UI supplies the same three formats and retains manual fallback',()=>{
+    const control=extract('MainTaskCopyControl');
+    for(const format of ["['detailed','Detailed']","['simple','Simple']","['completed','Completed']"])assert(control.includes(format));
+    assert(control.includes('formatMainTaskClipboard(date,format,group,activeSubtasks,deferred)'));
+    assert(control.includes('setManual(content)'));
   });
   return results;
 }
