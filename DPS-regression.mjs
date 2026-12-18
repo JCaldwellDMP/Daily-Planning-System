@@ -580,15 +580,46 @@ export async function runDpsRegression(source, fixture = null) {
     equal(s['tasks-'+t][1].priority,'High');equal(s['tasks-'+t][1].notes,'note');
     assert(planning.sendMilestoneStepsToDate(s,t,project,milestone,steps)===s);
   });
-  await test('To-Do copy scopes label deferred and completed dates and preserve nested notes',()=>{
-    const items=[original,task('later','Deferred work'),task('done','Complete')];
-    const groups=[{id:'G',parent,total:2,completed:1,members:[{item:child,day:p,deferredTo:mon,completed:false},{item:sibling,day:p,completed:true,completion:{day:p,item:sibling}}]}];
-    const all=planning.buildTodoClipboard(t,'all',groups,items,['done'],{later:mon},new Map());
-    assert(all.includes('Master')&&all.includes('  - [ ] Child')&&all.includes('Deferred to '+mon)&&all.includes('Completed on '+p)&&all.includes('Notes: retain'));
-    const open=planning.buildTodoClipboard(t,'open',groups,items,['done'],{later:mon},new Map());
-    assert(open.includes('Follow up')&&!open.includes('Deferred work')&&!open.includes('Complete')&&!open.includes('Master'));
-    const current=planning.buildTodoClipboard(t,'current',groups,items,['done'],{later:mon},new Map());
-    assert(current.includes('[x] Complete')&&!current.includes('Deferred work')&&!current.includes('Master'));
+  const clipboardItems=[
+    original,task('later','Deferred work'),task('done','Standalone complete',{completedOn:t,priority:'Low',notes:'done note'}),
+    task('archived','Archived task',{backlogArchived:true}),task('c','Child',{taskGroupId:'G',subtaskId:'C'}),sibling
+  ];
+  const clipboardGroups=[
+    {id:'G',parent,total:2,completed:1,members:[
+      {item:{...child,webUrl:'https://example.com/'},day:p,deferredTo:mon,completed:false},
+      {item:{...sibling,completedOn:pp},day:p,completed:true,completion:{day:p,item:{...sibling,completedOn:pp,priority:'High',notes:'historical note'}}}
+    ]},
+    {id:'OPEN',parent:task('g2','Only open'),total:1,completed:0,members:[{item:task('open2','Still open'),day:t,completed:false}]},
+    {id:'DONE',parent:task('g3','Only complete'),total:1,completed:1,members:[{item:task('done2','Finished child'),day:p,completed:true,completion:{day:p,item:task('done2','Finished child')}}]},
+    {id:'EMPTY',parent:task('g4','Empty heading'),total:0,completed:0,members:[]}
+  ];
+  const makeClipboard=format=>planning.buildTodoClipboard(t,format,clipboardGroups,clipboardItems,['done'],{later:mon},new Map());
+  await test('Detailed clipboard retains notes, priority, due date, links, hierarchy and explicit completion dates',()=>{
+    const out=makeClipboard('detailed');
+    assert(out.includes('Master\n  - [ ] Child')&&out.includes('Deferred to '+mon)&&out.includes('Notes: retain')&&out.includes('URL: https://example.com/'));
+    assert(out.includes('  - [x] Done [Completed - 12/16/2026]')&&out.includes('Notes: historical note')&&out.includes('Priority: High'));
+    assert(out.includes('[x] Standalone complete [Completed - 12/18/2026]'));
+    assert(out.indexOf('  - [ ] Child')<out.indexOf('  - [x] Done'));
+    assert(out.includes('Due: '+t));
+    equal(out.match(/Child/g).length,1,'No repeated grouped child');equal(out.match(/\[x\] Done/g).length,1,'No repeated grouped completion');
+  });
+  await test('Simple clipboard uses unfinished titles only, includes deferred tasks, drops completed groups and metadata',()=>{
+    const out=makeClipboard('simple');
+    assert(out.includes('Master\n  - Child')&&out.includes('Only open\n  - Still open')&&out.includes('Empty heading')&&out.includes('Follow up')&&out.includes('Deferred work'));
+    for(const forbidden of ['Only complete','Finished child','Standalone complete','\n  - Done','Archived task','Priority:','Due:','Notes:','https://','[Completed','[x]','[ ]','To-Do —'])assert(!out.includes(forbidden),forbidden);
+  });
+  await test('Completed clipboard contains only completed titles and their master headings',()=>{
+    const out=makeClipboard('completed');
+    equal(out,'Master\n  - Done\n\nOnly complete\n  - Finished child\n\nStandalone complete');
+  });
+  await test('Clipboard returns no content when simple or completed format has no matching tasks',()=>{
+    equal(planning.buildTodoClipboard(t,'completed',[clipboardGroups[1],clipboardGroups[3]],[],[],{},new Map()),'');
+    equal(planning.buildTodoClipboard(t,'simple',[clipboardGroups[2]],[],[],{},new Map()),'');
+  });
+  await test('Detailed group uses the latest active task details while retaining completed history and ordering',()=>{
+    const newer={...child,text:'Updated child',notes:'Updated notes',subtaskMovedTo:undefined};
+    const out=planning.buildTodoClipboard(t,'detailed',[clipboardGroups[0]],[],[],{},new Map([[child.subtaskId,newer]]));
+    assert(out.includes('Updated child')&&out.includes('Updated notes')&&out.includes('Completed - 12/16/2026')&&!out.includes('Deferred to '));
   });
   return results;
 }
