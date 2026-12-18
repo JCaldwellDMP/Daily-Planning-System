@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-ZJ8yNptL0w1kDlQNaNMO7Ps8HHZ5q42IjY2Q3UlV1tk='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-OMokWBgRKfhr9o32zFB051v34GSPnXKunDxkZfXs/Gw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2358,8 +2358,22 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.21.4';
+const DPS_VERSION = 'v34.22.0';
 const DPS_CHANGELOG = [
+  {
+    v: '34.22.0',
+    d: '2026-12-18',
+    items: [
+      'Pin open To-Do tasks independently of priority, keeping prioritized pinned tasks first.',
+      'Open Snapshot on a fresh load and use matching navigation label sizing.',
+      'Copy a main task and its subtasks as a formatted plain-text list.',
+      'Edit Date Created on projects, milestones, and standalone project tasks.',
+      'Set project and milestone priorities, archive projects, and restore them without losing their work or links.',
+      'Double the next meeting countdown size when five minutes or less remain.',
+      'Group qualifying Snapshot priorities under their master tasks and include active pinned tasks.',
+      'Close Today\'s Digest automatically after a successful clipboard copy.'
+    ],
+  },
   {
     v: '34.21.4',
     d: '2026-12-17',
@@ -15288,6 +15302,62 @@ function compareTodoTasks(a, b) {
   return first.localeCompare(second) || priSort(a, b);
 }
 
+/** Prioritized rows: pinning changes display order only. */
+function comparePinnedTodoRows(a, b) {
+  return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || compareTodoTasks(a.item, b.item);
+}
+
+function TodoPinControl({ task, onToggle }) {
+  const pinned = task.pinned === true;
+  return React.createElement('button', {
+    type: 'button', 'aria-label': (pinned ? 'Unpin ' : 'Pin ') + task.text,
+    'aria-pressed': pinned, title: pinned ? 'Unpin task' : 'Pin task independently of priority',
+    onClick: () => onToggle(!pinned),
+    style: { ...snapshotButtonStyle, padding: '2px 6px', fontSize: 10,
+      color: pinned ? C.yl : C.mu, borderColor: pinned ? C.yl : C.bo,
+      background: pinned ? C.yl + '18' : C.ca },
+  }, pinned ? 'Pinned' : 'Pin');
+}
+
+/** One bullet per member, with nested notes and preserved line breaks. */
+function formatMainTaskClipboard(parent, members) {
+  const lines = [parent.text];
+  for (const item of members) {
+    const fields = [Object.hasOwn(priOrder, item.priority) ? 'Priority: ' + item.priority : '',
+      isPlannerDate(item.dueDate) ? 'Due: ' + inputFmt(item.dueDate) : ''].filter(Boolean);
+    lines.push('- ' + item.text + (fields.length ? ' (' + fields.join('; ') + ')' : ''));
+    if (typeof item.notes === 'string' && item.notes.trim()) {
+      const notes = item.notes.replace(/\r\n?/g, '\n').split('\n');
+      lines.push('  - Notes: ' + notes[0], ...notes.slice(1).map((line) => '    ' + line));
+    }
+  }
+  return lines.join('\n');
+}
+
+function MainTaskCopyControl({ parent, members }) {
+  const [status, setStatus] = useState('');
+  const [manual, setManual] = useState(null);
+  const copy = async () => {
+    const content = formatMainTaskClipboard(parent, members);
+    try {
+      await navigator.clipboard.writeText(content);
+      setStatus('Copied');
+      setManual(null);
+    } catch (error) {
+      setManual(content);
+      setStatus('Select and copy the text below');
+    }
+  };
+  return React.createElement(React.Fragment, null,
+    React.createElement('button', { type: 'button', style: snapshotButtonStyle,
+      'aria-label': 'Copy main task ' + parent.text, onClick: copy }, 'Copy list'),
+    status && React.createElement('span', { role: 'status', style: { color: C.mu, fontSize: 10 } }, status),
+    manual !== null && React.createElement('textarea', { readOnly: true, value: manual, rows: 5,
+      'aria-label': 'Copyable task list', onFocus: (e) => e.target.select(),
+      style: { width: '100%', background: C.bg, color: C.tx, fontFamily: MO } })
+  );
+}
+
 function isTaskPastDue(dueDate, today) {
   return isPlannerDate(dueDate) && dueDate < today;
 }
@@ -15531,6 +15601,7 @@ function CollectTaskRow({
   onBatchSelect,
   batchAction,
   onSubtaskAction,
+  onPinTask,
 }) {
   var TODAY = localISO();
   var isDone = done.indexOf(String(item.id)) !== -1;
@@ -15694,6 +15765,7 @@ function CollectTaskRow({
             },
             todoTaskTitle(item.text)
           ),
+      !isEditing && !isDone && onPinTask && React.createElement(TodoPinControl, { task: item, onToggle: (value) => onPinTask(item.id, value) }),
       !isEditing && React.createElement(TaskWebLink, { task: item, onUpdate: onBatchSelect ? null : onUpdateTaskWebUrl }),
       !isEditing && projectControl,
       !isEditing && React.createElement(TaskDueDate, {
@@ -16234,7 +16306,7 @@ function PlannerDateControl({ buttonText, fieldLabel, context, initialDate, min,
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand }) {
+function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyMembers }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -16274,6 +16346,8 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
       React.createElement(TaskWebLink, { task: parent, onUpdate: selectingTasks ? null : onUpdateTaskWebUrl }),
       !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
+      !selectingTasks && !isComplete && onPin && React.createElement(TodoPinControl, { task: parent, onToggle: onPin }),
+      !selectingTasks && React.createElement(MainTaskCopyControl, { parent, members: copyMembers }),
       !selectingTasks && React.createElement(
         'button',
         { type: 'button', onClick: () => { onExpand(true); onAdd(); }, style: control },
@@ -16369,6 +16443,7 @@ function CollectTab({
   onDeleteMainTask,
   onDeferMainTask,
   onRestoreDeferredSubtask,
+  onPinTask,
   onEditCompletedDate,
   onOpenTaskDay,
   done = [],
@@ -16597,13 +16672,15 @@ function CollectTab({
     ? !parent.priority
     : members.some(({ item, completed }) => !completed && !(activeSubtasks.get(item.subtaskId) || item).priority);
   const openRows = [
-    ...standalone.map((item) => ({ item, needsPriority: !item.priority })),
+    ...standalone.map((item) => ({ item, needsPriority: !item.priority, pinned: item.pinned === true })),
     ...taskGroups.filter((group) => !completedGroupIds.has(group.id) && !deferredGroupIds.has(group.id))
-      .map((group) => ({ item: group.parent, group, needsPriority: groupNeedsPriority(group) })),
+      .map((group) => ({ item: group.parent, group, needsPriority: groupNeedsPriority(group),
+        pinned: group.parent.pinned === true || group.members.some(({ item, completed }) =>
+          !completed && activeSubtasks.get(item.subtaskId)?.pinned === true) })),
   ].sort((a, b) => compareTodoTasks(a.item, b.item));
   const openSections = [
     { title: 'New – Assign Priority', needsPriority: true, rows: openRows.filter(({ needsPriority }) => needsPriority) },
-    { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ needsPriority }) => !needsPriority) },
+    { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ needsPriority }) => !needsPriority).sort(comparePinnedTodoRows) },
   ];
   const nextBatchDay = new Date((ds > today ? ds : today) + 'T12:00:00');
   nextBatchDay.setDate(nextBatchDay.getDate() + 1);
@@ -16863,6 +16940,7 @@ function CollectTab({
       batchAction: isGrouping ? 'grouping' : 'defer',
       onBatchSelect: batch && canSelectForBatch(item) ? selectForBatch : null,
       onSubtaskAction: batch ? null : openSubtaskEditor,
+      onPinTask: batch ? null : (id, value) => onPinTask(id, ds, value),
     }),
     renderSubtaskEditor(item, ds)
   );
@@ -16885,7 +16963,8 @@ function CollectTab({
         date: completion?.day || movedTo || day,
       };
     }).sort((a, b) => compareTodoTasks(a.item, b.item));
-    const unfinished = members.filter(({ completed }) => !completed);
+    const unfinished = members.filter(({ completed }) => !completed).sort((a, b) =>
+      Number(Boolean(b.active && b.item.pinned && b.item.priority)) - Number(Boolean(a.active && a.item.pinned && a.item.priority)) || compareTodoTasks(a.item, b.item));
     const finished = members.filter(({ completed }) => completed);
     const renderMember = ({ item, day, active, completed, completion, deferred: moved, date }) => {
       if (active) return renderTask(item);
@@ -16940,6 +17019,8 @@ function CollectTab({
       {
         key: group.id,
         group,
+        onPin: (value) => onPinTask(group.parent.id, group.parentDay, value),
+        copyMembers: [...unfinished, ...finished].map(({ item, completion }) => completion?.item || item),
         expanded: !collapsedGroups.has(group.id),
         onExpand: (expanded) => setCollapsedGroups((current) => {
           const next = new Set(current);
@@ -21671,6 +21752,7 @@ function TaskRow({
   isFirst,
   isLast,
   onEditNotes,
+  onEditDateCreated,
 }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(task.text);
@@ -21705,6 +21787,7 @@ function TaskRow({
           gap: 4,
           alignItems: 'center',
           padding: '6px 10px',
+          flexWrap: 'wrap',
           borderRadius: showNotes ? '5px 5px 0 0' : 5,
           background: C.su,
           border: `1px solid ${C.bo}`,
@@ -21759,6 +21842,7 @@ function TaskRow({
             },
             task.text
           ),
+      onEditDateCreated && React.createElement(ProjectCreatedControl, { item: task, onChange: onEditDateCreated }),
       /*#__PURE__*/ React.createElement(
         'button',
         {
@@ -22016,6 +22100,7 @@ function MilestoneRow({
           gap: 5,
           alignItems: 'center',
           padding: '7px 10px',
+          flexWrap: 'wrap',
           background: C.ca,
           cursor: 'pointer',
         },
@@ -22065,6 +22150,8 @@ function MilestoneRow({
         },
         milestone.title
       ),
+      React.createElement(ProjectPriorityControl, { item: milestone, onChange: (priority) => onUpdate({ priority }) }),
+      React.createElement(ProjectCreatedControl, { item: milestone, onChange: (dateCreated) => onUpdate({ dateCreated }) }),
       milestone.dueDate &&
         /*#__PURE__*/ React.createElement(
           'span',
@@ -22550,6 +22637,40 @@ const STATUS_OPTS = ['active', 'on-hold', 'complete'];
 const STATUS_LABEL = { active: 'Active', 'on-hold': 'On Hold', complete: 'Complete' };
 const STATUS_COLOR = { active: C.gr, 'on-hold': C.yl, complete: C.mu };
 
+/** Existing projects have an ISO creation timestamp; legacy items with no date remain unknown. */
+function projectCreatedDate(item) {
+  if (isPlannerDate(item.dateCreated)) return item.dateCreated;
+  if (typeof item.created === 'string') {
+    if (isPlannerDate(item.created)) return item.created;
+    const original = new Date(item.created);
+    if (Number.isFinite(original.getTime())) return localISO(original);
+  }
+  return '';
+}
+function projectMatchesFilter(project, filter) {
+  if (filter === 'archived') return project.archived === true;
+  return project.archived !== true && (filter === 'all' || project.status === filter);
+}
+function ProjectCreatedControl({ item, onChange }) {
+  const actual = projectCreatedDate(item);
+  return React.createElement(PlannerDateControl, {
+    buttonText: actual ? 'Created ' + inputFmt(actual) : 'Set Date Created',
+    fieldLabel: 'Date Created', context: item.title || item.text,
+    initialDate: actual || localISO(), onSave: onChange,
+  });
+}
+function ProjectPriorityControl({ item, onChange }) {
+  const hasPriority = Object.hasOwn(priOrder, item.priority);
+  return React.createElement('select', {
+    value: hasPriority ? item.priority : '', 'aria-label': 'Priority for ' + (item.title || item.text),
+    title: 'Set or change priority', onClick: (event) => event.stopPropagation(),
+    onChange: (event) => onChange(event.target.value),
+    style: { ...snapshotButtonStyle, fontSize: 10, padding: '3px 6px', colorScheme: 'dark',
+      color: hasPriority ? PD[item.priority] : C.mu, borderColor: hasPriority ? PD[item.priority] : C.bo },
+  }, React.createElement('option', { value: '' }, hasPriority ? 'No priority' : '+ Priority'),
+    Object.keys(priOrder).map((priority) => React.createElement('option', { key: priority, value: priority }, priority)));
+}
+
 /** Matches the title written to To-Do by both personal and department project date pickers. */
 function projectPlannerTitle(project, item, step) {
   const title = item.type === 'milestone' ? item.title : item.text;
@@ -22747,6 +22868,8 @@ function copyProjectItems(items, selectedIds, keepDates, keepProgress) {
     done: keepProgress && Boolean(item.done || (item.type === 'milestone' && item.status === 'done')),
     ...(typeof item.notes === 'string' && { notes: item.notes }),
     ...(typeof item.webUrl === 'string' && { webUrl: item.webUrl }),
+    ...(projectCreatedDate(item) && { dateCreated: projectCreatedDate(item) }),
+    ...(Object.hasOwn(priOrder, item.priority) && { priority: item.priority }),
     ...(keepDates && isPlannerDate(item.dueDate) && { dueDate: item.dueDate }),
     ...(keepDates && isPlannerDate(item.plannedDate) && { plannedDate: item.plannedDate }),
   });
@@ -22766,7 +22889,7 @@ function copyProjectItems(items, selectedIds, keepDates, keepProgress) {
 function CopyToProject({ project, projects, onCopy, onClose }) {
   const h = React.createElement;
   const items = (project.items || []).filter((item) => item?.type === 'milestone' || item?.type === 'task');
-  const destinations = projects.filter((candidate) => candidate.id !== project.id);
+  const destinations = projects.filter((candidate) => candidate.id !== project.id && candidate.archived !== true);
   const [selectedIds, setSelectedIds] = useState(() => new Set(items.map((item) => item.id)));
   const [destination, setDestination] = useState('');
   const [title, setTitle] = useState('');
@@ -22789,7 +22912,8 @@ function CopyToProject({ project, projects, onCopy, onClose }) {
         if (!canCopy) return;
         const target = existing || {
           id: nid(), title: title.trim(), description: description.trim(),
-          status: 'active', created: new Date().toISOString(), items: [],
+          status: 'active', created: new Date().toISOString(), dateCreated: projectCreatedDate(project) || localISO(),
+          ...(Object.hasOwn(priOrder, project.priority) && { priority: project.priority }), items: [],
         };
         onCopy(target, creating, selectedIds, keepDates, keepProgress);
       },
@@ -22845,6 +22969,7 @@ function CopyToProject({ project, projects, onCopy, onClose }) {
  */
 function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialProjectId }) {
   const [filter, setFilter] = useState(() =>
+    projects.some((project) => project.id === initialProjectId && project.archived === true) ? 'archived' :
     projects.some((project) => project.id === initialProjectId && project.status !== 'active') ? 'all' : 'active');
   const [selectedId, setSelectedId] = useState(initialProjectId ?? null);
   const [showNew, setShowNew] = useState(false);
@@ -22894,18 +23019,19 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
   };
   const addItem = () => {
     if (!addInp.trim() || !selected) return;
-    const items = selected.items || [];
+    const items = [...(selected.items || [])];
     if (addingType === 'milestone') {
       items.push({
         id: nid(),
         type: 'milestone',
+        dateCreated: localISO(),
         title: addInp.trim(),
         dueDate: addDue || null,
         status: 'not-started',
         steps: [],
       });
     } else {
-      items.push({ id: nid(), type: 'task', text: addInp.trim(), done: false });
+      items.push({ id: nid(), type: 'task', text: addInp.trim(), done: false, dateCreated: localISO() });
     }
     updateItems(selected.id, [...items]);
     setAddInp('');
@@ -22942,10 +23068,12 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
       description: newDesc.trim(),
       status: 'active',
       created: new Date().toISOString(),
+      dateCreated: localISO(),
       items: [],
     };
     const next = [...projects, p];
     save(next);
+    setFilter('active');
     setSelectedId(p.id);
     setShowNew(false);
     setNewTitle('');
@@ -22959,7 +23087,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
       : current.map((project) => project.id === target.id
         ? { ...project, items: [...(project.items || []), ...copies] }
         : project));
-    if (filter !== 'all' && filter !== target.status) setFilter('all');
+    if (!projectMatchesFilter(target, filter)) setFilter('all');
     setSelectedId(target.id);
     setShowCopyProject(false);
   };
@@ -22990,6 +23118,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     ['active', 'Active'],
     ['on-hold', 'On Hold'],
     ['complete', 'Complete'],
+    ['archived', 'Archived'],
   ];
   const SORT_PILLS = [
     ['created', 'Created'],
@@ -23000,9 +23129,9 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     const dates = (p.items || []).filter((i) => i.type === 'milestone' && i.dueDate).map((i) => i.dueDate);
     return dates.length ? dates.sort()[0] : null;
   };
-  const sorted = [...projects.filter((p) => filter === 'all' || p.status === filter)].sort((a, b) => {
+  const sorted = [...projects.filter((p) => projectMatchesFilter(p, filter))].sort((a, b) => {
     if (sortBy === 'alpha') return a.title.localeCompare(b.title);
-    if (sortBy === 'created') return (b.created || '').localeCompare(a.created || '');
+    if (sortBy === 'created') return projectCreatedDate(b).localeCompare(projectCreatedDate(a)) || (b.created || '').localeCompare(a.created || '');
     if (sortBy === 'due') {
       const da = earliestDue(a),
         db = earliestDue(b);
@@ -23194,7 +23323,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
             'button',
             {
               key: k,
-              onClick: () => setFilter(k),
+              onClick: () => { setFilter(k); if (selected && !projectMatchesFilter(selected, k)) setSelectedId(null); },
               style: {
                 fontFamily: MO,
                 fontSize: 10,
@@ -23265,7 +23394,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
             'div',
             { style: { fontSize: 11, color: C.mu, textAlign: 'center', paddingTop: 24 } },
             'No ',
-            filter === 'all' ? '' : STATUS_LABEL[filter].toLowerCase() + ' ',
+            filter === 'all' ? '' : filter === 'archived' ? 'archived ' : STATUS_LABEL[filter].toLowerCase() + ' ',
             'projects.'
           ),
         sorted.map((p) => {
@@ -23314,8 +23443,9 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                     borderRadius: 3,
                   },
                 },
-                STATUS_LABEL[p.status]
+                p.archived ? 'Archived' : STATUS_LABEL[p.status]
               ),
+              Object.hasOwn(priOrder, p.priority) && React.createElement(PriBadge, { p: p.priority }),
               /*#__PURE__*/ React.createElement(
                 'span',
                 { style: { fontSize: 9, color: C.mu } },
@@ -23486,6 +23616,16 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                     /*#__PURE__*/ React.createElement('option', { key: s, value: s }, STATUS_LABEL[s])
                   )
                 ),
+                React.createElement(ProjectPriorityControl, { item: selected, onChange: (priority) => updateProject(selected.id, { priority }) }),
+                React.createElement(ProjectCreatedControl, { item: selected, onChange: (dateCreated) => updateProject(selected.id, { dateCreated }) }),
+                React.createElement('button', { type: 'button', style: snapshotButtonStyle,
+                  onClick: () => {
+                    const archived = selected.archived !== true;
+                    updateProject(selected.id, { archived });
+                    if (archived) setSelectedId(null);
+                    else setFilter(selected.status || 'all');
+                  },
+                }, selected.archived ? 'Restore project' : 'Archive project'),
                 editingDesc
                   ? /*#__PURE__*/ React.createElement(
                       'div',
@@ -23819,6 +23959,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                           selected.id,
                           allItems.map((i) => (i.id === item.id ? { ...i, text } : i))
                         ),
+                      onEditDateCreated: (dateCreated) => updateItems(selected.id, allItems.map((i) => i.id === item.id ? { ...i, dateCreated } : i)),
                       onEditNotes: (notes) =>
                         updateItems(
                           selected.id,
@@ -58060,12 +58201,13 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
       items.push({
         id: nid(),
         type: 'milestone',
+        dateCreated: localISO(),
         title: addInp.trim(),
         dueDate: addDue || null,
         status: 'not-started',
         steps: [],
       });
-    else items.push({ id: nid(), type: 'task', text: addInp.trim(), done: false });
+    else items.push({ id: nid(), type: 'task', text: addInp.trim(), done: false, dateCreated: localISO() });
     updateItems(selected.id, items);
     if (onAudit) onAudit('added ' + addingType, addInp.trim(), bucketId);
     setAddInp('');
@@ -58104,9 +58246,11 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
       description: newDesc.trim(),
       status: 'active',
       created: new Date().toISOString(),
+      dateCreated: localISO(),
       items: [],
     };
     save([...projects, p]);
+    setFilter('active');
     setSelectedId(p.id);
     setShowNew(false);
     setNewTitle('');
@@ -58134,9 +58278,9 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
     const dates = (p.items || []).filter((i) => i.type === 'milestone' && i.dueDate).map((i) => i.dueDate);
     return dates.length ? dates.sort()[0] : null;
   };
-  const filtered = [...projects.filter((p) => filter === 'all' || p.status === filter)].sort((a, b) => {
+  const filtered = [...projects.filter((p) => projectMatchesFilter(p, filter))].sort((a, b) => {
     if (sortBy === 'alpha') return a.title.localeCompare(b.title);
-    if (sortBy === 'created') return (b.created || '').localeCompare(a.created || '');
+    if (sortBy === 'created') return projectCreatedDate(b).localeCompare(projectCreatedDate(a)) || (b.created || '').localeCompare(a.created || '');
     if (sortBy === 'due') {
       const da = earliestDue(a),
         db = earliestDue(b);
@@ -58152,6 +58296,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
     ['active', 'Active'],
     ['on-hold', 'On Hold'],
     ['complete', 'Complete'],
+    ['archived', 'Archived'],
   ];
   const SORT_PILLS = [
     ['created', 'Created'],
@@ -58337,7 +58482,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
             'button',
             {
               key: k,
-              onClick: () => setFilter(k),
+              onClick: () => { setFilter(k); if (selected && !projectMatchesFilter(selected, k)) setSelectedId(null); },
               style: {
                 fontFamily: MO,
                 fontSize: 10,
@@ -58408,7 +58553,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
             'div',
             { style: { fontSize: 11, color: C.mu, textAlign: 'center', paddingTop: 24 } },
             'No ',
-            filter === 'all' ? '' : STATUS_LABEL[filter].toLowerCase() + ' ',
+            filter === 'all' ? '' : filter === 'archived' ? 'archived ' : STATUS_LABEL[filter].toLowerCase() + ' ',
             'projects.'
           ),
         filtered.map((p) => {
@@ -58462,8 +58607,9 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     borderRadius: 3,
                   },
                 },
-                STATUS_LABEL[p.status]
+                p.archived ? 'Archived' : STATUS_LABEL[p.status]
               ),
+              Object.hasOwn(priOrder, p.priority) && React.createElement(PriBadge, { p: p.priority }),
               /*#__PURE__*/ React.createElement(
                 'span',
                 { style: { fontSize: 9, color: C.mu } },
@@ -58630,6 +58776,17 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     /*#__PURE__*/ React.createElement('option', { key: s, value: s }, STATUS_LABEL[s])
                   )
                 ),
+                React.createElement(ProjectPriorityControl, { item: selected, onChange: (priority) => updateProject(selected.id, { priority }) }),
+                React.createElement(ProjectCreatedControl, { item: selected, onChange: (dateCreated) => updateProject(selected.id, { dateCreated }) }),
+                React.createElement('button', { type: 'button', style: snapshotButtonStyle,
+                  onClick: () => {
+                    const archived = selected.archived !== true;
+                    updateProject(selected.id, { archived });
+                    if (onAudit) onAudit(archived ? 'archived project' : 'restored project', selected.title, bucketId);
+                    if (archived) setSelectedId(null);
+                    else setFilter(selected.status || 'all');
+                  },
+                }, selected.archived ? 'Restore project' : 'Archive project'),
                 editingDesc
                   ? /*#__PURE__*/ React.createElement(
                       'div',
@@ -58945,6 +59102,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                         selected.id,
                         (selected.items || []).map((i) => (i.id === item.id ? { ...i, text } : i))
                       ),
+                    onEditDateCreated: (dateCreated) => updateItems(selected.id, (selected.items || []).map((i) => i.id === item.id ? { ...i, dateCreated } : i)),
                     onEditNotes: (notes) =>
                       updateItems(
                         selected.id,
@@ -58972,7 +59130,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
 function DeptProjectsOverview({ allBuckets }) {
   var [noteModal, setNoteModal] = useState(null);
   var hasAny = ADDITIONAL_ROLES.some(function (r) {
-    return (allBuckets[r.id] || []).length > 0;
+    return (allBuckets[r.id] || []).some((project) => project.archived !== true);
   });
   if (!hasAny)
     return /*#__PURE__*/ React.createElement(
@@ -59074,7 +59232,7 @@ function DeptProjectsOverview({ allBuckets }) {
         )
       ),
     ADDITIONAL_ROLES.map(function (r) {
-      var ps = allBuckets[r.id] || [];
+      var ps = (allBuckets[r.id] || []).filter((project) => project.archived !== true);
       if (ps.length === 0) return null;
       return /*#__PURE__*/ React.createElement(
         'div',
@@ -63194,6 +63352,10 @@ function renamePlannerTask(state, date, id, newTitle) {
 }
 
 /** Formats the countdown's start time once, without changing the saved title. */
+function isMeetingCountdownUrgent(minutes) {
+  return Number.isFinite(minutes) && minutes >= 0 && minutes <= 5;
+}
+
 function formatMeetingCountdownTitle(event) {
   const start = event.startMin;
   const hour = Math.floor(start / 60);
@@ -63361,7 +63523,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
     }))
     .sort((a, b) => compareTodoTasks(a.item, b.item));
   const completedChildren = new Set(groups.flatMap((group) => group.completedSubtaskIds));
-  const priorityTasks = snapshotPriorities(todayTasks, pastDue, completedChildren, today);
+  const priorityTasks = snapshotPriorities(todayTasks, pastDue, completedChildren, today, groups);
   const hires = agents.filter((agent) => agent.status === 'trainee' &&
     (!isPlannerDate(agent.startDate) || agent.startDate <= today))
     .map((agent) => snapshotNewHire(agent, outline));
@@ -63437,15 +63599,73 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
 }
 
 /** Keeps deadline urgency visible while ranking Snapshot by the priority assigned in To-Do. */
-function snapshotPriorities(todayTasks, pastDue, completedChildren, today) {
-  const overdue = pastDue.filter(({ item }) => item.priority === 'High')
+function snapshotPriorities(todayTasks, pastDue, completedChildren, today, groups = []) {
+  const keyFor = ({ item, day }) => item.subtaskId ? 'subtask:' + item.subtaskId : 'task:' + plannerTaskKey(day, item.id);
+  const activeToday = ({ item, scheduled, returnDate }) =>
+    scheduled === today && !item.subtaskMovedTo && (!returnDate || returnDate <= today);
+  const isOpen = ({ item }) => !completedChildren.has(item.subtaskId);
+  const active = todayTasks.filter((record) => isOpen(record) && activeToday(record));
+  const activePins = new Set(active.filter(({ item }) => item.pinned === true).map(keyFor));
+  const overdue = pastDue.filter((record) => isOpen(record) &&
+    (record.item.priority === 'High' || activePins.has(keyFor(record))))
     .map(({ item, day, parent }) => ({ item, day, parent: parent?.text, status: 'Past Due' }));
-  const planned = todayTasks.filter(({ item, returnDate }) =>
-    !isTaskPastDue(item.dueDate, today) && !completedChildren.has(item.subtaskId) &&
-    (item.dueDate === today || (item.priority === 'High' && (!returnDate || returnDate <= today)))
-  ).map((record) => ({ ...record, status: record.item.dueDate === today ? 'Due today' : null }));
+  const planned = todayTasks.filter((record) => {
+    if (!isOpen(record)) return false;
+    const { item, returnDate } = record;
+    const pinned = activePins.has(keyFor(record));
+    return pinned || (!isTaskPastDue(item.dueDate, today) &&
+      (item.dueDate === today || (item.priority === 'High' && (!returnDate || returnDate <= today))));
+  }).map((record) => ({ ...record, status: isTaskPastDue(record.item.dueDate, today) ? 'Past Due' :
+    record.item.dueDate === today ? 'Due today' : null }));
+
+  // A pinned master may qualify on its own while its group is active; do not promote its children.
+  const activeGroups = new Set(active.map(({ item }) => item.taskGroupId).filter(Boolean));
+  const pinnedMasters = groups.filter(({ id, parent, parentDay, completed, total }) =>
+    parent.pinned === true && (total ? completed < total && activeGroups.has(id) : parentDay === today))
+    .map(({ parent, parentDay }) => ({
+      item: parent, day: parentDay,
+      status: isTaskPastDue(parent.dueDate, today) ? 'Past Due' : parent.dueDate === today ? 'Due today' : null,
+    }));
+  for (const record of pinnedMasters) activePins.add(keyFor(record));
   const rank = (item) => Object.hasOwn(priOrder, item.priority) ? priOrder[item.priority] : 3;
-  return [...overdue, ...planned].sort((a, b) => rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item));
+  const distinct = new Map();
+  for (const record of [...overdue, ...planned, ...pinnedMasters]) {
+    const key = keyFor(record);
+    if (!distinct.has(key)) distinct.set(key, { ...record, pinned: activePins.has(key) });
+  }
+  return [...distinct.values()].sort((a, b) =>
+    Number(b.pinned) - Number(a.pinned) || rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item));
+}
+
+/** Group the already-qualified rows by stable group identity, not the title. */
+function snapshotPriorityRows(records) {
+  const rows = [];
+  const groups = new Map();
+  const toRow = ({ item, day, status, pinned }) => ({
+    text: item.text, detail: item.dueDate && 'Due ' + fmtShortDate(item.dueDate),
+    priority: item.priority, badge: status, pinned, tab: 'todo', date: day,
+  });
+  for (const record of records) {
+    const { item, parent } = record;
+    const id = item.taskGroupId;
+    const title = item.isMainTask ? item.text : parent;
+    if (!id || !title) {
+      rows.push(toRow(record));
+      continue;
+    }
+    let group = groups.get(id);
+    if (!group) {
+      group = { id, text: title, tab: 'todo', date: record.day, children: [], groupHeading: true };
+      groups.set(id, group);
+      rows.push(group);
+    }
+    if (item.isMainTask) {
+      Object.assign(group, toRow(record));
+    } else {
+      group.children.push({ ...toRow(record), nested: true });
+    }
+  }
+  return rows;
 }
 
 /** Lists the schedulable steps of a project in its saved order, including legacy title matches. */
@@ -63488,7 +63708,7 @@ function legacyProjectTaskTitle(state, item, day) {
 function buildProjectOutlook(state, projects, deptProjects, today) {
   const personal = projects.filter((project) => typeof project?.title === 'string')
     .map((project) => ({ project, steps: projectOutlookSteps(project) }));
-  const active = personal.filter(({ project }) => project.status === 'active').map(({ project, steps }) => ({
+  const active = personal.filter(({ project }) => projectMatchesFilter(project, 'active')).map(({ project, steps }) => ({
     title: project.title,
     notes: project.notes,
     steps: steps.filter((step) => !step.done && typeof step.title === 'string' && step.title.trim()).slice(0, 3),
@@ -63769,23 +63989,24 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   ).map(({ agent, title, remaining }) => ({
     text: title, detail: [agent.name, remaining[0]?.text].filter(Boolean).join(' · '), tab: 'dept-training', date: today,
   }));
-  const renderRow = (color) => ({ text, detail, priority, badge, tab, date, elapsed }, rowIndex) => React.createElement(
+  const renderRow = (color) => ({ text, detail, priority, badge, pinned, tab, date, elapsed, nested, groupHeading }, rowIndex) => React.createElement(
     'button',
     {
       key: rowIndex, type: 'button', onClick: () => onOpen(tab, date), title: text,
       style: {
-        display: 'flex', gap: 8, width: '100%', minHeight: 52, alignItems: 'center', justifyContent: 'space-between',
-        color: C.tx, padding: '7px 3px', background: 'none', border: 0, borderTop: '1px solid ' + C.bo,
+        display: 'flex', gap: 8, width: '100%', minHeight: nested ? 35 : groupHeading ? 36 : 52, alignItems: 'center', justifyContent: 'space-between',
+        color: C.tx, padding: nested ? '5px 3px 5px 18px' : '7px 3px', background: 'none', border: 0, borderTop: nested ? 0 : '1px solid ' + C.bo,
         textAlign: 'left', font: 'inherit', cursor: 'pointer',
       },
     },
     React.createElement(
       'span', { style: { minWidth: 0, display: 'grid', gap: 2 } },
-      React.createElement('span', { style: { fontSize: 13, textDecoration: elapsed ? 'line-through' : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, text),
+      React.createElement('span', { style: { fontSize: nested ? 12 : 13, fontWeight: groupHeading ? 600 : undefined, textDecoration: elapsed ? 'line-through' : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, nested ? '\u21B3 ' + text : text),
       detail && React.createElement('span', { style: { color: C.mu, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, detail)
     ),
-    (priority || badge) && React.createElement(
+    (priority || badge || pinned) && React.createElement(
       'span', { style: { flexShrink: 0, maxWidth: '45%', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 4 } },
+      pinned && React.createElement('span', { style: { ...badgeStyle, color: C.yl } }, 'Pinned'),
       priority && React.createElement('span', { style: { ...badgeStyle, color: PD[priority] || C.mu } }, priority),
       badge && React.createElement('span', {
         style: { ...badgeStyle, color: badge === 'Past Due' ? C.rd : badge === 'Due today' ? C.yl : color },
@@ -63794,11 +64015,8 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   );
   const cards = [
     {
-      title: 'Priorities', link: 'To-Do', tab: 'todo', color: C.or, empty: 'No High-priority tasks or deadlines due today.',
-      rows: priorityTasks.map(({ item, day, parent, status }) => ({
-        text: item.text, detail: [parent, item.dueDate && 'Due ' + fmtShortDate(item.dueDate)].filter(Boolean).join(' · '),
-        priority: item.priority, badge: status, tab: 'todo', date: day,
-      })),
+      title: 'Priorities', link: 'To-Do', tab: 'todo', color: C.or, empty: 'No active pinned tasks, High-priority tasks or deadlines due today.',
+      rows: snapshotPriorityRows(priorityTasks),
     },
     {
       title: 'Today’s Schedule', link: 'Schedule', tab: 'schedule', color: C.bl, empty: 'No upcoming blocks today.',
@@ -63852,7 +64070,7 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
         'div',
         { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 } },
         React.createElement('h3', { style: { color, margin: 0, fontSize: 14, flex: 1 } }, title),
-        rows.length > 5 && React.createElement('span', { style: { color: C.mu, fontSize: 10 } }, rows.length + ' items'),
+        (tab === 'todo' ? priorityTasks.length : rows.length) > 5 && React.createElement('span', { style: { color: C.mu, fontSize: 10 } }, (tab === 'todo' ? priorityTasks.length : rows.length) + ' items'),
         tab === 'todo' && pastDue.length > 0 && React.createElement('button', {
           type: 'button', onClick: () => onOpen('todo', today, true),
           style: { ...snapshotButtonStyle, color: C.rd, borderColor: C.rd + '55' },
@@ -63865,14 +64083,17 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
       React.createElement(
         'div',
         {
-          ...(rows.length > 4 && { role: 'region', 'aria-label': title + ' items', tabIndex: 0 }),
+          ...((tab === 'todo' ? priorityTasks.length : rows.length) > 4 && { role: 'region', 'aria-label': title + ' items', tabIndex: 0 }),
           style: {
             maxHeight: listHeight, overflowY: 'auto', overscrollBehaviorY: 'contain', scrollbarGutter: 'stable',
             padding: '0 3px',
           },
         },
         rows.length === 0 && React.createElement('div', { style: { color: C.mu, padding: '12px 0', fontSize: 12 } }, empty),
-        rows.map(renderRow(color))
+        rows.map((row, index) => row.groupHeading
+          ? React.createElement('div', { key: row.id, style: { borderLeft: '2px solid ' + C.bo, paddingLeft: 4 } },
+            renderRow(color)(row, index), row.children.map(renderRow(color)))
+          : renderRow(color)(row, index))
       ),
       disclosure?.rows.length > 0 && React.createElement('details', {
         open: disclosure.open, onToggle: disclosure.onToggle,
@@ -63899,7 +64120,7 @@ function TodayDigestModal({ previews, onClose }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(draft);
-      setStatus('Digest copied.');
+      onClose();
     } catch (error) {
       setStatus('Clipboard access is unavailable. Select and copy the text in the preview.');
     }
@@ -63967,7 +64188,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const [ds, setDs] = useState(TODAY);
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   const [todoJump, setTodoJump] = useState(null);
-  const [tab, setTab] = useState(onClearSampleSession ? 'schedule' : 'collect');
+  const [tab, setTab] = useState('snapshot');
   const [projectToOpen, setProjectToOpen] = useState(null);
   const [lastProjectView, setLastProjectView] = useState('projects');
   useEffect(() => {
@@ -64007,13 +64228,7 @@ function DailyPlanner({ onClearSampleSession }) {
       } catch (e) {}
       return n;
     });
-  const [appMode, setAppMode] = useState(() => {
-    try {
-      return store.getItem('dps-mode') || 'schedule';
-    } catch (e) {
-      return 'schedule';
-    }
-  });
+  const [appMode, setAppMode] = useState('schedule');
   const scheduleHeaderRef = useRef(null);
   const [quickSavePending, setQuickSavePending] = useState(false);
   const [quickSaveStatus, setQuickSaveStatus] = useState('');
@@ -65485,13 +65700,13 @@ function DailyPlanner({ onClearSampleSession }) {
         }
       },
       style: {
-        fontFamily: MO, fontSize: 12, padding: '5px 12px', borderRadius: 20, cursor: 'pointer',
+        fontFamily: MO, fontSize: 12, lineHeight: '1.3', padding: '5px 12px', borderRadius: 20, cursor: 'pointer',
         border: active ? 'none' : '1px solid ' + (info.color ? color + '66' : C.bo),
         background: active ? color : C.ca,
         color: active ? (target === 'meetings' ? '#111' : '#fff') : (info.color || C.tx),
         transition: 'all .15s', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap',
       },
-    }, React.createElement('span', null, info.icon), React.createElement('span', null, info.label));
+    }, React.createElement('span', { style: { fontSize: 'inherit', lineHeight: 'inherit' } }, info.icon), React.createElement('span', { style: { fontSize: 'inherit', lineHeight: 'inherit' } }, info.label));
   };
   const logAwayMs =
     timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
@@ -65540,6 +65755,7 @@ function DailyPlanner({ onClearSampleSession }) {
     minWidth: isMobile ? 0 : 130,
   };
   const cdValSize = isMobile ? 18 : 22;
+  const meetingCountdownUrgent = isMeetingCountdownUrgent(apptDiff);
   const meetingNameStyle = { fontFamily: MO, fontSize: 9, color: C.tx, lineHeight: 1.3, wordBreak: 'break-word' };
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -65759,7 +65975,7 @@ function DailyPlanner({ onClearSampleSession }) {
           },
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: { ...cdBoxStyle, position: 'relative' } },
+            { style: { ...cdBoxStyle, position: 'relative', ...(meetingCountdownUrgent && { minWidth: isMobile ? 160 : 190 }) } },
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -65791,7 +66007,8 @@ function DailyPlanner({ onClearSampleSession }) {
                 {
                   style: {
                     fontFamily: MO,
-                    fontSize: apptCd === null ? 14 : cdValSize,
+                    fontSize: apptCd === null ? 14 : cdValSize * (meetingCountdownUrgent ? 2 : 1),
+                    ...(meetingCountdownUrgent && { flexBasis: '100%' }),
                     fontWeight: 'bold',
                     lineHeight: 1.1,
                     color: apptCd === null ? C.mu : C.or,
@@ -66277,6 +66494,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   onDeleteMainTask: (groupId) => setSd((p) => deletePlannerMainTask(p, groupId)),
                   onDeferMainTask: (groupId, target) => setSd((p) => deferPlannerTaskGroup(p, ds, groupId, target, TODAY)),
                   onRestoreDeferredSubtask: (groupId, subtaskId) => setSd((p) => restoreDeferredPlannerSubtask(p, ds, groupId, subtaskId, TODAY)),
+                  onPinTask: (id, day, value) => setSd((p) => setLinkedPlannerTaskField(p, day, id, 'pinned', Boolean(value))),
                   onEditCompletedDate: (day, id, value) => setSd((p) => setPlannerCompletedDate(p, day, id, value, TODAY)),
                   onOpenTaskDay: (date) => handleDateInput(inputFmt(date)),
                   done: done,
