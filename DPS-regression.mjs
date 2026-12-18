@@ -455,6 +455,141 @@ export async function runDpsRegression(source, fixture = null) {
     equal(await records.get('d1').files[0].blob.text(),'original');
     equal(await restore(items),{added:0,existing:2});equal(txCount,1);equal(closed,2);
   });
+
+  // Planning, recurrence, appointments, backlog, linked sends and history regression checks.
+  const planningNames=['plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
+    'routineMatchesDate','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
+    'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
+    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerRunningTimerDay','restorePlannerHistory','plannerDaySnapshot',
+    'plannerTasksForDate','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','compareTodoTasks','plannerTaskWebUrl'];
+  const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
+  const planning = new Function('api','resolveMeetingAttendees','URL',
+    'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed}=api;'+
+    "let n=0;const nid=()=> 'new-'+(++n);const plannerTaskKey=(day,id)=>day+':'+String(id);const STANDUP_TYPE='Stand-up';"+
+    constBlock('const localISO =','/**\n * snapToWeekday')+constBlock('const slotToMin =','/**\n * initDay')+
+    "const ALL_TIME_SLOTS=Array.from({length:96},(_,i)=>toSlot(String(Math.floor(i/4)).padStart(2,'0')+':'+String((i%4)*15).padStart(2,'0')));"+
+    oneLineLabels+planningNames.map(extract).join('\n')+'\nreturn {'+planningNames.join(',')+'};'
+  )(api,()=>[],globalThis.URL||class {constructor(s){this.href=s;this.hostname='example.com';this.username='';this.password='';}});
+  const fri=t, mon='2026-12-21', tue='2026-12-22', wed='2026-12-23';
+  const routine={id:'routine-a',title:'Morning Sync',kind:'standup',frequency:'weekly',days:[1,2,3,4,5],startDate:'2026-01-01',indefinite:true,startTime:'08:15',endTime:'08:45',priority:'High'};
+  await test('Monthly date 31 clamps in February, weekend rollover spans source month',()=>{
+    const r={...routine,frequency:'monthly',monthlyType:'date',monthDay:31};
+    assert(planning.routineMatchesDate(r,'2026-02-28'));assert(!planning.routineMatchesDate(r,'2026-02-27'));
+    assert(planning.routineMatchesDate({...r,skipWeekends:true},'2026-11-02'));assert(!planning.routineMatchesDate({...r,skipWeekends:true},'2026-10-31'));
+    assert(!planning.routineMatchesDate({...r,skipWeekends:true,indefinite:false,endDate:'2026-10-31'},'2026-11-02'));
+  });
+  await test('Routine missing block repaired without changing the edited task; repeat is a no-op',()=>{
+    const plan=planning.planRoutineEntries({},[routine],mon,fri);equal(plan.length,1);
+    const id=plan[0].entry.taskId, generated={...routine,generated:{[mon]:plan[0].entry}};
+    const base={['tasks-'+mon]:[task(id,'Edited title',{notes:'keep',priority:'High',routineId:routine.id,routineDate:mon})]};
+    const repairs=planning.planRoutineEntries(base,[generated],mon,fri);
+    assert(!repairs[0].missingMain);const next=planning.applyRoutineEntries(base,repairs);
+    equal(next['tasks-'+mon],base['tasks-'+mon]);equal(Object.keys(next['time-'+mon]).length,2);
+    equal(planning.planRoutineEntries(next,[generated],mon,fri),[]);
+  });
+  await test('Routine block-only repair is stable; completed tombstone never creates a task',()=>{
+    const plan=planning.planRoutineEntries({},[routine],mon,fri), entry=plan[0].entry;
+    const full=planning.applyRoutineEntries({},plan), generated={...routine,generated:{[mon]:entry}};
+    const missing={['time-'+mon]:full['time-'+mon]};
+    const repair=planning.planRoutineEntries(missing,[generated],mon,fri);
+    assert(repair[0].missingMain);equal(repair[0].blockSlots.length,0);
+    equal(planning.applyRoutineEntries(missing,repair)['tasks-'+mon].length,1);
+    equal(planning.planRoutineEntries({...missing,['done-'+mon]:[entry.taskId]},[generated],mon,fri),[]);
+  });
+  await test('Recurring archive removes untouched future occurrences but preserves completed, prior, and edited history',()=>{
+    const dates=[p,fri,mon,tue,wed];let state={},generated={};
+    for(const day of dates){const plan=planning.planRoutineEntries(state,[routine],day,fri);state=planning.applyRoutineEntries(state,plan);generated[day]=plan[0].entry;}
+    state['done-'+mon]=[generated[mon].taskId];state['tasks-'+tue]=state['tasks-'+tue].map(x=>({...x,notes:'keep'}));
+    state['time-'+wed]={'9:00 AM':[{itemId:generated[wed].taskId,text:'Meeting: Morning Sync'}]};
+    const before=JSON.stringify(state['tasks-'+p]),g=planning.cleanPlannedRoutine({...routine,generated},fri,state,fn=>{state=fn(state)});
+    equal(JSON.stringify(state['tasks-'+p]),before);equal(state['tasks-'+fri],[]);equal(state['tasks-'+mon].length,1);
+    equal(state['tasks-'+tue][0].notes,'keep');assert(g[mon].retained&&g[tue].retained&&g[wed].retained);assert(!g[fri]);
+  });
+  await test('One-time tour repairs task/prep/grid once, preserving edited fields and prior history',()=>{
+    const tour={id:'tour1',dealer:'Dealer',date:mon,time:'10:00',endTime:'10:30',dndEnabled:true,taskIds:['prep','tour']};
+    const base={['tasks-'+mon]:[task('tour','Tour: Dealer @ 10:00 AM',{notes:'keep',priority:'High',dueDate:mon})]};
+    const first=planning.repairOneTimeTours(base,[tour],fri);
+    assert(first.state!==base);equal(first.state['tasks-'+mon],base['tasks-'+mon]);equal(Object.keys(first.state['time-'+mon]).length,2);
+    const second=planning.repairOneTimeTours(first.state,first.tours,fri);assert(second.state===first.state);equal(second.tours,first.tours);
+    assert(planning.cleanOneTimeTour(first.state,tour,fri)===first.state);
+  });
+  await test('Stand-up generation persists Friday and Monday only, removes excessive empty future drafts',()=>{
+    const now=+new Date(fri+'T08:00:00');let meetings=planning.syncStandupMeetings([], [routine],{},[],[],fri,now);
+    equal(meetings.map(m=>m.routineDate),[fri,mon]);
+    const excess=planning.planStandupMeeting(routine,tue,{},[],[]);meetings=planning.syncStandupMeetings([...meetings,excess],[routine],{},[],[],fri,now);
+    equal(meetings.map(m=>m.routineDate),[fri,mon]);assert(planning.syncStandupMeetings(meetings,[routine],{},[],[],fri,now)===meetings);
+  });
+  await test('Three-day expiry deletes just untouched drafts; held empty and edited records survive',()=>{
+    const prior='2026-12-14',old=planning.planStandupMeeting(routine,prior,{},[],[]),later=+new Date(fri+'T12:00:00');
+    const held={...old,id:'held',held:true,draft:false},edited={...old,id:'edited',notes:'keep'},doneId='routine-'+routine.id+'-'+prior;
+    let result=planning.syncStandupMeetings([old,held,edited],[],{},[],[],fri,later);
+    equal(result.map(x=>x.id),['held','edited']);
+    result=planning.syncStandupMeetings([old],[],{['tasks-'+prior]:[task(doneId,'Morning',{routineId:routine.id,routineDate:prior})],['done-'+prior]:[doneId]},[],[],fri,later);
+    equal(result.length,1);assert(result[0].held&&!result[0].draft);
+  });
+  await test('Meeting interval uses 11 AM correctly, merges adjacent slots, preserves overlap and next meeting',()=>{
+    const keywords=[{match:'Meeting:',icon:'',label:'Meeting'}];
+    const blocks={'11:00 AM':[{itemId:'a',text:'Meeting: 11:05am Alpha'}],'11:15 AM':[{itemId:'a',text:'Meeting: 11:05am Alpha'},{itemId:'b',text:'Meeting: Beta',eventStartMin:675,eventEndMin:710}],
+      '11:30 AM':[{itemId:'b',text:'Meeting: Beta',eventStartMin:675,eventEndMin:710}],'12:00 PM':[{itemId:'c',text:'Meeting: Next'}]};
+    const events=planning.buildAppointmentEvents(blocks,keywords);equal(events.length,3);equal(events[0].startMin,665);equal(events[0].endMin,690);
+    const active=planning.selectAppointmentCountdown(events,680);assert(active.inMeeting);equal(active.overlap,2);equal(active.difference,10);equal(active.next.startMin,720);
+    const upcoming=planning.selectAppointmentCountdown(events,715);assert(!upcoming.inMeeting);equal(upcoming.difference,5);
+    equal(planning.selectAppointmentCountdown(events,800).main,null);
+    equal(planning.appointmentTimeOverride('12:00 am Midnight',0),0);equal(planning.appointmentTimeOverride('1:30 pm Review',810),810);
+  });
+  await test('Backlog deduplicates linked copies, ignores completed and planned work, restores metadata once',()=>{
+    const s={['tasks-'+pp]:[original,task('completed','Done'),task('queued','Future'),task('lonely','Old')],
+      ['tasks-'+p]:[task('copy','Edited',{carrySrcDate:pp,carrySrcId:'a',notes:'newer',priority:'High',dueDate:t}),task('finished','Done',{carrySrcId:'completed',carrySrcDate:pp})],
+      ['done-'+p]:['finished'],['deferred-'+pp]:{queued:mon}};
+    const rows=planning.plannerOpenBacklog(s,t);equal(rows.map(r=>r.item.id).sort(),['copy','lonely']);
+    const next=planning.restorePlannerBacklogTask(s,t,p,'copy');equal(next['tasks-'+t][0].notes,'newer');equal(next['tasks-'+t][0].dueDate,t);
+    assert(planning.restorePlannerBacklogTask(next,t,p,'copy')===next);equal(next['done-'+p],['finished']);
+    const archived=planning.setBacklogArchived(next,pp,'lonely',true);assert(planning.plannerOpenBacklog(archived,t).find(x=>x.item.id==='lonely').archived);
+  });
+  await test('History restore applies original-day tasks, deferrals, notes and timers without replacing selected-day data',()=>{
+    const summary={dateKey:p,snapshot:{tasks:[original],done:[],deferred:{a:mon},notes:[{text:'note'}],timerValues:{focus:60000},timerLogs:[{duration:12}],timeBlocks:{},dismissed:[]}};
+    const s={['tasks-'+t]:[task('today','Today')],['tasks-'+p]:[task('before','Before')]};
+    const next=planning.restorePlannerHistory(s,summary,t,'restore');equal(next['tasks-'+t],s['tasks-'+t]);equal(next['tasks-'+p],[original]);
+    equal(next['deferred-'+p],{a:mon});equal(next['notes-'+p],[{text:'note'}]);equal(next['focusMs-'+p],60000);equal(next['focusRun-'+p],false);equal(next['timerLogs-'+p],[{duration:12}]);
+    equal(planning.plannerDaySnapshot(next,p).timerLogs,[{duration:12}]);
+  });
+  await test('History copy creates an independent open task once; completed sibling and source day unchanged',()=>{
+    const snapshot={tasks:[parent,{...child,subtaskMovedTo:undefined},sibling],done:['d']},summary={dateKey:p,snapshot};
+    const s={['tasks-'+p]:snapshot.tasks,['done-'+p]:snapshot.done};
+    const next=planning.restorePlannerHistory(s,summary,t,'copy');equal(next['tasks-'+t].length,2);equal(next['tasks-'+t][1].notes,'retain');
+    assert(next['tasks-'+t][1].subtaskId!==child.subtaskId);equal(next['tasks-'+p],s['tasks-'+p]);equal(next['done-'+p],['d']);
+    assert(planning.restorePlannerHistory(next,summary,t,'copy')===next);
+  });
+  await test('Running timer follows start date and ignores inactive or malformed timer keys',()=>{
+    const s={['focusRun-'+p]:true,['focusRun-'+t]:false,focusRun_bad:true};
+    equal(planning.plannerRunningTimerDay(s,'focus'),p);equal(planning.plannerRunningTimerDay(s,'other'),null);
+  });
+  await test('Linked project and meeting sends retain metadata and never duplicate destination or deferred target',()=>{
+    const identity={projectId:'p1',projectItemId:'i1'},details={...original,webUrl:'https://example.com/'};
+    const s=planning.sendLinkedPlannerTask({},t,identity,details,'Project: Task','project');const first=s['tasks-'+t][0];
+    equal(first.notes,'alpha');equal(first.dueDate,t);equal(first.priority,'High');equal(first.webUrl,'https://example.com/');
+    assert(planning.sendLinkedPlannerTask(s,t,identity,details,'Changed','project')===s);
+    const queued={...s,['deferred-'+t]:{[first.id]:mon}};
+    assert(planning.sendLinkedPlannerTask(queued,mon,identity,details,'Changed','project')===queued);
+    const m=planning.sendLinkedPlannerTask(s,t,{meetingId:'m1',meetingActionId:'i1'},details,'Project: Task','meeting');
+    equal(m['tasks-'+t].length,2);assert(planning.sendLinkedPlannerTask(m,t,{meetingId:'m1',meetingActionId:'i1'},details,'Project: Task','meeting')===m);
+  });
+  await test('Grouped project sends preserve step priority and notes; group and each step deduplicate',()=>{
+    const project={id:'p1',title:'Project',priority:'Low'},milestone={id:'m1',title:'Milestone'},steps=[{id:'s1',text:'One',priority:'High',notes:'note',dueDate:mon}];
+    const s=planning.sendMilestoneStepsToDate({},t,project,milestone,steps);equal(s['tasks-'+t].length,2);
+    equal(s['tasks-'+t][1].priority,'High');equal(s['tasks-'+t][1].notes,'note');
+    assert(planning.sendMilestoneStepsToDate(s,t,project,milestone,steps)===s);
+  });
+  await test('To-Do copy scopes label deferred and completed dates and preserve nested notes',()=>{
+    const items=[original,task('later','Deferred work'),task('done','Complete')];
+    const groups=[{id:'G',parent,total:2,completed:1,members:[{item:child,day:p,deferredTo:mon,completed:false},{item:sibling,day:p,completed:true,completion:{day:p,item:sibling}}]}];
+    const all=planning.buildTodoClipboard(t,'all',groups,items,['done'],{later:mon},new Map());
+    assert(all.includes('Master')&&all.includes('  - [ ] Child')&&all.includes('Deferred to '+mon)&&all.includes('Completed on '+p)&&all.includes('Notes: retain'));
+    const open=planning.buildTodoClipboard(t,'open',groups,items,['done'],{later:mon},new Map());
+    assert(open.includes('Follow up')&&!open.includes('Deferred work')&&!open.includes('Complete')&&!open.includes('Master'));
+    const current=planning.buildTodoClipboard(t,'current',groups,items,['done'],{later:mon},new Map());
+    assert(current.includes('[x] Complete')&&!current.includes('Deferred work')&&!current.includes('Master'));
+  });
   return results;
 }
 
