@@ -178,7 +178,7 @@ export async function runDpsRegression(source, fixture = null) {
     } now=target; };
     const directory={ async getFileHandle(name,opts={}) {
       if(!files.has(name)&&!opts.create) throw Object.assign(new Error('missing'),{name:'NotFoundError'});
-      return { async getFile() { const f=files.get(name); if(!f) throw Object.assign(new Error('missing'),{name:'NotFoundError'}); return {lastModified:f.mod}; },
+      return { async getFile() { const f=files.get(name); if(!f) throw Object.assign(new Error('missing'),{name:'NotFoundError'}); return {lastModified:f.mod, text:async()=>String(f.value), size:String(f.value).length}; },
         async createWritable(){ let value; return {async write(v){if(fail) throw new Error('simulated write failure');value=v;},
           async close(){files.set(name,{value,mod:++mod});},async abort(){}};} };
     }};
@@ -201,6 +201,259 @@ export async function runDpsRegression(source, fixture = null) {
     folder.set('dps-v2','conflicting edit');assert(!(await folder.flushNow()));
     equal(folder.getStatus().state,'conflict');equal(folder.getStatus().pending,1);
     equal(JSON.parse(files.get('dps-v2.json').value).items['dps-v2'],'retry me');
+  });
+
+  // Recovery tests execute the production FolderIO closure against an isolated filesystem,
+  // simulated browser preferences and a shared Web Locks queue. No real folder is opened.
+  const functionText = name => {
+    const match = new RegExp('\\n(?:async )?function ' + name + '\\(').exec(source);
+    if (!match) throw new Error('Missing production function ' + name);
+    return source.slice(match.index, source.indexOf('\n}', match.index) + 2);
+  };
+  const storageDeclarations = source.slice(source.indexOf('const FOLDER_KEYS ='), source.indexOf('function baseKeys()'));
+  const validators = source.slice(source.indexOf('function isRecord('), source.indexOf('function validatePlannerSession(')) + ['validatePlannerSession','validateStoredValue','validateBackupItems','readDpsJson'].map(functionText).join('\n');
+  const dependencySource = storageDeclarations + '\n' + constBlock('const MAX_IMPORT_BYTES =', '/** Recognizes a non-array object') + '\n' + validators;
+  const testFolderSource = closure.replace('return {\n    testConnect:', 'return {\n    testRecover: async function () { return recoverInterruptedRestore(await dataDirHandle(true)); },\n    testValidateManifest: validateAttachmentManifest,\n    testReadPackage: readAttachmentPackage,\n    testConnect:');
+  const encode = str => Uint8Array.from(Array.from(unescape(encodeURIComponent(String(str))), c => c.charCodeAt(0)));
+  const decode = bytes => { let s=''; for(let i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]); try{return decodeURIComponent(escape(s));}catch(e){return s;} };
+  class MockBlob {
+    constructor(parts=[], options={}) {
+      const values=parts.map(p=>p instanceof MockBlob?p.bytes:p instanceof Uint8Array?p:p instanceof ArrayBuffer?new Uint8Array(p):encode(p));
+      this.bytes=new Uint8Array(values.reduce((a,b)=>a+b.length,0));let n=0;
+      for(const v of values){this.bytes.set(v,n);n+=v.length;}this.size=this.bytes.length;this.type=options.type||'';
+    }
+    async arrayBuffer(){return this.bytes.slice().buffer;}
+    async text(){return decode(this.bytes);}
+    slice(a,b){return new MockBlob([this.bytes.slice(a,b)]);}
+  }
+  class MockFileReader { readAsDataURL(){this.result='data:image/png;base64,fixture';Promise.resolve().then(()=>this.onload());} }
+  const checksum = globalThis.crypto?.subtle ? globalThis.crypto : {subtle:{async digest(_, input) {
+    // The isolated runner does not expose native crypto. This deterministic test double verifies
+    // equality/corruption paths; real DPS uses the browser's native SHA-256.
+    const bytes=input instanceof Uint8Array?input:new Uint8Array(input), out=new Uint8Array(32);
+    for(let lane=0;lane<8;lane++){let v=(2166136261^lane)>>>0;for(const b of bytes)v=Math.imul(v^b,16777619)>>>0;
+      for(let j=0;j<4;j++)out[4*lane+j]=(v>>>(j*8))&255;}return out.buffer;
+  }}};
+  const clock = { time: new Date(2026,11,18,12).getTime(), seq:0, timers:new Map() };
+  const MockDate = class extends Date { constructor(...a) { super(...(a.length?a:[clock.time])); } static now(){return clock.time;} };
+  function memoryFS(){
+    const fs={seq:0, fixedMod:false, fail:null, calls:[], root:null};
+    const fault=(stage,path)=>{fs.calls.push({stage,path});const error=fs.fail?.(stage,path);if(error)throw error;};
+    const dir=(name,path='')=>{
+      const node={name,kind:'directory',files:new Map(),dirs:new Map(),path};
+      node.values=()=>[...node.files.keys()].map(name=>({name,kind:'file'})).concat([...node.dirs.values()])[Symbol.iterator]();
+      node.getDirectoryHandle=async(name,opts={})=>{fault('directory',path+'/'+name);if(!node.dirs.has(name)){if(!opts.create)throw Object.assign(new Error('missing directory'),{name:'NotFoundError'});node.dirs.set(name,dir(name,path+'/'+name));}return node.dirs.get(name);};
+      node.getFileHandle=async(name,opts={})=>{
+        fault('handle',path+'/'+name);
+        if(!node.files.has(name)){if(!opts.create)throw Object.assign(new Error('missing file'),{name:'NotFoundError'});node.files.set(name,{blob:new MockBlob(),mod:++fs.seq});}
+        return {async getFile(){fault('read',path+'/'+name);const f=node.files.get(name);if(!f)throw Object.assign(new Error('missing file'),{name:'NotFoundError'});const blob=new MockBlob([f.blob],{type:f.blob.type});blob.lastModified=f.mod;blob.name=name;return blob;},
+          async createWritable(){fault('open',path+'/'+name);let value;return {async write(v){fault('write',path+'/'+name);value=new MockBlob([v]);},async close(){fault('close',path+'/'+name);node.files.set(name,{blob:value,mod:fs.fixedMod?1:++fs.seq});},async abort(){}};}};
+      };
+      node.removeEntry=async name=>{fault('remove',path+'/'+name);if(!node.files.delete(name))throw Object.assign(new Error('missing'),{name:'NotFoundError'});};
+      node.directSet=(name,value,mod)=>node.files.set(name,{blob:new MockBlob([value]),mod:mod??++fs.seq});
+      return node;
+    };
+    fs.root=dir('fictional');
+    return fs;
+  }
+  function sharedLocks(){
+    let tail=Promise.resolve();
+    return {request(name,options,fn){const out=tail.then(fn);tail=out.catch(()=>{});return out;}};
+  }
+  const prefs=initial=>{const data=new Map(Object.entries(initial||{}));return {data, fail:null,
+    getItem:k=>data.get(k)??null,setItem(k,v){const failure=this.fail?.(k,v);if(failure)throw failure;data.set(k,String(v));},removeItem:k=>data.delete(k)};};
+  function mockFolder(fs, settings=prefs(), lock=sharedLocks(), docs=[]){
+    const nav={locks:lock}, flags={reloads:0,alerts:[]}, events={};
+    const win={addEventListener:(n,f)=>events[n]=f,location:{reload:()=>flags.reloads++}};
+    const document={visibilityState:'visible',addEventListener:(n,f)=>events[n]=f};
+    const mockSet=(fn,delay)=>{const id=++clock.seq;clock.timers.set(id,{fn,at:clock.time+delay});return id;};
+    const mockClear=id=>clock.timers.delete(id);
+    const readDocs=async()=>docs;
+    const restoredDocs=new Map();
+    const restoreDocs=async files=>{let added=0,existing=0;for(const {entry,blob} of files){const key=entry.dayId+':'+entry.id+':'+entry.path;if(restoredDocs.has(key)){existing++;continue;}restoredDocs.set(key,blob);added++;}return {added,existing};};
+    const folder=new Function('_baseStore','baseKeys','navigator','window','document','setTimeout','clearTimeout','Date','crypto','TextEncoder','Blob','FileReader','alert','readTrainDocsForBackup','restoreMissingTrainDocs',
+      dependencySource+'\n'+testFolderSource+'\nreturn FolderIO;')(
+      settings,()=>[...settings.data.keys()],nav,win,document,mockSet,mockClear,MockDate,checksum,class {encode(s){return encode(s);}},MockBlob,MockFileReader,x=>flags.alerts.push(x),readDocs,restoreDocs);
+    return {folder,settings,flags,events,restoredDocs};
+  }
+  const planner = text => JSON.stringify({version:2,sd:{['tasks-'+t]:[{id:'a',text}]},sums:{},summaryIndex:[]});
+  const projects = title=>JSON.stringify([{id:'p',title,items:[]}]);
+  const oldPlanner=planner('Old task'), nextPlanner=planner('Restored task');
+  const oldProjects=projects('Old project'), nextProjects=projects('Restored project');
+  async function setRecords(folder, values) {for(const [key,value] of Object.entries(values))folder.set(key,value);assert(await folder.flushNow(),'setRecords flush failed');}
+  async function readBundleFrom(fs,base){const d=await fs.root.getDirectoryHandle('data');const f=await(await d.getFileHandle(base+'.json')).getFile();return JSON.parse(await f.text()).items;}
+  async function setup(initial={},settings=prefs(),fs=memoryFS(),locks=sharedLocks(),docs=[]){
+    const mock=mockFolder(fs,settings,locks,docs);await mock.folder.activate(fs.root);
+    if(Object.keys(initial).length)await setRecords(mock.folder,initial);
+    return {...mock,fs,locks};
+  }
+  const journalExists=async fs=>(await fs.root.getDirectoryHandle('data')).files.has('dps-restore-journal.json');
+  const backupNames=async fs=>[...(await fs.root.getDirectoryHandle('backups')).files.keys()];
+
+  await test('Durable browser-only inventory, outline, templates and timers seed once; originals retained',async()=>{
+    const settings=prefs({'dps-inventory':'[{"id":"i"}]','dps-inventory-locations':'["Storage"]','dps-inventory-identifiers':'[{"key":"serial"}]','dps-training-outline':'[{"id":"d"}]','dps-training-templates':'[{"id":"t"}]','dps-timer-defs':'[{"id":"timer"}]'});
+    const a=await setup({},settings);for(const [key,raw] of settings.data){equal(a.folder.get(key),raw);equal((await readBundleFrom(a.fs,key))[key],raw);}
+    await setRecords(a.folder,{'dps-inventory':'[{"id":"new"}]'});
+    const b=mockFolder(a.fs,settings,a.locks);await b.folder.activate(a.fs.root);
+    equal(b.folder.get('dps-inventory'),'[{"id":"new"}]');equal(settings.getItem('dps-inventory'),'[{"id":"i"}]');
+  });
+  await test('Explicit fresh folder records absence instead of silently importing legacy values',async()=>{
+    const settings=prefs({'dps-inventory':'[{"id":"old"}]'}),fs=memoryFS(),a=mockFolder(fs,settings);
+    await a.folder.activate(fs.root,false);equal(a.folder.get('dps-inventory'),null);
+    const b=mockFolder(fs,settings);await b.folder.activate(fs.root);equal(b.folder.get('dps-inventory'),null);equal(settings.getItem('dps-inventory'),'[{"id":"old"}]');
+  });
+  await test('Merge keeps omitted collections; Replace removes them and cannot reseed an old browser copy',async()=>{
+    const a=await setup({'dps-v2':oldPlanner,'dps-projects':oldProjects},prefs({'dps-inventory':'[{"id":"legacy"}]','dps-mode':'old'}));
+    await a.folder.applySnapshot({'dps-v2':nextPlanner},'merge');equal(a.folder.get('dps-v2'),nextPlanner);equal(a.folder.get('dps-projects'),oldProjects);
+    await a.folder.applySnapshot({'dps-v2':oldPlanner,'dps-mode':'new'},'replace');
+    equal(a.folder.get('dps-v2'),oldPlanner);equal(a.folder.get('dps-projects'),null);equal(a.folder.get('dps-inventory'),null);equal(a.settings.getItem('dps-mode'),'new');
+    equal(await readBundleFrom(a.fs,'dps-projects'),{});assert(!(await journalExists(a.fs)));
+    const b=mockFolder(a.fs,a.settings,a.locks);await b.folder.activate(a.fs.root);equal(b.folder.get('dps-inventory'),null);
+    assert((await backupNames(a.fs)).filter(n=>n.startsWith('dps-prerestore-')).length===2);
+  });
+  await test('Malformed restore rejected before checkpoint or data mutation',async()=>{
+    const a=await setup({'dps-v2':oldPlanner});
+    let failed=false;try{await a.folder.applySnapshot({'dps-projects':'[{}]'},'replace');}catch(e){failed=true;}
+    assert(failed);equal(a.folder.get('dps-v2'),oldPlanner);assert(!(await journalExists(a.fs)));
+  });
+  await test('Second bundle write fails; journal rolls all records back and retains safety checkpoint',async()=>{
+    const a=await setup({'dps-v2':oldPlanner,'dps-projects':oldProjects});let failedOnce=false;
+    a.fs.fail=(stage,path)=>{if(stage==='write'&&path==='/data/dps-projects.json'&&!failedOnce){failedOnce=true;return new Error('simulated second write failure');}};
+    let failed=false;try{await a.folder.applySnapshot({'dps-v2':nextPlanner,'dps-projects':nextProjects},'merge');}catch(e){failed=true;assert(e.message.includes('recovered'),e.message);}
+    assert(failed&&failedOnce);equal(a.folder.get('dps-v2'),oldPlanner);equal((await readBundleFrom(a.fs,'dps-v2'))['dps-v2'],oldPlanner);
+    equal((await readBundleFrom(a.fs,'dps-projects'))['dps-projects'],oldProjects);assert(!(await journalExists(a.fs)));
+    assert((await backupNames(a.fs)).some(n=>n.startsWith('dps-prerestore-')));
+  });
+  await test('Permission revoked during restore; recovery journal persists and next activation rolls back',async()=>{
+    const a=await setup({'dps-v2':oldPlanner,'dps-projects':oldProjects});let revoked=false;
+    a.fs.fail=(stage,path)=>{if(stage==='write'&&path==='/data/dps-projects.json')revoked=true;if(revoked)return Object.assign(new Error('revoked'),{name:'NotAllowedError'});};
+    let failed=false;try{await a.folder.applySnapshot({'dps-v2':nextPlanner,'dps-projects':nextProjects});}catch(e){failed=true;}assert(failed);equal(a.folder.getStatus().state,'recovery');
+    a.fs.fail=null;assert(await journalExists(a.fs));equal((await readBundleFrom(a.fs,'dps-v2'))['dps-v2'],nextPlanner);
+    const b=mockFolder(a.fs,a.settings,a.locks);await b.folder.activate(a.fs.root);equal(b.folder.get('dps-v2'),oldPlanner);equal(b.folder.get('dps-projects'),oldProjects);assert(!(await journalExists(a.fs)));
+  });
+  await test('Interrupted restore recovery refuses to overwrite unexpected newer external content',async()=>{
+    const a=await setup({'dps-v2':oldPlanner,'dps-projects':oldProjects});let revoked=false;
+    a.fs.fail=(stage,path)=>{if(stage==='write'&&path==='/data/dps-projects.json')revoked=true;if(revoked)return new Error('revoked');};
+    try{await a.folder.applySnapshot({'dps-v2':nextPlanner,'dps-projects':nextProjects});}catch(e){}
+    a.fs.fail=null;const dir=await a.fs.root.getDirectoryHandle('data'), external=planner('NEW external');
+    dir.directSet('dps-v2.json',JSON.stringify({schema:1,file:'dps-v2',items:{'dps-v2':external}}));
+    const b=mockFolder(a.fs,a.settings,a.locks);let failed=false;try{await b.folder.activate(a.fs.root);}catch(e){failed=true;assert(e.message.includes('outside this transaction'),e.message);}
+    assert(failed);assert(await journalExists(a.fs));equal((await readBundleFrom(a.fs,'dps-v2'))['dps-v2'],external);
+  });
+  await test('Browser preference failure rolls back folder records and prior preferences',async()=>{
+    const a=await setup({'dps-v2':oldPlanner},prefs({'dps-mode':'old','dps-training-subtab':'before'}));let thrown=false;
+    a.settings.fail=(key,value)=>{if(key==='dps-training-subtab'&&value==='after'&&!thrown){thrown=true;return new Error('storage full');}};
+    let failed=false;try{await a.folder.applySnapshot({'dps-v2':nextPlanner,'dps-mode':'new','dps-training-subtab':'after'});}catch(e){failed=true;}
+    assert(failed&&thrown);equal(a.settings.getItem('dps-mode'),'old');equal(a.settings.getItem('dps-training-subtab'),'before');equal(a.folder.get('dps-v2'),oldPlanner);assert(!(await journalExists(a.fs)));
+  });
+  await test('Same-browser concurrent writers serialize and detect same-timestamp changes',async()=>{
+    const fs=memoryFS();fs.fixedMod=true;const a=await setup({'dps-v2':oldPlanner},prefs(),fs);
+    const b=mockFolder(fs,prefs(),a.locks);await b.folder.activate(fs.root);
+    a.folder.set('dps-v2',nextPlanner);b.folder.set('dps-v2',planner('Other window'));
+    const [left,right]=await Promise.all([a.folder.flushNow(),b.folder.flushNow()]);
+    assert(left&&!right);equal(b.folder.getStatus().state,'conflict');equal((await readBundleFrom(fs,'dps-v2'))['dps-v2'],nextPlanner);equal(b.folder.getStatus().pending,1);
+  });
+  await test('Conflict reload preserves all pending work in a protected verified checkpoint',async()=>{
+    const a=await setup({'dps-v2':oldPlanner,'dps-projects':oldProjects});const b=mockFolder(a.fs,prefs(),a.locks);await b.folder.activate(a.fs.root);
+    await setRecords(a.folder,{'dps-v2':nextPlanner});
+    b.folder.set('dps-v2',planner('pending local'));b.folder.set('dps-projects',nextProjects);
+    assert(!(await b.folder.flushNow()));equal(b.folder.getStatus().pending,2);
+    assert(await b.folder.resolveConflict('reload'));equal(b.flags.reloads,1);
+    const name=(await backupNames(a.fs)).find(n=>n.startsWith('dps-prerestore-'));
+    const backup=await b.folder.readBackup(name);equal(backup.data['dps-v2'],planner('pending local'));equal(backup.data['dps-projects'],nextProjects);
+  });
+  await test('Failed conflict recovery backup does not discard edits or reload',async()=>{
+    const a=await setup({'dps-v2':oldPlanner});const b=mockFolder(a.fs,prefs(),a.locks);await b.folder.activate(a.fs.root);
+    await setRecords(a.folder,{'dps-v2':nextPlanner});b.folder.set('dps-v2',planner('pending'));
+    assert(!(await b.folder.flushNow()));a.fs.fail=(stage,path)=>stage==='write'&&path.startsWith('/backups/')?new Error('disk full'):null;
+    assert(!(await b.folder.resolveConflict('reload')));equal(b.flags.reloads,0);equal(b.folder.getStatus().pending,1);equal(b.folder.get('dps-v2'),planner('pending'));
+  });
+  await test('Daily record backups repeat after date rollover; pruning protects manual and pre-restore checkpoints',async()=>{
+    const a=await setup({'dps-v2':oldPlanner});
+    clock.time=new Date(2026,11,18,12).getTime();
+    const d=await a.fs.root.getDirectoryHandle('backups',{create:true});
+    d.directSet('dps-backup-2026-10-01.json','old');d.directSet('dps-backup-2026-10-01-111111.json','manual');d.directSet('dps-prerestore-2026-10-01-111111.json','checkpoint');
+    equal(await a.folder.autoDailyBackup(),'dps-backup-2026-12-18.json');
+    equal(await a.folder.autoDailyBackup(),null);
+    assert(!d.files.has('dps-backup-2026-10-01.json'));assert(d.files.has('dps-backup-2026-10-01-111111.json'));assert(d.files.has('dps-prerestore-2026-10-01-111111.json'));
+    assert([...clock.timers.values()].some(timer=>timer.at===clock.time+60000),'daily timer not scheduled');
+    clock.time+=24*3600000;equal(await a.folder.autoDailyBackup(),'dps-backup-2026-12-19.json');assert(a.folder.getStatus().lastBackupAt);equal(a.folder.getStatus().backupError,'');
+  });
+  await test('Daily backup failure is visible; corrupt previous daily file is not overwritten',async()=>{
+    const a=await setup({'dps-v2':oldPlanner});const d=await a.fs.root.getDirectoryHandle('backups',{create:true});
+    const now=new MockDate(),day=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+    const name='dps-backup-'+day+'.json';d.directSet(name,'corrupt');
+    equal(await a.folder.autoDailyBackup(),null);assert(a.folder.getStatus().backupError);equal(await d.files.get(name).blob.text(),'corrupt');
+  });
+  await test('Complete backup verifies training and seating payloads; restore is additive and idempotent',async()=>{
+    const docs=[{dayId:'day-1',files:[{id:'doc',name:'Lesson.pdf',path:'Lesson.pdf',ext:'pdf',blob:new MockBlob(['%PDF-1.7 fixture'])}],legacy:false},{dayId:'d_legacy_1',files:[{id:'old',name:'Old.pdf',path:'Old.pdf',ext:'pdf',blob:new MockBlob(['%PDF-1.7 legacy'])}],legacy:true}];
+    const a=await setup({'dps-v2':oldPlanner},prefs({'dps-traindocs-migrated-v2':'flag'}),memoryFS(),sharedLocks(),docs);
+    const data=await a.fs.root.getDirectoryHandle('data');data.directSet('seating-reference.pdf','%PDF-1.7 original');
+    const result=await a.folder.writeCompleteBackup();equal(result.attachmentCount,3);
+    const backup=await a.folder.readBackup(result.name);equal(backup.attachmentPackage.count,3);assert(!Object.hasOwn(backup.data,'dps-traindocs-migrated-v2'));
+    const packageDir=await(await a.fs.root.getDirectoryHandle('backups')).getDirectoryHandle(result.packageName);
+    const target=await setup({'dps-v2':nextPlanner});const targetData=await target.fs.root.getDirectoryHandle('data');
+    targetData.directSet('seating-reference.pdf','%PDF-1.7 newer');
+    const restored=await target.folder.restoreAttachmentPackage(packageDir);equal(restored,{added:1,existing:1,legacy:1});equal(await targetData.files.get('seating-reference.pdf').blob.text(),'%PDF-1.7 newer');
+    const repeated=await target.folder.restoreAttachmentPackage(packageDir);equal(repeated,{added:0,existing:2,legacy:1});
+    const blank=await setup();equal(await blank.folder.restoreAttachmentPackage(packageDir),{added:2,existing:0,legacy:1});
+  });
+  await test('Missing or corrupted attachment aborts prevalidation; manifest rejects unsafe or duplicate names',async()=>{
+    const a=await setup({'dps-v2':oldPlanner},prefs(),memoryFS(),sharedLocks(),[{dayId:'day-1',files:[{id:'x',name:'Doc.pdf',path:'Doc.pdf',ext:'pdf',blob:new MockBlob(['%PDF-1.7 original'])}],legacy:false}]);
+    const output=await a.folder.writeCompleteBackup();const dir=await(await a.fs.root.getDirectoryHandle('backups')).getDirectoryHandle(output.packageName);
+    const manifest=JSON.parse(await dir.files.get('manifest.json').blob.text());
+    let fails=0;
+    for(const entry of [{...manifest.entries[0],stored:'../outside.bin'},{...manifest.entries[0],sha256:'bad'}]){try{a.folder.testValidateManifest({...manifest,entries:[entry]});}catch(e){fails++;}}
+    try{a.folder.testValidateManifest({...manifest,entries:[manifest.entries[0],manifest.entries[0]]});}catch(e){fails++;}
+    equal(fails,3);
+    dir.directSet(manifest.entries[0].stored,'changed');
+    const target=await setup();let failed=false;try{await target.folder.restoreAttachmentPackage(dir);}catch(e){failed=true;}
+    assert(failed);equal(target.restoredDocs.size,0);
+  });
+
+  await test('Real fictional full-backup fixture validates and round-trips into a fresh mock folder',async()=>{
+    if (!fixture) return;
+    const a=await setup();
+    const map=a.folder.normalizeBackup(fixture);assert(map);
+    await a.folder.applySnapshot(map,'replace');
+    for(const [key,raw] of Object.entries(map)) {
+      if (['dps-inventory','dps-training-outline','dps-timer-defs','dps-projects','dps-meetings','dps-v2'].includes(key)) equal(a.folder.get(key),raw,key);
+    }
+    assert(!(await journalExists(a.fs)));
+  });
+  await test('New external collection is not silently left behind by Replace',async()=>{
+    const a=await setup({'dps-v2':oldPlanner});const d=await a.fs.root.getDirectoryHandle('data');
+    d.directSet('dps-projects.json',JSON.stringify({schema:1,file:'dps-projects',items:{'dps-projects':oldProjects}}));
+    let failed=false;try{await a.folder.applySnapshot({'dps-v2':nextPlanner},'replace');}catch(e){failed=true;assert(e.message.includes('appeared'),e.message);}
+    assert(failed);equal(a.folder.get('dps-v2'),oldPlanner);equal((await readBundleFrom(a.fs,'dps-projects'))['dps-projects'],oldProjects);
+  });
+  await test('PNG floor plan is carried through a complete attachment package and restored missing-only',async()=>{
+    const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1]);
+    const a=await setup({'dps-v2':oldPlanner});const data=await a.fs.root.getDirectoryHandle('data');
+    data.directSet('floorplan.png',png);
+    const result=await a.folder.writeCompleteBackup();equal(result.attachmentCount,1);
+    const packageDir=await(await a.fs.root.getDirectoryHandle('backups')).getDirectoryHandle(result.packageName);
+    const target=await setup();equal(await target.folder.restoreAttachmentPackage(packageDir),{added:1,existing:0,legacy:0});
+    const got=(await target.fs.root.getDirectoryHandle('data')).files.get('floorplan.png').blob;
+    equal([...got.bytes],[...png]);
+  });
+  await test('Training material restore uses one idempotent V2 transaction; existing and legacy docs stay untouched',async()=>{
+    const original=new MockBlob(['original']), further=new MockBlob(['new document']);
+    const hash=Array.from(new Uint8Array(await checksum.subtle.digest('SHA-256',await further.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+    const originalEntry={dayId:'d1',id:'same',name:'Original.pdf',path:'Original.pdf',ext:'pdf',size:original.size,blob:original};
+    const records=new Map([['d1',{dayId:'d1',files:[originalEntry]}]]);
+    let txCount=0, closed=0;
+    const db={close(){closed++;},transaction(name,mode){
+      equal(name,'v2');equal(mode,'readwrite');txCount++;const staged=new Map();const tx={objectStore:()=>({put:r=>staged.set(r.dayId,r)})};
+      Promise.resolve().then(()=>{for(const [key,record] of staged)records.set(key,record);tx.oncomplete();});return tx;
+    }};
+    const restore=new Function('ensureTrainDocsMigrated','withTrainDocsLock','openTrainDocsDB','idbGetAll','TRAINDOCS_STORE_V2','crypto',
+      functionText('restoreMissingTrainDocs')+'\nreturn restoreMissingTrainDocs;')(
+      async()=>({ok:true}),fn=>fn(),async()=>db,async()=>[...records.values()],'v2',checksum);
+    const items=[{entry:{...originalEntry,sha256:'different'},blob:further},{entry:{dayId:'d1',id:'new',name:'Added.pdf',path:'Added.pdf',ext:'pdf',size:further.size,sha256:hash},blob:further}];
+    equal(await restore(items),{added:1,existing:1});equal(records.get('d1').files.length,2);
+    equal(await records.get('d1').files[0].blob.text(),'original');
+    equal(await restore(items),{added:0,existing:2});equal(txCount,1);equal(closed,2);
   });
   return results;
 }
