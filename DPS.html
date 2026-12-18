@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-qmHjO/kwUsrL2noGdOZJp6V+jqTtYW+Ykr+LSymBWzo='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-14iNUnOuSwljnY0SGBqyzvr2SQCUERPOVB/DYa39XGk='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,12 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.23.3';
+const DPS_VERSION = 'v34.23.4';
 const DPS_CHANGELOG = [
+  {
+    v: '34.23.4', d: '2026-12-18',
+    items: ['Replace To-Do copy scopes with Detailed, Simple and Completed formats; preserve the task hierarchy in all three formats and label completed dates in Detailed.'],
+  },
   {
     v: '34.23.3', d: '2026-12-18',
     items: [
@@ -16972,13 +16976,15 @@ function PlannerBacklogModal({ rows, onClose, onRestore, onArchive }) {
   ));
 }
 
-function formatTodoClipboardItem(item, indent, status, statusDate) {
+function formatTodoClipboardItem(item, indent, status, statusDate, format='detailed') {
+  if(format!=='detailed')return [indent+item.text];
   const fields=[
-    status==='done'?'Completed'+(statusDate?' on '+statusDate:''):status==='deferred'?'Deferred to '+(statusDate||'another date'):status==='archived'?'Archived':status==='other'?'Planned on '+statusDate:'',
+    status==='deferred'?'Deferred to '+(statusDate||'another date'):status==='archived'?'Archived':status==='other'?'Planned on '+statusDate:'',
     Object.hasOwn(priOrder,item.priority)?'Priority: '+item.priority:'',
     isPlannerDate(item.dueDate)?'Due: '+item.dueDate:'',
   ].filter(Boolean);
-  const lines=[indent+(status==='done'?'[x] ':'[ ] ')+item.text+(fields.length?' ('+fields.join('; ')+')':'')];
+  const badge=status==='done'?' [Completed - '+(isPlannerDate(statusDate)?statusDate.slice(5,7)+'/'+statusDate.slice(8,10)+'/'+statusDate.slice(0,4):'Date not recorded')+']':'';
+  const lines=[indent+(status==='heading'?'':status==='done'?'[x] ':'[ ] ')+item.text+badge+(fields.length?' ('+fields.join('; ')+')':'')];
   if(typeof item.notes==='string'&&item.notes.trim()){
     const notes=item.notes.replace(/\r\n?/g,'\n').split('\n');
     lines.push(indent+'  Notes: '+notes[0],...notes.slice(1).map(line=>indent+'    '+line));
@@ -16986,34 +16992,37 @@ function formatTodoClipboardItem(item, indent, status, statusDate) {
   if(plannerTaskWebUrl(item.webUrl))lines.push(indent+'  URL: '+item.webUrl);
   return lines;
 }
-function buildTodoClipboard(date,scope,groups,workItems,done,deferred,activeSubtasks) {
-  const lines=['To-Do — '+date+' ('+({all:'All visible groups and tasks',open:'Open on selected day',current:'Selected day only'}[scope]||'All')+')',''];
+function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSubtasks) {
+  const lines=[];
   const doneSet=new Set(done.map(String)),visibleGroupIds=new Set(groups.map(group=>group.id));
-  const included=(status,day)=>scope==='all'||(scope==='open'?status==='open'&&day===date:day===date&&(status==='open'||status==='done'));
-  const append=(item,indent,status,day)=>lines.push(...formatTodoClipboardItem(item,indent,status,day));
+  const included=status=>format==='detailed'||(format==='completed'?status==='done':status!=='done'&&status!=='archived');
+  const completionDate=(item,day)=>isPlannerDate(item.completedOn)?item.completedOn:day;
+  const append=(item,indent,status,day)=>lines.push(...formatTodoClipboardItem(item,indent,status,day,format));
+  const order=(a,b)=>Number(a.status==='done')-Number(b.status==='done')||compareTodoTasks(a.item,b.item);
   for(const group of [...groups].sort((a,b)=>compareTodoTasks(a.parent,b.parent))){
     const members=group.members.map(member=>{
       const active=activeSubtasks.get(member.item.subtaskId);
       const item=member.completed?member.completion?.item||member.item:active||member.item;
       const target=active?deferred[item.id]||item.subtaskMovedTo:member.deferredTo;
-      const day=member.completed?member.completion?.day||member.day:target||(active?date:member.day);
+      const day=member.completed?completionDate(item,member.completion?.day||member.day):target||(active?date:member.day);
       const status=member.completed?'done':item.backlogArchived?'archived':target?'deferred':day===date?'open':'other';
       return {item,day,status};
-    }).filter(member=>included(member.status,member.day)).sort((a,b)=>compareTodoTasks(a.item,b.item));
-    if(!members.length&&!(scope==='all'&&group.members.length===0))continue;
-    append(group.parent,'',group.total>0&&group.completed===group.total?'done':'open',null);
+    }).filter(member=>included(member.status)).sort(order);
+    if(!members.length&&!(format!=='completed'&&group.members.length===0))continue;
+    append(group.parent,'','heading',null);
     for(const member of members)append(member.item,'  - ',member.status,member.day);
     lines.push('');
   }
-  for(const item of [...workItems].filter(task=>!task.isMainTask&&!visibleGroupIds.has(task.taskGroupId)).sort(compareTodoTasks)){
+  const standalone=workItems.filter(task=>!task.isMainTask&&!visibleGroupIds.has(task.taskGroupId)).map(item=>{
     const target=deferred[item.id]||item.subtaskMovedTo;
     const status=doneSet.has(String(item.id))?'done':item.backlogArchived?'archived':target?'deferred':'open';
-    const day=status==='done'?item.completedOn||date:target||date;
-    if(included(status,day))append(item,'',status,day);
-  }
-  if(lines.length===2)lines.push('No tasks in this scope.');
-  return lines.join('\n').trim();
+    return {item,status,day:status==='done'?completionDate(item,date):target||date};
+  }).filter(row=>included(row.status)).sort(order);
+  for(const {item,status,day} of standalone)append(item,'',status,day);
+  if(!lines.length)return '';
+  return (format==='detailed'?['To-Do — '+date,'',...lines]:lines).join('\n').trim();
 }
+
 function CollectTab({
   tasks,
   focusedTaskId,
@@ -17095,7 +17104,7 @@ function CollectTab({
   const [subtaskEditor, setSubtaskEditor] = useState(null);
   const [showCarryReview, setShowCarryReview] = useState(false);
   const [showBacklog,setShowBacklog] = useState(false);
-  const [copyScope,setCopyScope]=useState('all');
+  const [showCopyFormats,setShowCopyFormats]=useState(false);
   const [copyTodoStatus, setCopyTodoStatus] = useState('');
   const [copyTodoManual, setCopyTodoManual] = useState(null);
   useEffect(() => {
@@ -17103,6 +17112,7 @@ function CollectTab({
     setSubtaskEditor(null);
     setShowCarryReview(false);
     setShowBacklog(false);
+    setShowCopyFormats(false);
     setCopyTodoStatus(''); setCopyTodoManual(null);
   }, [ds]);
   const [showTourModal, setShowTourModal] = useState(false);
@@ -17205,8 +17215,11 @@ function CollectTab({
     const key = plannerTaskKey(day, item.id);
     return React.createElement('option', { key, value: key }, item.text);
   });
-  const copyTodoList = async () => {
-    const content=buildTodoClipboard(ds,copyScope,taskGroups,workItems,done,deferred,activeSubtasks);
+  const copyTodoList = async (format) => {
+    setShowCopyFormats(false);
+    setCopyTodoStatus('');setCopyTodoManual(null);
+    const content=buildTodoClipboard(ds,format,taskGroups,workItems,done,deferred,activeSubtasks);
+    if(!content){setCopyTodoStatus(format==='completed'?'No completed tasks to copy':'No tasks to copy');return;}
     try {
       await navigator.clipboard.writeText(content);
       setCopyTodoStatus('Copied');
@@ -18013,16 +18026,25 @@ function CollectTab({
                 )
             )
         ),
-        !batch && (workItems.length>0||taskGroups.length>0)&&React.createElement('select',{
-          value:copyScope,'aria-label':'To-Do copy scope',title:'Choose which tasks to copy',style:batchControlStyle,
-          onChange:event=>{setCopyScope(event.target.value);setCopyTodoStatus('');setCopyTodoManual(null);}
-        },React.createElement('option',{value:'all'},'All visible'),React.createElement('option',{value:'current'},'Selected day'),React.createElement('option',{value:'open'},'Open on date')),
-        (workItems.length > 0 || taskGroups.length > 0) && React.createElement('button', {
-          type: 'button',
-          onClick: copyTodoList,
-          title: 'Copy tasks, subtasks, status and notes in the chosen scope',
-          style: { ...batchControlStyle, cursor: 'pointer' },
-        }, copyTodoStatus === 'Copied' ? '✓ Copied' : copyTodoStatus ? 'Copy failed — select below' : copyScope==='all'?'📋 Copy All':'📋 Copy'),
+        !batch&&(workItems.length>0||taskGroups.length>0)&&React.createElement('div',{
+          style:{display:'flex',alignItems:'center',gap:5,flexWrap:'wrap',marginBottom:5},
+          onKeyDown:event=>{if(event.key==='Escape')setShowCopyFormats(false);}
+        },
+          React.createElement('button',{
+            type:'button',onClick:()=>setShowCopyFormats(open=>!open),
+            'aria-expanded':showCopyFormats,'aria-controls':'todo-copy-formats',
+            title:'Choose a To-Do copy format',
+            style:{...batchControlStyle,cursor:'pointer'}
+          },'📋 Copy List'),
+          showCopyFormats&&React.createElement('span',{id:'todo-copy-formats',role:'group','aria-label':'Copy format',style:{display:'inline-flex',gap:4,flexWrap:'wrap'}},
+            ...[['detailed','Detailed','All visible tasks with priority, due dates, links, notes and completed dates'],
+              ['simple','Simple','Unfinished task titles only'],
+              ['completed','Completed','Completed task titles only']].map(([format,label,title])=>React.createElement('button',{
+              key:format,type:'button',title,onClick:()=>copyTodoList(format),style:{...batchControlStyle,cursor:'pointer'}
+            },label))
+          ),
+          copyTodoStatus&&React.createElement('span',{role:'status',style:{fontSize:11,color:copyTodoStatus==='Copied'?C.gr:C.mu}},copyTodoStatus==='Copied'?'✓ Copied':copyTodoStatus)
+        ),
         copyTodoManual !== null && React.createElement('textarea', {
           readOnly: true, value: copyTodoManual, rows: 7,
           'aria-label': 'Copyable complete To-Do list', onFocus: (event) => event.target.select(),
