@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-14iNUnOuSwljnY0SGBqyzvr2SQCUERPOVB/DYa39XGk='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-EnpAi9tDdSLNDVMdtbr1kWSwToP1348ALNGhq8ki70Q='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,15 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.23.4';
+const DPS_VERSION = 'v34.23.5';
 const DPS_CHANGELOG = [
+  {
+    v: '34.23.5', d: '2026-12-18',
+    items: [
+      'Expire unclosed timers at the local calendar-day boundary and discard stale running flags without logging elapsed time; preserve existing timer logs.',
+      'Apply the Detailed, Simple and Completed clipboard formats to each master task and its subtasks, using the same rules as the full To-Do list.',
+    ],
+  },
   {
     v: '34.23.4', d: '2026-12-18',
     items: ['Replace To-Do copy scopes with Detailed, Simple and Completed formats; preserve the task hierarchy in all three formats and label completed dates in Detailed.'],
@@ -15853,33 +15860,24 @@ function TodoPinControl({ task, onToggle }) {
 }
 
 /** One bullet per member, with nested notes and preserved line breaks. */
-function formatMainTaskClipboard(parent, members) {
-  const lines = [parent.text];
-  if (typeof parent.notes === 'string' && parent.notes.trim()) {
-    const notes = parent.notes.replace(/\r\n?/g, '\n').split('\n');
-    lines.push('  - Notes: ' + notes[0], ...notes.slice(1).map((line) => '    ' + line));
-  }
-  for (const item of members) {
-    const fields = [Object.hasOwn(priOrder, item.priority) ? 'Priority: ' + item.priority : '',
-      isPlannerDate(item.dueDate) ? 'Due: ' + inputFmt(item.dueDate) : ''].filter(Boolean);
-    lines.push('- ' + item.text + (fields.length ? ' (' + fields.join('; ') + ')' : ''));
-    if (typeof item.notes === 'string' && item.notes.trim()) {
-      const notes = item.notes.replace(/\r\n?/g, '\n').split('\n');
-      lines.push('  - Notes: ' + notes[0], ...notes.slice(1).map((line) => '    ' + line));
-    }
-  }
-  return lines.join('\n');
+function formatMainTaskClipboard(date,format,group,activeSubtasks,deferred) {
+  // Use exactly the full-list formatting and filtering rules, restricted to this master task.
+  return buildTodoClipboard(date,format,[group],[],[],deferred,activeSubtasks,false);
 }
 
-function MainTaskCopyControl({ parent, members }) {
+function MainTaskCopyControl({ group, date, activeSubtasks, deferred }) {
+  const parent=group.parent;
+  const [open,setOpen]=useState(false);
   const [status, setStatus] = useState('');
   const [manual, setManual] = useState(null);
-  const copy = async () => {
-    const content = formatMainTaskClipboard(parent, members);
+  useEffect(()=>{setOpen(false);setStatus('');setManual(null);},[date,group.id]);
+  const copy = async (format) => {
+    setOpen(false);setStatus('');setManual(null);
+    const content=formatMainTaskClipboard(date,format,group,activeSubtasks,deferred);
+    if(!content){setStatus(format==='completed'?'No completed tasks to copy':'No tasks to copy');return;}
     try {
       await navigator.clipboard.writeText(content);
       setStatus('Copied');
-      setManual(null);
     } catch (error) {
       setManual(content);
       setStatus('Select and copy the text below');
@@ -15887,8 +15885,15 @@ function MainTaskCopyControl({ parent, members }) {
   };
   return React.createElement(React.Fragment, null,
     React.createElement('button', { type: 'button', style: snapshotButtonStyle,
-      'aria-label': 'Copy main task ' + parent.text, onClick: copy }, 'Copy list'),
-    status && React.createElement('span', { role: 'status', style: { color: C.mu, fontSize: 10 } }, status),
+      'aria-label': 'Copy main task '+parent.text,'aria-expanded':open,onClick:()=>setOpen(value=>!value),
+      onKeyDown:event=>{if(event.key==='Escape')setOpen(false);}
+    }, 'Copy list'),
+    open&&React.createElement('span',{role:'group','aria-label':'Copy format for '+parent.text,
+      style:{display:'inline-flex',alignItems:'center',gap:4,flexWrap:'wrap'},onKeyDown:event=>{if(event.key==='Escape')setOpen(false);}},
+      ...[['detailed','Detailed'],['simple','Simple'],['completed','Completed']].map(([format,label])=>
+        React.createElement('button',{key:format,type:'button',style:snapshotButtonStyle,onClick:()=>copy(format)},label))
+    ),
+    status && React.createElement('span', { role: 'status', style: { color: status==='Copied'?C.gr:C.mu, fontSize: 10 } }, status),
     manual !== null && React.createElement('textarea', { readOnly: true, value: manual, rows: 5,
       'aria-label': 'Copyable task list', onFocus: (e) => e.target.select(),
       style: { width: '100%', background: C.bg, color: C.tx, fontFamily: MO } })
@@ -16843,7 +16848,7 @@ function PlannerDateControl({ buttonText, fieldLabel, context, initialDate, min,
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyMembers }) {
+function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyContext }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -16884,7 +16889,7 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
       !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
       !selectingTasks && !isComplete && onPin && React.createElement(TodoPinControl, { task: parent, onToggle: onPin }),
-      !selectingTasks && React.createElement(MainTaskCopyControl, { parent, members: copyMembers }),
+      !selectingTasks && React.createElement(MainTaskCopyControl, { group, ...copyContext }),
       !selectingTasks && React.createElement(
         'button',
         { type: 'button', onClick: () => { onExpand(true); onAdd(); }, style: control },
@@ -16992,7 +16997,7 @@ function formatTodoClipboardItem(item, indent, status, statusDate, format='detai
   if(plannerTaskWebUrl(item.webUrl))lines.push(indent+'  URL: '+item.webUrl);
   return lines;
 }
-function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSubtasks) {
+function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSubtasks,includeDateHeading=true) {
   const lines=[];
   const doneSet=new Set(done.map(String)),visibleGroupIds=new Set(groups.map(group=>group.id));
   const included=status=>format==='detailed'||(format==='completed'?status==='done':status!=='done'&&status!=='archived');
@@ -17020,7 +17025,7 @@ function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSub
   }).filter(row=>included(row.status)).sort(order);
   for(const {item,status,day} of standalone)append(item,'',status,day);
   if(!lines.length)return '';
-  return (format==='detailed'?['To-Do — '+date,'',...lines]:lines).join('\n').trim();
+  return (format==='detailed'&&includeDateHeading?['To-Do — '+date,'',...lines]:lines).join('\n').trim();
 }
 
 function CollectTab({
@@ -17544,7 +17549,7 @@ function CollectTab({
         key: group.id,
         group,
         onPin: (value) => onPinTask(group.parent.id, group.parentDay, value),
-        copyMembers: [...unfinished, ...finished].map(({ item, completion }) => completion?.item || item),
+        copyContext: { date:ds, activeSubtasks, deferred },
         expanded: !collapsedGroups.has(group.id),
         onExpand: (expanded) => setCollapsedGroups((current) => {
           const next = new Set(current);
@@ -62926,30 +62931,54 @@ function DepartmentMode({
 /** Persist a checkpoint plus a wall-clock anchor, instead of accumulating a saved second counter.
  * Older running timers had no anchor; retain the greater of their stored elapsed and wall time.
  */
-function plannerTimerElapsed(state, day, key, now) {
-  const base = Math.max(0, Number(state[key + 'Ms-' + day]) || 0);
-  if (!state[key + 'Run-' + day]) return base;
-  const anchor = state[key + 'Anchor-' + day];
-  if (Number.isFinite(anchor)) return base + Math.max(0, now - anchor);
-  const start = state[key + 'Start-' + day];
-  return Math.max(base, Number.isFinite(start) ? now - start : 0);
+function plannerTimerIsRunning(state,day,key,now=Date.now()) {
+  if(state[key+'Run-'+day]!==true||day!==localISO(new Date(now)))return false;
+  const start=state[key+'Start-'+day],anchor=state[key+'Anchor-'+day];
+  const valid=value=>Number.isFinite(value)&&value<=now&&localISO(new Date(value))===day;
+  // Legacy sessions may have only a start or an anchor, but neither may point to a different day.
+  return (valid(start)||valid(anchor))&&(start==null||valid(start))&&(anchor==null||valid(anchor));
 }
-function plannerRunningTimerDay(state, key) {
-  const prefix=key+'Run-';
-  return Object.keys(state).filter(name=>name.startsWith(prefix)&&state[name]===true&&isPlannerDate(name.slice(prefix.length)))
-    .map(name=>name.slice(prefix.length)).sort()[0] || null;
+function clearExpiredPlannerTimers(state,now=Date.now()) {
+  let next=state;
+  for(const [storageKey,running] of Object.entries(state)){
+    const match=/^(.+)Run-(\d{4}-\d{2}-\d{2})$/.exec(storageKey);
+    if(running!==true||!match)continue;
+    const [,key,day]=match;
+    if(plannerTimerIsRunning(state,day,key,now))continue;
+    if(next===state)next={...state};
+    // Discard only the unclosed timer, never previously recorded logs or other daily fields.
+    next[storageKey]=false;next[key+'Ms-'+day]=0;
+    next[key+'Start-'+day]=null;next[key+'Anchor-'+day]=null;
+  }
+  return next;
+}
+function plannerTimerElapsed(state, day, key, now) {
+  const stored=Number(state[key+'Ms-'+day]);
+  const base=Number.isFinite(stored)?Math.max(0,stored):0;
+  if(state[key+'Run-'+day]!==true)return base;
+  if(!plannerTimerIsRunning(state,day,key,now))return 0;
+  const anchor=state[key+'Anchor-'+day];
+  if(Number.isFinite(anchor))return base+Math.max(0,now-anchor);
+  const start=state[key+'Start-'+day];
+  return Math.max(base,Number.isFinite(start)?now-start:0);
+}
+function plannerRunningTimerDay(state,key,now=Date.now()) {
+  const today=localISO(new Date(now));
+  return plannerTimerIsRunning(state,today,key,now)?today:null;
 }
 function adjustPlannerTimer(state, day, key, delta, now) {
-  if (!Number.isFinite(delta)) return state;
-  const running = Boolean(state[key + 'Run-' + day]);
-  return { ...state,
-    [key + 'Ms-' + day]: Math.max(0, plannerTimerElapsed(state, day, key, now) + delta * 60000),
-    ...(running ? { [key + 'Anchor-' + day]: now } : {})
-  };
+  if(!Number.isFinite(delta))return state;
+  const fresh=clearExpiredPlannerTimers(state,now);
+  if(day!==localISO(new Date(now)))return fresh;
+  const running=plannerTimerIsRunning(fresh,day,key,now);
+  return {...fresh,[key+'Ms-'+day]:Math.max(0,plannerTimerElapsed(fresh,day,key,now)+delta*60000),
+    ...(running?{[key+'Anchor-'+day]:now}:{})};
 }
 function togglePlannerTimer(state, day, def, now, id) {
+  state=clearExpiredPlannerTimers(state,now);
+  if(day!==localISO(new Date(now)))return {state,log:null};
   const key = def.key;
-  if (!state[key + 'Run-' + day]) {
+  if (!plannerTimerIsRunning(state,day,key,now)) {
     return { state: { ...state, [key + 'Run-' + day]: true, [key + 'Start-' + day]: now,
       [key + 'Anchor-' + day]: now, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
   }
@@ -62996,7 +63025,7 @@ function TimerCtrl({
   flash,
   isCompact,
   fmtMs,
-  runningDay, staleTimer,
+  runningDay,
 }) {
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -63045,14 +63074,13 @@ function TimerCtrl({
           transition: 'all .2s',
           whiteSpace: 'nowrap',
         },
-        title: runningDay ? 'Running since ' + runningDay + ' · Stop to log on that date' : 'Start timer for today',
+        title: runningDay ? 'Stop and log today’s timer' : 'Start timer for today',
       },
-      staleTimer ? '⚠ ' : '',
       isCompact
         ? (label || type).slice(0, 3).toUpperCase()
         : label || type.charAt(0).toUpperCase() + type.slice(1),
       ': ',
-      fmtMs(ms), runningDay ? ' · ' + runningDay.slice(5) : ''
+      fmtMs(ms)
     ),
     /*#__PURE__*/ React.createElement(
       'button',
@@ -65759,10 +65787,11 @@ function DailyPlanner({ onClearSampleSession }) {
     saveTimerDefs(defs);
   };
   const timerNow = Date.now();
+  const timerToday=localISO(new Date(timerNow));
   const timerMs = (d) => plannerTimerElapsed(sd, ds, d.key, timerNow);
-  const timerRunningDay = d => plannerRunningTimerDay(sd, d.key);
+  const timerRunningDay = d => plannerRunningTimerDay(sd, d.key, timerNow);
   const timerRun = d => Boolean(timerRunningDay(d));
-  const timerControlDay = d => timerRunningDay(d) || TODAY;
+  const timerControlDay = d => timerToday;
   const hasRunningTimer = timerDefs.some(timerRun);
   const awayMs = plannerTimerElapsed(sd, ds, 'away', timerNow);
   const trainMs = plannerTimerElapsed(sd, ds, 'train', timerNow);
@@ -65775,9 +65804,9 @@ function DailyPlanner({ onClearSampleSession }) {
   const timerLogMs = (d) =>
     timerLogs.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
     60000;
-  const timerActive = d => timerMs(d) > 0 || Boolean(gd(d.key+'Run')) || timerLogs.some(r=>r.type===d.logType);
+  const timerActive = d => timerMs(d) > 0 || plannerTimerIsRunning(sd,ds,d.key,timerNow) || timerLogs.some(r=>r.type===d.logType);
   const visibleTimerDefs = timerDefs.filter(d => timerVisibleOn(d, ds, timerActive(d)));
-  const headerTimerDefs = timerDefs.filter(d=>timerRun(d)||timerVisibleOn(d,TODAY,plannerTimerElapsed(sd,TODAY,d.key,timerNow)>0||(sd['timerLogs-'+TODAY]||[]).some(row=>row.type===d.logType)));
+  const headerTimerDefs = timerDefs.filter(d=>timerRun(d)||timerVisibleOn(d,timerToday,plannerTimerElapsed(sd,timerToday,d.key,timerNow)>0||(sd['timerLogs-'+timerToday]||[]).some(row=>row.type===d.logType)));
   const timerMsMap = Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)]));
   const timerMsSig = timerDefs.map((d) => timerMs(d)).join(',');
   const lastSumDate = idx
@@ -65885,7 +65914,7 @@ function DailyPlanner({ onClearSampleSession }) {
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })));
+        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd }))));
         if (sv.sums) setSums(() => ({ ...sv.sums }));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
@@ -65894,6 +65923,11 @@ function DailyPlanner({ onClearSampleSession }) {
     setStorageReady(true);
   }, []);
 
+  // Midnight rollover (or wake from sleep) closes abandoned sessions without logging imaginary time.
+  useEffect(()=>{
+    if(!storageReady||plannerPersistencePausedRef.current)return;
+    setSd(current=>clearExpiredPlannerTimers(current));
+  },[storageReady,timerToday]);
   // Queue committed planner edits immediately, before paint. FolderIO performs bounded batching.
   // No second debounce and no side effects inside a React state updater.
   React.useLayoutEffect(() => {
@@ -66032,17 +66066,16 @@ function DailyPlanner({ onClearSampleSession }) {
     if (!def) return;
     const now = Date.now();
     const id = nid();
-    const day = plannerRunningTimerDay(sd,def.key) || TODAY;
-    if (day < TODAY && !window.confirm('This timer started on ' + fmtDate(day) + '. Stop it and record the elapsed duration on that start date? Use +/- first if the duration needs adjustment.')) return;
+    const day = localISO(new Date(now));
     const result = togglePlannerTimer(sd, day, def, now, id);
-    setSd(current => togglePlannerTimer(current, plannerRunningTimerDay(current,def.key)||TODAY, def, now, id).state);
+    setSd(current => togglePlannerTimer(current, day, def, now, id).state);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
   const timerAdj = (type, delta) => {
     const def = timerDefs.find((x) => x.id === type);
     if (!def) return;
     const now = Date.now();
-    setSd(current => adjustPlannerTimer(current, plannerRunningTimerDay(current,def.key)||TODAY, def.key, delta, now));
+    setSd(current => adjustPlannerTimer(current, localISO(new Date(now)), def.key, delta, now));
   };
   const timerReset = (type) => {
     const def = timerDefs.find((x) => x.id === type);
@@ -66273,7 +66306,7 @@ function DailyPlanner({ onClearSampleSession }) {
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })));
+    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd }))));
     if (data.sums) setSums(() => ({ ...data.sums }));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {
@@ -66987,7 +67020,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 type: d.id,
                 label: d.barLabel || d.label,
                 ms: plannerTimerElapsed(sd,timerControlDay(d),d.key,timerNow)+(sd['timerLogs-'+timerControlDay(d)]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(parseInt(row.duration)||0),0)*60000,
-                running: timerRun(d), runningDay: timerRunningDay(d), staleTimer: Boolean(timerRunningDay(d)&&timerRunningDay(d)<TODAY),
+                running: timerRun(d), runningDay: timerRunningDay(d),
                 color: timerDefColor(d),
                 timerToggle: timerToggle,
                 timerAdj: timerAdj,
