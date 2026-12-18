@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-FUQsA6pYRc8nUTzwcICNzGTo3c3fcxrmvVaAjdKnUa4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-qmHjO/kwUsrL2noGdOZJp6V+jqTtYW+Ykr+LSymBWzo='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -991,7 +991,11 @@ function validateHistorySummary(date, summary) {
     !isRecord(snapshot) ||
     !tasksAreValid(snapshot.tasks, true) ||
     (snapshot.done != null && (!Array.isArray(snapshot.done) || !snapshot.done.every(isTaskId))) ||
-    (snapshot.deferred != null && !isRecord(snapshot.deferred))
+    (snapshot.deferred != null && (!isRecord(snapshot.deferred)||!Object.values(snapshot.deferred).every(isPlannerDate))) ||
+    (snapshot.notes != null && (!Array.isArray(snapshot.notes)||!snapshot.notes.every(isRecord))) ||
+    (snapshot.timerLogs != null && (!Array.isArray(snapshot.timerLogs)||!snapshot.timerLogs.every(isRecord))) ||
+    (snapshot.dismissed != null && (!Array.isArray(snapshot.dismissed)||!snapshot.dismissed.every(isTaskId))) ||
+    (snapshot.timerValues != null && (!isRecord(snapshot.timerValues)||!Object.entries(snapshot.timerValues).every(([key,ms])=>/^[A-Za-z0-9_-]+$/.test(key)&&validMs(ms))))
   )
     throw error;
   if (snapshot.timeBlocks == null) return summary;
@@ -2789,8 +2793,19 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.23.2';
+const DPS_VERSION = 'v34.23.3';
 const DPS_CHANGELOG = [
+  {
+    v: '34.23.3', d: '2026-12-18',
+    items: [
+      'Recover older unfinished To-Do items from a dedicated backlog without duplicating linked tasks or rewriting completed history.',
+      'Support monthly dates through the 31st, repair missing routine and tour components by occurrence identity, and preserve touched and completed records when routines are archived or deleted.',
+      'Persist only the next scheduled stand-up draft (plus today), keep held meetings, and expire untouched empty drafts after three days.',
+      'Use appointment start/end intervals and overlap-aware countdowns; keep running timers visible when navigating dates and attribute stopped timers to their start date.',
+      'Separate history restoration from copying unfinished tasks, preserve date snapshots including timer-only days, and honor manual history deletion.',
+      'Prevent duplicate linked project and meeting sends, retain task metadata, and clarify To-Do clipboard scope and task status.',
+    ],
+  },
   {
     v: '34.23.2', d: '2026-12-18',
     items: [
@@ -9712,7 +9727,7 @@ function HistoryModal({ sums, idx, timerDefs = [], onClose, onLoad, onDelete, on
   const [importError, setImportError] = useState('');
   const [importing, setImporting] = useState(false);
   const fileRef = useRef();
-  const days = [...idx].filter(Boolean).reverse();
+  const days = [...new Set(idx)].filter(day=>Boolean(day)&&sums[day]).sort().reverse();
   const chosen = sel ? sums[sel] : days[0] ? sums[days[0]] : null;
   if (sel === null && days[0]) setTimeout(() => setSel(days[0]), 0);
   const toggleCheck = (d) => setChecked((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d]));
@@ -10037,13 +10052,13 @@ function HistoryModal({ sums, idx, timerDefs = [], onClose, onLoad, onDelete, on
                     {
                       onClick: (e) => {
                         flash(e);
-                        onLoad(chosen);
-                        onClose();
+                        if (onLoad({...chosen,dateKey:sel||days[0]}, 'copy')) onClose();
                       },
                       style: { background: '#1a2e1a', border: `1px solid ${C.gr}`, color: C.gr },
                     },
-                    '\u27F3 Load into Active Day'
+                    'Copy unfinished tasks to active day'
                   ),
+                  chosen.snapshot && React.createElement(Btn,{onClick:()=>{if(onLoad({...chosen,dateKey:sel||days[0]},'restore'))onClose();}},'Restore original date'),
                   /*#__PURE__*/ React.createElement(
                     Btn,
                     {
@@ -12427,7 +12442,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
   var weeklyOk = (draft.days || []).length > 0;
   var monthlyOk =
     draft.monthlyType === 'date'
-      ? draft.monthDay >= 1 && draft.monthDay <= 28
+      ? draft.monthDay >= 1 && draft.monthDay <= 31
       : draft.monthWeek && draft.monthDow;
   var timeOk = !hasTimeBlock || (draft.startTime && draft.endTime && draft.startTime < draft.endTime);
   var canSave =
@@ -12698,14 +12713,14 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
               /*#__PURE__*/ React.createElement(
                 'div',
                 { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 6 } },
-                'Day of month (1\u201328):'
+                'Day of month (1–31; short months use the last day):'
               ),
               /*#__PURE__*/ React.createElement(
                 'div',
                 { style: { display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 } },
                 [
                   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-                  26, 27, 28,
+                  26, 27, 28, 29, 30, 31,
                 ].map(function (n) {
                   var on = draft.monthDay === n;
                   return /*#__PURE__*/ React.createElement(
@@ -16762,7 +16777,7 @@ function RoutinesPanel({ routines, tours, onAddRoutine, onEditRoutine, onArchive
       tour.archived && tour.date >= today
         ? action('Restore', () => onArchiveTour(tour, false), tour.dealer) : null,
       action('Delete', () => {
-        if (window.confirm('Delete this tour and its linked planner items?')) onDeleteTour(tour);
+        if (window.confirm('Delete this tour definition? Completed and edited planner history is retained; untouched future projections are removed.')) onDeleteTour(tour);
       }, tour.dealer),
     ] : [
       action('Edit', () => onEditTour(tour), tour.dealer),
@@ -16940,6 +16955,65 @@ function CarryForwardReview({ groups, onClose }) {
 }
 
 /** Collects tasks for the selected day and manages their priority, deferral, and group controls. */
+function PlannerBacklogModal({ rows, onClose, onRestore, onArchive }) {
+  const [archived,setArchived]=useState(false);
+  const visible=rows.filter(row=>Boolean(row.archived)===archived);
+  const h=React.createElement;
+  return h(Modal,{onClose,width:640},h('div',{style:{padding:16,fontFamily:MO,color:C.tx,display:'grid',gap:10}},
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},h('strong',null,'Open task backlog'),h(Btn,{onClick:onClose},'Close')),
+    h('div',{style:{fontSize:11,color:C.mu}},'Unfinished work from previous dates that is not currently scheduled. Bring it to today or deliberately archive it. Original records and completed siblings are retained.'),
+    h('div',{style:{display:'flex',gap:8}},h('button',{style:snapshotButtonStyle,onClick:()=>setArchived(false)},'Open ('+rows.filter(row=>!row.archived).length+')'),h('button',{style:snapshotButtonStyle,onClick:()=>setArchived(true)},'Archived ('+rows.filter(row=>row.archived).length+')')),
+    h('div',{style:{maxHeight:'65vh',overflowY:'auto'}},visible.length?visible.map(row=>h('div',{key:row.day+':'+row.item.id,style:{padding:9,marginBottom:5,background:C.ca,border:'1px solid '+C.bo,borderRadius:6}},
+      h('div',{style:{fontSize:12}},(row.parent?row.parent+' / ':'')+row.item.text),
+      h('div',{style:{fontSize:10,color:C.mu,margin:'4px 0'}},'Last saved: '+fmtDate(row.day)+(row.target?' · Recorded return: '+fmtDate(row.target):'')+(row.item.dueDate?' · Due: '+fmtDate(row.item.dueDate):'')),
+      row.item.notes&&h('div',{style:{whiteSpace:'pre-wrap',fontSize:11,margin:'4px 0'}},row.item.notes),
+      h('div',{style:{display:'flex',gap:6}},h('button',{style:snapshotButtonStyle,onClick:()=>onRestore(row.day,row.item.id)},'Bring to today'),h('button',{style:snapshotButtonStyle,onClick:()=>onArchive(row.day,row.item.id,!archived)},archived?'Unarchive':'Archive'))
+    )):h('p',{style:{color:C.mu,fontSize:12}},'No '+(archived?'archived':'open')+' backlog tasks.'))
+  ));
+}
+
+function formatTodoClipboardItem(item, indent, status, statusDate) {
+  const fields=[
+    status==='done'?'Completed'+(statusDate?' on '+statusDate:''):status==='deferred'?'Deferred to '+(statusDate||'another date'):status==='archived'?'Archived':status==='other'?'Planned on '+statusDate:'',
+    Object.hasOwn(priOrder,item.priority)?'Priority: '+item.priority:'',
+    isPlannerDate(item.dueDate)?'Due: '+item.dueDate:'',
+  ].filter(Boolean);
+  const lines=[indent+(status==='done'?'[x] ':'[ ] ')+item.text+(fields.length?' ('+fields.join('; ')+')':'')];
+  if(typeof item.notes==='string'&&item.notes.trim()){
+    const notes=item.notes.replace(/\r\n?/g,'\n').split('\n');
+    lines.push(indent+'  Notes: '+notes[0],...notes.slice(1).map(line=>indent+'    '+line));
+  }
+  if(plannerTaskWebUrl(item.webUrl))lines.push(indent+'  URL: '+item.webUrl);
+  return lines;
+}
+function buildTodoClipboard(date,scope,groups,workItems,done,deferred,activeSubtasks) {
+  const lines=['To-Do — '+date+' ('+({all:'All visible groups and tasks',open:'Open on selected day',current:'Selected day only'}[scope]||'All')+')',''];
+  const doneSet=new Set(done.map(String)),visibleGroupIds=new Set(groups.map(group=>group.id));
+  const included=(status,day)=>scope==='all'||(scope==='open'?status==='open'&&day===date:day===date&&(status==='open'||status==='done'));
+  const append=(item,indent,status,day)=>lines.push(...formatTodoClipboardItem(item,indent,status,day));
+  for(const group of [...groups].sort((a,b)=>compareTodoTasks(a.parent,b.parent))){
+    const members=group.members.map(member=>{
+      const active=activeSubtasks.get(member.item.subtaskId);
+      const item=member.completed?member.completion?.item||member.item:active||member.item;
+      const target=active?deferred[item.id]||item.subtaskMovedTo:member.deferredTo;
+      const day=member.completed?member.completion?.day||member.day:target||(active?date:member.day);
+      const status=member.completed?'done':item.backlogArchived?'archived':target?'deferred':day===date?'open':'other';
+      return {item,day,status};
+    }).filter(member=>included(member.status,member.day)).sort((a,b)=>compareTodoTasks(a.item,b.item));
+    if(!members.length&&!(scope==='all'&&group.members.length===0))continue;
+    append(group.parent,'',group.total>0&&group.completed===group.total?'done':'open',null);
+    for(const member of members)append(member.item,'  - ',member.status,member.day);
+    lines.push('');
+  }
+  for(const item of [...workItems].filter(task=>!task.isMainTask&&!visibleGroupIds.has(task.taskGroupId)).sort(compareTodoTasks)){
+    const target=deferred[item.id]||item.subtaskMovedTo;
+    const status=doneSet.has(String(item.id))?'done':item.backlogArchived?'archived':target?'deferred':'open';
+    const day=status==='done'?item.completedOn||date:target||date;
+    if(included(status,day))append(item,'',status,day);
+  }
+  if(lines.length===2)lines.push('No tasks in this scope.');
+  return lines.join('\n').trim();
+}
 function CollectTab({
   tasks,
   focusedTaskId,
@@ -16978,8 +17052,12 @@ function CollectTab({
   onBatchDefer,
   onRejectCarry,
   onResetCarry,
+  backlog = [], onRestoreBacklog, onArchiveBacklog,
   tours = [],
   onUpdateTours,
+  onSaveOneTimeTour,
+  onArchiveOneTimeTour,
+  onDeleteOneTimeTour,
   onUpdateTime,
   onAddTimeBlock,
   onRemoveTimeBlockIds,
@@ -17016,12 +17094,16 @@ function CollectTab({
   const [batch, setBatch] = useState(null);
   const [subtaskEditor, setSubtaskEditor] = useState(null);
   const [showCarryReview, setShowCarryReview] = useState(false);
+  const [showBacklog,setShowBacklog] = useState(false);
+  const [copyScope,setCopyScope]=useState('all');
   const [copyTodoStatus, setCopyTodoStatus] = useState('');
   const [copyTodoManual, setCopyTodoManual] = useState(null);
   useEffect(() => {
     setBatch(null);
     setSubtaskEditor(null);
     setShowCarryReview(false);
+    setShowBacklog(false);
+    setCopyTodoStatus(''); setCopyTodoManual(null);
   }, [ds]);
   const [showTourModal, setShowTourModal] = useState(false);
   const [editingTour, setEditingTour] = useState(null);
@@ -17049,111 +17131,11 @@ function CollectTab({
     { k: 'dump', label: '🧠 Dump', color: C.or },
     { k: 'capture', label: '⚡ Capture', color: C.gr },
   ];
-  const removeTourArtifacts = function (tour) {
-    var ids = (tour.taskIds || []).map(String);
-    if (ids.length === 0) return;
-    onUpdateTasks(
-      tasks.filter(function (t) {
-        return ids.indexOf(String(t.id)) === -1 && ids.indexOf(String(t.deferSrcId || '')) === -1;
-      })
-    );
-    if (onUpdateDone)
-      onUpdateDone(
-        done.filter(function (id) {
-          return ids.indexOf(String(id)) === -1;
-        })
-      );
-    var newDef = Object.assign({}, deferred);
-    ids.forEach(function (id) {
-      delete newDef[id];
-    });
-    onUpdateDeferred(newDef);
-    if (onRemoveTimeBlockIds && tour.date) onRemoveTimeBlockIds(tour.date, ids);
-  };
   const handleTourSave = function (tour) {
-    var origTour = tours.find(function (x) {
-      return x.id === tour.id;
-    });
-    var isEdit = !!origTour;
-    var oldIds = isEdit ? (origTour.taskIds || []).map(String) : [];
-    var cleanupDate = isEdit && origTour.date ? origTour.date : tour.date;
-    var baseTasks = isEdit
-      ? tasks.filter(function (t) {
-          return oldIds.indexOf(String(t.id)) === -1 && oldIds.indexOf(String(t.deferSrcId || '')) === -1;
-        })
-      : tasks;
-    var baseDon = isEdit
-      ? done.filter(function (id) {
-          return oldIds.indexOf(String(id)) === -1;
-        })
-      : done;
-    var baseDef = Object.assign({}, deferred);
-    if (isEdit) {
-      oldIds.forEach(function (id) {
-        delete baseDef[id];
-      });
-    }
-    if (isEdit && onRemoveTimeBlockIds && oldIds.length) onRemoveTimeBlockIds(cleanupDate, oldIds);
-    var fdStr = tourTeamsDate(tour.date);
-    var timeDisp = toSlot(tour.time);
-    var t2id = nid();
-    var task2 = {
-      id: t2id,
-      text: tourDayLabel(tour.dealer, tour.time),
-      dueDate: tour.date,
-      priority: 'High',
-      source: 'capture',
-    };
-    var newTasks = [...baseTasks, task2];
-    var savedTaskIds = [String(t2id)];
-    if (tour.dndEnabled !== false) {
-      var t1id = nid();
-      var task1 = {
-        id: t1id,
-        text: tourPrepLabel(tour.dealer),
-        dueDate: fdStr,
-        priority: 'High',
-        source: 'capture',
-      };
-      baseDef[t1id] = fdStr;
-      newTasks = [...baseTasks, task1, task2];
-      savedTaskIds = [String(t1id), String(t2id)];
-    }
-    if (tour.date !== ds) baseDef[t2id] = tour.date;
-    onUpdateTasks(newTasks);
-    if (onUpdateDone) onUpdateDone(baseDon);
-    onUpdateDeferred(baseDef);
-    if (onAddTimeBlock) {
-      onAddTimeBlock(tour.date, timeDisp, { text: task2.text, itemId: t2id });
-    }
-    var savedTour = Object.assign({}, tour, { taskIds: savedTaskIds });
-    var newTours = isEdit
-      ? tours.map(function (x) {
-          return x.id === tour.id ? savedTour : x;
-        })
-      : [...tours, savedTour];
-    onUpdateTours(newTours);
-    saveTours(newTours);
-    setShowTourModal(false);
-    setEditingTour(null); // The committed planner state is queued before paint.
+    onSaveOneTimeTour(tour);
+    setShowTourModal(false); setEditingTour(null);
   };
-  const handleTourDelete = function (tour) {
-    removeTourArtifacts(tour);
-    onUpdateTours(function (prevTours) {
-      var newTours;
-      if (tour.id) {
-        newTours = prevTours.filter(function (x) {
-          return x.id !== tour.id;
-        });
-      } else {
-        newTours = prevTours.filter(function (x) {
-          return !(x.dealer === tour.dealer && x.date === tour.date && x.time === tour.time);
-        });
-      }
-      saveTours(newTours);
-      return newTours;
-    });
-  };
+  const handleTourDelete = function (tour) { onDeleteOneTimeTour(tour); };
   const deferredSet = new Set(Object.keys(deferred));
   const doneIds = done.map(String);
   const doneSet = new Set(doneIds);
@@ -17224,36 +17206,7 @@ function CollectTab({
     return React.createElement('option', { key, value: key }, item.text);
   });
   const copyTodoList = async () => {
-    const lines = ['To-Do — ' + fmtDate(ds), ''];
-    const appendItem = (item, indent, completed) => {
-      const fields = [
-        Object.hasOwn(priOrder, item.priority) ? 'Priority: ' + item.priority : '',
-        isPlannerDate(item.dueDate) ? 'Due: ' + inputFmt(item.dueDate) : '',
-      ].filter(Boolean);
-      const details = fields.length ? ' (' + fields.join('; ') + ')' : '';
-      lines.push(indent + (completed ? '[x] ' : '[ ] ') + item.text + details);
-      if (typeof item.notes === 'string' && item.notes.trim()) {
-        const notes = item.notes.replace(/\r\n?/g, '\n').split('\n');
-        lines.push(indent + '  Notes: ' + notes[0], ...notes.slice(1).map((line) => indent + '    ' + line));
-      }
-    };
-    const orderedGroups = [...taskGroups].sort((a, b) => compareTodoTasks(a.parent, b.parent));
-    for (const group of orderedGroups) {
-      appendItem(group.parent, '', group.total > 0 && group.completed === group.total);
-      const members = group.members.map((member) => ({
-        item: member.completed
-          ? member.completion?.item || member.item
-          : activeSubtasks.get(member.item.subtaskId) || member.item,
-        completed: member.completed,
-      })).sort((a, b) => compareTodoTasks(a.item, b.item));
-      for (const member of members) appendItem(member.item, '  - ', member.completed);
-      lines.push('');
-    }
-    for (const item of [...workItems].filter((task) =>
-      !task.isMainTask && !visibleGroupIds.has(task.taskGroupId)).sort(compareTodoTasks)) {
-      appendItem(item, '', doneSet.has(String(item.id)));
-    }
-    const content = lines.join('\n').trim();
+    const content=buildTodoClipboard(ds,copyScope,taskGroups,workItems,done,deferred,activeSubtasks);
     try {
       await navigator.clipboard.writeText(content);
       setCopyTodoStatus('Copied');
@@ -17671,6 +17624,8 @@ function CollectTab({
         workItems.length,
         ' done'
       ),
+      React.createElement('button', { type:'button', onClick:()=>setShowBacklog(true), style:snapshotButtonStyle }, 'Open backlog (' + backlog.filter(row=>!row.archived).length + ')'),
+      showBacklog && React.createElement(PlannerBacklogModal,{rows:backlog,onClose:()=>setShowBacklog(false),onRestore:onRestoreBacklog,onArchive:onArchiveBacklog}),
       onResetCarry &&
         /*#__PURE__*/ React.createElement(
           'button',
@@ -17918,11 +17873,7 @@ function CollectTab({
           setEditingTour(tour);
           setShowTourModal(true);
         },
-        onArchiveTour: (tour, archived) => {
-          const next = tours.map((entry) => entry.id === tour.id ? { ...entry, archived } : entry);
-          onUpdateTours(next);
-          saveTours(next);
-        },
+        onArchiveTour: onArchiveOneTimeTour,
         onDeleteTour: handleTourDelete,
       })
     ),
@@ -18062,12 +18013,16 @@ function CollectTab({
                 )
             )
         ),
-        !batch && (workItems.length > 0 || taskGroups.length > 0) && React.createElement('button', {
+        !batch && (workItems.length>0||taskGroups.length>0)&&React.createElement('select',{
+          value:copyScope,'aria-label':'To-Do copy scope',title:'Choose which tasks to copy',style:batchControlStyle,
+          onChange:event=>{setCopyScope(event.target.value);setCopyTodoStatus('');setCopyTodoManual(null);}
+        },React.createElement('option',{value:'all'},'All visible'),React.createElement('option',{value:'current'},'Selected day'),React.createElement('option',{value:'open'},'Open on date')),
+        (workItems.length > 0 || taskGroups.length > 0) && React.createElement('button', {
           type: 'button',
           onClick: copyTodoList,
-          title: 'Copy all tasks, subtasks, and notes from this To-Do list',
+          title: 'Copy tasks, subtasks, status and notes in the chosen scope',
           style: { ...batchControlStyle, cursor: 'pointer' },
-        }, copyTodoStatus === 'Copied' ? '✓ Copied' : copyTodoStatus ? 'Copy failed — select below' : '📋 Copy All'),
+        }, copyTodoStatus === 'Copied' ? '✓ Copied' : copyTodoStatus ? 'Copy failed — select below' : copyScope==='all'?'📋 Copy All':'📋 Copy'),
         copyTodoManual !== null && React.createElement('textarea', {
           readOnly: true, value: copyTodoManual, rows: 7,
           'aria-label': 'Copyable complete To-Do list', onFocus: (event) => event.target.select(),
@@ -21950,7 +21905,7 @@ function SendToDatePicker({ itemId, label, onSend }) {
     return /*#__PURE__*/ React.createElement(
       'span',
       { style: { fontFamily: MO, fontSize: 10, color: C.te, flexShrink: 0 } },
-      '\u2713 Sent'
+      '\u2713 On date'
     );
   if (!open)
     return /*#__PURE__*/ React.createElement(
@@ -23256,6 +23211,25 @@ function projectPlannerTitle(project, item, step) {
 }
 
 /** Adds just the selected steps beneath their milestone on the work date. Existing rows keep their original data. */
+function linkedPlannerSendExists(state, date, identity) {
+  const matches = task => !task.isMainTask && Object.entries(identity).every(([key,value]) => String(task[key]) === String(value));
+  for (const [key, tasks] of Object.entries(state)) {
+    if (!key.startsWith('tasks-') || !Array.isArray(tasks)) continue;
+    const day=key.slice(6), deferred=state['deferred-'+day]||{};
+    if (tasks.some(task => matches(task) && (day===date || deferred[task.id]===date || task.subtaskMovedTo===date))) return true;
+  }
+  return false;
+}
+function sendLinkedPlannerTask(state,date,identity,item,title,source,fallbackPriority='Medium') {
+  if(!isPlannerDate(date)||!title?.trim()||!Object.keys(identity).length||!Object.values(identity).every(isTaskId)||linkedPlannerSendExists(state,date,identity))return state;
+  const priority=Object.hasOwn(priOrder,item.priority)?item.priority:Object.hasOwn(priOrder,fallbackPriority)?fallbackPriority:'Medium';
+  const url=plannerTaskWebUrl(item.webUrl);
+  const task={...identity,id:nid(),text:title,priority,source,carried:false,
+    ...(isPlannerDate(item.dueDate)&&{dueDate:item.dueDate}),
+    ...(typeof item.notes==='string'&&item.notes.trim()&&{notes:item.notes}),
+    ...(url&&{webUrl:url})};
+  return {...state,['tasks-'+date]:[...plannerTasksForDate(state,date),task]};
+}
 function sendMilestoneStepsToDate(state, date, project, milestone, steps) {
   if (!isPlannerDate(date) || !isTaskId(project.id) || !isTaskId(milestone.id) || !milestone.title?.trim()) return state;
   const key = 'tasks-' + date;
@@ -23271,7 +23245,7 @@ function sendMilestoneStepsToDate(state, date, project, milestone, steps) {
     }
   }
   const newSteps = steps.filter((step) => {
-    if (!isTaskId(step.id) || !step.text?.trim() || sent.has(String(step.id))) return false;
+    if (!isTaskId(step.id) || !step.text?.trim() || sent.has(String(step.id)) || linkedPlannerSendExists(state,date,{projectId:project.id,projectItemId:step.id})) return false;
     sent.add(String(step.id));
     return true;
   });
@@ -23290,7 +23264,7 @@ function sendMilestoneStepsToDate(state, date, project, milestone, steps) {
     const webUrl = plannerTaskWebUrl(step.webUrl);
     return {
       ...context, id: nid(), text: step.text, taskGroupId, subtaskId: nid(),
-      projectItemId: step.id, priority: 'Medium', source: 'project', carried: false,
+      projectItemId: step.id, priority: [step.priority,milestone.priority,project.priority].find(p=>Object.hasOwn(priOrder,p)) || 'Medium', source: 'project', carried: false,
       ...(isPlannerDate(step.dueDate) && { dueDate: step.dueDate }),
       ...(typeof step.notes === 'string' && step.notes.trim() && { notes: step.notes }),
       ...(webUrl && { webUrl }),
@@ -23616,15 +23590,8 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     setAddDue('');
     setAddingType(null);
   };
-  const sendItemToDate = (date, projectId, projectItemId, taskText) => {
-    if (!date || !taskText) return;
-    const key = `tasks-${date}`;
-    setSd((prev) => {
-      const existing = prev[key] || [];
-      const newTask = { id: nid(), text: taskText, priority: 'Medium', source: 'project', carried: false,
-        projectId, projectItemId };
-      return { ...prev, [key]: [...existing, newTask] };
-    });
+  const sendItemToDate = (date, project, item, taskText) => {
+    setSd(prev=>sendLinkedPlannerTask(prev,date,{projectId:project.id,projectItemId:item.id},item,taskText,'project',project.priority));
   };
   const selected = projects.find((p) => p.id === selectedId) || null; // Reset transient edit/add states when the selected project changes
   useEffect(() => {
@@ -24540,7 +24507,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                         if (steps.length) {
                           setSd((current) => sendMilestoneStepsToDate(current, date, selected, item, steps));
                         } else {
-                          sendItemToDate(date, selected.id, item.id, projectPlannerTitle(selected, item));
+                          sendItemToDate(date, selected, item, projectPlannerTitle(selected, item));
                         }
                       },
                     });
@@ -24571,7 +24538,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                           allItems.map((i) => (i.id === item.id ? { ...i, notes } : i))
                         ),
                       onSend: (date) =>
-                        sendItemToDate(date, selected.id, item.id, projectPlannerTitle(selected, item)),
+                        sendItemToDate(date, selected, item, projectPlannerTitle(selected, item)),
                       onDelete: () =>
                         updateItems(
                           selected.id,
@@ -25847,20 +25814,10 @@ function MeetingsTab({
     setTopicInp('');
     setAddingTopic(false);
   };
-  const sendActionItemToDate = (date, meeting, item) => {
-    if (!date || !item || !item.text) return;
-    const key = `tasks-${date}`;
-    setSd((prev) => {
-      const existing = prev[key] || [];
-      const newTask = {
-        id: nid(),
-        text: item.owner ? `${item.text} (${item.owner})` : item.text,
-        priority: 'Medium',
-        source: 'meeting',
-        carried: false,
-      };
-      return { ...prev, [key]: [...existing, newTask] };
-    });
+  const sendActionItemToDate = (date, meeting, item, topic) => {
+    if(!item?.text)return;
+    const details={...item,dueDate:item.dueDate||topic?.dueDate,notes:item.notes||topic?.notes};
+    setSd(prev=>sendLinkedPlannerTask(prev,date,{meetingId:meeting.id,meetingActionId:item.id},details,item.owner?`${item.text} (${item.owner})`:item.text,'meeting'));
   };
   const saveHeaderEdit = () => {
     const when = headerWhen ? new Date(headerWhen) : new Date(selected.timestamp);
@@ -25904,7 +25861,7 @@ function MeetingsTab({
       continue;
     }
     // Teams can populate attendees automatically. Keep meetings edited by hand and any with an agenda.
-    if (meeting.routineId && isStandupType(meeting.type) && !meeting.routineDetailsEdited &&
+    if (meeting.routineId && isStandupType(meeting.type) && !meeting.held && !meeting.routineDetailsEdited &&
       !meeting.notes?.trim() && !meeting.topics?.length) {
       hiddenEmptyStandups++;
       if (!showEmptyStandups) continue;
@@ -25950,6 +25907,7 @@ function MeetingsTab({
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
+          m.routineId && m.held ? 'Held · ' : m.routineId && !m.routineDetailsEdited && !m.notes?.trim() && !topics.length ? 'Draft · ' : '',
           topics.length,
           ' topic',
           topics.length !== 1 ? 's' : '',
@@ -26161,6 +26119,7 @@ function MeetingsTab({
         /*#__PURE__*/ React.createElement(
           'div',
           null,
+          selected.routineId && React.createElement('button', { type: 'button', style: { ...snapshotButtonStyle, marginBottom: 8 }, disabled: Boolean(selected.held), onClick: () => updateMeeting(selected.id, { held: true, draft: false }) }, selected.held ? '✓ Meeting held' : 'Mark meeting held'),
           /*#__PURE__*/ React.createElement(
             'div',
             {
@@ -26378,7 +26337,7 @@ function MeetingsTab({
               meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,
               onUpdate: (changes) => updateTopic(selected.id, t.id, changes),
               onDelete: () => deleteTopic(selected.id, t.id),
-              onSend: (date, item) => sendActionItemToDate(date, selected, item),
+              onSend: (date, item, topic) => sendActionItemToDate(date, selected, item, topic),
               onMoveUp: () => moveTopic(selected.id, idx, -1),
               onMoveDown: () => moveTopic(selected.id, idx, 1),
               isFirst: idx === 0,
@@ -58819,19 +58778,8 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
     setAddDue('');
     setAddingType(null);
   };
-  const sendItemToDate = (date, taskText) => {
-    if (!date || !taskText) return;
-    setSd((prev) => {
-      const key = 'tasks-' + date;
-      const existing = prev[key] || [];
-      return {
-        ...prev,
-        [key]: [
-          ...existing,
-          { id: nid(), text: taskText, priority: 'Medium', source: 'project', carried: false },
-        ],
-      };
-    });
+  const sendItemToDate = (date, project, item, step, taskText) => {
+    setSd(prev=>sendLinkedPlannerTask(prev,date,{projectBucketId:bucketId,projectId:project.id,projectItemId:(step||item).id},step||item,taskText,'project',item.priority||project.priority));
   };
   const selected = projects.find((p) => p.id === selectedId) || null;
   useEffect(() => {
@@ -59677,13 +59625,13 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     },
                     onSend: (date, step) => {
                       if (step) {
-                        sendItemToDate(date, selected.title + ': ' + item.title + ' - ' + step.text);
+                        sendItemToDate(date, selected, item, step, selected.title + ': ' + item.title + ' - ' + step.text);
                       } else if (item.steps && item.steps.length > 0) {
                         item.steps.forEach((s) =>
-                          sendItemToDate(date, selected.title + ': ' + item.title + ' - ' + s.text)
+                          sendItemToDate(date, selected, item, s, selected.title + ': ' + item.title + ' - ' + s.text)
                         );
                       } else {
-                        sendItemToDate(date, selected.title + ': ' + item.title);
+                        sendItemToDate(date, selected, item, null, selected.title + ': ' + item.title);
                       }
                     },
                   });
@@ -59713,7 +59661,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                         selected.id,
                         (selected.items || []).map((i) => (i.id === item.id ? { ...i, notes } : i))
                       ),
-                    onSend: (date) => sendItemToDate(date, selected.title + ': ' + item.text),
+                    onSend: (date) => sendItemToDate(date, selected, item, null, selected.title + ': ' + item.text),
                     onDelete: () =>
                       updateItems(
                         selected.id,
@@ -62964,6 +62912,11 @@ function plannerTimerElapsed(state, day, key, now) {
   const start = state[key + 'Start-' + day];
   return Math.max(base, Number.isFinite(start) ? now - start : 0);
 }
+function plannerRunningTimerDay(state, key) {
+  const prefix=key+'Run-';
+  return Object.keys(state).filter(name=>name.startsWith(prefix)&&state[name]===true&&isPlannerDate(name.slice(prefix.length)))
+    .map(name=>name.slice(prefix.length)).sort()[0] || null;
+}
 function adjustPlannerTimer(state, day, key, delta, now) {
   if (!Number.isFinite(delta)) return state;
   const running = Boolean(state[key + 'Run-' + day]);
@@ -63021,6 +62974,7 @@ function TimerCtrl({
   flash,
   isCompact,
   fmtMs,
+  runningDay, staleTimer,
 }) {
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -63069,12 +63023,14 @@ function TimerCtrl({
           transition: 'all .2s',
           whiteSpace: 'nowrap',
         },
+        title: runningDay ? 'Running since ' + runningDay + ' · Stop to log on that date' : 'Start timer for today',
       },
+      staleTimer ? '⚠ ' : '',
       isCompact
         ? (label || type).slice(0, 3).toUpperCase()
         : label || type.charAt(0).toUpperCase() + type.slice(1),
       ': ',
-      fmtMs(ms)
+      fmtMs(ms), runningDay ? ' · ' + runningDay.slice(5) : ''
     ),
     /*#__PURE__*/ React.createElement(
       'button',
@@ -63103,21 +63059,75 @@ function TimerCtrl({
 }
 /** Tests a calendar day against a routine’s active dates and weekly or monthly recurrence. */
 function routineMatchesDate(routine, date) {
-  if (date < routine.startDate || (!routine.indefinite && routine.endDate && date > routine.endDate)) return false;
+  if (!isPlannerDate(date) || date < routine.startDate || (!routine.indefinite && routine.endDate && date > routine.endDate)) return false;
   const day = new Date(date + 'T12:00:00');
   if (routine.frequency !== 'monthly') return (routine.days || []).includes(day.getDay());
   if (routine.monthlyType === 'date') {
-    const target = new Date(day.getFullYear(), day.getMonth(), routine.monthDay, 12);
-    if (routine.skipWeekends && target.getDay() === 6) target.setDate(target.getDate() + 2);
-    else if (routine.skipWeekends && target.getDay() === 0) target.setDate(target.getDate() + 1);
-    return localISO(target) === date;
+    const requested = Number(routine.monthDay);
+    if (!Number.isInteger(requested) || requested < 1 || requested > 31) return false;
+    // A 29th–31st in a short month occurs on that month's last day; then apply
+    // weekend forwarding. That may spill into the following month.
+    for (const offset of [-1, 0]) {
+      const month = new Date(day.getFullYear(), day.getMonth() + offset, 1, 12);
+      const last = new Date(month.getFullYear(), month.getMonth() + 1, 0, 12).getDate();
+      const target = new Date(month.getFullYear(), month.getMonth(), Math.min(last, requested), 12);
+      if (routine.skipWeekends && target.getDay() === 6) target.setDate(target.getDate() + 2);
+      else if (routine.skipWeekends && target.getDay() === 0) target.setDate(target.getDate() + 1);
+      if (localISO(target) === date) return true;
+    }
+    return false;
   }
   if (day.getDay() !== Number(routine.monthDow)) return false;
-  return routine.monthWeek === -1
+  return Number(routine.monthWeek) === -1
     ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 7).getMonth() !== day.getMonth()
-    : Math.ceil(day.getDate() / 7) === routine.monthWeek;
+    : Math.ceil(day.getDate() / 7) === Number(routine.monthWeek);
 }
 
+/** Find the same occurrence even if a task has been carried, deferred, or completed elsewhere. */
+function plannerOccurrenceIndex(state) {
+  const lists=Object.entries(state).filter(([key,tasks])=>key.startsWith('tasks-')&&Array.isArray(tasks));
+  const links=plannerTaskLinkIndex(lists),byId=new Map(),byOccurrence=new Map(),byKey=new Map();
+  const add=(map,key,row)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(row);};
+  for(const [key,tasks] of lists){
+    const day=key.slice(6),done=new Set((state['done-'+day]||[]).map(String));
+    for(const task of tasks){
+      if(!isTaskId(task.id))continue;
+      const row={day,task,completed:done.has(String(task.id))};
+      byKey.set(plannerTaskKey(day,task.id),row);
+      add(byId,String(task.id),plannerTaskKey(day,task.id));
+      if(task.routineId!=null&&isPlannerDate(task.routineDate))add(byOccurrence,JSON.stringify([task.routineId,task.routineDate]),row);
+    }
+  }
+  for(const key of links.keys())if(!byKey.has(key))add(byId,key.slice(11),key);
+  return {links,byId,byOccurrence,byKey};
+}
+function routineOccurrenceRows(state, routineId, date, entry = {}, index=plannerOccurrenceIndex(state)) {
+  const selected=new Set(index.byOccurrence.get(JSON.stringify([routineId,date]))||[]),prepKeys=new Set();
+  for(const id of [entry.taskId,entry.prepId].filter(isTaskId)){
+    for(const key of index.byId.get(String(id))||[]){
+      for(const related of linkedPlannerTaskKeys(index.links,key.slice(0,10),key.slice(11))){
+        const row=index.byKey.get(related);
+        if(row)selected.add(row);
+        if(String(id)===String(entry.prepId))prepKeys.add(related);
+      }
+    }
+  }
+  return [...selected].map(row=>({...row,prep:row.task.routineRole==='prep'||prepKeys.has(plannerTaskKey(row.day,row.task.id))||
+    (row.task.routineRole!=='main'&&row.task.text?.startsWith('Tour: Future Date Teams - '))}));
+}
+
+function routineTimeSlots(startTime, endTime, itemId) {
+  const start = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime || '') ? Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3)) : NaN;
+  const end = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/.test(endTime || '') ? Number(endTime.slice(0, 2)) * 60 + Number(endTime.slice(3)) : NaN;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > 1440 || end <= start) return [];
+  const slots = [];
+  for (let minute = Math.floor(start / 15) * 15; minute < end; minute += 15) {
+    const clock = String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+    const slot = toSlot(clock);
+    if (ALL_TIME_SLOTS.includes(slot)) slots.push({ slot, itemId, eventStartMin: start, eventEndMin: end });
+  }
+  return slots;
+}
 /** Uses the same tour labels for single tours and recurring tours. */
 function tourDayLabel(name, time) { return 'Tour: ' + name + ' @ ' + toSlot(time); }
 function tourPrepLabel(name) { return 'Tour: Future Date Teams - ' + name; }
@@ -63128,7 +63138,7 @@ function planRoutineEntries(state, routines, date, today) {
   const tourDates = Array.from({ length: 6 }, (_, offset) =>
     localISO(new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + offset, 12))
   );
-  const plan = [];
+  const plan = [], occurrenceIndex=plannerOccurrenceIndex(state);
   for (const routine of routines) {
     const isTour = routine.kind === 'tour';
     if (routine.archived || (isTour && date < today)) continue;
@@ -63136,44 +63146,111 @@ function planRoutineEntries(state, routines, date, today) {
     for (const occurrenceDate of dates) {
       const prepDay = isTour && routine.tourPrep !== false ? tourTeamsDate(occurrenceDate) : null;
       if (occurrenceDate !== date && (!prepDay || prepDay > date)) continue;
-      if (!routineMatchesDate(routine, occurrenceDate)) continue;
-      if ((state['skippedRoutines-' + occurrenceDate] || []).includes(routine.id)) continue;
+      if (!routineMatchesDate(routine, occurrenceDate) || (state['skippedRoutines-' + occurrenceDate] || []).includes(routine.id)) continue;
       const prior = routine.generated?.[occurrenceDate];
-      if (prior && (state['tasks-' + occurrenceDate] || []).some((task) => String(task.id) === String(prior.taskId))) {
-        continue;
-      }
-      const taskId = prior?.taskId || 'routine-' + routine.id + '-' + occurrenceDate;
-      const text = isTour ? tourDayLabel(routine.title, routine.startTime)
-        : routine.kind === 'standup' ? 'Meeting: ' + routine.title : routine.title;
+      if (prior?.retained) continue;
+      const defaultId = 'routine-' + routine.id + '-' + occurrenceDate;
+      const rows = routineOccurrenceRows(state, routine.id, occurrenceDate, prior || { taskId: defaultId, prepId: defaultId + '-prep' }, occurrenceIndex);
+      const main = rows.find(row => !row.prep && !row.task.subtaskMovedTo) || rows.find(row => !row.prep);
+      const otherBlock = Object.values(state['time-' + occurrenceDate] || {}).flatMap(slotArr)
+        .find(block => block.routineId === routine.id && (!block.routineDate || block.routineDate === occurrenceDate) && isTaskId(block.itemId));
+      const taskId = prior?.taskId || main?.task.id || otherBlock?.itemId || defaultId;
+      const text = main?.task.text || (isTour ? tourDayLabel(routine.title, routine.startTime)
+        : routine.kind === 'standup' ? 'Meeting: ' + routine.title : routine.title);
       const attribution = { source: 'routine', routineId: routine.id, routineDate: occurrenceDate };
-      const task = { id: taskId, text, dueDate: occurrenceDate, priority: routineDefaultPriority(routine), ...attribution };
-      const blockSlots = [];
-      if ((isTour || routine.kind === 'standup' || routine.timeBlock) && routine.startTime && routine.endTime) {
-        const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-        const start = Math.floor(minutes(routine.startTime) / 15) * 15;
-        const end = minutes(routine.endTime);
-        for (let minute = start; minute < end && minute < 1440; minute += 15) {
-          const clock = String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
-          const slot = toSlot(clock);
-          if (ALL_TIME_SLOTS.includes(slot)) blockSlots.push({ slot, itemId: taskId });
-        }
-      }
-      const entry = { taskId, blockSlots };
-      let prepTask = null;
+      const task = { id: taskId, text, dueDate: occurrenceDate, priority: routineDefaultPriority(routine), ...attribution, routineRole: 'main' };
+      const slots = (isTour || routine.kind === 'standup' || routine.timeBlock) ? routineTimeSlots(routine.startTime, routine.endTime, taskId) : [];
+      const existingSlots = Object.entries(state['time-' + occurrenceDate] || {}).filter(([, items]) =>
+        slotArr(items).some(item => String(item.itemId) === String(taskId)));
+      const expectedSlots = new Set(slots.map(block => block.slot));
+      const movedGrid = existingSlots.some(([slot]) => !expectedSlots.has(slot));
+      const mainDone = (state['done-'+occurrenceDate]||[]).map(String).includes(String(taskId)) || rows.some(row=>!row.prep&&row.completed);
+      const blockSlots = movedGrid || mainDone ? [] :
+        slots.filter(block => !existingSlots.some(([slot]) => slot === block.slot));
+      const entry = { ...(prior || {}), taskId, blockSlots: slots };
+      let prepTask = null, missingPrep = false;
       if (prepDay) {
-        entry.prepId = prior?.prepId || taskId + '-prep';
-        const existingPrep = Object.keys(state).find((key) =>
-          key.startsWith('tasks-') && Array.isArray(state[key]) &&
-          state[key].some((item) => String(item.id) === String(entry.prepId))
-        );
-        entry.prepDate = prior?.prepDate || existingPrep?.slice(6) || (prepDay < today ? today : prepDay);
+        const prep = rows.find(row => row.prep && !row.task.subtaskMovedTo) || rows.find(row => row.prep);
+        entry.prepId = prior?.prepId || prep?.task.id || taskId + '-prep';
+        entry.prepDate = prior?.prepDate || prep?.day || (prepDay < today ? today : prepDay);
         prepTask = { id: entry.prepId, text: tourPrepLabel(routine.title), dueDate: entry.prepDate,
-          priority: 'High', ...attribution };
+          priority: 'High', ...attribution, routineRole: 'prep' };
+        missingPrep = !prep && !(state['done-'+entry.prepDate]||[]).map(String).includes(String(entry.prepId));
       }
-      plan.push({ routine, date: occurrenceDate, entry, task, prepTask });
+      // Only mutate the generation map if a new occurrence or a missing component needs repair.
+      if (!prior || (!main&&!mainDone) || missingPrep || blockSlots.length)
+        plan.push({ routine, date: occurrenceDate, entry, task, prepTask, missingMain: !main&&!mainDone, missingPrep, blockSlots });
     }
   }
   return plan;
+}
+
+/** Repair a one-time tour one component at a time using saved IDs, not names. */
+function repairOneTimeTours(state, tours, today) {
+  let next = state, changedTours = false;
+  const updated = tours.map(tour => {
+    if (tour.archived || !isPlannerDate(tour.date) || tour.date < today || !isTaskId(tour.id)) return tour;
+    const ids = (tour.taskIds || []).flat().filter(isTaskId).map(String);
+    const mainId = ids.at(-1) || 'tour-' + tour.id + '-' + tour.date + '-day';
+    const prepId = tour.dndEnabled !== false ? (ids.length > 1 ? ids[0] : 'tour-' + tour.id + '-' + tour.date + '-prep') : null;
+    const includesId = (task, id) => String(task.id) === id || String(task.deferSrcId) === id || String(task.carrySrcId) === id;
+    const rows = Object.entries(next).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks))
+      .flatMap(([key, tasks]) => tasks.map(task => ({ day: key.slice(6), task })));
+    const links = plannerTaskLinkIndex(Object.entries(next).filter(([key,tasks])=>key.startsWith('tasks-')&&Array.isArray(tasks)));
+    const represents = (row, id, role) => includesId(row.task,id) || (row.task.tourId === tour.id && row.task.tourRole === role && row.task.tourDate === tour.date) ||
+      [...linkedPlannerTaskKeys(links, row.day,row.task.id)].some(key => key.slice(11) === id);
+    const main = rows.find(row => represents(row,mainId,'main'));
+    const prep = prepId && rows.find(row => represents(row,prepId,'prep'));
+    const doneMain = (next['done-'+tour.date]||[]).map(String).includes(mainId) || rows.some(row => represents(row,mainId,'main') && (next['done-' + row.day] || []).map(String).includes(String(row.task.id)));
+    const text = main?.task.text || tourDayLabel(tour.dealer, tour.time);
+    const add = (date,task) => { next = { ...next, ['tasks-' + date]: [...plannerTasksForDate(next,date),task] }; };
+    if (!main && !(next['done-'+tour.date]||[]).map(String).includes(mainId)) add(tour.date, { id: mainId, text, dueDate: tour.date, priority: 'High', source: 'capture', tourId: tour.id, tourRole:'main', tourDate:tour.date });
+    if (prepId && !prep) {
+      const requested = tourTeamsDate(tour.date), prepDay = requested < today ? today : requested;
+      add(prepDay, { id: prepId, text: tourPrepLabel(tour.dealer), dueDate: requested, priority:'High', source:'capture', tourId:tour.id, tourRole:'prep', tourDate:tour.date });
+    }
+    const timeKey = 'time-' + tour.date;
+    const startSlot=toSlot(tour.time);
+    const planned = routineTimeSlots(tour.time,tour.endTime,mainId);
+    const expected = planned.length ? planned : ALL_TIME_SLOTS.includes(startSlot) ? [{slot:startSlot,itemId:mainId}] : [];
+    const blocks = next[timeKey] || {};
+    const existing = Object.entries(blocks).filter(([,items])=>slotArr(items).some(item=>String(item.itemId)===mainId));
+    const moved = existing.some(([slot])=>!expected.some(block=>block.slot===slot));
+    if (!doneMain && !moved) {
+      const missing = expected.filter(block=>!existing.some(([slot])=>slot===block.slot));
+      if (missing.length) {
+        const repaired={...blocks};
+        for (const block of missing) repaired[block.slot]=[...slotArr(repaired[block.slot]), {text,itemId:mainId,tourId:tour.id,eventStartMin:block.eventStartMin,eventEndMin:block.eventEndMin}];
+        next={...next,[timeKey]:repaired};
+      }
+    }
+    const taskIds=prepId?[prepId,mainId]:[mainId];
+    if (JSON.stringify(taskIds)!==JSON.stringify(tour.taskIds||[])) { changedTours=true; return {...tour,taskIds}; }
+    return tour;
+  });
+  return {state:next,tours:changedTours?updated:tours};
+}
+
+/** Archive/delete only untouched future tour artifacts; never erase completed or edited history. */
+function cleanOneTimeTour(state, tour, today) {
+  const ids=new Set((tour.taskIds||[]).flat().filter(isTaskId).map(String));
+  if (tour.date < today || !ids.size) return state;
+  const lists=Object.entries(state).filter(([key,tasks])=>key.startsWith('tasks-')&&Array.isArray(tasks));
+  const links=plannerTaskLinkIndex(lists);
+  const rows=[];
+  for (const [key,tasks] of lists) {
+    const day=key.slice(6), done=new Set((state['done-'+day]||[]).map(String));
+    for(const task of tasks) {
+      if(task.tourId!==tour.id && ![...linkedPlannerTaskKeys(links,day,task.id)].some(value=>ids.has(value.slice(11))))continue;
+      const prep=task.tourRole==='prep'||task.text?.startsWith('Tour: Future Date Teams - ');
+      const expected=prep?tourPrepLabel(tour.dealer):tourDayLabel(tour.dealer,tour.time);
+      rows.push({day,task,touched:done.has(String(task.id))||day<today||task.notes?.trim()||task.webUrl||task.pinned||
+        task.subtaskId||task.deferSrcId||task.carrySrcId||task.subtaskMovedTo||task.text!==expected||
+        (task.priority&&task.priority!=='High')});
+    }
+  }
+  if(rows.some(row=>row.touched))return state;
+  return removeOpenRoutineOccurrence(state,tour.date,{taskId:[...ids].at(-1),prepId:[...ids][0]},tour.date,undefined,today);
 }
 
 /** Builds the same meeting identity for a routine date regardless of how it is opened. */
@@ -63187,12 +63264,13 @@ function planStandupMeeting(routine, day, state, teams, roster) {
     id: 'standup:' + routine.id + ':' + day,
     routineId: routine.id, routineDate: day, type: STANDUP_TYPE, title: routine.title,
     timestamp: start.toISOString(), endTimestamp: end.toISOString(),
-    attendees: resolveMeetingAttendees(routine.attendeeSelection, teams, roster), topics: [],
+    attendees: resolveMeetingAttendees(routine.attendeeSelection, teams, roster), topics: [], draft: true,
   };
 }
 
 /** Finds one next scheduled occurrence after today for a recurring stand-up. */
 function nextRoutineStandup(routine, state, teams, roster, today) {
+  if (routine.kind !== 'standup' || routine.archived) return null;
   const anchor = new Date(today + 'T12:00:00');
   for (let offset = 1; offset <= 366; offset++) {
     const day = new Date(anchor);
@@ -63204,50 +63282,60 @@ function nextRoutineStandup(routine, state, teams, roster, today) {
 }
 
 /** Refreshes future routine details, expires empty drafts after three days, and preserves meeting history. */
+function routineStandupHeld(meeting, state, routine, index=plannerOccurrenceIndex(state)) {
+  if (meeting.held === true) return true;
+  if (!meeting.routineId || !isPlannerDate(meeting.routineDate)) return false;
+  const entry = routine?.generated?.[meeting.routineDate] || { taskId: 'routine-' + meeting.routineId + '-' + meeting.routineDate };
+  return routineOccurrenceRows(state, meeting.routineId, meeting.routineDate, entry, index).some(row => row.completed && !row.prep);
+}
 function syncStandupMeetings(meetings, routines, state, teams, roster, today, now) {
-  const routineById = new Map(routines.map((routine) => [routine.id, routine]));
-  const nextByRoutine = new Map(routines.map((routine) =>
+  const routineById = new Map(routines.map(routine => [routine.id, routine]));
+  const occurrenceIndex=plannerOccurrenceIndex(state);
+  const nextByRoutine = new Map(routines.filter(routine => routine.kind === 'standup' && !routine.archived).map(routine =>
     [routine.id, nextRoutineStandup(routine, state, teams, roster, today)]));
   const draftMaxAgeMs = 3 * 24 * 60 * 60 * 1000;
   let changed = false;
-  const next = meetings.flatMap((meeting) => {
+  const next = meetings.flatMap(meeting => {
     if (!meeting.routineId || meeting.cancelled) return [meeting];
+    const routine = routineById.get(meeting.routineId);
+    if (routineStandupHeld(meeting, state, routine, occurrenceIndex)) {
+      if (meeting.held === true && meeting.draft === false) return [meeting];
+      changed = true; return [{ ...meeting, held: true, draft: false }];
+    }
+    if(meeting.draft===false)return [meeting];
     const emptyDraft = !meeting.routineDetailsEdited && !meeting.notes?.trim() && !meeting.topics?.length;
     const scheduledAt = Date.parse(meeting.timestamp);
     if (emptyDraft && Number.isFinite(scheduledAt) && now - scheduledAt >= draftMaxAgeMs) {
-      changed = true;
-      return [];
+      changed = true; return [];
     }
     if (meeting.routineDate < today) return [meeting];
-
-    const routine = routineById.get(meeting.routineId);
     const planned = routine && planStandupMeeting(routine, meeting.routineDate, state, teams, roster);
     const nextOccurrence = nextByRoutine.get(meeting.routineId);
-    if (emptyDraft && nextOccurrence && meeting.routineDate > nextOccurrence.routineDate) {
-      changed = true;
-      return [];
+    if (emptyDraft && meeting.routineDate > today && (!nextOccurrence || meeting.routineDate !== nextOccurrence.routineDate)) {
+      changed = true; return [];
     }
     if (!planned) {
       if (meeting.routineDate === today && Number.isFinite(scheduledAt) && scheduledAt <= now) return [meeting];
       changed = true;
       if (emptyDraft) return [];
       const { routineId, routineDate, routineDetailsEdited, ...detached } = meeting;
-      return [detached];
+      return [{ ...detached, draft: false }];
     }
     if (meeting.routineDetailsEdited || scheduledAt <= now) return [meeting];
     if (meeting.timestamp === planned.timestamp && meeting.endTimestamp === planned.endTimestamp &&
       meeting.title === planned.title && JSON.stringify(meeting.attendees) === JSON.stringify(planned.attendees)) return [meeting];
     const { title, timestamp, endTimestamp, attendees } = planned;
-    changed = true;
-    return [{ ...meeting, title, timestamp, endTimestamp, attendees }];
+    changed = true; return [{ ...meeting, title, timestamp, endTimestamp, attendees }];
   });
-  const ids = new Set(next.map((meeting) => meeting.id));
+  const ids = new Set(next.map(meeting => meeting.id));
+  // Persist today's draft and exactly the next scheduled date, never the entire recurrence horizon.
   for (const routine of routines) {
-    const meeting = planStandupMeeting(routine, today, state, teams, roster);
-    if (!meeting || ids.has(meeting.id)) continue;
-    next.push(meeting);
-    ids.add(meeting.id);
-    changed = true;
+    for (const meeting of [planStandupMeeting(routine, today, state, teams, roster), nextByRoutine.get(routine.id)]) {
+      if (!meeting || ids.has(meeting.id)) continue;
+      const held = routineStandupHeld(meeting, state, routine, occurrenceIndex);
+      next.push(held ? { ...meeting, held: true, draft: false } : meeting);
+      ids.add(meeting.id); changed = true;
+    }
   }
   return changed ? next : meetings;
 }
@@ -63265,16 +63353,16 @@ function applyRoutineEntries(state, plan) {
     const tasks = next[key] || [];
     if (!tasks.some((existing) => String(existing.id) === String(task.id))) next[key] = [...tasks, task];
   };
-  for (const { date, entry, task, prepTask } of plan) {
-    addTask(date, task);
-    if (prepTask) addTask(entry.prepDate, prepTask);
-    if (!entry.blockSlots.length) continue;
+  for (const { date, entry, task, prepTask, missingMain = true, missingPrep = true, blockSlots = entry.blockSlots } of plan) {
+    if (missingMain) addTask(date, task);
+    if (missingPrep && prepTask) addTask(entry.prepDate, prepTask);
+    if (!blockSlots.length) continue;
     const key = 'time-' + date;
     const blocks = { ...next[key] };
-    for (const { slot, itemId } of entry.blockSlots) {
+    for (const { slot, itemId, eventStartMin, eventEndMin } of blockSlots) {
       const items = slotArr(blocks[slot]);
       if (!items.some((item) => String(item.itemId) === String(itemId))) {
-        blocks[slot] = [...items, { itemId, text: task.text, source: task.source, routineId: task.routineId }];
+        blocks[slot] = [...items, { itemId, text: task.text, source: task.source, routineId: task.routineId, routineDate: task.routineDate, eventStartMin, eventEndMin }];
       }
     }
     next[key] = blocks;
@@ -63283,43 +63371,77 @@ function applyRoutineEntries(state, plan) {
 }
 
 /** Removes open items linked to one occurrence while preserving completed items and their blocks. */
-function removeOpenRoutineOccurrence(state, date, entry, viewedDate = date, routineId) {
-  const next = { ...state };
-  const ids = new Set([entry.taskId, entry.prepId].filter((id) => id != null).map(String));
-  for (const day of new Set([date, entry.prepDate, viewedDate].filter(Boolean))) {
-    const done = new Set((next['done-' + day] || []).map(String));
-    const shouldRemove = (id) => ids.has(String(id)) && !done.has(String(id));
-    const tasksKey = 'tasks-' + day;
-    if (next[tasksKey]) next[tasksKey] = next[tasksKey].filter((task) => {
-      if (done.has(String(task.id))) return true;
-      return !shouldRemove(task.id) && !(routineId && task.routineId === routineId && task.routineDate === date);
-    });
-    const timeKey = 'time-' + day;
-    if (next[timeKey]) {
-      next[timeKey] = Object.fromEntries(Object.entries(next[timeKey]).map(([slot, items]) =>
-        [slot, slotArr(items).filter((item) => !shouldRemove(item.itemId))]
-      ).filter(([, items]) => items.length));
+function removeOpenRoutineOccurrence(state, date, entry, viewedDate = date, routineId, preserveBefore = null) {
+  const rows = routineOccurrenceRows(state, routineId, date, entry);
+  const relatedIds = new Set([entry.taskId, entry.prepId, ...rows.map(row => row.task.id)].filter(isTaskId).map(String));
+  const completedIds = new Set(rows.filter(row => row.completed).map(row => String(row.task.id)));
+  let next = state;
+  const ensure = () => { if (next === state) next = { ...state }; };
+  const days = new Set([...Object.keys(state).filter(key => /^(?:tasks|time|deferred)-/.test(key)).map(key => key.slice(key.indexOf('-') + 1)),
+    date, entry.prepDate, viewedDate].filter(Boolean));
+  for (const day of days) {
+    if (preserveBefore && day < preserveBefore) continue;
+    const ids = new Set(rows.filter(row => row.day === day && !row.completed).map(row => String(row.task.id)));
+    const shouldRemove = id => relatedIds.has(String(id)) && !completedIds.has(String(id));
+    const tasksKey = 'tasks-' + day, timeKey = 'time-' + day, deferredKey = 'deferred-' + day;
+    if (Array.isArray(state[tasksKey]) && ids.size) {
+      ensure(); next[tasksKey] = state[tasksKey].filter(task => !ids.has(String(task.id)));
     }
-    const deferredKey = 'deferred-' + day;
-    if (next[deferredKey]) next[deferredKey] = Object.fromEntries(
-      Object.entries(next[deferredKey]).filter(([id]) => !shouldRemove(id))
-    );
+    if (isRecord(state[timeKey])) {
+      const entries = Object.entries(state[timeKey]).map(([slot, values]) => [slot, slotArr(values).filter(item => !shouldRemove(item.itemId))]);
+      if (entries.some(([slot, values]) => values.length !== slotArr(state[timeKey][slot]).length)) {
+        ensure(); next[timeKey] = Object.fromEntries(entries.filter(([, values]) => values.length));
+      }
+    }
+    if (isRecord(state[deferredKey]) && Object.keys(state[deferredKey]).some(shouldRemove)) {
+      ensure(); next[deferredKey] = Object.fromEntries(Object.entries(state[deferredKey]).filter(([id]) => !shouldRemove(id)));
+    }
   }
   return next;
 }
 
-/** Clears unfinished planned instances on edit or deletion and keeps the historical generation map. */
+/** Only untouched future occurrences are removed on archive/edit/delete. Retain edited or completed occurrences. */
+function routineOccurrenceTouched(state, routine, date, entry, today) {
+  const expectedSlots=new Set((entry.blockSlots||[]).map(block=>block.slot));
+  if(entry.taskId&&(state['done-'+date]||[]).map(String).includes(String(entry.taskId)))return true;
+  if(expectedSlots.size&&Object.entries(state['time-'+date]||{}).some(([slot,items])=>!expectedSlots.has(slot)&&slotArr(items).some(item=>String(item.itemId)===String(entry.taskId))))return true;
+  return routineOccurrenceRows(state, routine.id, date, entry).some(({ day, task, completed, prep }) => {
+    const expected = prep ? tourPrepLabel(routine.title) : routine.kind === 'tour' ? tourDayLabel(routine.title, routine.startTime)
+      : routine.kind === 'standup' ? 'Meeting: ' + routine.title : routine.title;
+    return completed || day < today || task.notes?.trim() || task.webUrl || task.pinned || task.subtaskId ||
+      task.subtaskMovedTo || task.deferSrcId || task.carrySrcId || task.text !== expected ||
+      (task.priority && task.priority !== (prep ? 'High' : routineDefaultPriority(routine))) ||
+      (task.dueDate && task.dueDate !== (prep ? entry.prepDate : date)) ||
+      Object.hasOwn(state['deferred-' + day] || {}, task.id);
+  });
+}
 function cleanPlannedRoutine(routine, today, state, setState) {
-  const generated = { ...routine?.generated };
-  const planned = Object.entries(generated).filter(([date, entry]) =>
-    date >= today && !(state['done-' + date] || []).map(String).includes(String(entry.taskId))
-  );
-  if (!planned.length) return generated;
-  setState((current) => planned.reduce((result, [date, entry]) =>
-    removeOpenRoutineOccurrence(
-      result, date, entry.prepDate < today ? { ...entry, prepDate: null } : entry, date, routine.id
-    ), current));
-  planned.forEach(([date]) => delete generated[date]);
+  if (!routine) return {};
+  const generated = { ...routine.generated };
+  // Older releases sometimes have linked projections but no generated entry.
+  for (const [key, tasks] of Object.entries(state)) {
+    if (!key.startsWith('tasks-') || !Array.isArray(tasks)) continue;
+    for (const task of tasks) if (task.routineId === routine.id && isPlannerDate(task.routineDate)) {
+      const date = task.routineDate;
+      const entry = generated[date] || {};
+      if (task.routineRole === 'prep' || task.text?.startsWith('Tour: Future Date Teams - '))
+        generated[date] = { ...entry, prepId: entry.prepId || task.id, prepDate: entry.prepDate || key.slice(6) };
+      else generated[date] = { ...entry, taskId: entry.taskId || task.id };
+    }
+  }
+  const planned = [];
+  for (const [date, entry] of Object.entries(generated)) {
+    if (date < today) continue;
+    if (routineOccurrenceTouched(state, routine, date, entry, today)) {
+      generated[date] = { ...entry, retained: true };
+    } else {
+      planned.push([date, entry]);
+      delete generated[date];
+    }
+  }
+  if (planned.length) setState(current => planned.reduce((result, [date, entry]) =>
+    routineOccurrenceTouched(result, routine, date, entry, today) ? result :
+      removeOpenRoutineOccurrence(result, date, entry, date, routine.id, today), current));
   return generated;
 }
 
@@ -63338,7 +63460,7 @@ function unfinishedCarrySources(state, date) {
   const done = new Set((state['done-' + date] || []).map(String));
   const deferred = state['deferred-' + date] || {};
   return (state['tasks-' + date] || []).filter(
-    (task) => !task.isMainTask && !task.subtaskMovedTo && !done.has(String(task.id)) && !Object.hasOwn(deferred, task.id)
+    (task) => !task.isMainTask && !task.subtaskMovedTo && !task.backlogArchived && !done.has(String(task.id)) && !Object.hasOwn(deferred, task.id)
   );
 }
 
@@ -63386,6 +63508,85 @@ function plannerTaskIdentitySet(linked, day, tasks) {
 }
 function hasPlannerIdentity(linked, day, task, identities) {
   return [...plannerIdentityKeys(linked, day, task)].some((id) => identities.has(id));
+}
+
+/** Durable, read-only backlog index across dates; never silently revive old or orphaned work. */
+function plannerOpenBacklog(state, today) {
+  const lists = Object.entries(state).filter(([key, tasks]) => /^tasks-\d{4}-\d{2}-\d{2}$/.test(key) && Array.isArray(tasks));
+  const linked = plannerTaskLinkIndex(lists);
+  const all = [], complete = new Set(), rejected = new Set();
+  const headers = new Map();
+  for (const [key, value] of Object.entries(state)) if (key.startsWith('rejectedCarries-') && Array.isArray(value)) value.forEach(id => rejected.add(String(id)));
+  for (const [key, tasks] of lists) {
+    const day = key.slice(6), done = new Set((state['done-'+day] || []).map(String));
+    for (const item of tasks) {
+      if (!isTaskId(item.id)) continue;
+      if (item.isMainTask) { if (item.taskGroupId) headers.set(item.taskGroupId,item.text); continue; }
+      if (done.has(String(item.id))) for (const id of plannerIdentityKeys(linked,day,item)) complete.add(id);
+      else if (typeof item.text==='string' && item.text.trim()) all.push({day,item,target:state['deferred-'+day]?.[item.id] || item.subtaskMovedTo || null});
+    }
+  }
+  // Any live occurrence on or after today wins over prior copies.
+  const current = new Set();
+  for (const {day,item,target} of all) if ((!item.subtaskMovedTo && day>=today && !target) || (isPlannerDate(target)&&target>=today && !item.backlogArchived)) {
+    for (const id of plannerIdentityKeys(linked,day,item)) current.add(id);
+  }
+  const seen = new Set(), backlog = [];
+  all.sort((a,b)=>Number(Boolean(a.item.subtaskMovedTo))-Number(Boolean(b.item.subtaskMovedTo))||b.day.localeCompare(a.day));
+  for (const row of all) {
+    const {day,item,target}=row;
+    if (day>=today || (isPlannerDate(target)&&target>today)) continue;
+    const identities = plannerIdentityKeys(linked,day,item);
+    if ([...identities].some(id=>seen.has(id)||complete.has(id)||current.has(id)) ||
+      [...linkedPlannerTaskKeys(linked,day,item.id)].some(id=>rejected.has(id.slice(11)))) continue;
+    for (const id of identities)seen.add(id);
+    backlog.push({...row,parent:headers.get(item.taskGroupId),archived:item.backlogArchived===true});
+  }
+  return backlog.sort((a,b)=>a.day.localeCompare(b.day)||a.item.text.localeCompare(b.item.text));
+}
+
+function setBacklogArchived(state, day, id, archived) {
+  const source = plannerTasksForDate(state,day).find(task=>String(task.id)===String(id));
+  if (!source) return state;
+  const lists=Object.entries(state).filter(([key,tasks])=>key.startsWith('tasks-')&&Array.isArray(tasks));
+  const links=plannerTaskLinkIndex(lists);
+  const related=plannerIdentityKeys(links,day,source);
+  let next=state;
+  for (const [key,tasks] of lists) {
+    const date=key.slice(6),done=new Set((state['done-'+date]||[]).map(String));
+    let changed=false;
+    const updated=tasks.map(task=>{
+      if(done.has(String(task.id))||task.isMainTask||!hasPlannerIdentity(links,date,task,related)||Boolean(task.backlogArchived)===Boolean(archived))return task;
+      changed=true;return {...task,backlogArchived:Boolean(archived)};
+    });
+    if(changed){if(next===state)next={...state};next[key]=updated;}
+  }
+  return next;
+}
+/** Deliberate bring-back creates a single linked active copy, retaining history and all task fields. */
+function restorePlannerBacklogTask(state, today, sourceDate, sourceId) {
+  const row=plannerOpenBacklog(state,today).find(record=>record.day===sourceDate&&String(record.item.id)===String(sourceId));
+  if(!row)return state;
+  const {subtaskMovedTo,backlogArchived,...task}=row.item;
+  let next=setBacklogArchived(state,sourceDate,sourceId,false);
+  const linked=plannerTaskLinkIndex(Object.entries(next).filter(([key,tasks])=>key.startsWith('tasks-')&&Array.isArray(tasks)));
+  const ids=plannerIdentityKeys(linked,sourceDate,row.item);
+  const output={...next};
+  for(const [key,tasks] of Object.entries(next)){
+    if(!key.startsWith('tasks-')||!Array.isArray(tasks))continue;
+    const day=key.slice(6),deferred={...(next['deferred-'+day]||{})};
+    let changed=false,defChanged=false;
+    const updated=tasks.map(item=>{
+      if(day>=today||item.isMainTask||!hasPlannerIdentity(linked,day,item,ids))return item;
+      if(Object.hasOwn(deferred,item.id)){delete deferred[item.id];defChanged=true;}
+      if(item.subtaskMovedTo===today)return item;
+      changed=true;return {...item,subtaskMovedTo:today};
+    });
+    if(changed)output[key]=updated;
+    if(defChanged)output['deferred-'+day]=deferred;
+  }
+  output['tasks-'+today]=[...plannerTasksForDate(output,today),{...task,id:nid(),deferSrcId:String(sourceId),deferSrcDate:sourceDate,carried:true,source:'brain'}];
+  return output;
 }
 
 /** Appends missing linked open tasks, keeping existing copies, edits, and rejection history. */
@@ -63442,7 +63643,7 @@ function resolveTaskDeferrals(state, date, today) {
       if (!isPlannerDate(targetDate) || done.has(id)) continue;
       if (targetDate !== date && !(date === today && targetDate < today)) continue;
       const task = sourceTasks.find((item) => String(item.id) === id);
-      if (!task || task.isMainTask || (task.subtaskMovedTo && task.subtaskMovedTo !== targetDate)) continue;
+      if (!task || task.isMainTask || task.backlogArchived || (task.subtaskMovedTo && task.subtaskMovedTo !== targetDate)) continue;
       if (!task.subtaskId && targetDate < oldestStandaloneDate) continue;
       // Do not reopen a previously completed grouped member or a completed linked task.
       if (hasPlannerIdentity(linked, sourceDate, task, completed)) continue;
@@ -63749,8 +63950,8 @@ function plannerTaskGroupsForDate(state, date, today) {
   return [...byGroup.values()].filter((group) => group.parent && (group.visible ||
     [...group.members.values()].some((member) => !member.completed && member.deferredTo === date &&
       member.item.subtaskMovedTo))).map((group) => {
-    const members = [...group.members.values()];
-    const completedSubtaskIds = [...group.members].filter(([, member]) => member.completed).map(([id]) => id);
+    const members = [...group.members.values()].filter(member=>member.completed||date<today||!member.item.backlogArchived);
+    const completedSubtaskIds = members.filter(member=>member.completed).map(member=>member.item.subtaskId);
     const pastDueMembers = members.filter(({ completed, item }) => !completed && isTaskPastDue(item.dueDate, today));
     return {
       id: group.id, parent: group.parent, parentDay: group.parentDay,
@@ -64013,6 +64214,66 @@ function plannerTasksForDate(state, date) {
   ];
 }
 
+/** Restore a saved day in place or make explicit independent copies of its unfinished work. */
+function restorePlannerHistory(state, summary, selectedDate, mode) {
+  const sourceDate=summary?.dateKey;
+  if(!isPlannerDate(sourceDate)||!isPlannerDate(selectedDate))return state;
+  const snap=summary.snapshot;
+  if(mode==='restore'){
+    if(!snap||!Array.isArray(snap.tasks))return state;
+    const next={...state,['tasks-'+sourceDate]:snap.tasks};
+    for(const [field,key] of [['done','done'],['timeBlocks','time'],['deferred','deferred'],['notes','notes'],['timerLogs','timerLogs'],['dismissed','dismissed']]){
+      if(Object.hasOwn(snap,field)&&snap[field]!=null)next[key+'-'+sourceDate]=snap[field];
+    }
+    if(snap.timerValues){
+      for(const [key,ms] of Object.entries(snap.timerValues)){
+        next[key+'Ms-'+sourceDate]=ms;next[key+'Run-'+sourceDate]=false;
+        next[key+'Start-'+sourceDate]=null;next[key+'Anchor-'+sourceDate]=null;
+      }
+    }
+    return next;
+  }
+  if(mode!=='copy')return state;
+  const done=new Set((snap?.done||[]).map(String));
+  const sourceTasks=snap?.tasks||[];
+  const items=snap?sourceTasks.filter(task=>!task.isMainTask&&!done.has(String(task.id))&&!task.subtaskMovedTo&&!task.backlogArchived):summary.undone||[];
+  const current=plannerTasksForDate(state,selectedDate);
+  const existing=new Set(current.map(task=>task.historyCopyKey).filter(Boolean));
+  const result=[];
+  const groups=new Map(current.filter(task=>task.isMainTask&&task.historyCopyGroup).map(task=>[task.historyCopyGroup,task.taskGroupId]));
+  items.forEach((item,index)=>{
+    const identity='history:'+sourceDate+':'+String(item.id??index)+':'+selectedDate;
+    if(existing.has(identity))return;
+    existing.add(identity);
+    const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
+    const copy={...details,id:nid(),historyCopyKey:identity,source:'capture',carried:false};
+    if(taskGroupId&&subtaskId){
+      const key='history-group:'+sourceDate+':'+String(taskGroupId)+':'+selectedDate;
+      if(!groups.has(key)){
+        const heading=sourceTasks.find(task=>task.isMainTask&&task.taskGroupId===taskGroupId);
+        if(heading){
+          const group=nid();groups.set(key,group);
+          result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:key,source:'capture'});
+        }
+      }
+      if(groups.has(key)){copy.taskGroupId=groups.get(key);copy.subtaskId=nid();}
+    }
+    result.push(copy);
+  });
+  return result.length?{...state,['tasks-'+selectedDate]:[...current,...result]}:state;
+}
+function plannerDaySnapshot(state,date,now=Date.now()){
+  const timerValues={};
+  for(const key of Object.keys(state)){
+    const suffix=['Ms-','Run-'].find(part=>key.endsWith(part+date));
+    if(!suffix)continue;
+    const name=key.slice(0,-(suffix.length+date.length));
+    if(/^[A-Za-z0-9_-]+$/.test(name))timerValues[name]=plannerTimerElapsed(state,date,name,now);
+  }
+  return {timerValues, tasks:plannerTasksForDate(state,date),done:state['done-'+date]||[],timeBlocks:state['time-'+date]||{},
+    deferred:state['deferred-'+date]||{},notes:state['notes-'+date]||[],timerLogs:state['timerLogs-'+date]||[],dismissed:state['dismissed-'+date]||[] };
+}
+
 /** Main tasks are group headers and do not add to the To-Do task total. */
 function plannerWorkItems(tasks) {
   return tasks.filter((task) => !task.isMainTask);
@@ -64082,6 +64343,63 @@ function renamePlannerTask(state, date, id, newTitle) {
 /** Formats the countdown's start time once, without changing the saved title. */
 function isMeetingCountdownUrgent(minutes) {
   return Number.isFinite(minutes) && minutes >= 0 && minutes <= 5;
+}
+
+/** Converts a legacy typed time to the most plausible clock minute within its schedule context. */
+function appointmentTimeOverride(displayName, slotMin) {
+  const match = displayName.match(/^\(?(\d{1,2}):([0-5]\d)\s*(am|pm)?(?=\)|\s|$)/i);
+  if (!match) return null;
+  const hour = Number(match[1]), minute = Number(match[2]), period = match[3]?.toLowerCase();
+  if (period) return hour >= 1 && hour <= 12 ? (hour % 12 + (period === 'pm' ? 12 : 0)) * 60 + minute : null;
+  if (hour > 23) return null;
+  if (hour === 0 || hour > 12) return hour * 60 + minute;
+  const choices = [hour % 12 * 60 + minute, (hour % 12 + 12) * 60 + minute];
+  return choices.sort((a, b) => Math.abs(a - slotMin) - Math.abs(b - slotMin))[0];
+}
+
+/** Preserve overlapping appointments, and coalesce consecutive slots using identity before time parsing. */
+function buildAppointmentEvents(blocks, keywords) {
+  const prefixes = keywords.map(k => ({ match: k.match.toLowerCase(), title: k.icon + ' ' + k.label, type: k.match }));
+  const events = [], lastById = new Map();
+  for (const slot of ALL_TIME_SLOTS) {
+    const gridStart = slotToMin(slot);
+    for (const item of slotArr(blocks?.[slot])) {
+      const text = (typeof item === 'string' ? item : item?.text || '').trim();
+      const prefix = prefixes.find(p => text.toLowerCase().startsWith(p.match));
+      if (!prefix) continue;
+      const displayName = text.slice(prefix.match.length).trim();
+      const key = JSON.stringify([isTaskId(item?.itemId) ? String(item.itemId) : null, text]);
+      const previous = lastById.get(key);
+      if (previous && previous.gridEnd === gridStart) {
+        if (previous.structuredStart == null && item?.eventStartMin != null) { previous.structuredStart = item.eventStartMin; previous.structuredEnd = item.eventEndMin; }
+        previous.gridEnd = gridStart + 15;
+        continue;
+      }
+      if (previous && previous.gridStart === gridStart) continue;
+      const event = { ...prefix, fullText: text, displayName, gridStart, gridEnd: gridStart + 15,
+        structuredStart: item?.eventStartMin, structuredEnd: item?.eventEndMin };
+      events.push(event); lastById.set(key, event);
+    }
+  }
+  return events.map(event => {
+    const valid = n => Number.isInteger(n) && n >= 0 && n <= 1440;
+    const structured = valid(event.structuredStart) && valid(event.structuredEnd) && event.structuredStart < event.structuredEnd && event.structuredStart < event.gridEnd && event.structuredEnd > event.gridStart;
+    const timeOverride = structured ? event.structuredStart : appointmentTimeOverride(event.displayName, event.gridStart);
+    const startMin = timeOverride ?? event.gridStart;
+    const endMin = structured ? event.structuredEnd :
+      startMin >= event.gridStart && startMin < event.gridEnd ? event.gridEnd : Math.min(1440, startMin + (event.gridEnd - event.gridStart));
+    return { ...event, timeOverride, startMin, endMin };
+  }).filter(event => event.endMin > event.startMin).sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+}
+
+/** Meeting ends in countdown takes precedence while active; keep the next upcoming event beneath it. */
+function selectAppointmentCountdown(events, nowMin) {
+  const active = events.filter(event => event.startMin <= nowMin && event.endMin > nowMin).sort((a,b)=>a.endMin-b.endMin || a.startMin-b.startMin);
+  const upcoming = events.filter(event => event.startMin > nowMin);
+  const main = active[0] || upcoming[0] || null;
+  const next = active.length ? upcoming[0] || null : upcoming[1] || null;
+  return { main, next, inMeeting: active.length > 0, overlap: active.length, difference: main ? (active.length ? main.endMin : main.startMin) - nowMin : null,
+    nextDifference: next ? next.startMin - nowMin : null };
 }
 
 function formatMeetingCountdownTitle(event) {
@@ -64165,7 +64483,7 @@ function snapshotOpenTasks(state, today, through, from = today) {
         if (item.subtaskId) completedSubtasks.add(item.subtaskId);
         continue;
       }
-      if (item.subtaskMovedTo || typeof item.text !== 'string' || !item.text.trim()) continue;
+      if (item.subtaskMovedTo || item.backlogArchived || typeof item.text !== 'string' || !item.text.trim()) continue;
       const target = deferred[item.id];
       const returnDate = isPlannerDate(target) ? target : null;
       const scheduled = returnDate && returnDate < today ? today : returnDate || day;
@@ -64984,6 +65302,39 @@ function DailyPlanner({ onClearSampleSession }) {
     };
   const [tours, setTours] = useState(() => loadTours());
   const [routines, setRoutines] = useState(() => loadRoutines());
+  const saveOneTimeTour = updated => {
+    const old = tours.find(tour => tour.id === updated.id);
+    const today = localISO();
+    let candidate = updated;
+    if (old) {
+      // If historical/edited artifacts need retention, preserve them and keep the old identity
+      // when the date is unchanged. An edited date is a new occurrence with a new stable ID.
+      if (old.date !== updated.date)
+        candidate = { ...updated, taskIds: [] };
+      else candidate = { ...updated, taskIds: old.taskIds || [] };
+    }
+    const nextTours = old ? tours.map(tour => tour.id === updated.id ? candidate : tour) : [...tours, candidate];
+    const preview = repairOneTimeTours(old ? cleanOneTimeTour(sdRef.current, old, today) : sdRef.current, nextTours, today);
+    setSd(current => repairOneTimeTours(old ? cleanOneTimeTour(current, old, today) : current, nextTours, today).state);
+    setTours(preview.tours); saveTours(preview.tours);
+  };
+  const archiveOneTimeTour = (tour, archived) => {
+    const today = localISO();
+    const next = tours.map(entry => entry.id === tour.id ? { ...entry, archived } : entry);
+    if (archived) {
+      setSd(current => cleanOneTimeTour(current, tour, today));
+      setTours(next); saveTours(next);
+    } else {
+      const preview = repairOneTimeTours(sdRef.current, next, today);
+      setSd(current => repairOneTimeTours(current, next, today).state);
+      setTours(preview.tours); saveTours(preview.tours);
+    }
+  };
+  const deleteOneTimeTour = tour => {
+    const next = tours.filter(entry => entry.id !== tour.id);
+    setSd(current => cleanOneTimeTour(current, tour, localISO()));
+    setTours(next); saveTours(next);
+  };
   const generateRoutinesForDate = useCallback((date, entries) => {
     const today = localISO();
     const plan = planRoutineEntries(sdRef.current, entries, date, today);
@@ -65005,20 +65356,20 @@ function DailyPlanner({ onClearSampleSession }) {
     const saved = { ...updated, title: updated.title.trim(), generated };
     if (saved.kind === 'standup') saved.standupSince = old?.kind === 'standup' ? old.standupSince || old.startDate : localISO();
     const next = old ? routines.map((entry) => entry.id === saved.id ? saved : entry) : [...routines, saved];
+    routinesGenDateRef.current = null;
     setRoutines(next);
     saveRoutines(next);
-    generateRoutinesForDate(ds, next);
   };
   const archiveRoutine = (id, archived) => {
     const next = routines.map((routine) => {
       if (routine.id !== id) return routine;
-      const generated = archived && routine.kind === 'standup'
+      const generated = archived
         ? cleanPlannedRoutine(routine, localISO(), sdRef.current, setSd) : routine.generated;
       return { ...routine, archived, generated };
     });
+    if (!archived) routinesGenDateRef.current = null;
     setRoutines(next);
     saveRoutines(next);
-    if (!archived) generateRoutinesForDate(ds, next);
   };
   const deleteRoutineById = (id) => {
     cleanPlannedRoutine(routines.find((routine) => routine.id === id), localISO(), sdRef.current, setSd);
@@ -65348,6 +65699,7 @@ function DailyPlanner({ onClearSampleSession }) {
     setSd((current) => removeLinkedTrainingTimerLog(current, id, savedDate));
   }, []);
   const dayTasks = plannerTasksForDate(sd, ds);
+  const backlog = React.useMemo(()=>plannerOpenBacklog(sd, TODAY),[sd,TODAY]);
   const tasks = plannerWorkItems(dayTasks);
   const dismissed = gd('dismissed') || [];
   const timeBlocks = Object.fromEntries(Object.entries(gd('time') || {}).filter(([, v]) => v != null));
@@ -65386,7 +65738,9 @@ function DailyPlanner({ onClearSampleSession }) {
   };
   const timerNow = Date.now();
   const timerMs = (d) => plannerTimerElapsed(sd, ds, d.key, timerNow);
-  const timerRun = (d) => !!gd(d.key + 'Run');
+  const timerRunningDay = d => plannerRunningTimerDay(sd, d.key);
+  const timerRun = d => Boolean(timerRunningDay(d));
+  const timerControlDay = d => timerRunningDay(d) || TODAY;
   const hasRunningTimer = timerDefs.some(timerRun);
   const awayMs = plannerTimerElapsed(sd, ds, 'away', timerNow);
   const trainMs = plannerTimerElapsed(sd, ds, 'train', timerNow);
@@ -65399,14 +65753,15 @@ function DailyPlanner({ onClearSampleSession }) {
   const timerLogMs = (d) =>
     timerLogs.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
     60000;
-  const timerActive = (d) => timerMs(d) > 0 || timerRun(d) || timerLogs.some((r) => r.type === d.logType);
-  const visibleTimerDefs = timerDefs.filter((d) => timerVisibleOn(d, ds, timerActive(d)));
+  const timerActive = d => timerMs(d) > 0 || Boolean(gd(d.key+'Run')) || timerLogs.some(r=>r.type===d.logType);
+  const visibleTimerDefs = timerDefs.filter(d => timerVisibleOn(d, ds, timerActive(d)));
+  const headerTimerDefs = timerDefs.filter(d=>timerRun(d)||timerVisibleOn(d,TODAY,plannerTimerElapsed(sd,TODAY,d.key,timerNow)>0||(sd['timerLogs-'+TODAY]||[]).some(row=>row.type===d.logType)));
   const timerMsMap = Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)]));
   const timerMsSig = timerDefs.map((d) => timerMs(d)).join(',');
   const lastSumDate = idx
     .filter(Boolean)
-    .filter((d) => d < TODAY)
-    .slice(-1)[0]; // Most recent past day that actually has task data
+    .filter((d) => d < TODAY && sums[d])
+    .sort().slice(-1)[0]; // Most recent past day that actually has task data
   const lastTaskDate = latestTaskDayBefore(sd, TODAY);
   // Only show triage panel if summary date matches the most recent task date.
   // If there's a more recent day with tasks but no WrapUp summary, auto-carry
@@ -65446,80 +65801,13 @@ function DailyPlanner({ onClearSampleSession }) {
   ); // Startup repair: rebuild missing tour artifacts for upcoming tours
   // Handles previously incomplete tour records saved by older releases
   const tourRepairRef = useRef(false);
-  useEffect(
-    function () {
-      if (!storageReady || tourRepairRef.current) return;
-      tourRepairRef.current = true;
-      var TODAY_STR = localISO();
-      var upcoming = tours.filter(function (t) {
-        return !t.archived && t.date >= TODAY_STR;
-      });
-      if (!upcoming.length) return;
-      setSd(function (p) {
-        var out = null; // only materialise if changes needed
-        var newTourList = null;
-        upcoming.forEach(function (tour) {
-          var taskIds = (tour.taskIds || []).map(String);
-          if (!taskIds.length) return;
-          var t2id = taskIds[taskIds.length - 1]; // day-of task is last in list
-          // Check if day-of task exists anywhere in sd
-          var taskExists = Object.keys(p).some(function (k) {
-            return (
-              k.startsWith('tasks-') &&
-              (p[k] || []).some(function (t) {
-                return String(t.id) === t2id;
-              })
-            );
-          }); // Check if time block exists for tour date
-          var timeKey = 'time-' + tour.date;
-          var timeDisp = toSlot(tour.time);
-          var blockExists = Object.values(p[timeKey] || {}).some(function (slot) {
-            return slotArr(slot).some(function (b) {
-              return taskIds.some(function (id) {
-                return String(b.itemId) === id;
-              });
-            });
-          });
-          if (taskExists && blockExists) return; // Nothing to repair
-          if (!out) out = Object.assign({}, p);
-          var newT2id = nid();
-          var task2 = {
-            id: newT2id,
-            text: tourDayLabel(tour.dealer, tour.time),
-            dueDate: tour.date,
-            priority: 'High',
-            source: 'capture',
-          };
-          // Add task and set deferred to tour date (or directly if tour is today)
-          out['tasks-' + TODAY_STR] = [...(out['tasks-' + TODAY_STR] || []), task2];
-          if (tour.date > TODAY_STR) {
-            var dk = 'deferred-' + TODAY_STR;
-            out[dk] = Object.assign({}, out[dk] || {}, { [newT2id]: tour.date });
-          } // Rebuild time block
-          var curTime = Object.assign({}, out[timeKey] || {});
-          curTime[timeDisp] = [...slotArr(curTime[timeDisp] || []), { text: task2.text, itemId: newT2id }];
-          out[timeKey] = curTime; // Update tour taskIds so edits/deletes work correctly
-          if (!newTourList)
-            newTourList = tours.map(function (t) {
-              return Object.assign({}, t);
-            });
-          var ti = newTourList.findIndex(function (t) {
-            return t.id === tour.id;
-          });
-          if (ti >= 0)
-            newTourList[ti] = Object.assign({}, newTourList[ti], {
-              taskIds: [...taskIds.slice(0, -1), [newT2id]],
-            });
-        });
-        if (newTourList) {
-          setTours(newTourList);
-          saveTours(newTourList);
-        }
-        return out || p;
-      });
-    },
-    [storageReady, tours]
-  );
+  useEffect(() => {
+    if (!storageReady || tourRepairRef.current) return;
+    tourRepairRef.current = true;
+    const result = repairOneTimeTours(sdRef.current, tours, localISO());
+    setSd(current => repairOneTimeTours(current, tours, localISO()).state);
+    if (result.tours !== tours) { setTours(result.tours); saveTours(result.tours); }
+  }, [storageReady, tours]);
   useEffect(() => {
     if (!storageReady) return;
     setSd((state) => restoreSameDayTourTasks(state, tours, TODAY));
@@ -65549,71 +65837,16 @@ function DailyPlanner({ onClearSampleSession }) {
     lunchDiff !== null
       ? String(Math.floor(lunchDiff / 60)).padStart(2, '0') + ':' + String(lunchDiff % 60).padStart(2, '0')
       : null;
-  const apptEvents = (() => {
-    const PREFIXES = apptKeywords.map(function (k) {
-      return { match: k.match.toLowerCase(), type: k.match, title: k.icon + ' ' + k.label };
-    });
-    const events = [];
-    ALL_TIME_SLOTS.forEach((slot) => {
-      const min = slotToMin(slot);
-      let matched = null;
-      for (const item of slotArr(todayBlocks[slot])) {
-        const text = typeof item === 'string' ? item : item.text;
-        const lower = (text || '').trim().toLowerCase();
-        for (const p of PREFIXES) {
-          if (lower.startsWith(p.match)) {
-            const displayName = text.trim().slice(p.match.length).trim();
-            const timeOverride = (() => {
-              const m = displayName.match(/^(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/i);
-              if (!m) return null;
-              let h = parseInt(m[1]),
-                mn = parseInt(m[2]);
-              const ap = (m[3] || '').toUpperCase();
-              if (ap === 'PM' && h !== 12) h += 12;
-              if (ap === 'AM' && h === 12) h = 0;
-              if (!ap && h < slotToMin(slot) / 60) h += 12;
-              return h * 60 + mn;
-            })();
-            matched = {
-              fullText: text.trim(),
-              type: p.type,
-              title: p.title,
-              displayName,
-              timeOverride,
-            };
-            break;
-          }
-        }
-        if (matched) break;
-      }
-      if (!matched) return;
-      const last = events[events.length - 1];
-      if (last && last.fullText === matched.fullText && min === last.endMin) {
-        last.endMin = min + 15;
-      } else {
-        const actualStart = nz(matched.timeOverride, min);
-        events.push({ ...matched, startMin: actualStart, endMin: actualStart + 15 });
-      }
-    });
-    return events;
-  })();
-  const nextEvent =
-    apptEvents.find((e) => e.startMin > nowMin) || apptEvents.find((e) => e.endMin > nowMin);
-  const apptDiff = nextEvent ? Math.max(0, nextEvent.startMin - nowMin) : null;
-  const apptCd =
-    apptDiff !== null
-      ? String(Math.floor(apptDiff / 60)).padStart(2, '0') + ':' + String(apptDiff % 60).padStart(2, '0')
-      : null;
-  const defaultApptTitle =
-    apptKeywords.length > 0 ? apptKeywords[0].icon + ' ' + apptKeywords[0].label : '📋 NEXT MEETING IN';
-  const apptBoxTitle = nextEvent ? nextEvent.title : defaultApptTitle;
-  const nextEventIdx = nextEvent ? apptEvents.indexOf(nextEvent) : -1;
-  const nextEvent2 = nextEventIdx >= 0 ? apptEvents[nextEventIdx + 1] || null : null;
-  const apptDiff2 = nextEvent2 ? Math.max(0, nextEvent2.startMin - nowMin) : null;
-  const apptCd2 =
-    apptDiff2 !== null
-      ? String(Math.floor(apptDiff2 / 60)).padStart(2, '0') + ':' + String(apptDiff2 % 60).padStart(2, '0')
-      : null;
+  const apptEvents = buildAppointmentEvents(todayBlocks, apptKeywords);
+  const appointment = selectAppointmentCountdown(apptEvents, nowMin);
+  const nextEvent = appointment.main;
+  const nextEvent2 = appointment.next;
+  const apptDiff = appointment.difference;
+  const formatCountdown = minutes => minutes === null ? null : String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+  const apptCd = formatCountdown(apptDiff);
+  const apptCd2 = formatCountdown(appointment.nextDifference);
+  const defaultApptTitle = apptKeywords.length ? apptKeywords[0].icon + ' ' + apptKeywords[0].label : '📋 NEXT MEETING IN';
+  const apptBoxTitle = appointment.inMeeting ? '📋 IN MEETING · ENDS IN' : nextEvent ? nextEvent.title : defaultApptTitle;
   const [endH, endM] = endTime.split(':').map(Number);
   const endDiff = Math.max(0, endH * 60 + (endM || 0) - nowMin);
   const endCd =
@@ -65777,20 +66010,23 @@ function DailyPlanner({ onClearSampleSession }) {
     if (!def) return;
     const now = Date.now();
     const id = nid();
-    const result = togglePlannerTimer(sd, ds, def, now, id);
-    setSd((current) => togglePlannerTimer(current, ds, def, now, id).state);
-    if (type === 'training' && result.log) setTrainingTimerTarget({ date: ds, id: result.log.id });
+    const day = plannerRunningTimerDay(sd,def.key) || TODAY;
+    if (day < TODAY && !window.confirm('This timer started on ' + fmtDate(day) + '. Stop it and record the elapsed duration on that start date? Use +/- first if the duration needs adjustment.')) return;
+    const result = togglePlannerTimer(sd, day, def, now, id);
+    setSd(current => togglePlannerTimer(current, plannerRunningTimerDay(current,def.key)||TODAY, def, now, id).state);
+    if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
   const timerAdj = (type, delta) => {
     const def = timerDefs.find((x) => x.id === type);
     if (!def) return;
     const now = Date.now();
-    setSd((current) => adjustPlannerTimer(current, ds, def.key, delta, now));
+    setSd(current => adjustPlannerTimer(current, plannerRunningTimerDay(current,def.key)||TODAY, def.key, delta, now));
   };
   const timerReset = (type) => {
     const def = timerDefs.find((x) => x.id === type);
     if (!def) return;
     const k = def.key;
+    if (plannerRunningTimerDay(sd,k) && plannerRunningTimerDay(sd,k)!==ds) { alert('This timer is still running on '+fmtDate(plannerRunningTimerDay(sd,k))+'. Stop it in the header before resetting a different date.'); return; }
     setSd((p) => ({
       ...p,
       [`${k}Ms-${ds}`]: 0,
@@ -65805,10 +66041,9 @@ function DailyPlanner({ onClearSampleSession }) {
     const routine = routines.find((entry) => entry.id === task.routineId);
     const occurrence = routine?.generated?.[date] || { taskId: task.id };
     setSd((current) => {
-      const next = removeOpenRoutineOccurrence(current, date, occurrence, ds, task.routineId);
+      const next = removeOpenRoutineOccurrence(current, date, occurrence, ds, task.routineId, TODAY);
       const key = 'skippedRoutines-' + date;
-      next[key] = [...new Set([...(current[key] || []), task.routineId])];
-      return next;
+      return {...next,[key]: [...new Set([...(current[key] || []), task.routineId])]};
     });
   };
   const resetAndRepull = useCallback(() => {
@@ -65816,7 +66051,9 @@ function DailyPlanner({ onClearSampleSession }) {
     setSd((state) => carryOpenPlannerTasks(state, ds, Infinity));
   }, [ds]);
   const saveSummary = (sum) => {
-    setSums((p) => ({ ...p, [ds]: sum }));
+    const snapshot=plannerDaySnapshot(sdRef.current,ds);
+    setSd(current=>{const next={...current,['historyPinned-'+ds]:true};delete next['historyDeleted-'+ds];return next;});
+    setSums((p) => ({ ...p, [ds]: {...sum,snapshot,autoSaved:false} }));
     setIdx((p) => {
       const n = p.filter(Boolean);
       if (!n.includes(ds)) n.push(ds);
@@ -65852,9 +66089,12 @@ function DailyPlanner({ onClearSampleSession }) {
   }, []);
   var autoHistSaveRef = useRef(null);
   const historyPinned = Boolean(sd['historyPinned-' + ds]);
+  const historyDeleted = Boolean(sd['historyDeleted-'+ds]);
   useEffect(() => {
     autoHistSaveRef.current = function () {
-      if (!storageReady || plannerPersistencePausedRef.current || !tasks.length || (historyPinned && sumsRef.current[ds])) return;
+      if (!storageReady || plannerPersistencePausedRef.current || historyDeleted || (historyPinned && sumsRef.current[ds])) return;
+      const hasActivity=tasks.length||timerLogs.length||notes.length||Object.keys(timeBlocks).length||awayMs||trainMs||watchMs||pullMs||timerDefs.some(def=>timerMs(def)>0)||sumsRef.current[ds];
+      if(!hasActivity)return;
       var doneSet = {};
       done.forEach(function (id) {
         doneSet[String(id)] = true;
@@ -65864,7 +66104,7 @@ function DailyPlanner({ onClearSampleSession }) {
         deferredSet[String(k)] = true;
       });
       var activeTasks = tasks.filter(function (i) {
-        return !deferredSet[String(i.id)] && !i.subtaskMovedTo;
+        return !i.isMainTask && !i.backlogArchived && !deferredSet[String(i.id)] && !i.subtaskMovedTo;
       });
       var logAway =
         timerLogs
@@ -65920,16 +66160,18 @@ function DailyPlanner({ onClearSampleSession }) {
             return cu ? { custom: cu } : {};
           })()
         ),
-        snapshot: { tasks: dayTasks, done: done, timeBlocks: timeBlocks || {}, deferred: deferred },
+        snapshot: plannerDaySnapshot(sdRef.current,ds),
         autoSaved: true,
       };
       setSums(function (p) {
+        const prior=p[ds];
+        if(prior){const {savedAt:a,...previous}=prior;const {savedAt:b,...current}=sum;if(JSON.stringify(previous)===JSON.stringify(current))return p;}
         return Object.assign({}, p, { [ds]: sum });
       });
       setIdx(function (p) {
         var n = p.filter(Boolean);
-        if (n.indexOf(ds) < 0) n.push(ds);
-        return n;
+        if (n.indexOf(ds) < 0) return [...n,ds].sort();
+        return p;
       });
     };
   }, [
@@ -65945,7 +66187,7 @@ function DailyPlanner({ onClearSampleSession }) {
     deferred,
     timerDefs,
     timerMsSig,
-    historyPinned,
+    historyPinned, historyDeleted, notes,
     storageReady,
   ]);
   useEffect(() => {
@@ -65958,31 +66200,18 @@ function DailyPlanner({ onClearSampleSession }) {
       clearInterval(iv);
     };
   }, [ds, storageReady]);
-  const loadHistory = (summary) => {
-    if (summary.snapshot) {
-      const snap = summary.snapshot;
-      setSd((p) => removeCompletedCarryovers({
-        ...p,
-        [`tasks-${ds}`]: snap.tasks || [],
-        ...(snap.done ? { [`done-${ds}`]: snap.done } : {}),
-        ...(snap.timeBlocks ? { [`time-${ds}`]: snap.timeBlocks } : {}),
-        [`dismissed-${ds}`]: [],
-      }));
-    } else {
-      const newItems = (summary.undone || []).map((i) => ({
-        id: nid(),
-        text: i.text,
-        priority: i.priority,
-        ...(isPlannerDate(i.dueDate) ? { dueDate: i.dueDate } : {}),
-        carried: true,
-        srcId: i.id,
-      }));
-      setSd((p) => ({
-        ...p,
-        [`tasks-${ds}`]: [...(p[`tasks-${ds}`] || []), ...newItems],
-        [`dismissed-${ds}`]: [],
-      }));
+  const loadHistory = (summary, mode='copy') => {
+    if(!isPlannerDate(summary.dateKey))return false;
+    if(mode==='restore'){
+      if(!summary.snapshot)return false;
+      if(!window.confirm('Restore the saved tasks, completed status, schedule, deferrals and any included notes/timer values and logs to '+fmtDate(summary.dateKey)+'? This replaces those fields on the original day.'))return false;
+      setSd(current=>restorePlannerHistory(current,summary,ds,'restore'));
+      setDs(summary.dateKey);setDateInp(inputFmt(summary.dateKey));setPastDueFilterDate(null);
+    }else{
+      if(!window.confirm('Copy unfinished saved tasks to '+fmtDate(ds)+'? Existing tasks remain; repeated copies are skipped; original schedules and timer logs stay on their dates.'))return false;
+      setSd(current=>restorePlannerHistory(current,summary,ds,'copy'));
     }
+    return true;
   };
   const deleteHistory = (keys) => {
     setSums((p) => {
@@ -65992,10 +66221,8 @@ function DailyPlanner({ onClearSampleSession }) {
     });
     setIdx((p) => p.filter((d) => !keys.includes(d)));
     setSd((state) => {
-      const pinned = keys.map((date) => 'historyPinned-' + date).filter((key) => Object.hasOwn(state, key));
-      if (!pinned.length) return state;
-      const next = { ...state };
-      pinned.forEach((key) => delete next[key]);
+      const next={...state};
+      for(const date of keys){delete next['historyPinned-'+date];next['historyDeleted-'+date]=true;}
       return next;
     });
   };
@@ -66005,7 +66232,10 @@ function DailyPlanner({ onClearSampleSession }) {
    * replace matching summaries, and new dates are added to the index.
    */
   const importHistory = (data) => {
-    if (data.summaries) setSums((p) => ({ ...p, ...data.summaries }));
+    if (data.summaries) {
+      setSums((p) => ({ ...p, ...data.summaries }));
+      setSd(current=>{const next={...current};for(const date of Object.keys(data.summaries)){delete next['historyDeleted-'+date];next['historyPinned-'+date]=true;}return next;});
+    }
     if (data.idx)
       setIdx((p) => {
         const n = [...p];
@@ -66274,7 +66504,7 @@ function DailyPlanner({ onClearSampleSession }) {
     minWidth: isMobile ? 0 : 130,
   };
   const cdValSize = isMobile ? 18 : 22;
-  const meetingCountdownUrgent = Boolean(nextEvent && nextEvent.startMin > nowMin && isMeetingCountdownUrgent(apptDiff));
+  const meetingCountdownUrgent = Boolean(nextEvent && !appointment.inMeeting && nextEvent.startMin > nowMin && isMeetingCountdownUrgent(apptDiff));
   const meetingNameStyle = { fontFamily: MO, fontSize: 9, color: C.tx, lineHeight: 1.3, wordBreak: 'break-word' };
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -66541,7 +66771,7 @@ function DailyPlanner({ onClearSampleSession }) {
               /*#__PURE__*/ React.createElement(
                 'div',
                 { style: { ...meetingNameStyle, marginTop: 2 } },
-                formatMeetingCountdownTitle(nextEvent)
+                formatMeetingCountdownTitle(nextEvent), appointment.overlap > 1 ? ' · ' + appointment.overlap + ' overlapping' : ''
               ),
             /*#__PURE__*/ React.createElement(
               'div',
@@ -66569,7 +66799,7 @@ function DailyPlanner({ onClearSampleSession }) {
                     textOverflow: 'ellipsis',
                   },
                 },
-                nextEvent2 ? nextEvent2.title : 'THEN'
+                nextEvent2 ? (appointment.inMeeting ? 'NEXT · ' + nextEvent2.title : nextEvent2.title) : 'THEN'
               ),
               /*#__PURE__*/ React.createElement(
                 'div',
@@ -66728,14 +66958,14 @@ function DailyPlanner({ onClearSampleSession }) {
         React.createElement('div', { className: 'dps-header-timers' }, features.timers &&
           /*#__PURE__*/ React.createElement(
             DailyLayoutDisclosure,
-            { label: visibleTimerDefs.some((timer) => timerRun(timer)) ? 'Timers · Running' : 'Timers', className: 'dps-layout-timers' },
-            visibleTimerDefs.map((d) =>
+            { label: hasRunningTimer ? 'Timers · Running' : 'Timers', className: 'dps-layout-timers' },
+            headerTimerDefs.map((d) =>
               /*#__PURE__*/ React.createElement(TimerCtrl, {
                 key: d.id,
                 type: d.id,
                 label: d.barLabel || d.label,
-                ms: timerMs(d) + timerLogMs(d),
-                running: timerRun(d),
+                ms: plannerTimerElapsed(sd,timerControlDay(d),d.key,timerNow)+(sd['timerLogs-'+timerControlDay(d)]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(parseInt(row.duration)||0),0)*60000,
+                running: timerRun(d), runningDay: timerRunningDay(d), staleTimer: Boolean(timerRunningDay(d)&&timerRunningDay(d)<TODAY),
                 color: timerDefColor(d),
                 timerToggle: timerToggle,
                 timerAdj: timerAdj,
@@ -67037,8 +67267,13 @@ function DailyPlanner({ onClearSampleSession }) {
                       return removeCompletedCarryovers(next);
                     }),
                   onResetCarry: resetAndRepull,
+                  backlog, onRestoreBacklog:(day,id)=>setSd(current=>restorePlannerBacklogTask(current,TODAY,day,id)),
+                  onArchiveBacklog:(day,id,archived)=>setSd(current=>setBacklogArchived(current,day,id,archived)),
                   tours: tours,
                   onUpdateTours: setTours,
+                  onSaveOneTimeTour: saveOneTimeTour,
+                  onArchiveOneTimeTour: archiveOneTimeTour,
+                  onDeleteOneTimeTour: deleteOneTimeTour,
                   onUpdateTime: (v) => upd('time', v),
                   onAddTimeBlock: addTimeBlockForDate,
                   onRemoveTimeBlockIds: removeTimeBlockIds,
