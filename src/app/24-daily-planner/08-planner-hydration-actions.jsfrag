@@ -349,10 +349,23 @@
     if(!isPlannerDate(summary.dateKey))return false;
     if(mode==='restore'){
       if(!summary.snapshot)return false;
-      if(!window.confirm('Restore the saved tasks, completed status, schedule, deferrals and any included notes/timer values and logs to '+fmtDate(summary.dateKey)+'? This replaces those fields on the original day.'))return false;
+      const plan = plannerHistoryRestorePlan(sdRef.current, summary);
+      if (!plan.tasks || plan.conflicts.length) {
+        window.alert('Cannot safely restore this day: a saved task has a missing or conflicting master-task link. No records were changed. Review the affected tasks or a verified backup before restoring.');
+        return false;
+      }
+      const preserve = plan.preservedParents.length || plan.preservedMembers
+        ? '\n\nMaster-task relationships still needed on other dates will be retained (' + plan.preservedParents.length + ' master, ' + plan.preservedMembers + ' sub-task links).'
+        : '';
+      if(!window.confirm('Restore the saved tasks, completed status, schedule, deferrals and any included notes/timer values and logs to '+fmtDate(summary.dateKey)+'? This replaces those fields on the original day.' + preserve))return false;
       setSd(current=>restorePlannerHistory(current,summary,ds,'restore'));
       setDs(summary.dateKey);setDateInp(inputFmt(summary.dateKey));setPastDueFilterDate(null);
     }else{
+      const plan = plannerHistoryCopyPlan(sdRef.current, summary, ds);
+      if (plan.missing.size) {
+        window.alert('Cannot copy this saved day: ' + plan.missing.size + ' master-task heading(s) could not be found by their saved group IDs. No tasks were copied. Review the missing master links before copying.');
+        return false;
+      }
       if(!window.confirm('Copy unfinished saved tasks to '+fmtDate(ds)+'? Existing tasks remain; repeated copies are skipped; original schedules and timer logs stay on their dates.'))return false;
       setSd(current=>restorePlannerHistory(current,summary,ds,'copy'));
     }

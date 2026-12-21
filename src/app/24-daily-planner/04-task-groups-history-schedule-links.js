@@ -369,16 +369,143 @@ function plannerTasksForDate(state, date) {
   ];
 }
 
+/** Canonical master headers, including those stored on a date earlier than their children. */
+function plannerMasterHeaders(state, excludedDate = null) {
+  const headers = new Map();
+  for (const [key, tasks] of Object.entries(state)) {
+    if (!key.startsWith('tasks-') || !Array.isArray(tasks)) continue;
+    const day = key.slice(6);
+    if (day === excludedDate) continue;
+    for (const task of tasks) {
+      if (!task.isMainTask || !task.taskGroupId) continue;
+      const previous = headers.get(task.taskGroupId);
+      if (!previous || day < previous.day) headers.set(task.taskGroupId, { day, item: task });
+    }
+  }
+  return headers;
+}
+
+/** A valid historical grouping link is not the same as an ordinary standalone task. */
+function plannerMissingMasterLink(item, visibleGroupIds) {
+  return !item.isMainTask && !!item.taskGroupId && !!item.subtaskId && !visibleGroupIds.has(item.taskGroupId);
+}
+
+/** Plan without mutation: only exact group identities may recover a historical master. */
+function plannerHistoryCopyPlan(state, summary, selectedDate) {
+  const sourceDate = summary.dateKey;
+  const snap = summary.snapshot;
+  const done = new Set((snap?.done || []).map(String));
+  const sourceTasks = snap?.tasks || [];
+  const items = snap ? sourceTasks.filter(task => !task.isMainTask && !done.has(String(task.id)) &&
+    !task.subtaskMovedTo && !task.backlogArchived) : summary.undone || [];
+  const current = plannerTasksForDate(state, selectedDate);
+  const existing = new Set(current.map(task => task.historyCopyKey).filter(Boolean));
+  const groups = new Map(current.filter(task => task.isMainTask && task.taskGroupId && task.historyCopyGroup)
+    .map(task => [task.historyCopyGroup, task.taskGroupId]));
+  const savedHeaders = new Map(sourceTasks.filter(task => task.isMainTask && task.taskGroupId)
+    .map(task => [task.taskGroupId, task]));
+  const liveHeaders = plannerMasterHeaders(state);
+  const entries = [], missing = new Set();
+  items.forEach((item, index) => {
+    const identity = 'history:' + sourceDate + ':' + String(item.id ?? index) + ':' + selectedDate;
+    if (existing.has(identity)) return;
+    existing.add(identity);
+    const groupKey = item.taskGroupId && item.subtaskId
+      ? 'history-group:' + sourceDate + ':' + String(item.taskGroupId) + ':' + selectedDate : null;
+    const heading = groupKey && (savedHeaders.get(item.taskGroupId) || liveHeaders.get(item.taskGroupId)?.item);
+    if (groupKey && !groups.has(groupKey) && !heading) missing.add(item.taskGroupId);
+    entries.push({ item, identity, groupKey, heading });
+  });
+  return { current, groups, entries, missing };
+}
+
+/** Preserve cross-date master/member identities during an original-day restore.
+ * Conflicting identities are deliberately blocked rather than guessed or overwritten.
+ */
+function plannerHistoryRestorePlan(state, summary) {
+  const date = summary.dateKey;
+  const saved = summary.snapshot?.tasks;
+  if (!Array.isArray(saved)) return { tasks: null, preservedParents: [], preservedMembers: 0, conflicts: [] };
+  const current = state['tasks-' + date] || [];
+  const currentById = new Map(current.map(task => [String(task.id), task]));
+  const outsideHeaders = plannerMasterHeaders(state, date);
+  const liveHeaders = plannerMasterHeaders(state);
+  const requiredGroups = new Set();
+  const outsideMembers = new Set();
+  for (const [key, tasks] of Object.entries(state)) {
+    if (!key.startsWith('tasks-') || key === 'tasks-' + date || !Array.isArray(tasks)) continue;
+    for (const task of tasks) {
+      if (!task.isMainTask && task.taskGroupId && task.subtaskId) {
+        requiredGroups.add(task.taskGroupId);
+        outsideMembers.add(JSON.stringify([task.taskGroupId, task.subtaskId]));
+      }
+    }
+  }
+  const conflicts = [], preservedParents = [];
+  let preservedMembers = 0;
+  let tasks = saved.map(task => {
+    const live = currentById.get(String(task.id));
+    if (!live || live.isMainTask || !live.taskGroupId || !live.subtaskId || !outsideMembers.has(JSON.stringify([live.taskGroupId, live.subtaskId]))) return task;
+    if (task.taskGroupId === live.taskGroupId && task.subtaskId === live.subtaskId && !task.isMainTask) return task;
+    if (task.isMainTask || task.taskGroupId || task.subtaskId) {
+      conflicts.push('member:' + String(task.id));
+      return task;
+    }
+    preservedMembers++;
+    return { ...task, taskGroupId: live.taskGroupId, subtaskId: live.subtaskId };
+  });
+  const restoredHeaders = new Set(tasks.filter(task => task.isMainTask && task.taskGroupId).map(task => task.taskGroupId));
+  for (const task of tasks) {
+    if (!task.isMainTask && task.taskGroupId && task.subtaskId) requiredGroups.add(task.taskGroupId);
+  }
+  for (const groupId of requiredGroups) {
+    if (restoredHeaders.has(groupId) || outsideHeaders.has(groupId)) continue;
+    const header = liveHeaders.get(groupId);
+    if (!header || header.day !== date) {
+      // Existing orphans on other days are not repaired by an unrelated restore. However,
+      // do not introduce a missing-master member from a saved snapshot without a known parent.
+      if (tasks.some(task => !task.isMainTask && task.taskGroupId === groupId && task.subtaskId)) {
+        conflicts.push('missing:' + String(groupId));
+      }
+      continue;
+    }
+    const parent = header.item;
+    const matches = tasks.filter(task => String(task.id) === String(parent.id));
+    if (matches.length > 1 || matches.some(task => task.isMainTask || task.taskGroupId || task.subtaskId)) {
+      conflicts.push('master:' + String(groupId));
+      continue;
+    }
+    // The same ID can be an ordinary task in a snapshot taken before it became a master.
+    // Preserve its current header rather than create a second conflicting row.
+    tasks = matches.length ? tasks.map(task => String(task.id) === String(parent.id) ? parent : task)
+      : [...tasks, parent];
+    preservedParents.push(String(parent.id));
+    restoredHeaders.add(groupId);
+  }
+  return { tasks, preservedParents, preservedMembers, conflicts };
+}
+
 /** Restore a saved day in place or make explicit independent copies of its unfinished work. */
 function restorePlannerHistory(state, summary, selectedDate, mode) {
   const sourceDate=summary?.dateKey;
   if(!isPlannerDate(sourceDate)||!isPlannerDate(selectedDate))return state;
   const snap=summary.snapshot;
   if(mode==='restore'){
-    if(!snap||!Array.isArray(snap.tasks))return state;
-    const next={...state,['tasks-'+sourceDate]:snap.tasks};
+    const plan = plannerHistoryRestorePlan(state, summary);
+    if (!plan.tasks || plan.conflicts.length) return state;
+    const next={...state,['tasks-'+sourceDate]:plan.tasks};
     for(const [field,key] of [['done','done'],['timeBlocks','time'],['deferred','deferred'],['notes','notes'],['timerLogs','timerLogs'],['dismissed','dismissed']]){
       if(Object.hasOwn(snap,field)&&snap[field]!=null)next[key+'-'+sourceDate]=snap[field];
+    }
+    // A retained master must not inherit old ordinary-task completion or deferral markers.
+    if (plan.preservedParents.length) {
+      const ids = new Set(plan.preservedParents);
+      for (const prefix of ['done-', 'dismissed-']) {
+        const key = prefix + sourceDate;
+        if (Array.isArray(next[key])) next[key] = next[key].filter(id => !ids.has(String(id)));
+      }
+      const queue = 'deferred-' + sourceDate;
+      if (isRecord(next[queue])) next[queue] = Object.fromEntries(Object.entries(next[queue]).filter(([id]) => !ids.has(id)));
     }
     if(snap.timerValues){
       for(const [key,ms] of Object.entries(snap.timerValues)){
@@ -389,32 +516,21 @@ function restorePlannerHistory(state, summary, selectedDate, mode) {
     return next;
   }
   if(mode!=='copy')return state;
-  const done=new Set((snap?.done||[]).map(String));
-  const sourceTasks=snap?.tasks||[];
-  const items=snap?sourceTasks.filter(task=>!task.isMainTask&&!done.has(String(task.id))&&!task.subtaskMovedTo&&!task.backlogArchived):summary.undone||[];
-  const current=plannerTasksForDate(state,selectedDate);
-  const existing=new Set(current.map(task=>task.historyCopyKey).filter(Boolean));
+  const {current, groups, entries, missing} = plannerHistoryCopyPlan(state, summary, selectedDate);
+  if (missing.size) return state;
   const result=[];
-  const groups=new Map(current.filter(task=>task.isMainTask&&task.historyCopyGroup).map(task=>[task.historyCopyGroup,task.taskGroupId]));
-  items.forEach((item,index)=>{
-    const identity='history:'+sourceDate+':'+String(item.id??index)+':'+selectedDate;
-    if(existing.has(identity))return;
-    existing.add(identity);
+  for (const {item, identity, groupKey, heading} of entries) {
     const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
     const copy={...details,id:nid(),historyCopyKey:identity,source:'capture',carried:false};
-    if(taskGroupId&&subtaskId){
-      const key='history-group:'+sourceDate+':'+String(taskGroupId)+':'+selectedDate;
-      if(!groups.has(key)){
-        const heading=sourceTasks.find(task=>task.isMainTask&&task.taskGroupId===taskGroupId);
-        if(heading){
-          const group=nid();groups.set(key,group);
-          result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:key,source:'capture'});
-        }
+    if (groupKey) {
+      if (!groups.has(groupKey)) {
+        const group=nid();groups.set(groupKey,group);
+        result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:groupKey,source:'capture'});
       }
-      if(groups.has(key)){copy.taskGroupId=groups.get(key);copy.subtaskId=nid();}
+      copy.taskGroupId=groups.get(groupKey);copy.subtaskId=nid();
     }
     result.push(copy);
-  });
+  }
   return result.length?{...state,['tasks-'+selectedDate]:[...current,...result]}:state;
 }
 function plannerDaySnapshot(state,date,now=Date.now()){

@@ -503,7 +503,7 @@ export async function runDpsRegression(source, fixture = null) {
   const planningNames=['plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
     'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
-    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','restorePlannerHistory','plannerDaySnapshot',
+    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
     'plannerTasksForDate','scheduleBlockTaskOptions','meetingTodoImportOptions','importPlannerTaskToMeeting','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
@@ -679,6 +679,75 @@ export async function runDpsRegression(source, fixture = null) {
     const next=planning.restorePlannerHistory(s,summary,t,'copy');equal(next['tasks-'+t].length,2);equal(next['tasks-'+t][1].notes,'retain');
     assert(next['tasks-'+t][1].subtaskId!==child.subtaskId);equal(next['tasks-'+p],s['tasks-'+p]);equal(next['done-'+p],['d']);
     assert(planning.restorePlannerHistory(next,summary,t,'copy')===next);
+  });
+  await test('History copy preserves a carried sub-task whose master exists only on an earlier date',()=>{
+    const active=task('current-child','Current child',{taskGroupId:'G',subtaskId:'C',carrySrcDate:pp,carrySrcId:'c',notes:'keep',priority:'High',dueDate:mon});
+    const s={['tasks-'+pp]:[parent,{...child,subtaskMovedTo:undefined}],['tasks-'+p]:[active]};
+    const snapshot=planning.plannerDaySnapshot(s,p),summary={dateKey:p,snapshot};
+    equal(snapshot.tasks,[active]);
+    const before=JSON.stringify(s),next=planning.restorePlannerHistory(s,summary,t,'copy');
+    equal(JSON.stringify(s),before);equal(next['tasks-'+pp],s['tasks-'+pp]);equal(next['tasks-'+p],s['tasks-'+p]);
+    const [heading,copied]=next['tasks-'+t];
+    assert(heading.isMainTask&&heading.text===parent.text&&heading.taskGroupId!==parent.taskGroupId);
+    equal(copied.taskGroupId,heading.taskGroupId);assert(copied.subtaskId!==active.subtaskId);
+    equal([copied.notes,copied.priority,copied.dueDate],['keep','High',mon]);
+    assert(planning.restorePlannerHistory(next,summary,t,'copy')===next);
+  });
+  await test('Missing historical master blocks copy instead of stripping group links; a same-title master with a different ID never matches',()=>{
+    const orphan=task('o','Orphan',{taskGroupId:'missing',subtaskId:'O'});
+    const s={['tasks-'+pp]:[parent],['tasks-'+p]:[orphan,original]};
+    const summary={dateKey:p,snapshot:planning.plannerDaySnapshot(s,p)};
+    equal([...planning.plannerHistoryCopyPlan(s,summary,t).missing],['missing']);
+    assert(planning.restorePlannerHistory(s,summary,t,'copy')===s);
+  });
+  await test('Restoring a pre-group saved day retains the exact current master and member link for future copies',()=>{
+    const beforeParent=task('g','Old master wording',{priority:'Medium'});
+    const beforeChild=task('c','Old child wording',{notes:'old notes',priority:'High'});
+    const currentChild=task('c','Edited child',{taskGroupId:'G',subtaskId:'C'});
+    const forwarded=task('forward','Edited child',{taskGroupId:'G',subtaskId:'C',carrySrcDate:p,carrySrcId:'c',carried:true});
+    const s={['tasks-'+p]:[parent,currentChild],['tasks-'+t]:[forwarded],['done-'+p]:[],['deferred-'+p]:{}};
+    const summary={dateKey:p,snapshot:{tasks:[beforeParent,beforeChild],done:['g'],deferred:{g:mon},dismissed:['g']}};
+    const plan=planning.plannerHistoryRestorePlan(s,summary);
+    equal(plan.preservedParents,['g']);equal(plan.preservedMembers,1);equal(plan.conflicts,[]);
+    const before=JSON.stringify(s),next=planning.restorePlannerHistory(s,summary,p,'restore');
+    equal(JSON.stringify(s),before);assert(next['tasks-'+t]===s['tasks-'+t]);
+    equal(next['tasks-'+p],[parent,{...beforeChild,taskGroupId:'G',subtaskId:'C'}]);
+    equal(next['done-'+p],[]);equal(next['deferred-'+p],{});equal(next['dismissed-'+p],[]);
+    const group=api.plannerTaskGroupsForDate(next,t,t)[0];equal(group.parent.text,parent.text);equal(group.members[0].item.id,'forward');
+  });
+  await test('Restore retains a required master absent from snapshot; existing orphan on another date does not block unrelated restore',()=>{
+    const forwarded=task('forward','Child',{taskGroupId:'G',subtaskId:'C'});
+    const orphan=task('orphan','Unrelated',{taskGroupId:'unrelated',subtaskId:'X'});
+    const s={['tasks-'+p]:[parent],['tasks-'+t]:[forwarded,orphan]};
+    const summary={dateKey:p,snapshot:{tasks:[original]}};
+    const next=planning.restorePlannerHistory(s,summary,p,'restore');
+    equal(next['tasks-'+p],[original,parent]);assert(next['tasks-'+t]===s['tasks-'+t]);
+    equal(api.plannerTaskGroupsForDate(next,t,t)[0].parent,parent);
+  });
+  await test('Restore blocks conflicting IDs and saved children with no identifiable master without any task mutation',()=>{
+    const s={['tasks-'+p]:[parent],['tasks-'+t]:[task('forward','Child',{taskGroupId:'G',subtaskId:'C'})]};
+    const collision={dateKey:p,snapshot:{tasks:[task('g','Different grouping',{taskGroupId:'other',subtaskId:'O'})]}};
+    assert(planning.plannerHistoryRestorePlan(s,collision).conflicts.length>0);
+    assert(planning.restorePlannerHistory(s,collision,t,'restore')===s);
+    const missing={dateKey:p,snapshot:{tasks:[task('z','Mystery',{taskGroupId:'unknown',subtaskId:'Z'})]}};
+    assert(planning.restorePlannerHistory(s,missing,t,'restore')===s);
+  });
+  await test('Only orphaned subtasks receive missing-master status; explicit reassignment or detachment preserves task details',()=>{
+    const orphan=task('o','Orphan',{taskGroupId:'missing',subtaskId:'O',notes:'retain',priority:'High',dueDate:mon});
+    const current=task('current','Member',{taskGroupId:'G',subtaskId:'C'});
+    const s={['tasks-'+p]:[parent,orphan],['tasks-'+t]:[current,{...orphan,id:'o2',carrySrcDate:p,carrySrcId:'o'}]};
+    const visible=new Set(api.plannerTaskGroupsForDate(s,t,t).map(g=>g.id));
+    assert(planning.plannerMissingMasterLink(s['tasks-'+t][1],visible));
+    assert(!planning.plannerMissingMasterLink(current,visible));assert(!planning.plannerMissingMasterLink(original,visible));assert(!planning.plannerMissingMasterLink(parent,visible));
+    const assigned=planning.assignPlannerSubtasks(s,t,p,'g',[{childId:'o2',subtaskId:'new'}],'unused');
+    equal(assigned['tasks-'+t][1].taskGroupId,'G');equal(assigned['tasks-'+p][1].taskGroupId,'G');
+    equal(assigned['tasks-'+t][1].notes,'retain');equal(assigned['tasks-'+t][1].dueDate,mon);
+    const detached=planning.detachPlannerSubtask(s,t,'o2');
+    assert(!detached['tasks-'+p][1].taskGroupId&&!detached['tasks-'+t][1].subtaskId);
+    equal(detached['tasks-'+t][1].notes,'retain');
+    assert(source.includes('Clear Missing Master Link'), 'Missing master recovery menu is wired');
+    assert(source.includes('missingMaster: plannerMissingMasterLink(item, visibleGroupIds)'), 'Missing master detection is wired to To-Do rows');
+    assert(extract('MissingMasterBadge').includes('Missing master'));
   });
   await test('Only today’s valid timer follows date navigation; previous-day and malformed flags are ignored',()=>{
     const ts=+new Date(t+'T09:00:00'),old=+new Date(p+'T09:00:00');

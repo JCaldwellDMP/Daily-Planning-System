@@ -25,8 +25,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.0.2';
+const DPS_VERSION = 'v35.0.3';
 const DPS_CHANGELOG = [
+  {v:'35.0.3',d:'2026-12-21',items:[
+    'Preserve exact master-task links when copying Day History from a day whose heading is stored elsewhere. Stop copying if a required heading cannot be identified.',
+    'Keep master and sub-task links needed by other dates when restoring an older day; block conflicting identities rather than silently orphan work.',
+    'Identify missing master links in To-Do and offer explicit reassignment or clearing. Ordinary standalone tasks are unchanged; no automatic data migration or regrouping.'
+  ]},
   {v:'35.0.2',d:'2026-12-21',items:[
     'Fix a To-Do/Schedule render error triggered by colon-prefixed task labels. Share the same safe label parser across highlighting, task counts and batch selection.',
     'Add regression and browser tests for tagged tasks, multiple matching labels, ordinary URLs and clock times. No record format or stored task changes.'

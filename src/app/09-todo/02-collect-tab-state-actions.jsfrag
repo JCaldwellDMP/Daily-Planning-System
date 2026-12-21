@@ -217,6 +217,8 @@ function CollectTab({
   const canApplyBatch = selectedForBatch.length > 0 && (isGrouping ? !!batchParent : batchDateValid);
   const openSubtaskEditor = (action, item, day = ds) => {
     if (action === 'detach') {
+      if (plannerMissingMasterLink(item, visibleGroupIds) &&
+          !window.confirm('Clear the missing master link for "' + item.text + '" and its dated copies? The task, notes and history remain; it will be a standalone task.')) return;
       onDetachSubtask(item.id);
       return;
     }
@@ -425,6 +427,7 @@ function CollectTab({
       onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onUpdateTaskWebUrl, onRenameTask,
       projectControl: renderProjectLink(item),
       dueDateCompleted: completedSubtaskIds.has(item.subtaskId),
+      missingMaster: plannerMissingMasterLink(item, visibleGroupIds),
       batchChecked: batch?.selected.has(String(item.id)),
       batchAction: isGrouping ? 'grouping' : 'defer',
       onBatchSelect: batch && canSelectForBatch(item) ? selectForBatch : null,

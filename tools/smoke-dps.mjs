@@ -52,6 +52,14 @@ try{
   await nav('Schedule');await seen('Confirm morning coverage');
   await nav('To-Do');await seen('Fictional IT: Check test connection');clean();
   console.log('PASS tagged task sidebar and batch selection; Schedule and To-Do remain usable');
+  await page.getByRole('button',{name:'Batch Group',exact:true}).click();
+  await page.getByRole('combobox',{name:'Main task',exact:true}).selectOption({label:'Fictional IT: Check test connection'});
+  await page.getByRole('checkbox',{name:'Select Fictional IT: Review test chart for batch grouping',exact:true}).check();
+  await page.getByRole('button',{name:'Group 1 selected',exact:true}).click();
+  await page.getByRole('button',{name:'Delete main task Fictional IT: Check test connection',exact:true}).waitFor({state:'visible'});
+  assert.equal(await page.getByText('Missing master',{exact:true}).count(),0,'A valid grouped or ordinary standalone task was labeled orphaned');
+  clean();
+  console.log('PASS grouped and standalone tasks are distinguished in To-Do');
   await nav('Training');
   await page.getByRole('button',{name:'👥 New Hire Training',exact:true}).click();
   await page.getByText('Sample Trainee',{exact:true}).first().click();

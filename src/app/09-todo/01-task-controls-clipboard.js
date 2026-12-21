@@ -312,6 +312,13 @@ function TaskWebLink({ task, onUpdate }) {
  * @param {Function} onDelete - Delete this task.
  * @param {Function} onSkipRoutine - Skip this routine occurrence for today.
  */
+function MissingMasterBadge() {
+  return React.createElement('span', {
+    title: 'The saved sub-task link has no available master heading. Active tasks can be reassigned or have the missing link cleared through their sub-task menu.',
+    style: { fontFamily: MO, fontSize: 10, color: C.or, border: '1px solid ' + C.or + '66', borderRadius: 3, padding: '2px 5px', flexShrink: 0 },
+  }, 'Missing master');
+}
+
 function CollectTaskRow({
   item,
   editId,
@@ -332,6 +339,7 @@ function CollectTaskRow({
   onUpdateTaskWebUrl,
   projectControl,
   dueDateCompleted,
+  missingMaster = false,
   onRenameTask,
   batchChecked,
   onBatchSelect,
@@ -407,7 +415,7 @@ function CollectTaskRow({
               },
             },
             (item.subtaskId
-              ? [['move', 'Move as a Sub-task'], ['detach', 'Remove from Main Task']]
+              ? [['move', missingMaster ? 'Reassign to Main Task' : 'Move as a Sub-task'], ['detach', missingMaster ? 'Clear Missing Master Link' : 'Remove from Main Task']]
               : [['move', 'Move as a Sub-task'], ['add', 'Add Sub-task']]
             ).map(([action, label]) => React.createElement(
               'button',
@@ -501,6 +509,7 @@ function CollectTaskRow({
             },
             todoTaskTitle(item.text)
           ),
+      !isEditing && missingMaster && React.createElement(MissingMasterBadge),
       !isEditing && !isDone && onPinTask && React.createElement(TodoPinControl, { task: item, onToggle: (value) => onPinTask(item.id, value) }),
       !isEditing && React.createElement(TaskWebLink, { task: item, onUpdate: onBatchSelect ? null : onUpdateTaskWebUrl }),
       !isEditing && projectControl,
@@ -793,7 +802,7 @@ function CollectTaskRow({
  * @param {Object} item - Completed task object.
  * @param {Function} onToggle - Toggle task completion state.
  */
-function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, onUpdateTaskWebUrl, completionDateControl, projectControl }) {
+function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, onUpdateTaskWebUrl, completionDateControl, projectControl, missingMaster = false }) {
   var hasNotes = !!(item.notes && item.notes.trim());
   var [showTip, setShowTip] = useState(false);
   var [tipPos, setTipPos] = useState(null);
@@ -883,6 +892,7 @@ function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, onUpdateTaskWeb
     ),
     React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
     projectControl,
+    missingMaster && React.createElement(MissingMasterBadge),
     completionDateControl,
     React.createElement(TaskDueDate, { task: item, onUpdate: onUpdateTaskDueDate, completed: true }),
     hasNotes &&

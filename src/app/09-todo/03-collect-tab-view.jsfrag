@@ -608,6 +608,7 @@
                         { style: { fontFamily: MO, fontSize: 12, color: C.mu, flex: 1, minWidth: 100 } },
                         todoTaskTitle(item.text)
                       ),
+                      plannerMissingMasterLink(item, visibleGroupIds) && React.createElement(MissingMasterBadge),
                       React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
                       renderProjectLink(item),
                       React.createElement(TaskDueDate, {
@@ -678,6 +679,7 @@
                       onUpdateTaskDueDate,
                       onUpdateTaskWebUrl,
                       projectControl: renderProjectLink(item),
+                      missingMaster: plannerMissingMasterLink(item, visibleGroupIds),
                       completionDateControl: renderCompletionDate(item, ds),
                     });
                   })
