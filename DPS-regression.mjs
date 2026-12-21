@@ -501,20 +501,82 @@ export async function runDpsRegression(source, fixture = null) {
 
   // Planning, recurrence, appointments, backlog, linked sends and history regression checks.
   const planningNames=['plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
-    'routineMatchesDate','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
+    'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
     'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','restorePlannerHistory','plannerDaySnapshot',
-    'plannerTasksForDate','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
+    'plannerTasksForDate','scheduleBlockTaskOptions','meetingTodoImportOptions','importPlannerTaskToMeeting','plannerShiftCountdown','plannerTaskTag','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
-    'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed}=api;'+
+    'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed,todoGroupMemberView}=api;'+
     "let n=0;const nid=()=> 'new-'+(++n);const plannerTaskKey=(day,id)=>day+':'+String(id);const STANDUP_TYPE='Stand-up';"+
     constBlock('const localISO =','/**\n * snapToWeekday')+constBlock('const slotToMin =','/**\n * initDay')+
     "const ALL_TIME_SLOTS=Array.from({length:96},(_,i)=>toSlot(String(Math.floor(i/4)).padStart(2,'0')+':'+String((i%4)*15).padStart(2,'0')));"+
-    oneLineLabels+planningNames.map(extract).join('\n')+'\nreturn {'+planningNames.join(',')+'};'
+    oneLineLabels+constBlock('const TODO_TASK_LABEL =','\nfunction plannerTaskTag')+planningNames.map(extract).join('\n')+'\nreturn {'+planningNames.join(',')+'};'
   )(api,()=>[],globalThis.URL||class {constructor(s){this.href=s;this.hostname='example.com';this.username='';this.password='';}});
   const fri=t, mon='2026-12-21', tue='2026-12-22', wed='2026-12-23';
   const routine={id:'routine-a',title:'Morning Sync',kind:'standup',frequency:'weekly',days:[1,2,3,4,5],startDate:'2026-01-01',indefinite:true,startTime:'08:15',endTime:'08:45',priority:'High'};
+  await test('Every other week anchored to Monday-based start week, including DST and multiple weekdays',()=>{
+    const r={...routine,startDate:'2026-10-27',frequency:'weekly',repeatEvery:2,days:[1,2,5]};
+    assert(!planning.routineMatchesDate(r,'2026-10-26'));assert(planning.routineMatchesDate(r,'2026-10-27'));
+    assert(planning.routineMatchesDate(r,'2026-10-30'));assert(!planning.routineMatchesDate(r,'2026-11-03'));
+    assert(planning.routineMatchesDate(r,'2026-11-10'));assert(planning.routineMatchesDate(r,'2026-11-13'));
+    assert(planning.routineMatchesDate({...r,repeatEvery:undefined},'2026-11-03'));
+    assert(!planning.routineMatchesDate({...r,indefinite:false,endDate:'2026-11-09'},'2026-11-10'));
+  });
+  await test('Multi-month repeats handle end-of-month weekend rollover and nth weekdays',()=>{
+    const r={...routine,startDate:'2026-08-01',frequency:'monthly',repeatEvery:2,monthlyType:'date',monthDay:31,skipWeekends:true};
+    assert(planning.routineMatchesDate(r,'2026-08-31'));assert(!planning.routineMatchesDate(r,'2026-09-30'));
+    assert(planning.routineMatchesDate(r,'2026-11-02'));assert(!planning.routineMatchesDate(r,'2026-11-30'));
+    const nth={...r,monthlyType:'weekday',monthWeek:1,monthDow:0};
+    assert(planning.routineMatchesDate(nth,'2026-08-02'));assert(!planning.routineMatchesDate(nth,'2026-09-06'));
+  });
+  await test('Biweekly stand-up generates one next draft without intervening off-week dates',()=>{
+    const r={...routine,startDate:'2026-12-14',days:[1],repeatEvery:2,standupSince:'2026-12-14'};
+    assert(!planning.routineMatchesDate(r,mon));assert(planning.routineMatchesDate(r,'2026-12-28'));
+    const next=planning.nextRoutineStandup(r,{},[],[],fri);
+    equal(next.routineDate,'2026-12-28');
+    equal(planning.planRoutineEntries({},[r],mon,fri),[]);
+  });
+  await test('Shift countdown enlarges at 30 minutes and counts negative overtime',()=>{
+    equal(planning.plannerShiftCountdown('17:00',989),{text:'00:31',urgent:false,overtime:false});
+    equal(planning.plannerShiftCountdown('17:00',990),{text:'00:30',urgent:true,overtime:false});
+    equal(planning.plannerShiftCountdown('17:00',1020),{text:'00:00',urgent:true,overtime:false});
+    equal(planning.plannerShiftCountdown('17:00',1085),{text:'-01:05',urgent:true,overtime:true});
+  });
+  await test('Task tags include numeric, punctuation and long prefixes; URLs and times stay plain',()=>{
+    for(const [title,tag] of [['1109: Call','1109:'],['TS Training / DA-VK: Prep','TS Training / DA-VK:'],['Many words in this label: Task','Many words in this label:'],['no tag',''],['https://example.com',''],['8:15 AM',''],[': No tag','']])equal(planning.plannerTaskTag(title),tag);
+  });
+  await test('Block editor includes active master, not inactive siblings or completed groups',()=>{
+    const active=task('a','Active',{taskGroupId:'G',subtaskId:'A'}),def=task('b','Deferred',{taskGroupId:'G',subtaskId:'B'});
+    const s={['tasks-'+p]:[parent],['tasks-'+t]:[active,def,sibling,{...original,id:'standalone'}],['done-'+t]:['d'],['deferred-'+t]:{b:mon}};
+    equal(planning.scheduleBlockTaskOptions(s,t,t).map(x=>x.id),['g','a','standalone']);
+    const n={...s,['done-'+t]:['a','d'],['deferred-'+t]:{b:mon}};
+    equal(planning.scheduleBlockTaskOptions(n,t,t).map(x=>x.id),['standalone']);
+  });
+  await test('Meeting import preserves parent and child metadata and deduplicates single/group imports',()=>{
+    const active=task('active','Active',{taskGroupId:'G',subtaskId:'A',notes:'keep',dueDate:t,priority:'High',webUrl:'https://example.com'});
+    const future=task('future','Future',{taskGroupId:'G',subtaskId:'F',subtaskMovedTo:mon,notes:'future'});
+    const s={['tasks-'+p]:[parent],['tasks-'+t]:[active,future,sibling,original],['done-'+t]:['d']};
+    const saved=JSON.stringify(s),opts=planning.meetingTodoImportOptions(s,t,t);
+    const master=opts.find(o=>o.key==='group:G'),single=opts.find(o=>o.key==='subtask:A');
+    const m={id:'meeting',topics:[]};
+    const one=planning.importPlannerTaskToMeeting(m,single);
+    equal(one.topics[0].title,'Master');equal(one.topics[0].actionItems.length,1);
+    const a=one.topics[0].actionItems[0];equal(a.notes,'keep');equal(a.dueDate,t);equal(a.priority,'High');equal(a.webUrl,'https://example.com');
+    const all=planning.importPlannerTaskToMeeting(one,master);equal(all.topics[0].actionItems.length,3);
+    assert(all.topics[0].actionItems.find(x=>x.plannerSourceKey==='subtask:D').done);
+    assert(planning.importPlannerTaskToMeeting(all,master)===all);
+    assert(planning.importPlannerTaskToMeeting(all,single)===all);equal(JSON.stringify(s),saved);
+  });
+  await test('Shared detail controls and rapid entry are wired to project and meeting rows',()=>{
+    assert(source.includes('function SharedTaskDetails'));
+    assert(source.includes('onEditDetails: changes=>updateStep(s.id,changes)'));
+    assert(source.includes('onEditDetails:changes=>updateActionItem(s.id,changes)'));
+    assert(source.includes('onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingItem(false)'));
+    assert(source.includes('blockTaskOptions: scheduleBlockTaskOptions(sd, ds, TODAY)'));
+    assert(source.includes('shiftCountdown.urgent ? cdValSize * 2 : cdValSize'));
+    assert(source.includes('shiftCountdown.overtime ? C.rd : C.bl'));
+  });
   await test('Monthly date 31 clamps in February, weekend rollover spans source month',()=>{
     const r={...routine,frequency:'monthly',monthlyType:'date',monthDay:31};
     assert(planning.routineMatchesDate(r,'2026-02-28'));assert(!planning.routineMatchesDate(r,'2026-02-27'));
