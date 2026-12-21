@@ -1,0 +1,679 @@
+function DepartmentMode({
+  agents,
+  coverageRoster,
+  departmentName,
+  customDepartment,
+  onAddRosterPerson,
+  isShared,
+  showProducts,
+  deptTab,
+  setDeptTab,
+  renderLeaders,
+  onEditAssignments,
+  onUpdateAgent,
+  onAddAgent,
+  onDeactivateAgent,
+  onReactivateAgent,
+  onDeleteAgent,
+  date,
+}) {
+  const [selectedInactive, setSelectedInactive] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [filterSup, setFilterSup] = useState('');
+  const [filterTeam, setFilterTeam] = useState('');
+  const [filterQueue, setFilterQueue] = useState('');
+  const [searchRoster, setSearchRoster] = useState('');
+  const [showAddAgent, setShowAddAgent] = useState(false);
+  const [inactiveModalTarget, setInactiveModalTarget] = useState(null); // {id,name} of agent pending inactive
+  const [promoteModalTarget, setPromoteModalTarget] = useState(null); // {id,name} of agent pending promotion
+  const [historyModalAgent, setHistoryModalAgent] = useState(null); // agent object for history modal
+  const [showSME, setShowSME] = useState(false);
+  const [showLeads, setShowLeads] = useState(false);
+  const [lunchQueue, setLunchQueue] = useState({ items: [], total: 0 });
+  const [newName, setNewName] = useState('');
+  const [newSup, setNewSup] = useState('');
+  const [newDisc, setNewDisc] = useState('');
+  const [newShiftStart, setNewShiftStart] = useState('');
+  const [newShiftEnd, setNewShiftEnd] = useState('');
+  const [newHireType, setNewHireType] = useState('dmp');
+  const [newHireDate, setNewHireDate] = useState(localISO());
+  const [showAddSpec, setShowAddSpec] = useState(false);
+  const [newSpecName, setNewSpecName] = useState('');
+  const [newSpecRole, setNewSpecRole] = useState('supervisor');
+  const [newSpecShiftStart, setNewSpecShiftStart] = useState('');
+  const [newSpecShiftEnd, setNewSpecShiftEnd] = useState('');
+  const [newSpecDisc, setNewSpecDisc] = useState('');
+  const rosterSupervisor = (person) => customDepartment
+    ? departmentAssignmentFor(person, customDepartment.id).supervisor : person.supervisor;
+  const activeAgents = agents.filter(
+    (a) => (a.status === 'active' || a.status === 'trainee' || a.status === 'prehire') &&
+      (customDepartment || !a.specializedRole)
+  );
+  const inactiveAgents = agents.filter((a) => a.status === 'inactive');
+  const specializedAgents = agents.filter((a) => !!a.specializedRole && a.status !== 'inactive');
+  const leadsAgents = agents
+    .filter((a) => {
+      if (a.specializedRole || a.status === 'inactive') return false;
+      var r = a.additionalRoles || {};
+      return (
+        r.emailManagement || r.publicBoards || r.videoBoard || r.repairScrap || r.inventory || r.wikiEditor
+      );
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const supervisors = [
+    ...new Set(
+      (customDepartment ? activeAgents : agents.filter((agent) => !agent.specializedRole))
+        .map(rosterSupervisor)
+        .filter(Boolean)
+    ),
+  ].sort();
+  const supervisorRoleNames = agents
+    .filter((a) => a.specializedRole === 'supervisor' && a.status !== 'inactive')
+    .map((a) => a.name)
+    .sort();
+  const filtered = activeAgents.filter((a) => {
+    if (!a.name.toLowerCase().includes(searchRoster.trim().toLowerCase())) return false;
+    if (filterSup && supervisors.includes(filterSup) && rosterSupervisor(a) !== filterSup) return false;
+    if (filterTeam && (a.team || 'none') !== filterTeam) return false;
+    if (!customDepartment && filterQueue && !((a.queues || {})[filterQueue] || {}).active) return false;
+    return true;
+  });
+  const selectedAgent = [...activeAgents, ...inactiveAgents, ...specializedAgents].find(
+    (a) => a.id === selectedId
+  );
+  const departmentProfile = customDepartment && selectedAgent ? (() => {
+    const assignment = departmentAssignmentFor(selectedAgent, customDepartment.id);
+    const shift = assignment.weeklyShifts?.[new Date(date + 'T12:00:00').getDay()];
+    return { name: departmentName, supervisor: assignment.supervisor, role: assignment.role,
+      shift: shift ? fmtShift(shift.start, shift.end) : '',
+      seat: (customDepartment.seats || []).find((seat) => seat.id === assignment.seatId)?.name || '' };
+  })() : null;
+  useEffect(() => {
+    if (!showProducts && deptTab === 'inventory') setDeptTab('roster');
+  }, [showProducts, deptTab]);
+  const inpS = {
+    fontFamily: MO,
+    fontSize: 11,
+    background: C.ca,
+    border: '1px solid ' + C.bo,
+    borderRadius: 5,
+    padding: '4px 8px',
+    color: C.tx,
+    outline: 'none',
+  };
+  const saveNewAgent = () => {
+    if (!newName.trim()) return;
+    const a = sanitizeAgent({
+      ...initAgent(newName.trim(), newHireDate),
+      schedStart: newHireDate || null,
+      status: 'prehire',
+      supervisor: newSup.trim(),
+      team: supervisorColor(newSup.trim()),
+      shiftStart: newShiftStart || null,
+      shiftEnd: newShiftEnd || null,
+      discProfile: newDisc.trim(),
+      hireType: newHireType,
+      penmacHireDate: newHireType === 'penmac' ? newHireDate : null,
+      email: deriveDmpEmail(newName.trim()),
+    });
+    onAddAgent(a);
+    setShowAddAgent(false);
+    setNewName('');
+    setNewSup('');
+    setNewShiftStart('');
+    setNewShiftEnd('');
+    setNewDisc('');
+    setNewHireType('dmp');
+    setNewHireDate(localISO());
+    setSelectedId(a.id);
+  };
+  const saveNewSpec = () => {
+    if (!newSpecName.trim()) return;
+    const a = sanitizeAgent({
+      ...initAgent(newSpecName.trim(), localISO()),
+      status: 'active',
+      specializedRole: newSpecRole,
+      shiftStart: newSpecShiftStart || null,
+      shiftEnd: newSpecShiftEnd || null,
+      discProfile: newSpecDisc.trim(),
+      email: deriveDmpEmail(newSpecName.trim()),
+    });
+    onAddAgent(a);
+    setShowAddSpec(false);
+    setNewSpecName('');
+    setNewSpecRole('supervisor');
+    setNewSpecShiftStart('');
+    setNewSpecShiftEnd('');
+    setNewSpecDisc('');
+    setSelectedId(a.id);
+  };
+  const AgentRosterCard = ({ agent }) => {
+    const teamColor = teamHex(agent.team || 'none') || C.mu;
+    const activeQ = QUEUES.filter((q) => ((agent.queues || {})[q.id] || {}).active).length;
+    const shiftStr =
+      agent.employmentType === 'part' ? 'Part-time' : fmtShift(agent.shiftStart, agent.shiftEnd);
+    return /*#__PURE__*/ React.createElement(
+      'div',
+      {
+        onClick: () => setSelectedId(selectedId === agent.id ? null : agent.id),
+        style: {
+          background: selectedId === agent.id ? C.ca : C.su,
+          border: `2px solid ${selectedId === agent.id ? C.bl : C.bo}`,
+          borderRadius: 10,
+          padding: 12,
+          cursor: 'pointer',
+          transition: 'all .15s',
+          flex: '1 1 200px',
+          maxWidth: 300,
+          position: 'relative',
+        },
+      },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            marginBottom: 5,
+            gap: 6,
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          null,
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: C.tx, marginBottom: 1 } },
+            agent.name
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+            agent.supervisor || 'No supervisor'
+          )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'span',
+          {
+            style: {
+              fontFamily: MO,
+              fontSize: 9,
+              padding: '2px 7px',
+              borderRadius: 3,
+              border: `1px solid ${teamColor}44`,
+              color: teamColor,
+              flexShrink: 0,
+              background: teamColor + '11',
+            },
+          },
+          agent.supervisor ? agent.supervisor.split(' ').slice(-1)[0] : 'Unassigned'
+        ),
+        agent.status === 'trainee' &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 8,
+                padding: '2px 6px',
+                borderRadius: 3,
+                border: `1px solid ${C.pu}55`,
+                color: C.pu,
+                background: C.pu + '11',
+                flexShrink: 0,
+              },
+            },
+            '\uD83C\uDF93 training'
+          )
+      ),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+        agent.discProfile &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 9, color: C.pu } },
+            'DISC: ',
+            agent.discProfile
+          ),
+        shiftStr &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+            shiftStr
+          ),
+        activeQ > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 9, color: C.bl } },
+            activeQ,
+            ' queue',
+            activeQ !== 1 ? 's' : ''
+          ),
+        agent.seatId &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+            'Seat: ',
+            agent.seatId
+          ),
+        agent.scheduledInactiveDate &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
+            /*#__PURE__*/ React.createElement(
+              'span',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: 9,
+                  color: C.yl,
+                  border: '1px solid ' + C.yl + '44',
+                  borderRadius: 3,
+                  padding: '1px 5px',
+                  background: C.yl + '11',
+                },
+              },
+              'inactive ' + agent.scheduledInactiveDate
+            ),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: function (e) {
+                  e.stopPropagation();
+                  var a = agents.find(function (x) {
+                    return String(x.id) === String(agent.id);
+                  });
+                  if (a)
+                    onUpdateAgent({
+                      ...a,
+                      scheduledInactiveDate: null,
+                      transferSupervisorTo: null,
+                      transferTeamDate: null,
+                    });
+                },
+                style: {
+                  fontFamily: MO,
+                  fontSize: 9,
+                  background: 'transparent',
+                  border: 'none',
+                  color: C.mu,
+                  cursor: 'pointer',
+                  padding: '0 2px',
+                  lineHeight: 1,
+                },
+                title: 'Cancel scheduled inactive',
+              },
+              'x'
+            )
+          ),
+        agent.pendingPromotion &&
+          agent.pendingPromotion.date &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
+            /*#__PURE__*/ React.createElement(
+              'span',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: 9,
+                  color: C.te,
+                  border: '1px solid ' + C.te + '44',
+                  borderRadius: 3,
+                  padding: '1px 5px',
+                  background: C.te + '11',
+                },
+              },
+              'promoting ' + agent.pendingPromotion.date
+            ),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: function (e) {
+                  e.stopPropagation();
+                  var a = agents.find(function (x) {
+                    return String(x.id) === String(agent.id);
+                  });
+                  if (a) onUpdateAgent({ ...a, pendingPromotion: null });
+                },
+                style: {
+                  fontFamily: MO,
+                  fontSize: 9,
+                  background: 'transparent',
+                  border: 'none',
+                  color: C.mu,
+                  cursor: 'pointer',
+                  padding: '0 2px',
+                  lineHeight: 1,
+                },
+                title: 'Cancel promotion',
+              },
+              'x'
+            )
+          )
+      ),
+      /*#__PURE__*/ React.createElement(
+        'button',
+        {
+          onClick: function (e) {
+            e.stopPropagation();
+            setInactiveModalTarget({ id: agent.id, name: agent.name });
+          },
+          title: 'Set Inactive',
+          style: {
+            position: 'absolute',
+            top: 6,
+            right: 6,
+            fontFamily: MO,
+            fontSize: 9,
+            padding: '2px 8px',
+            borderRadius: 4,
+            border: '1px solid ' + C.rd + '55',
+            background: C.rd + '11',
+            color: C.rd,
+            cursor: 'pointer',
+          },
+        },
+        'Set Inactive'
+      ),
+      /*#__PURE__*/ React.createElement(
+        'button',
+        {
+          onClick: function (e) {
+            e.stopPropagation();
+            setPromoteModalTarget({ id: agent.id, name: agent.name });
+          },
+          title: 'Promote to Specialized Role',
+          style: {
+            position: 'absolute',
+            top: 30,
+            right: 6,
+            fontFamily: MO,
+            fontSize: 9,
+            padding: '2px 8px',
+            borderRadius: 4,
+            border: '1px solid ' + C.te + '55',
+            background: C.te + '11',
+            color: C.te,
+            cursor: 'pointer',
+          },
+        },
+        'Promote'
+      ),
+      /*#__PURE__*/ React.createElement(
+        'button',
+        {
+          onClick: function (e) {
+            e.stopPropagation();
+            setHistoryModalAgent(agent);
+          },
+          title: 'Agent History',
+          style: {
+            position: 'absolute',
+            top: 54,
+            right: 6,
+            fontFamily: MO,
+            fontSize: 9,
+            padding: '2px 8px',
+            borderRadius: 4,
+            border: '1px solid ' + C.mu + '55',
+            background: C.mu + '11',
+            color: C.mu,
+            cursor: 'pointer',
+          },
+        },
+        '\uD83D\uDD50 History'
+      )
+    );
+  };
+  var applySupervisorColor = function (sup, color) {
+    onUpdateAgent({ ...sup, teamColor: color, team: color });
+    agents.forEach(function (a) {
+      if (String(a.id) !== String(sup.id) && a.supervisor === sup.name)
+        onUpdateAgent({ ...a, team: color });
+    });
+  };
+  var handleInactiveConfirm = function (result) {
+    var id = inactiveModalTarget.id;
+    var schedDate = result.schedDate !== undefined ? result.schedDate : result;
+    var transferTo = result.transferTo || null;
+    var transferDate = result.transferDate || null;
+    setInactiveModalTarget(null);
+    if (schedDate === null) {
+      // Immediate — transfer team now if applicable
+      if (transferTo && transferDate) {
+        var today2 = localISO();
+        if (transferDate <= today2) {
+          var inactiveName = (
+            agents.find(function (a) {
+              return String(a.id) === String(id);
+            }) || {}
+          ).name;
+          var reassigned = agents
+            .filter(function (a) {
+              return a.supervisor === inactiveName;
+            })
+            .map(function (a) {
+              return { ...a, supervisor: transferTo };
+            });
+          reassigned.forEach(function (a) {
+            onUpdateAgent(a);
+          });
+        }
+      }
+      onDeactivateAgent(id);
+    } else {
+      var updated = agents.find(function (a) {
+        return String(a.id) === String(id);
+      });
+      if (updated)
+        onUpdateAgent({
+          ...updated,
+          scheduledInactiveDate: schedDate,
+          transferSupervisorTo: transferTo,
+          transferTeamDate: transferDate,
+        });
+    }
+  };
+  return /*#__PURE__*/ React.createElement(
+    'div',
+    { style: { padding: customDepartment ? 0 : '24px 20px' } },
+    historyModalAgent &&
+      /*#__PURE__*/ React.createElement(AgentHistoryModal, {
+        agent: historyModalAgent,
+        onClose: function () {
+          setHistoryModalAgent(null);
+        },
+        onUpdate: function (updated) {
+          onUpdateAgent(updated);
+          setHistoryModalAgent(updated);
+        },
+      }),
+    inactiveModalTarget &&
+      (function () {
+        var tgt = agents.find(function (a) {
+          return String(a.id) === String(inactiveModalTarget.id);
+        });
+        var isSup = tgt && tgt.specializedRole === 'supervisor';
+        var repSups = agents
+          .filter(function (a) {
+            return (
+              a.specializedRole === 'supervisor' &&
+              a.status !== 'inactive' &&
+              String(a.id) !== String(inactiveModalTarget.id)
+            );
+          })
+          .map(function (a) {
+            return a.name;
+          })
+          .sort();
+        return /*#__PURE__*/ React.createElement(SetInactiveModal, {
+          agentName: inactiveModalTarget.name,
+          onConfirm: handleInactiveConfirm,
+          onClose: function () {
+            setInactiveModalTarget(null);
+          },
+          isSupervisor: isSup,
+          replacementSupervisors: repSups,
+        });
+      })(),
+    promoteModalTarget &&
+      /*#__PURE__*/ React.createElement(PromoteModal, {
+        agentName: promoteModalTarget.name,
+        allAgents: agents,
+        onClose: function () {
+          setPromoteModalTarget(null);
+        },
+        onConfirm: function (settings) {
+          var agent = agents.find(function (a) {
+            return String(a.id) === String(promoteModalTarget.id);
+          });
+          if (agent) {
+            var promo = {
+              role: settings.role,
+              date: settings.effectiveDate,
+              shiftStart: settings.shiftStart || null,
+              shiftEnd: settings.shiftEnd || null,
+              seatId: settings.seatId || null,
+              teamColor: settings.teamColor || null,
+              assignedIds: settings.assignedIds || [],
+            };
+            var nowD = new Date();
+            var todayLocal =
+              nowD.getFullYear() +
+              '-' +
+              String(nowD.getMonth() + 1).padStart(2, '0') +
+              '-' +
+              String(nowD.getDate()).padStart(2, '0');
+            if (promo.date <= todayLocal) {
+              // Effective today (or earlier): apply right now instead of waiting for a reload
+              onUpdateAgent(promoteAgentRecord(agent, promo));
+              if (promo.role === 'supervisor') {
+                (promo.assignedIds || []).forEach(function (aid) {
+                  var tgt = agents.find(function (x) {
+                    return String(x.id) === String(aid);
+                  });
+                  if (tgt)
+                    onUpdateAgent({ ...tgt, supervisor: agent.name, team: promo.teamColor || tgt.team });
+                });
+              }
+            } else {
+              onUpdateAgent({ ...agent, pendingPromotion: promo });
+            }
+          }
+          setPromoteModalTarget(null);
+          setSelectedId(null);
+        },
+      }),
+    !customDepartment && /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { fontFamily: MO, fontSize: 11, color: C.bl, letterSpacing: 2, marginBottom: 12 } },
+      'DEPARTMENT MODE'
+    ),
+    !customDepartment && /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 } },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            gap: 0,
+            borderRadius: 8,
+            overflow: 'hidden',
+            border: '1px solid ' + C.bo,
+            flexShrink: 0,
+          },
+        },
+        [
+          ['roster', '👤 Agent Roster'],
+          ['specialized', '⭐ Specialized'],
+          ['seating', '🪑 Seating'],
+          ['inactive', '💤 Inactive'],
+          ['schedule', '📊 Schedule'],
+          ['queues', '🟢 Active Queue'],
+          ...(showProducts ? [['inventory', '📦 Dept. Products']] : []),
+        ].map(([k, l]) =>
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              key: k,
+              onClick: () => {
+                setDeptTab(k);
+                setSelectedId(null);
+                setShowLeads(false);
+              },
+              style: {
+                fontFamily: MO,
+                fontSize: 12,
+                fontWeight: 'bold',
+                padding: '7px 18px',
+                border: 'none',
+                borderLeft: k !== 'roster' ? '1px solid ' + C.bo : 'none',
+                background: deptTab === k ? C.bl : C.ca,
+                color: deptTab === k ? '#fff' : C.mu,
+                cursor: 'pointer',
+                transition: 'all .15s',
+              },
+            },
+            l,
+            k === 'roster'
+              ? ` (${activeAgents.length})`
+              : k === 'inactive'
+                ? ` (${inactiveAgents.length})`
+                : k === 'specialized'
+                  ? ` (${specializedAgents.length})`
+                  : ''
+          )
+        )
+      ),
+      deptTab === 'schedule' &&
+        lunchQueue.items.length > 0 &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              marginLeft: 'auto',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 10,
+              padding: '5px 12px',
+              background: C.ca,
+              border: '1px solid ' + C.bo,
+              borderRadius: 8,
+              flexShrink: 0,
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 12,
+                color: C.yl,
+                fontWeight: 'bold',
+                whiteSpace: 'nowrap',
+                paddingTop: 2,
+                flexShrink: 0,
+              },
+            },
+            'NEXT LUNCH (' + lunchQueue.total + ')'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px 20px' } },
+            lunchQueue.items.map(function (item, i) {
+              return /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  key: item.id,
+                  style: { fontFamily: MO, fontSize: 14, color: C.tx, whiteSpace: 'nowrap' },
+                },
+                i + 1 + '. ' + item.name + ' (' + fmtTime(item.lunchStr) + ')'
+              );
+            })
+          )
+        )
+    ),

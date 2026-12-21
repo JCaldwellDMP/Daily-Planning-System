@@ -1,0 +1,24 @@
+// One-time architectural release proof against the exact published v34.24.4 commit.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const ref='24a877df8ebb4e4818e76a238e6d521e9d2c6f39';
+const original=execFileSync('git',['show',ref+':DPS.html'],{cwd:root,encoding:'utf8',maxBuffer:20*1024*1024});
+const current=readFileSync(new URL('../DPS.html',import.meta.url),'utf8');
+const changelog="  {v:'35.0.0',d:'2026-12-20',items:[\n    'Organize application source into smaller ordered files with clear feature areas; generate the same standalone HTML and embedded libraries.',\n    'Automate reproducible builds, CSP hash generation, source-to-output checks, regression tests, and isolated Chromium smoke tests.',\n    'Architecture-only release: preserve existing workflows, data formats, appearance, and runtime behavior.'\n  ]},\n";
+const oldVersion="const DPS_VERSION = 'v34.24.4';\nconst DPS_CHANGELOG = [\n";
+const newVersion="const DPS_VERSION = 'v35.0.0';\nconst DPS_CHANGELOG = [\n"+changelog;
+if(original.split(oldVersion).length!==2) throw new Error('Unexpected baseline version');
+let expected=original.replace(oldVersion,()=>newVersion);
+const getScripts=html=>[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);
+const oldScripts=getScripts(original),nextScripts=getScripts(expected);
+if(oldScripts.length!==6||nextScripts.length!==6) throw new Error('Unexpected embedded scripts');
+const oldHash=createHash('sha256').update(oldScripts[5]).digest('base64');
+const newHash=createHash('sha256').update(nextScripts[5]).digest('base64');
+const meta=expected.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/i)?.[0];
+if(!meta||meta.split('sha256-'+oldHash).length!==2) throw new Error('Unexpected CSP');
+expected=expected.replace(meta,()=>meta.replace('sha256-'+oldHash,'sha256-'+newHash));
+if(current!==expected) throw new Error('Unexpected runtime change; v35 should differ only in version, changelog and script hash');
+console.log('PASS: v35.0.0 runtime matches v34.24.4 exactly apart from version, changelog and matching CSP hash.');

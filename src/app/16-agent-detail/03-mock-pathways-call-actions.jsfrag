@@ -1,0 +1,307 @@
+  const CallerRefPanel = ({ scenarioNum }) => {
+    const s = scenarioByNum[scenarioNum];
+    if (!s || !s.openingStatement) return null;
+    const rows = [
+      ['OPENING STATEMENT', s.openingStatement],
+      ['CALLER ROLE', s.callerInstructions],
+      ['TELL THEM UP FRONT', s.volunteerInitially],
+      ["DON'T VOLUNTEER", s.doNotVolunteer],
+      ['TESTS AVAILABLE', s.testsAvailable],
+      ['FAULT SETUP', s.faultSetup],
+    ].filter((r) => r[1]);
+    if (rows.length === 0) return null;
+    return /*#__PURE__*/ React.createElement(
+      'details',
+      {
+        style: {
+          background: C.ca,
+          border: '1px solid ' + C.pu + '66',
+          borderRadius: 6,
+          marginBottom: 8,
+          padding: '8px 10px',
+        },
+      },
+      /*#__PURE__*/ React.createElement(
+        'summary',
+        {
+          style: {
+            fontFamily: MO,
+            fontSize: 10,
+            color: C.pu,
+            letterSpacing: 1,
+            cursor: 'pointer',
+            outline: 'none',
+          },
+        },
+        '\uD83D\uDCCB Caller Reference \u2014 Scenario #',
+        s.num
+      ),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { marginTop: 8 } },
+        rows.map(([label, val]) =>
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { key: label, style: { marginBottom: 6 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1, marginBottom: 2 } },
+              label
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  color: C.tx,
+                  lineHeight: 1.5,
+                  whiteSpace: 'pre-wrap',
+                },
+              },
+              val
+            )
+          )
+        )
+      )
+    );
+  };
+  const activePathway = pathways.find((p) => p.id === hire.mockCallsPathwayId) || null;
+  const [showPathwaySwitch, setShowPathwaySwitch] = useState(false);
+  const buildPathwaySlots = (pw, startNum) =>
+    pw.callIds.map((cid, idx) => {
+      const s = scenarioByNum[cid];
+      return {
+        id: nid(),
+        callNum: startNum + idx,
+        scenarioNum: String(cid),
+        callTitle: s ? s.callTitle : '',
+        status: 'pending',
+        date: '',
+        time: '',
+        details: '',
+        duration: null,
+        resolved: null,
+        wintouchQuality: null,
+        overallPerformance: null,
+        holdTimestamps: [],
+        locked: false,
+      };
+    });
+  const startPathway = (pathwayId) => {
+    const pw = pathways.find((p) => p.id === pathwayId);
+    if (!pw) return;
+    onUpdate({
+      ...hire,
+      mockCallsPathwayId: pathwayId,
+      mockCallsRoute: routeForPathway(pw),
+      mockCallsGoal: pw.callIds.length,
+      mockCalls: buildPathwaySlots(pw, 1),
+    });
+    setShowPathwaySwitch(false);
+  }; // switchPathway — mid-run pathway change. Any call the user has 🔒 locked is kept exactly
+  // as-is and appended after the new pathway's fresh slots (renumbered to continue the
+  // sequence); everything unlocked is replaced. Confirms first since it's destructive to
+  // unlocked calls.
+  const switchPathway = (pathwayId) => {
+    const pw = pathways.find((p) => p.id === pathwayId);
+    if (!pw) return;
+    const locked = hire.mockCalls.filter((c) => c.locked);
+    const unlockedCount = hire.mockCalls.length - locked.length;
+    const msg =
+      locked.length > 0
+        ? `Switch to ${pw.level} ${pw.variant}? ${unlockedCount} unlocked call${unlockedCount !== 1 ? 's' : ''} will be replaced with this pathway's ${pw.callIds.length} slots. ${locked.length} locked call${locked.length !== 1 ? 's' : ''} will be kept and renumbered to follow.`
+        : `Switch to ${pw.level} ${pw.variant}? This replaces all ${hire.mockCalls.length} current call slot(s) with this pathway's ${pw.callIds.length} slots.`;
+    if (!window.confirm(msg)) return;
+    const newSlots = buildPathwaySlots(pw, 1);
+    const keptLocked = locked.map((c, idx) => ({ ...c, callNum: newSlots.length + idx + 1 }));
+    onUpdate({
+      ...hire,
+      mockCallsPathwayId: pathwayId,
+      mockCallsRoute: routeForPathway(pw),
+      mockCallsGoal: newSlots.length + keptLocked.length,
+      mockCalls: [...newSlots, ...keptLocked],
+    });
+    setShowPathwaySwitch(false);
+  }; // moveCall — shift one call up (-1) or down (+1) in the order, then renumber all calls 1..N.
+  // Only position/callNum change; every other field on every call is carried over untouched.
+  const moveCall = (callId, dir) => {
+    const sorted = [...hire.mockCalls].sort((a, b) => a.callNum - b.callNum);
+    const i = sorted.findIndex((c) => c.id === callId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= sorted.length) return;
+    const t = sorted[i];
+    sorted[i] = sorted[j];
+    sorted[j] = t;
+    onUpdate({ ...hire, mockCalls: sorted.map((c, k) => ({ ...c, callNum: k + 1 })) });
+  }; // relinkPathway — point a trainee whose pathway link is orphaned at a pathway in the current list.
+  // Changes ONLY mockCallsPathwayId (and fills mockCallsRoute if blank). Never touches the calls or goal.
+  const relinkPathway = (pathwayId) => {
+    const pw = pathways.find((p) => p.id === pathwayId);
+    if (!pw) return;
+    if (
+      !window.confirm(
+        'Re-link ' +
+          hire.name +
+          ' to ' +
+          pw.level +
+          ' ' +
+          pw.variant +
+          ' (' +
+          (routeForPathway(pw) || 'no route') +
+          ')? This changes only the pathway link. Existing calls, dates, grades and the goal are not changed.'
+      )
+    )
+      return;
+    onUpdate({
+      ...hire,
+      mockCallsPathwayId: pw.id,
+      mockCallsRoute: hire.mockCallsRoute || routeForPathway(pw),
+    });
+  };
+  const toggleCallLock = (callId) =>
+    onUpdate({
+      ...hire,
+      mockCalls: hire.mockCalls.map((c) => (c.id === callId ? { ...c, locked: !c.locked } : c)),
+    });
+  const [insertAtIndex, setInsertAtIndex] = useState(null);
+  const openCall = (call) => {
+    if (call) {
+      setEditingSlotId(call.id);
+      setInsertAtIndex(null);
+      setCallDraft({ holdTimestamps: [], ...call });
+    } else {
+      setEditingSlotId(null);
+      setInsertAtIndex(null);
+      setCallDraft({
+        date: TODAY_T,
+        time: nowTime(),
+        scenarioNum: '',
+        callTitle: '',
+        details: '',
+        duration: '5-10',
+        resolved: true,
+        wintouchQuality: 'good',
+        overallPerformance: 'good',
+        holdTimestamps: [],
+      });
+    }
+    setNewCallOpen(true);
+  }; // openInsertCall — insert a new call at an arbitrary position in the list (e.g. between
+  // the last practice call and the final write-off calls). Position is by array index
+  // among calls sorted by callNum; saveCall splices it in and renumbers everything after.
+  const openInsertCall = (index) => {
+    setEditingSlotId(null);
+    setInsertAtIndex(index);
+    setCallDraft({
+      date: '',
+      time: '',
+      scenarioNum: '',
+      callTitle: '',
+      details: '',
+      duration: null,
+      resolved: null,
+      wintouchQuality: null,
+      overallPerformance: null,
+      holdTimestamps: [],
+    });
+    setNewCallOpen(true);
+  };
+  const saveCall = () => {
+    if (editingSlotId) {
+      onUpdate({
+        ...hire,
+        mockCalls: hire.mockCalls.map((c) =>
+          c.id === editingSlotId
+            ? { ...c, ...callDraft, status: 'logged', date: callDraft.date || TODAY_T }
+            : c
+        ),
+      });
+    } else if (insertAtIndex != null) {
+      const sorted = [...hire.mockCalls].sort((a, b) => a.callNum - b.callNum);
+      sorted.splice(insertAtIndex, 0, { id: nid(), status: 'logged', ...callDraft });
+      onUpdate({
+        ...hire,
+        mockCalls: sorted.map((c, i) => ({ ...c, callNum: i + 1 })),
+        mockCallsGoal: hire.mockCallsGoal + 1,
+      });
+    } else {
+      onUpdate({
+        ...hire,
+        mockCalls: [
+          ...hire.mockCalls,
+          { id: nid(), callNum: hire.mockCalls.length + 1, status: 'logged', ...callDraft },
+        ],
+      });
+    }
+    setEditingSlotId(null);
+    setInsertAtIndex(null);
+    setNewCallOpen(false);
+  };
+  const importCall = () => {
+    if (!importText.trim()) {
+      setImportError('Paste the email text first.');
+      return;
+    }
+    const p = parseMockCallEmail(importText);
+    if (!p.date && !p.agentName) {
+      setImportError('Could not parse — make sure you pasted the full email text.');
+      return;
+    }
+    const fields = {
+      date: p.date || localISO(),
+      scenarioNum: p.scenarioNum || '',
+      callTitle: p.callTitle || '',
+      time: p.time || '',
+      details: p.details || '',
+      duration: p.duration || '15-20',
+      resolved: p.resolved,
+      wintouchQuality: p.wintouchQuality || 'good',
+      overallPerformance: p.overallPerformance || 'good',
+      trainerName: p.trainerName,
+      agentName: p.agentName,
+      agentEmail: p.agentEmail,
+      supervisorEmail: p.supervisorEmail,
+      askedCompanyName: p.askedCompanyName,
+      askedMyName: p.askedMyName,
+      askedPanelType: p.askedPanelType,
+      callDropped: p.callDropped,
+      triedCallBack: p.triedCallBack,
+      onHoldCount: p.onHoldCount,
+      askedBeforeHold: p.askedBeforeHold,
+      thankedForHolding: p.thankedForHolding,
+      pulledPanelProgramming: p.pulledPanelProgramming,
+      whatWentWell: p.whatWentWell,
+      whatToImprove: p.whatToImprove,
+      loggedWintouch: p.loggedWintouch,
+      wintouchCaseNum: p.wintouchCaseNum,
+      wintouchNotesFeedback: p.wintouchNotesFeedback,
+      totalCallTime: p.totalCallTime,
+      feedbackFromCall: p.feedbackFromCall,
+    }; // If a pathway pre-created a matching "Not Started" slot for this scenario number, fill
+    // it in place (keeps its callNum/position in the pathway) instead of appending a
+    // duplicate — same end result as manually clicking that slot and filling the New Call
+    // Log form, just fed from a pasted MachForm email instead of typed by hand.
+    const pendingSlot = p.scenarioNum
+      ? hire.mockCalls.find((c) => !mockCallIsGraded(c) && String(c.scenarioNum) === String(p.scenarioNum))
+      : null;
+    if (pendingSlot) {
+      onUpdate({
+        ...hire,
+        mockCalls: hire.mockCalls.map((c) =>
+          c.id === pendingSlot.id ? { ...c, ...fields, status: 'logged' } : c
+        ),
+      });
+    } else {
+      onUpdate({
+        ...hire,
+        mockCalls: [
+          ...hire.mockCalls,
+          { id: nid(), callNum: hire.mockCalls.length + 1, status: 'logged', ...fields },
+        ],
+      });
+    }
+    setImportText('');
+    setImportError('');
+    setShowImport(false);
+  }; // Buddy calls

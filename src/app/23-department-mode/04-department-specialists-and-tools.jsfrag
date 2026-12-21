@@ -1,0 +1,663 @@
+    deptTab === 'specialized' &&
+      (() => {
+        const ROLE_META = {
+          directorCX: { label: 'Director of Customer Experience', color: C.rd },
+          supervisor: { label: 'Supervisor', color: C.bl },
+          advTech: { label: 'Advanced Technician', color: C.yl },
+          trainer: { label: 'Tech Support Trainer', color: C.pu },
+        };
+        const roleOrder = ['directorCX', 'supervisor', 'advTech', 'trainer'];
+        const sorted = [...specializedAgents].sort((a, b) => {
+          const ri = (r) => roleOrder.indexOf(r.specializedRole);
+          if (ri(a) !== ri(b)) return ri(a) - ri(b);
+          return a.name.localeCompare(b.name);
+        });
+        const selSpec = specializedAgents.find((a) => a.id === selectedId);
+        return /*#__PURE__*/ React.createElement(
+          'div',
+          null,
+          renderLeaders(),
+          showAddSpec &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.su,
+                  border: '1px solid ' + C.pu,
+                  borderRadius: 8,
+                  padding: 14,
+                  marginBottom: 14,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: { fontFamily: MO, fontSize: 10, color: C.pu, letterSpacing: 2, marginBottom: 10 },
+                },
+                'ADD SPECIALIZED ROLE'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement('input', {
+                  autoFocus: true,
+                  value: newSpecName,
+                  onChange: (e) => setNewSpecName(e.target.value),
+                  onKeyDown: (e) => e.key === 'Enter' && saveNewSpec(),
+                  placeholder: 'Full name\u2026',
+                  style: { ...inpS, flex: '2 1 160px' },
+                }),
+                /*#__PURE__*/ React.createElement(
+                  'select',
+                  {
+                    value: newSpecRole,
+                    onChange: (e) => setNewSpecRole(e.target.value),
+                    style: { ...inpS, flex: '1 1 160px' },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'option',
+                    { value: 'directorCX' },
+                    'Director of Customer Experience'
+                  ),
+                  /*#__PURE__*/ React.createElement('option', { value: 'supervisor' }, 'Supervisor'),
+                  /*#__PURE__*/ React.createElement('option', { value: 'advTech' }, 'Advanced Technician'),
+                  /*#__PURE__*/ React.createElement('option', { value: 'trainer' }, 'Tech Support Trainer')
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', flexDirection: 'column', gap: 3, flex: '1 1 120px' } },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    'SHIFT START'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'time',
+                    value: newSpecShiftStart,
+                    onChange: (e) => setNewSpecShiftStart(e.target.value),
+                    style: { ...inpS, colorScheme: 'dark' },
+                  })
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', flexDirection: 'column', gap: 3, flex: '1 1 120px' } },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    'SHIFT END'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'time',
+                    value: newSpecShiftEnd,
+                    onChange: (e) => setNewSpecShiftEnd(e.target.value),
+                    style: { ...inpS, colorScheme: 'dark' },
+                  })
+                ),
+                /*#__PURE__*/ React.createElement('input', {
+                  value: newSpecDisc,
+                  onChange: (e) => setNewSpecDisc(e.target.value),
+                  placeholder: 'DISC profile\u2026',
+                  style: { ...inpS, flex: '1 1 100px' },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  OBtn,
+                  { onClick: saveNewSpec, disabled: !newSpecName.trim() },
+                  '+ Add'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  Btn,
+                  {
+                    onClick: () => {
+                      setShowAddSpec(false);
+                      setNewSpecName('');
+                      setNewSpecRole('supervisor');
+                      setNewSpecShiftStart('');
+                      setNewSpecShiftEnd('');
+                      setNewSpecDisc('');
+                    },
+                  },
+                  'Cancel'
+                )
+              )
+            ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: 10 } },
+            /*#__PURE__*/ React.createElement(
+              OBtn,
+              {
+                onClick: () => {
+                  setShowAddSpec((v) => !v);
+                  setSelectedId(null);
+                },
+                style: { fontSize: 10, padding: '3px 10px' },
+              },
+              showAddSpec ? '✕ Cancel' : '+ Add Role'
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 0, alignItems: 'flex-start', minHeight: 400 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  width: 220,
+                  flexShrink: 0,
+                  background: C.su,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 8,
+                  overflowY: 'auto',
+                  maxHeight: 'calc(100vh - 220px)',
+                  marginRight: 12,
+                },
+              },
+              sorted.length === 0
+                ? /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        color: C.mu,
+                        padding: '20px 12px',
+                        textAlign: 'center',
+                      },
+                    },
+                    'No specialized agents.'
+                  )
+                : sorted.map((a) => {
+                    const meta = ROLE_META[a.specializedRole] || { label: a.specializedRole, color: C.mu };
+                    const isSel = selectedId === a.id;
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        key: a.id,
+                        onClick: () => setSelectedId(isSel ? null : a.id),
+                        style: {
+                          padding: '9px 12px',
+                          cursor: 'pointer',
+                          borderBottom: '1px solid ' + C.bo,
+                          background: isSel ? C.ca : 'transparent',
+                          borderLeft: `3px solid ${isSel ? meta.color : 'transparent'}`,
+                          transition: 'all .1s',
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 12,
+                            fontWeight: 'bold',
+                            color: isSel ? C.tx : C.mu,
+                            marginBottom: 2,
+                          },
+                        },
+                        a.name
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            padding: '1px 5px',
+                            borderRadius: 3,
+                            border: `1px solid ${meta.color}44`,
+                            color: meta.color,
+                            background: meta.color + '11',
+                          },
+                        },
+                        meta.label
+                      ),
+                      a.title &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 9,
+                              color: C.mu,
+                              marginTop: 3,
+                              fontStyle: 'italic',
+                            },
+                          },
+                          a.title
+                        )
+                    );
+                  })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { flex: 1, minWidth: 0 } },
+              !selSpec
+                ? /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        background: C.su,
+                        border: '1px dashed ' + C.bo,
+                        borderRadius: 8,
+                        padding: '40px 20px',
+                        textAlign: 'center',
+                        fontFamily: MO,
+                        fontSize: 12,
+                        color: C.mu,
+                      },
+                    },
+                    'Select a person to view details.'
+                  )
+                : (() => {
+                    const meta = ROLE_META[selSpec.specializedRole] || {
+                      label: selSpec.specializedRole,
+                      color: C.mu,
+                    };
+                    const shiftInfo = null; // shift is free-text
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          background: C.su,
+                          border: `1px solid ${meta.color}44`,
+                          borderRadius: 8,
+                          padding: 16,
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'flex-start',
+                            marginBottom: 14,
+                          },
+                        },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          null,
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 16,
+                                fontWeight: 'bold',
+                                color: C.tx,
+                                marginBottom: 4,
+                              },
+                            },
+                            selSpec.name
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '2px 8px',
+                                borderRadius: 4,
+                                border: `1px solid ${meta.color}66`,
+                                color: meta.color,
+                                background: meta.color + '18',
+                              },
+                            },
+                            meta.label
+                          ),
+                          /*#__PURE__*/ React.createElement('input', {
+                            value: selSpec.title || '',
+                            onChange: (e) => onUpdateAgent({ ...selSpec, title: e.target.value }),
+                            placeholder: 'Add title (e.g. Director of Customer Experience)\u2026',
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 11,
+                              color: C.tx,
+                              background: 'transparent',
+                              border: 'none',
+                              borderBottom: `1px dashed ${C.bo}`,
+                              outline: 'none',
+                              padding: '4px 0',
+                              marginTop: 8,
+                              display: 'block',
+                              width: 260,
+                              maxWidth: '100%',
+                            },
+                          }),
+                          selSpec.specializedRole === 'supervisor' &&
+                            /*#__PURE__*/ React.createElement(SupervisorColorControl, {
+                              current: selSpec.teamColor || selSpec.team,
+                              onApply: function (c) {
+                                applySupervisorColor(selSpec, c);
+                              },
+                            })
+                        ),
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            style: {
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'flex-end',
+                              gap: 4,
+                            },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => {
+                                setInactiveModalTarget({ id: selSpec.id, name: selSpec.name });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '4px 10px',
+                                borderRadius: 5,
+                                border: '1px solid ' + C.rd,
+                                background: C.rd + '18',
+                                color: C.rd,
+                                cursor: 'pointer',
+                              },
+                            },
+                            'Set Inactive'
+                          ),
+                          selSpec.scheduledInactiveDate &&
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontFamily: MO, fontSize: 9, color: C.yl } },
+                                'Inactive on ' + selSpec.scheduledInactiveDate,
+                                selSpec.transferSupervisorTo
+                                  ? ' -> ' +
+                                      selSpec.transferSupervisorTo +
+                                      ' (' +
+                                      selSpec.transferTeamDate +
+                                      ')'
+                                  : ''
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'button',
+                                {
+                                  onClick: function () {
+                                    onUpdateAgent({
+                                      ...selSpec,
+                                      scheduledInactiveDate: null,
+                                      transferSupervisorTo: null,
+                                      transferTeamDate: null,
+                                    });
+                                  },
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    background: C.rd + '22',
+                                    border: '1px solid ' + C.rd + '44',
+                                    borderRadius: 3,
+                                    color: C.rd,
+                                    cursor: 'pointer',
+                                    padding: '1px 6px',
+                                  },
+                                },
+                                'Cancel'
+                              )
+                            )
+                        )
+                      ),
+                      /*#__PURE__*/ React.createElement(AgentDetail, {
+                        key: selSpec.id,
+                        hire: selSpec,
+                        onUpdate: (updated) =>
+                          onUpdateAgent(
+                            sanitizeAgent({ ...updated, specializedRole: selSpec.specializedRole })
+                          ),
+                        hideSnapshot: true,
+                        isSpecialized: true,
+                        supervisorList: agents
+                          .filter(
+                            (a) =>
+                              (a.specializedRole === 'supervisor' || a.specializedRole === 'directorCX') &&
+                              a.status !== 'inactive'
+                          )
+                          .map((a) => a.name)
+                          .sort(),
+                        supervisorAgents: agents.filter(
+                          (a) =>
+                            (a.specializedRole === 'supervisor' || a.specializedRole === 'directorCX') &&
+                            a.status !== 'inactive'
+                        ),
+                      })
+                    );
+                  })()
+            )
+          )
+        );
+      })(),
+    deptTab === 'seating' &&
+      /*#__PURE__*/ React.createElement(SeatingChart, { agents, onUpdateAgent, departmentName }),
+    deptTab === 'schedule' &&
+      /*#__PURE__*/ React.createElement(CoverageGrid, {
+        agents: coverageRoster?undefined:agents.filter(a=>!a.specializedRole),
+        rosterForDate:coverageRoster,
+        date: date,
+        onQueueUpdate: setLunchQueue,
+      }),
+    deptTab === 'queues' &&
+      /*#__PURE__*/ React.createElement(ActiveQueueGrid, { agents: coverageRoster?coverageRoster(date):agents.filter(a=>!a.specializedRole), date: date }),
+    showProducts && deptTab === 'inventory' && /*#__PURE__*/ React.createElement(InventoryTab, null),
+    deptTab === 'inactive' &&
+      /*#__PURE__*/ React.createElement(
+        'div',
+        null,
+        inactiveAgents.length === 0
+          ? /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px dashed ' + C.bo,
+                  borderRadius: 10,
+                  padding: '40px 20px',
+                  textAlign: 'center',
+                  fontFamily: MO,
+                  fontSize: 12,
+                  color: C.mu,
+                },
+              },
+              'No inactive agents.'
+            )
+          : /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    flexShrink: 0,
+                    width: 180,
+                    background: C.su,
+                    border: '1px solid ' + C.bo,
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 8,
+                      color: C.mu,
+                      letterSpacing: 2,
+                      padding: '8px 12px',
+                      borderBottom: '1px solid ' + C.bo,
+                      background: C.ca,
+                    },
+                  },
+                  'INACTIVE \xB7 ',
+                  inactiveAgents.length
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', flexDirection: 'column' } },
+                  [...inactiveAgents]
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map((a) => {
+                      const isSel = selectedInactive === a.id;
+                      return /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          key: a.id,
+                          onClick: () => setSelectedInactive(isSel ? null : a.id),
+                          style: {
+                            padding: '9px 12px',
+                            cursor: 'pointer',
+                            borderBottom: '1px solid ' + C.bo,
+                            background: isSel ? C.bo : 'transparent',
+                            borderLeft: `3px solid ${isSel ? C.mu : 'transparent'}`,
+                            transition: 'all .15s',
+                          },
+                        },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 11,
+                              fontWeight: 'bold',
+                              color: isSel ? C.tx : C.mu,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            },
+                          },
+                          a.name
+                        ),
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 9,
+                              color: C.mu,
+                              marginTop: 2,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            },
+                          },
+                          a.supervisor || 'No supervisor'
+                        )
+                      );
+                    })
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { flex: 1, minWidth: 0 } },
+                !selectedInactive
+                  ? /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          background: C.ca,
+                          border: '1px dashed ' + C.bo,
+                          borderRadius: 8,
+                          padding: '40px 20px',
+                          textAlign: 'center',
+                          fontFamily: MO,
+                          fontSize: 12,
+                          color: C.mu,
+                        },
+                      },
+                      'Select an agent from the list to view details.'
+                    )
+                  : (() => {
+                      const a = inactiveAgents.find((x) => x.id === selectedInactive);
+                      if (!a) return null;
+                      return /*#__PURE__*/ React.createElement(
+                        'div',
+                        null,
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center' } },
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 13,
+                                fontWeight: 'bold',
+                                color: C.mu,
+                                flex: 1,
+                              },
+                            },
+                            a.name
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => {
+                                onReactivateAgent(a.id);
+                                setSelectedInactive(null);
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 11,
+                                padding: '6px 14px',
+                                borderRadius: 6,
+                                border: '1px solid ' + C.gr,
+                                background: C.gr + '22',
+                                color: C.gr,
+                                cursor: 'pointer',
+                                fontWeight: 'bold',
+                              },
+                            },
+                            '\u21BA Reactivate'
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => {
+                                if (window.confirm('Permanently delete all data for ' + a.name + '?')) {
+                                  onDeleteAgent(a.id);
+                                  setSelectedInactive(null);
+                                }
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 11,
+                                padding: '6px 14px',
+                                borderRadius: 6,
+                                border: '1px solid ' + C.rd + '66',
+                                background: C.rd + '11',
+                                color: C.rd,
+                                cursor: 'pointer',
+                              },
+                            },
+                            '\u2715 Delete'
+                          )
+                        ),
+                        /*#__PURE__*/ React.createElement(AgentDetail, {
+                          hire: a,
+                          onUpdate: (updated) => onUpdateAgent(updated),
+                          onGraduate: () => {},
+                          hideSnapshot: true,
+                        })
+                      );
+                    })()
+              )
+            )
+      )
+  );
+}
+
+// ── Projects sub-components ───────────────────────────────────────────────────

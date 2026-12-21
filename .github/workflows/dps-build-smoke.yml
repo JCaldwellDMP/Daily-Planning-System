@@ -1,7 +1,7 @@
 name: DPS modular build and browser smoke
 on:
   push:
-    branches: ['release/v35.0.0', 'main']
+    branches: ['release/**', 'main']
 permissions:
   contents: read
 jobs:
@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -17,42 +19,17 @@ jobs:
         run: |
           node tools/build-dps.mjs --check
           node DPS-regression.mjs DPS.html dps-fake-test-data.json
+      - name: Verify architecture-only migration
+        if: github.ref == 'refs/heads/release/v35.0.0'
+        run: |
+          node tools/verify-v35-migration.mjs
+          git show 24a877df8ebb4e4818e76a238e6d521e9d2c6f39:DPS.html > DPS-baseline.html
       - name: Install Chromium
         run: |
-          npm install --no-save playwright
+          npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
       - name: Smoke-test sample session in isolated browser
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/dps-http.log 2>&1 &
-          node --input-type=module <<'JS'
-          import {chromium} from 'playwright';
-          import assert from 'node:assert/strict';
-          const browser=await chromium.launch({headless:true});
-          const page=await browser.newPage({viewport:{width:1920,height:1080},timezoneId:'America/Chicago'});
-          const errors=[];
-          page.on('pageerror', e=>errors.push(e.message));
-          page.on('console', m=>{if(m.type()==='error') errors.push(m.text());});
-          async function seen(text){await page.getByText(text,{exact:false}).first().waitFor({state:'visible',timeout:10000});}
-          async function nav(label){const button=page.getByRole('button',{name:label,exact:false}).first();await button.click();await page.waitForTimeout(500);assert.equal(errors.length,0,errors.join('\n'));console.log('PASS navigation: '+label);}
-          try{
-            await page.goto('http://127.0.0.1:8765/DPS.html');
-            await page.getByRole('button',{name:'Explore with sample data'}).click({timeout:20000});
-            await seen('Daily Planning System');
-            await seen('Confirm morning coverage');
-            console.log('PASS sample startup and populated Snapshot');
-            await nav('To-Do');
-            await seen('Confirm morning coverage');
-            await nav('Schedule');
-            await seen('Confirm morning coverage');
-            await nav('Training');
-            await nav('Department');
-            await nav('Projects');
-            await seen('Prepare a coaching guide');
-            await nav('Standup & Meetings');
-            await nav('Snapshot');
-            await seen('Confirm morning coverage');
-            assert.equal(errors.length,0,errors.join('\n'));
-            console.log('PASS Chromium smoke; no page/console errors');
-          }catch(e){console.log((await page.locator('body').innerText()).slice(0,5000));console.log(errors);throw e;}
-          finally{await browser.close();}
-          JS
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ -o /dev/null && break; sleep 1; done
+          node tools/smoke-dps.mjs

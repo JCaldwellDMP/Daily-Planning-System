@@ -1,0 +1,654 @@
+  // ── localStorage load (replaces window.storage.get) ───────────────────────
+  useEffect(() => {
+    try {
+      const raw = store.getItem('dps-v2');
+      if (raw) {
+        const sv = JSON.parse(raw);
+        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd }))));
+        if (sv.sums) setSums(() => ({ ...sv.sums }));
+        if (sv.summaryIndex) setIdx(sv.summaryIndex);
+        setStorOk(true);
+      }
+    } catch (e) {}
+    setStorageReady(true);
+  }, []);
+
+  // Midnight rollover (or wake from sleep) closes abandoned sessions without logging imaginary time.
+  useEffect(()=>{
+    if(!storageReady||plannerPersistencePausedRef.current)return;
+    setSd(current=>clearExpiredPlannerTimers(current));
+  },[storageReady,timerToday]);
+  // Queue committed planner edits immediately, before paint. FolderIO performs bounded batching.
+  // No second debounce and no side effects inside a React state updater.
+  React.useLayoutEffect(() => {
+    if (!storageReady || plannerPersistencePausedRef.current) return;
+    try {
+      store.setItem('dps-v2', JSON.stringify({ sd, sums, summaryIndex: idx, savedAt: new Date().toISOString() }));
+      setStorOk(true);
+    } catch (e) {
+      setStorOk(false);
+      console.error('[DPS] Could not queue planner changes:', e);
+    }
+  }, [sd, sums, idx, storageReady]);
+
+  // ── Persist mode and hires separately ────────────────────────────────────
+  useEffect(() => {
+    try {
+      store.setItem('dps-mode', appMode);
+    } catch (e) {}
+  }, [appMode]);
+  React.useLayoutEffect(() => {
+    if (plannerPersistencePausedRef.current) return;
+    try {
+      store.setItem('dps-agents', JSON.stringify(agents));
+    } catch (e) {}
+  }, [agents]);
+  const [projects, setProjects] = useState(() => loadProjects());
+  React.useLayoutEffect(() => {
+    if (!plannerPersistencePausedRef.current) saveProjects(projects);
+  }, [projects]);
+  const [meetings, setMeetings] = useState(() => loadMeetings());
+  React.useLayoutEffect(() => {
+    if (!plannerPersistencePausedRef.current) saveMeetings(meetings);
+  }, [meetings]);
+  const [meetingTeams, setMeetingTeams] = useState(() => {
+    try {
+      const teams = JSON.parse(store.getItem('dps-meeting-teams') || '[]');
+      return Array.isArray(teams) ? teams : [];
+    } catch (error) { return []; }
+  });
+  React.useLayoutEffect(() => {
+    if (plannerPersistencePausedRef.current) return;
+    try {
+      store.setItem('dps-meeting-teams', JSON.stringify(meetingTeams));
+    } catch (error) {}
+  }, [meetingTeams]);
+  const meetingRoster = React.useMemo(() => agents
+    .filter((agent) => agent.name && (isDeptTrainingAgent(agent) || (agent.specializedRole && agent.status !== 'inactive')))
+    .sort((a, b) => a.name.localeCompare(b.name)), [agents]);
+  useEffect(() => {
+    if (!storageReady ||
+      (!routines.some((routine) => routine.kind === 'standup') && !meetings.some((meeting) => meeting.routineId))) return;
+    setMeetings((current) => syncStandupMeetings(current, routines, sd, meetingTeams, meetingRoster, TODAY, clock.getTime()));
+  }, [storageReady, routines, sd, meetingTeams, meetingRoster, TODAY, clock, meetings]);
+  const [meetingTypes, setMeetingTypes] = useState(() => loadMeetingTypes());
+  useEffect(() => {
+    saveMeetingTypes(meetingTypes);
+  }, [meetingTypes]);
+  const [deptProjects, setDeptProjects] = useState(() => loadDeptProjects());
+  React.useLayoutEffect(() => {
+    if (!plannerPersistencePausedRef.current) saveDeptProjects(deptProjects);
+  }, [deptProjects]);
+  const [deptLog, setDeptLog] = useState(() => loadDeptLog());
+  const flushCommittedData = async () => {
+    if (!storageReady || plannerPersistencePausedRef.current) throw new Error('Planner data is not ready to save.');
+    if (onClearSampleSession) return; // sample changes stay in memory
+    const ok = await FolderIO.flushNow();
+    const status = FolderIO.getStatus();
+    if (!ok || status.state !== 'ok' || status.pending || status.saving) {
+      throw new Error(status.error || 'Changes are still waiting to be saved to the data folder.');
+    }
+  };
+  const saveSession = async () => {
+    try {
+      await flushCommittedData();
+      setStorOk(true);
+      setSavedFlash(true);
+      setTimeout(() => setSavedFlash(false), 1500);
+    } catch (e) {
+      setStorOk(false);
+      alert('Save incomplete: ' + folderErrText(e));
+    }
+  };
+  const shiftDate = (days) => {
+    const d = new Date(ds + 'T12:00:00');
+    d.setDate(d.getDate() + days);
+    const ns = d.toISOString().split('T')[0];
+    setDs(ns);
+    setDateInp(inputFmt(ns));
+    setSd((p) => openPlannerDay(p, ns));
+  };
+  const shiftWeekday = (dir) => {
+    const d = new Date(ds + 'T12:00:00');
+    d.setDate(d.getDate() + dir);
+    const dow = d.getDay();
+    if (dow === 6) {
+      d.setDate(d.getDate() + (dir > 0 ? 2 : -1));
+    }
+    if (dow === 0) {
+      d.setDate(d.getDate() + (dir > 0 ? 1 : -2));
+    }
+    const ns = d.toISOString().split('T')[0];
+    setDs(ns);
+    setDateInp(inputFmt(ns));
+    setSd((p) => openPlannerDay(p, ns));
+  };
+  const handleDateInput = (v) => {
+    setDateInp(v);
+    const ns = parseFmt(v);
+    if (ns) {
+      setDs(ns);
+      setSd((p) => openPlannerDay(p, ns));
+    }
+  };
+  const viewTrainingTask = (id) => {
+    const linked = findDeptTrainingTask(sd, id);
+    if (!linked || linked.conflict) return;
+    const date = linked.completed ? linked.day : linked.date;
+    const groupId = linked.task.taskGroupId;
+    if (groupId) setCollapsedGroups((current) => {
+      const next = new Set(current);
+      next.delete(groupId);
+      return next;
+    });
+    setPastDueFilterDate(null);
+    setDs(date);
+    setDateInp(inputFmt(date));
+    setSd((current) => resolveTaskDeferrals(openPlannerDay(current, date), date, TODAY));
+    setTodoJump({ id, date });
+    setAppMode('schedule');
+    setTab('todo');
+  };
+  const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
+    ? findDeptTrainingTask(sd, todoJump.id) : null;
+  const timerToggle = (type) => {
+    const def = timerDefs.find((x) => x.id === type);
+    if (!def) return;
+    const now = Date.now();
+    const id = nid();
+    const day = localISO(new Date(now));
+    const result = togglePlannerTimer(sd, day, def, now, id);
+    setSd(current => togglePlannerTimer(current, day, def, now, id).state);
+    if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
+  };
+  const timerAdj = (type, delta) => {
+    const def = timerDefs.find((x) => x.id === type);
+    if (!def) return;
+    const now = Date.now();
+    setSd(current => adjustPlannerTimer(current, localISO(new Date(now)), def.key, delta, now));
+  };
+  const timerReset = (type) => {
+    const def = timerDefs.find((x) => x.id === type);
+    if (!def) return;
+    const k = def.key;
+    if (plannerRunningTimerDay(sd,k) && plannerRunningTimerDay(sd,k)!==ds) { alert('This timer is still running on '+fmtDate(plannerRunningTimerDay(sd,k))+'. Stop it in the header before resetting a different date.'); return; }
+    setSd((p) => ({
+      ...p,
+      [`${k}Ms-${ds}`]: 0,
+      [`${k}Run-${ds}`]: false,
+      [`${k}Start-${ds}`]: null,
+      [`${k}Anchor-${ds}`]: null,
+      [`timerLogs-${ds}`]: timerRowsAfterReset(p[`timerLogs-${ds}`] || [], def.logType),
+    }));
+  };
+  const skipRoutineFn = (task) => {
+    const date = task.routineDate || ds;
+    const routine = routines.find((entry) => entry.id === task.routineId);
+    const occurrence = routine?.generated?.[date] || { taskId: task.id };
+    setSd((current) => {
+      const next = removeOpenRoutineOccurrence(current, date, occurrence, ds, task.routineId, TODAY);
+      const key = 'skippedRoutines-' + date;
+      return {...next,[key]: [...new Set([...(current[key] || []), task.routineId])]};
+    });
+  };
+  const resetAndRepull = useCallback(() => {
+    if (!window.confirm('Refresh missing open carried tasks for ' + ds + ' from the previous task day? Existing edits and deferrals are kept.')) return;
+    setSd((state) => carryOpenPlannerTasks(state, ds, Infinity));
+  }, [ds]);
+  const saveSummary = (sum) => {
+    const snapshot=plannerDaySnapshot(sdRef.current,ds);
+    setSd(current=>{const next={...current,['historyPinned-'+ds]:true};delete next['historyDeleted-'+ds];return next;});
+    setSums((p) => ({ ...p, [ds]: {...sum,snapshot,autoSaved:false} }));
+    setIdx((p) => {
+      const n = p.filter(Boolean);
+      if (!n.includes(ds)) n.push(ds);
+      return n;
+    });
+  };
+  const createTaskForDate = useCallback((text, targetDate) => {
+    if (!isPlannerDate(targetDate)) return null;
+    const taskId = nid();
+    setSd((p) => ({
+      ...p,
+      [`tasks-${targetDate}`]: [
+        ...(p[`tasks-${targetDate}`] || []),
+        { id: taskId, text, priority: 'Medium', source: 'capture' },
+      ],
+    }));
+    return taskId;
+  }, []);
+  const updateTaskText = useCallback((taskId, targetDate, newText) => {
+    setSd((p) => renamePlannerTask(p, targetDate, taskId, newText));
+  }, []);
+  const updateSchedule = (blocks, renames) => setSd((p) => {
+    let next = { ...p, ['time-' + ds]: blocks };
+    for (const [id, title] of renames || []) {
+      const date = scheduledTaskDate(next, ds, id);
+      if (date) next = renamePlannerTask(next, date, id, title);
+    }
+    return next;
+  });
+  const rescheduleTrainingTask = useCallback((taskId, targetDate) => {
+    const copyId = nid();
+    setSd((current) => moveDeptTrainingTask(current, taskId, targetDate, copyId));
+  }, []);
+  var autoHistSaveRef = useRef(null);
+  const historyPinned = Boolean(sd['historyPinned-' + ds]);
+  const historyDeleted = Boolean(sd['historyDeleted-'+ds]);
+  useEffect(() => {
+    autoHistSaveRef.current = function () {
+      if (!storageReady || plannerPersistencePausedRef.current || historyDeleted || (historyPinned && sumsRef.current[ds])) return;
+      const hasActivity=tasks.length||timerLogs.length||notes.length||Object.keys(timeBlocks).length||awayMs||trainMs||watchMs||pullMs||timerDefs.some(def=>timerMs(def)>0)||sumsRef.current[ds];
+      if(!hasActivity)return;
+      var doneSet = {};
+      done.forEach(function (id) {
+        doneSet[String(id)] = true;
+      });
+      var deferredSet = {};
+      Object.keys(deferred).forEach(function (k) {
+        deferredSet[String(k)] = true;
+      });
+      var activeTasks = tasks.filter(function (i) {
+        return !i.isMainTask && !i.backlogArchived && !deferredSet[String(i.id)] && !i.subtaskMovedTo;
+      });
+      var logAway =
+        timerLogs
+          .filter(function (r) {
+            return r.type === 'Away';
+          })
+          .reduce(function (s, r) {
+            return s + (parseInt(r.duration) || 0);
+          }, 0) * 60000;
+      var logTrain =
+        timerLogs
+          .filter(function (r) {
+            return r.type === 'Training';
+          })
+          .reduce(function (s, r) {
+            return s + (parseInt(r.duration) || 0);
+          }, 0) * 60000;
+      var logWatch =
+        timerLogs
+          .filter(function (r) {
+            return r.type === 'Watching';
+          })
+          .reduce(function (s, r) {
+            return s + (parseInt(r.duration) || 0);
+          }, 0) * 60000;
+      var logPull =
+        timerLogs
+          .filter(function (r) {
+            return r.type === 'Pull Calls';
+          })
+          .reduce(function (s, r) {
+            return s + (parseInt(r.duration) || 0);
+          }, 0) * 60000;
+      var sum = {
+        dateKey: ds,
+        dateLabel: fmtDate(ds),
+        savedAt: new Date().toISOString(),
+        completed: activeTasks.filter(function (i) {
+          return doneSet[String(i.id)];
+        }),
+        undone: activeTasks.filter(function (i) {
+          return !doneSet[String(i.id)];
+        }),
+        timerTotals: Object.assign(
+          {
+            away: awayMs + logAway,
+            training: trainMs + logTrain,
+            watching: watchMs + logWatch,
+            pulling: pullMs + logPull,
+          },
+          (function () {
+            var cu = buildCustomTimerTotals(timerDefs, timerMsMap, timerLogs);
+            return cu ? { custom: cu } : {};
+          })()
+        ),
+        snapshot: plannerDaySnapshot(sdRef.current,ds),
+        autoSaved: true,
+      };
+      setSums(function (p) {
+        const prior=p[ds];
+        if(prior){const {savedAt:a,...previous}=prior;const {savedAt:b,...current}=sum;if(JSON.stringify(previous)===JSON.stringify(current))return p;}
+        return Object.assign({}, p, { [ds]: sum });
+      });
+      setIdx(function (p) {
+        var n = p.filter(Boolean);
+        if (n.indexOf(ds) < 0) return [...n,ds].sort();
+        return p;
+      });
+    };
+  }, [
+    ds,
+    tasks,
+    done,
+    timerLogs,
+    awayMs,
+    trainMs,
+    watchMs,
+    pullMs,
+    timeBlocks,
+    deferred,
+    timerDefs,
+    timerMsSig,
+    historyPinned, historyDeleted, notes,
+    storageReady,
+  ]);
+  useEffect(() => {
+    var fire = function () {
+      if (autoHistSaveRef.current) autoHistSaveRef.current();
+    };
+    fire();
+    var iv = setInterval(fire, 60 * 1000);
+    return function () {
+      clearInterval(iv);
+    };
+  }, [ds, storageReady]);
+  const loadHistory = (summary, mode='copy') => {
+    if(!isPlannerDate(summary.dateKey))return false;
+    if(mode==='restore'){
+      if(!summary.snapshot)return false;
+      if(!window.confirm('Restore the saved tasks, completed status, schedule, deferrals and any included notes/timer values and logs to '+fmtDate(summary.dateKey)+'? This replaces those fields on the original day.'))return false;
+      setSd(current=>restorePlannerHistory(current,summary,ds,'restore'));
+      setDs(summary.dateKey);setDateInp(inputFmt(summary.dateKey));setPastDueFilterDate(null);
+    }else{
+      if(!window.confirm('Copy unfinished saved tasks to '+fmtDate(ds)+'? Existing tasks remain; repeated copies are skipped; original schedules and timer logs stay on their dates.'))return false;
+      setSd(current=>restorePlannerHistory(current,summary,ds,'copy'));
+    }
+    return true;
+  };
+  const deleteHistory = (keys) => {
+    setSums((p) => {
+      const n = { ...p };
+      keys.forEach((k) => delete n[k]);
+      return n;
+    });
+    setIdx((p) => p.filter((d) => !keys.includes(d)));
+    setSd((state) => {
+      const next={...state};
+      for(const date of keys){delete next['historyPinned-'+date];next['historyDeleted-'+date]=true;}
+      return next;
+    });
+  };
+
+  /**
+   * Merges summaries validated by the Day History dialog into the planner state. Imported dates
+   * replace matching summaries, and new dates are added to the index.
+   */
+  const importHistory = (data) => {
+    if (data.summaries) {
+      setSums((p) => ({ ...p, ...data.summaries }));
+      setSd(current=>{const next={...current};for(const date of Object.keys(data.summaries)){delete next['historyDeleted-'+date];next['historyPinned-'+date]=true;}return next;});
+    }
+    if (data.idx)
+      setIdx((p) => {
+        const n = [...p];
+        data.idx.forEach((d) => {
+          if (!n.includes(d)) n.push(d);
+        });
+        return n;
+      });
+  };
+
+  /**
+   * Applies the session-only snapshot from the planner import dialog. Restores task state and
+   * supplied history, then opens the newest date with tasks.
+   */
+  const restoreSession = (data) => {
+    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd }))));
+    if (data.sums) setSums(() => ({ ...data.sums }));
+    if (data.summaryIndex) setIdx(data.summaryIndex);
+    if (data.sd) {
+      const dates = Object.keys(data.sd)
+        .filter((k) => k.startsWith('tasks-') && Array.isArray(data.sd[k]) && data.sd[k].length > 0)
+        .map((k) => k.replace('tasks-', ''))
+        .sort()
+        .reverse();
+      if (dates[0]) {
+        setDs(dates[0]);
+        setDateInp(inputFmt(dates[0]));
+      }
+    }
+  };
+
+  /**
+   * Previews the Settings repair, asks for confirmation, and saves a recovery backup before applying
+   * changes to the current planner state.
+   */
+  const stripUndoneByRange = async (fromDate, toDate) => {
+    if (!isPlannerDate(fromDate) || !isPlannerDate(toDate) || fromDate > toDate) {
+      return 'Choose a valid start and end date in order.';
+    }
+    const original = sdRef.current;
+    const previousSummaries = sumsRef.current;
+    const preview = stripUndoneTasks(original, fromDate, toDate, previousSummaries);
+    if (!preview.count) return 'No undone tasks in the selected date range.';
+    if (
+      !window.confirm(
+        'Remove ' +
+          preview.count +
+          ' undone task(s) from ' +
+          fromDate +
+          ' through ' +
+          toDate +
+          '? DPS will save a recovery copy first.'
+      )
+    )
+      return 'No tasks were removed.';
+    const recovery = JSON.stringify({
+      sd: original,
+      sums: previousSummaries,
+      summaryIndex: idxRef.current,
+      savedAt: new Date().toISOString(),
+    });
+    try {
+      await FolderIO.writeBackup('manual', recovery);
+    } catch (error) {
+      return 'No tasks were removed. The recovery backup could not be saved.';
+    }
+    const current = sdRef.current;
+    const currentSummaries = sumsRef.current;
+    const result = stripUndoneTasks(current, fromDate, toDate, currentSummaries, preview.removedByDate);
+    if (!result.count) return 'No tasks were removed. The selected tasks changed before the repair.';
+    setSd((state) =>
+      state === current
+        ? result.next
+        : stripUndoneTasks(state, fromDate, toDate, sumsRef.current, preview.removedByDate).next
+    );
+    return 'Removed ' + result.count + ' undone task(s). Completed tasks and saved history were kept.';
+  };
+  // Reconcile only proven completed descendants. A matching title is not proof of duplicate work.
+  const dedupeAllDays = () => {
+    setSd((current) => removeCompletedCarryovers(current));
+  };
+
+  /**
+   * Handles the real-data Settings action that clears the planner session store key and asks FolderIO
+   * to save the change before reloading.
+   */
+  const clearTaskData = async function () {
+    const previous = store.getItem('dps-v2');
+    plannerPersistencePausedRef.current = true;
+    try {
+      store.removeItem('dps-v2');
+      const ok = await FolderIO.flushNow();
+      const status = FolderIO.getStatus();
+      if (!ok || status.state !== 'ok' || status.pending || status.saving) throw new Error(status.error || 'Folder save incomplete.');
+      alert('Task data cleared. Page will reload.');
+      if (!(await FolderIO.reloadNow())) throw new Error('Reload did not complete.');
+    } catch (e) {
+      if (previous != null) store.setItem('dps-v2', previous);
+      plannerPersistencePausedRef.current = false;
+      alert('Task data was not cleared successfully: ' + folderErrText(e));
+    }
+  };
+
+  const exportPlannerDay = () =>
+    downloadBlob(new Blob([plannerExportJson()], { type: 'application/json' }), `dps-planner-session-${ds}.json`);
+  const backupToDataFolder = async () => {
+    await flushCommittedData();
+    return FolderIO.writeBackup('manual');
+  };
+  const quickSave = async () => {
+    if (quickSavePending) return;
+    setQuickSavePending(true);
+    setQuickSaveStatus('Saving…');
+    // Start the download while the browser still has the click's user activation.
+    let downloadResult = 'Planner download started.';
+    try {
+      exportPlannerDay();
+    } catch (error) {
+      downloadResult = 'Planner export failed. ' + folderErrText(error);
+    }
+    let backupResult = 'All pending folder changes saved; backup created.';
+    try {
+      if (onClearSampleSession) backupResult = 'Sample data stays out of folder backups.';
+      else await backupToDataFolder();
+    } catch (error) {
+      backupResult = 'Save/backup incomplete. ' + folderErrText(error);
+    } finally {
+      setQuickSaveStatus(backupResult + ' ' + downloadResult);
+      setQuickSavePending(false);
+    }
+  };
+
+  /**
+   * Connects Settings’ Back Up Now action to the manual folder backup and reports the resulting
+   * filename or error.
+   */
+  const exportFullBackup = () => {
+    backupToDataFolder()
+      .then(function (name) {
+        alert('Protected record backup saved to the data folder:\n' + name + '\n\nAutomatic daily backups retain 30 days. For attached documents and images, use Complete Backup.');
+      })
+      .catch(function (e) {
+        alert('Backup FAILED: ' + (e && e.message ? e.message : e) + '\nNothing was changed.');
+      });
+  };
+
+  /**
+   * Normalizes the selected backup, applies it through FolderIO, and reloads after a successful save.
+   * Reports validation or write failures to the user.
+   */
+  const restoreFullBackup = async (data, mode = 'merge') => {
+    try {
+      const map = FolderIO.normalizeBackup(data);
+      if (!map) throw new Error('That file is not a DPS full backup.');
+      plannerPersistencePausedRef.current = true;
+      await FolderIO.applySnapshot(map, mode);
+      setShowFullBackup(false);
+      alert('Record backup restored and verified. The page will now reload.');
+      if (!(await FolderIO.reloadNow())) throw new Error('Reload did not complete.');
+    } catch (error) {
+      plannerPersistencePausedRef.current = false;
+      alert('Restore failed: ' + folderErrText(error));
+    }
+  };
+  useEffect(() => {
+    const handler = (e) => {
+      const tag = ((e.target || {}).tagName || '').toUpperCase();
+      const isEditable = (e.target || {}).isContentEditable;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isEditable) return;
+      if (e.key === 'Escape') {
+        setShowHist(false);
+        setShowTL(false);
+        setShowRest(false);
+        setShowFullBackup(false);
+        setShowSettings(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [tab]);
+  const tabInfo = {
+    snapshot: { label: 'Snapshot', icon: '▤', step: null },
+    todo: { label: 'To-Do', icon: '☑', step: null },
+    schedule: { label: 'Schedule', icon: '📅', step: null },
+    training: { label: 'Training', icon: '👥', color: C.pu },
+    department: { label: 'Department', icon: '🏢', color: C.bl },
+    wrapup: { label: 'Wrap Up', icon: '🎁', step: null },
+    projects: { label: 'Projects', icon: '🗂', step: null, color: C.te },
+    meetings: { label: 'Standup & Meetings', icon: '🗒', step: null, color: C.yl },
+    notes: { label: 'Notes', icon: '📝', step: null, color: C.bl },
+    stats: { label: 'Stats', icon: '📊', step: null, color: C.bl },
+  };
+  const inProjects = tab === 'projects' || tab === 'dept-projects';
+  const projectDestination = features.deptProjects && (!features.projects || lastProjectView === 'dept-projects')
+    ? 'dept-projects' : 'projects';
+  const secondaryPlanningTabs = ['wrapup', 'projects', 'meetings', 'notes', 'stats']
+    .filter((target) => features[target] || (target === 'projects' && features.deptProjects));
+  const renderPlanningTab = (target) => {
+    const info = tabInfo[target];
+    const area = target === 'training' || target === 'department' ? target : 'schedule';
+    const active = appMode === area && (area !== 'schedule' || tab === target || (target === 'projects' && inProjects));
+    const color = info.color || C.or;
+    return React.createElement('button', {
+      key: target, type: 'button', 'aria-current': active ? 'page' : undefined,
+      onClick: (event) => {
+        flash(event);
+        setAppMode(area);
+        if (area === 'schedule') {
+          if (target === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
+          setTab(target === 'projects' ? projectDestination : target);
+        }
+      },
+      style: {
+        fontFamily: MO, fontSize: 12, lineHeight: '1.3', padding: '5px 12px', borderRadius: 20, cursor: 'pointer',
+        border: active ? 'none' : '1px solid ' + (info.color ? color + '66' : C.bo),
+        background: active ? color : C.ca,
+        color: active ? (target === 'meetings' ? '#111' : '#fff') : (info.color || C.tx),
+        transition: 'all .15s', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap',
+      },
+    }, React.createElement('span', { style: { fontSize: 'inherit', lineHeight: 'inherit' } }, info.icon), React.createElement('span', { style: { fontSize: 'inherit', lineHeight: 'inherit' } }, info.label));
+  };
+  const logAwayMs =
+    timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
+  const logTrainMs =
+    timerLogs.filter((r) => r.type === 'Training').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    60000;
+  const logWatchMs =
+    timerLogs.filter((r) => r.type === 'Watching').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    60000;
+  const logPullMs =
+    timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    60000;
+  const snapshotData=React.useMemo(()=>storageReady && appMode==='schedule' && tab==='snapshot' ? buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY) : null,[storageReady,appMode,tab,sd,agents,routines,TODAY]);
+  if (!storageReady)
+    return /*#__PURE__*/ React.createElement(
+      'div',
+      {
+        style: {
+          minHeight: '100vh',
+          background: C.bg,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 16,
+        },
+      },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { fontFamily: MO, fontSize: 13, color: C.or, letterSpacing: 2 } },
+        'DAILY PLANNING SYSTEM'
+      ),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+        'Loading your data\u2026'
+      )
+    );
+  const compactHeader = isCompact && appMode !== 'schedule';
+  const cdBoxStyle = {
+    flex: '1 1 130px',
+    background: C.ca,
+    border: '1px solid ' + C.bo,
+    borderRadius: 8,
+    padding: '8px 12px',
+    boxSizing: 'border-box',
+    minWidth: isMobile ? 0 : 130,
+  };
+  const cdValSize = isMobile ? 18 : 22;
+  const meetingCountdownUrgent = Boolean(nextEvent && !appointment.inMeeting && nextEvent.startMin > nowMin && isMeetingCountdownUrgent(apptDiff));
+  const meetingNameStyle = { fontFamily: MO, fontSize: 9, color: C.tx, lineHeight: 1.3, wordBreak: 'break-word' };

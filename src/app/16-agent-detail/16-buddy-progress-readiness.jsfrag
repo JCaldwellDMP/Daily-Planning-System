@@ -1,0 +1,1286 @@
+      section === 'buddy' &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          null,
+          (() => {
+            const buddyGateOk =
+              buddyCalls.length >= 1 &&
+              (hire.buddyDoingWell || '').trim() &&
+              (hire.buddyAreasOfImprovement || '').trim();
+            return /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { marginBottom: 10 } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                /*#__PURE__*/ React.createElement(
+                  'button',
+                  {
+                    onClick: buddyGateOk
+                      ? () =>
+                          onUpdate({
+                            ...hire,
+                            buddyCallsComplete: !hire.buddyCallsComplete,
+                            buddyCallsCompleteDate: hire.buddyCallsComplete ? null : localISO(),
+                          })
+                      : null,
+                    style: {
+                      flexShrink: 0,
+                      width: 16,
+                      height: 16,
+                      borderRadius: 3,
+                      border: `2px solid ${hire.buddyCallsComplete ? C.gr : buddyGateOk ? C.bo : C.mu + '44'}`,
+                      background: hire.buddyCallsComplete ? C.gr + '22' : 'transparent',
+                      cursor: buddyGateOk ? 'pointer' : 'not-allowed',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: buddyGateOk ? 1 : 0.5,
+                    },
+                  },
+                  hire.buddyCallsComplete &&
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      { style: { fontSize: 9, color: C.gr, lineHeight: 1 } },
+                      '\u2713'
+                    )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      color: hire.buddyCallsComplete ? C.gr : buddyGateOk ? C.mu : C.mu + '88',
+                    },
+                  },
+                  'Mark this step complete'
+                ),
+                hire.buddyCallsComplete &&
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        fontWeight: 'bold',
+                        color: C.gr,
+                        background: C.gr + '11',
+                        border: '1px solid ' + C.gr + '44',
+                        borderRadius: 4,
+                        padding: '1px 8px',
+                      },
+                    },
+                    '\u2713 Complete',
+                    hire.buddyCallsCompleteDate ? ' ' + fmtShortDate(hire.buddyCallsCompleteDate) : ''
+                  ),
+                hire.buddyCallsComplete &&
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'date',
+                    value: hire.buddyCallsCompleteDate || '',
+                    onChange: (e) => onUpdate({ ...hire, buddyCallsCompleteDate: e.target.value || null }),
+                    title: 'Buddy calls completion date',
+                    style: { ...inpS, fontSize: 10, padding: '1px 6px', width: 112, colorScheme: 'dark' },
+                  })
+              ),
+              !buddyGateOk &&
+                !hire.buddyCallsComplete &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 10,
+                      color: C.mu,
+                      marginTop: 4,
+                      paddingLeft: 24,
+                      lineHeight: 1.7,
+                    },
+                  },
+                  buddyCalls.length < 1 &&
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { color: C.rd + 'cc' } },
+                      '\u2022 Log at least 1 buddy call first'
+                    ),
+                  !(hire.buddyDoingWell || '').trim() &&
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { color: C.rd + 'cc' } },
+                      '\u2022 Doing well field required'
+                    ),
+                  !(hire.buddyAreasOfImprovement || '').trim() &&
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { color: C.rd + 'cc' } },
+                      '\u2022 Areas to develop field required'
+                    )
+                )
+            );
+          })(),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' },
+            },
+            /*#__PURE__*/ React.createElement(
+              'span',
+              { style: { fontFamily: MO, fontSize: 11, color: C.mu, flexShrink: 0 } },
+              'Buddy Calls Start Date:'
+            ),
+            /*#__PURE__*/ React.createElement('input', {
+              type: 'date',
+              value: hire.buddyCallStartDate || '',
+              onChange: (e) => onUpdate({ ...hire, buddyCallStartDate: e.target.value || null }),
+              style: {
+                ...inpS,
+                fontSize: 11,
+                padding: '3px 8px',
+                width: 140,
+                colorScheme: 'dark',
+                flexShrink: 0,
+              },
+            }),
+            hire.buddyCallStartDate &&
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 11, color: C.bl } },
+                (() => {
+                  const d = new Date(hire.buddyCallStartDate + 'T12:00:00');
+                  return d.toLocaleDateString('en-US', {
+                    weekday: 'short',
+                    month: 'numeric',
+                    day: 'numeric',
+                    year: '2-digit',
+                  });
+                })()
+              )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { flex: '1 1 200px' } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.gr, letterSpacing: 1, marginBottom: 4 } },
+                '\u2705 BUDDY CALLS \u2014 DOING WELL'
+              ),
+              /*#__PURE__*/ React.createElement('textarea', {
+                value: hire.buddyDoingWell || '',
+                onChange: (e) => onUpdate({ ...hire, buddyDoingWell: e.target.value }),
+                placeholder: 'What are they doing well in buddy calls\u2026',
+                rows: 3,
+                style: {
+                  ...inpS,
+                  width: '100%',
+                  resize: 'vertical',
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  boxSizing: 'border-box',
+                },
+              })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { flex: '1 1 200px' } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.yl, letterSpacing: 1, marginBottom: 4 } },
+                '\u26A0\uFE0F BUDDY CALLS \u2014 AREAS TO DEVELOP'
+              ),
+              /*#__PURE__*/ React.createElement('textarea', {
+                value: hire.buddyAreasOfImprovement || '',
+                onChange: (e) => onUpdate({ ...hire, buddyAreasOfImprovement: e.target.value }),
+                placeholder: 'Areas to develop through buddy calls\u2026',
+                rows: 3,
+                style: {
+                  ...inpS,
+                  width: '100%',
+                  resize: 'vertical',
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  boxSizing: 'border-box',
+                },
+              })
+            )
+          ),
+          buddyCalls.length > 0 &&
+            (function () {
+              var sm = summarizeBuddyObserver(buddyCalls);
+              var total = sm.total;
+              var both = (sm.v2.count > 0 || sm.v3.count > 0) && sm.v1.count > 0;
+              var ckLabels = {
+                greetedCorrectly: 'Greeted correctly',
+                confirmedIssue: 'Confirmed problem statement',
+                identifiedIssue: 'Identified issue',
+                pulledProgramming: 'Pulled panel programming',
+                loggedWintouch: 'Logged HubSpot ticket',
+                askedForHelpApprop: 'Asked for help',
+              };
+              var pill = function (lbl, count, col) {
+                if (!count) return null;
+                var muted = col === C.mu;
+                return /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    key: lbl,
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 10,
+                      color: col,
+                      background: muted ? C.bo : col + '11',
+                      border: muted ? 'none' : '1px solid ' + col + '33',
+                      borderRadius: 4,
+                      padding: '1px 7px',
+                    },
+                  },
+                  lbl,
+                  ': ',
+                  /*#__PURE__*/ React.createElement('span', { style: { fontWeight: 'bold' } }, count)
+                );
+              };
+              var row = function (title, pills) {
+                return /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { marginBottom: 6 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.mu,
+                        letterSpacing: 0.5,
+                        marginBottom: 3,
+                      },
+                    },
+                    title
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', flexWrap: 'wrap', gap: 4 } },
+                    pills
+                  )
+                );
+              };
+              var dim = function (title, n) {
+                return row(title, [
+                  pill('Needs Work', n[1], C.rd),
+                  pill('Good Work', n[2], C.yl),
+                  pill('Great Work', n[3], C.gr),
+                  pill('Not scored', n.none, C.mu),
+                ]);
+              };
+              var blockLabel = function (text, col) {
+                return /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 9,
+                      color: col,
+                      letterSpacing: 1,
+                      fontWeight: 'bold',
+                      margin: '4px 0 6px',
+                      paddingBottom: 3,
+                      borderBottom: '1px solid ' + C.bo,
+                    },
+                  },
+                  text
+                );
+              };
+              var flaggedCk = Object.keys(sm.v1.ck).filter(function (k) {
+                return sm.v1.ck[k].misses > 0;
+              });
+              return /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    background: C.su,
+                    border: '1px solid ' + C.bo,
+                    borderRadius: 7,
+                    padding: '10px 12px',
+                    marginBottom: 12,
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1, marginBottom: 8 },
+                  },
+                  '\uD83D\uDCCA OBSERVER SUMMARY \u2014 ',
+                  total,
+                  ' CALL',
+                  total !== 1 ? 'S' : ''
+                ),
+                sm.v3.count > 0 &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { marginBottom: 10 } },
+                    blockLabel(
+                      'BUDDY CALL RUBRIC \u00b7 ' + sm.v3.count + ' call' + (sm.v3.count !== 1 ? 's' : ''),
+                      C.te
+                    ),
+                    row('RESULT', [
+                      pill('Passed', sm.v3.pass, C.gr),
+                      pill('Failed', sm.v3.fail, C.rd),
+                      pill('Incomplete', sm.v3.incomplete, C.mu),
+                    ]),
+                    row('HELP FLAGS', [
+                      pill('Buddy directed', sm.v3.directed, C.yl),
+                      pill('Buddy took over', sm.v3.tookover, C.yl),
+                    ]),
+                    row(
+                      'MISSED OR PARTIAL',
+                      Object.keys(sm.v3.missed).map(function (k) {
+                        return pill(k, sm.v3.missed[k], C.rd);
+                      })
+                    )
+                  ),
+                sm.v2.count > 0 &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { marginBottom: both ? 10 : 0 } },
+                    blockLabel(
+                      'CURRENT RATINGS — V2 · ' + sm.v2.count + ' call' + (sm.v2.count !== 1 ? 's' : ''),
+                      C.bl
+                    ),
+                    dim('PROBLEM NAVIGATION', sm.v2.nav),
+                    dim('CALL ETIQUETTE', sm.v2.etq),
+                    dim('CONFIDENCE IN DELIVERY', sm.v2.del),
+                    row('PROGRAMMING REQUIRED', [
+                      pill('Yes', sm.v2.prog.yes, C.bl),
+                      pill('No', sm.v2.prog.no, C.bl),
+                      pill('N/A / Not provided', sm.v2.prog.unknown, C.mu),
+                    ])
+                  ),
+                sm.v1.count > 0 &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    null,
+                    both &&
+                      blockLabel(
+                        'LEGACY RATINGS — V1 · ' + sm.v1.count + ' call' + (sm.v1.count !== 1 ? 's' : ''),
+                        C.mu
+                      ),
+                    row('INDEPENDENCE', [
+                      pill('Needed Guidance', sm.v1.ind.guidance, C.rd),
+                      pill('Handled Independently', sm.v1.ind.independent, C.yl),
+                      pill('Exceeded Expectations', sm.v1.ind.exceeding, C.gr),
+                      pill('Not rated', sm.v1.ind.none, C.mu),
+                    ]),
+                    row('CONFIDENCE', [
+                      pill('Low', sm.v1.conf.low, C.rd),
+                      pill('Developing', sm.v1.conf.developing, C.yl),
+                      pill('Confident', sm.v1.conf.confident, C.gr),
+                      pill('Not rated', sm.v1.conf.none, C.mu),
+                    ]),
+                    flaggedCk.length > 0 &&
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { marginBottom: 6 } },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 9,
+                              color: C.mu,
+                              letterSpacing: 0.5,
+                              marginBottom: 3,
+                            },
+                          },
+                          'CHECKLIST GAPS'
+                        ),
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { display: 'flex', flexWrap: 'wrap', gap: 4 } },
+                          flaggedCk.map(function (k) {
+                            var pct = sm.v1.ck[k].pct;
+                            var col = pct >= 80 ? C.gr : pct >= 60 ? C.yl : C.rd;
+                            return /*#__PURE__*/ React.createElement(
+                              'span',
+                              {
+                                key: k,
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 10,
+                                  color: col,
+                                  background: col + '11',
+                                  border: '1px solid ' + col + '33',
+                                  borderRadius: 4,
+                                  padding: '1px 7px',
+                                },
+                              },
+                              ckLabels[k],
+                              ': ',
+                              pct,
+                              '%'
+                            );
+                          })
+                        )
+                      )
+                  ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 6 } },
+                  'Observer notes on ',
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { color: C.tx, fontWeight: 'bold' } },
+                    sm.withNotes
+                  ),
+                  ' of ',
+                  total,
+                  ' calls'
+                )
+              );
+            })(),
+          hire.buddyCallsComplete &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' } },
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyBuddySupEmail();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedBuddySupEmail ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedBuddySupEmail ? C.gr : C.bl}`,
+                    borderRadius: 6,
+                    color: copiedBuddySupEmail ? C.gr : C.bl,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedBuddySupEmail ? '✓ COPIED' : '📧 Final Email — Supervisor'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copySubject('buddy', subjectBuddy);
+                  },
+                  title: 'Copy just the subject line',
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 10px',
+                    background: copiedSubjectStage === 'buddy' ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedSubjectStage === 'buddy' ? C.gr : C.mu}`,
+                    borderRadius: 6,
+                    color: copiedSubjectStage === 'buddy' ? C.gr : C.mu,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedSubjectStage === 'buddy' ? '✓ COPIED' : '📋 Subject'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyBuddyAgentEmail();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedBuddyAgentEmail ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedBuddyAgentEmail ? C.gr : C.te}`,
+                    borderRadius: 6,
+                    color: copiedBuddyAgentEmail ? C.gr : C.te,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedBuddyAgentEmail ? '✓ COPIED' : '📧 Final Email — Agent'
+              )
+            ),
+          (function () {
+            var calls = buddyCalls;
+            if (calls.length === 0) return null;
+            var rw = hire.readinessWindow || 5;
+            var CK_KEYS = [
+              'greetedCorrectly',
+              'confirmedIssue',
+              'identifiedIssue',
+              'pulledProgramming',
+              'loggedWintouch',
+              'askedForHelpApprop',
+            ];
+            var isReady = function (c) {
+              if (c.schemaVersion === 'v3') return brScore(c).status === 'pass'; // v2 scoring: nav + etq gate only — confidence is weighted but never fails a call
+              if (c.schemaVersion === 'v2') {
+                if (!c.problemNavigation || !c.callEtiquette) return false;
+                return c.problemNavigation >= 2 && c.callEtiquette >= 2;
+              } // v1 scoring: independence + confidence + checklist
+              var ck = c.checklist || {};
+              if (ck.identifiedIssue !== 'na' && ck.identifiedIssue !== true) return false;
+              var indOk = c.independence === 'independent' || c.independence === 'exceeding';
+              var confOk = c.confidence === 'developing' || c.confidence === 'confident';
+              if (!indOk || !confOk) return false;
+              var applicable = CK_KEYS.filter(function (k) {
+                return ck[k] !== 'na';
+              });
+              if (applicable.length === 0) return true;
+              var denominator = applicable.length + (applicable.indexOf('loggedWintouch') >= 0 ? 1 : 0);
+              var numerator =
+                applicable.filter(function (k) {
+                  return ck[k] === true;
+                }).length + (ck.loggedWintouch === true ? 1 : 0);
+              return numerator / denominator >= 0.8;
+            }; // Gap alignment: identifiedIssue miss rate — v1 calls only
+            var v1calls = calls.filter(function (c) {
+              return c.schemaVersion !== 'v2' && c.schemaVersion !== 'v3';
+            });
+            var idIssueMisses = v1calls.filter(function (c) {
+              var ck = c.checklist || {};
+              return ck.identifiedIssue !== 'na' && ck.identifiedIssue !== true;
+            }).length;
+            var idIssueApplicable = v1calls.filter(function (c) {
+              return (c.checklist || {}).identifiedIssue !== 'na';
+            }).length;
+            var idIssueMissRate = idIssueApplicable > 0 ? idIssueMisses / idIssueApplicable : 0;
+            var gapPenalty = idIssueMissRate >= 0.2;
+            var callScore = function (c) {
+              if (c.schemaVersion === 'v2') {
+                var nav = c.problemNavigation || 0;
+                var etq = c.callEtiquette || 0;
+                var del = c.confidenceInDelivery || 0;
+                return (nav * 0.4 + etq * 0.4 + del * 0.2) / 3.0;
+              }
+              return isReady(c) ? 1 : 0;
+            };
+            var isIncomplete = function (c) {
+              return c.schemaVersion === 'v3' && brScore(c).status === 'incomplete';
+            };
+            var scored = calls.filter(function (c) {
+              return !isIncomplete(c);
+            });
+            var readyAll = scored.filter(isReady).length;
+            var allScore =
+              scored.length > 0
+                ? Math.round(
+                    (scored.reduce(function (s, c) {
+                      return s + callScore(c);
+                    }, 0) /
+                      scored.length) *
+                      100
+                  )
+                : 0;
+            var recent = scored.slice(-rw);
+            var readyRecent = recent.filter(isReady).length;
+            var recentScore =
+              recent.length > 0
+                ? Math.round(
+                    (recent.reduce(function (s, c) {
+                      return s + callScore(c);
+                    }, 0) /
+                      recent.length) *
+                      100
+                  )
+                : 0;
+            var signal =
+              recentScore >= 80 && allScore >= 60
+                ? 'ready'
+                : recentScore >= 60 || recentScore > allScore
+                  ? 'trending'
+                  : 'not-ready'; // Gap alignment downgrade
+            if (gapPenalty) {
+              if (signal === 'ready') signal = 'trending';
+              else if (signal === 'trending') signal = 'not-ready';
+            }
+            var sigColor = signal === 'ready' ? C.gr : signal === 'trending' ? C.yl : C.rd;
+            var sigLabel = signal === 'ready' ? 'Ready for Solo' : 'Needs More Calls';
+            if (signal === 'trending') sigLabel = 'Trending Ready';
+            return /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + sigColor + '66',
+                  borderRadius: 8,
+                  padding: '10px 14px',
+                  marginBottom: 14,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    marginBottom: 8,
+                    flexWrap: 'wrap',
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 11, fontWeight: 'bold', color: C.tx, flex: 1 } },
+                  'Readiness'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 4 } },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    'window:'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'number',
+                    min: 1,
+                    max: 20,
+                    value: hire.readinessWindow || 5,
+                    onChange: function (e) {
+                      var n = parseInt(e.target.value);
+                      if (!isNaN(n) && n > 0) onUpdate({ ...hire, readinessWindow: n });
+                    },
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      background: C.su,
+                      color: C.tx,
+                      border: '1px solid ' + C.bo,
+                      borderRadius: 4,
+                      padding: '2px 5px',
+                      outline: 'none',
+                      width: 44,
+                      textAlign: 'center',
+                    },
+                  }),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    'calls'
+                  )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      fontWeight: 'bold',
+                      color: sigColor,
+                      border: '1px solid ' + sigColor + '44',
+                      borderRadius: 4,
+                      padding: '2px 8px',
+                      background: sigColor + '11',
+                    },
+                  },
+                  signal === 'ready' ? '🟢' : signal === 'trending' ? '🟡' : '🔴',
+                  ' ',
+                  sigLabel
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 3, flexWrap: 'wrap', marginBottom: 8 } },
+                calls.map(function (c, i) {
+                  var ok = isReady(c);
+                  var col = isIncomplete(c) ? C.mu : ok ? C.gr : C.rd;
+                  var ck = c.checklist || {};
+                  var applicable = CK_KEYS.filter(function (k) {
+                    return ck[k] !== 'na';
+                  });
+                  var checked = applicable.filter(function (k) {
+                    return ck[k] === true;
+                  }).length;
+                  var indLabel =
+                    c.independence === 'exceeding'
+                      ? 'Exceeded Expectations'
+                      : c.independence === 'independent'
+                        ? 'Handled Independently'
+                        : 'Needed Guidance';
+                  var ckLabel =
+                    applicable.length > 0
+                      ? checked + ' of ' + applicable.length + ' checklist items passed'
+                      : 'No checklist data';
+                  var dimLabel = '';
+                  if (c.schemaVersion === 'v3') {
+                    dimLabel =
+                      '\n' + brLines(c).slice(0, 1).join('') + (brHelpFlag(c) ? '\n' + brHelpFlag(c) : '');
+                  } else if (c.schemaVersion === 'v2') {
+                    var navL =
+                      c.problemNavigation === 3
+                        ? 'Problem Navigation: Great Work'
+                        : c.problemNavigation === 2
+                          ? 'Problem Navigation: Good Work'
+                          : 'Problem Navigation: Needs Work';
+                    var etqL =
+                      c.callEtiquette === 3
+                        ? 'Call Etiquette: Great Work'
+                        : c.callEtiquette === 2
+                          ? 'Call Etiquette: Good Work'
+                          : 'Call Etiquette: Needs Work';
+                    var delL =
+                      c.confidenceInDelivery === 3
+                        ? 'Confidence in Delivery: Great Work'
+                        : c.confidenceInDelivery === 2
+                          ? 'Confidence in Delivery: Good Work'
+                          : 'Confidence in Delivery: Needs Work';
+                    dimLabel = '\n' + navL + '\n' + etqL + '\n' + delL;
+                  } else {
+                    var indLabel =
+                      c.independence === 'exceeding'
+                        ? 'Exceeded Expectations'
+                        : c.independence === 'independent'
+                          ? 'Handled Independently'
+                          : 'Needed Guidance';
+                    var confLabel =
+                      c.confidence === 'confident'
+                        ? 'Confident'
+                        : c.confidence === 'developing'
+                          ? 'Developing'
+                          : 'Low';
+                    dimLabel = '\nIndependence: ' + indLabel + '\nConfidence: ' + confLabel;
+                  }
+                  var flagLabel = '';
+                  if (c.situationalFlags && c.situationalFlags.length > 0) {
+                    var flagNames = {
+                      disconnected: 'Disconnected',
+                      hostile: 'Hostile customer',
+                      technical: 'Technical issue',
+                      calledAway: 'Observer away',
+                      observerTookOver: 'Observer took over',
+                    };
+                    flagLabel =
+                      '\nFlags: ' +
+                      c.situationalFlags
+                        .map(function (f) {
+                          return flagNames[f] || f;
+                        })
+                        .join(', ');
+                  }
+                  var tip =
+                    'Call #' +
+                    (i + 1) +
+                    ' on ' +
+                    fmtShortDate(c.date) +
+                    ': ' +
+                    (isIncomplete(c) ? 'INCOMPLETE' : ok ? 'PASSED' : 'FAILED') +
+                    dimLabel +
+                    (c.schemaVersion === 'v2' || c.schemaVersion === 'v3' ? '' : '\n' + ckLabel) +
+                    flagLabel;
+                  return /*#__PURE__*/ React.createElement('div', {
+                    key: c.id || i,
+                    title: tip,
+                    style: {
+                      width: 12,
+                      height: 12,
+                      borderRadius: '50%',
+                      background: col,
+                      flexShrink: 0,
+                      cursor: 'default',
+                      opacity: recent.indexOf(c) !== -1 ? 1 : 0.45,
+                    },
+                  });
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 16, flexWrap: 'wrap' } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  null,
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    'OVERALL '
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 12,
+                        fontWeight: 'bold',
+                        color: allScore >= 60 ? C.gr : allScore >= 40 ? C.yl : C.rd,
+                      },
+                    },
+                    allScore,
+                    '%'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    ' weighted \xB7 ',
+                    readyAll,
+                    '/',
+                    scored.length,
+                    ' passed'
+                  )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  null,
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    'LAST ',
+                    rw,
+                    ' '
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 12,
+                        fontWeight: 'bold',
+                        color: recentScore >= 80 ? C.gr : recentScore >= 60 ? C.yl : C.rd,
+                      },
+                    },
+                    recentScore,
+                    '%'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                    ' weighted \xB7 ',
+                    readyRecent,
+                    '/',
+                    recent.length,
+                    ' passed'
+                  )
+                ),
+                gapPenalty &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.rd,
+                        border: '1px solid ' + C.rd + '44',
+                        borderRadius: 3,
+                        padding: '1px 6px',
+                        background: C.rd + '11',
+                      },
+                    },
+                    '! Identified Issue gap: ' + Math.round(idIssueMissRate * 100) + '% miss rate'
+                  )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: function () {
+                    setShowReadinessWhy(function (p) {
+                      return !p;
+                    });
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 9,
+                    background: 'transparent',
+                    border: 'none',
+                    color: C.mu,
+                    cursor: 'pointer',
+                    marginTop: 6,
+                    padding: 0,
+                    textDecoration: 'underline',
+                  },
+                },
+                showReadinessWhy ? 'Hide breakdown' : 'Why these numbers?'
+              ),
+              showReadinessWhy &&
+                (function () {
+                  var breakdown = function (pool) {
+                    var idFail = pool.filter(function (c) {
+                      if (c.schemaVersion === 'v2' || c.schemaVersion === 'v3') return false;
+                      var ck = c.checklist || {};
+                      return ck.identifiedIssue !== 'na' && ck.identifiedIssue !== true;
+                    }).length;
+                    var v1dimFail = pool.filter(function (c) {
+                      if (c.schemaVersion === 'v2' || c.schemaVersion === 'v3') return false;
+                      var indOk = c.independence === 'independent' || c.independence === 'exceeding';
+                      var confOk = c.confidence === 'developing' || c.confidence === 'confident';
+                      return !indOk || !confOk;
+                    }).length;
+                    var v2dimFail = pool.filter(function (c) {
+                      if (c.schemaVersion !== 'v2') return false;
+                      return (
+                        c.problemNavigation === 1 || c.callEtiquette === 1 || c.confidenceInDelivery === 1
+                      );
+                    }).length;
+                    var v2navFail = pool.filter(function (c) {
+                      return c.schemaVersion === 'v2' && c.problemNavigation === 1;
+                    }).length;
+                    var v2etqFail = pool.filter(function (c) {
+                      return c.schemaVersion === 'v2' && c.callEtiquette === 1;
+                    }).length;
+                    var v2delFail = pool.filter(function (c) {
+                      return c.schemaVersion === 'v2' && c.confidenceInDelivery === 1;
+                    }).length;
+                    var ckFail = pool.filter(function (c) {
+                      if (c.schemaVersion === 'v2' || c.schemaVersion === 'v3') return false;
+                      var ck = c.checklist || {};
+                      if (ck.identifiedIssue !== 'na' && ck.identifiedIssue !== true) return false;
+                      var indOk = c.independence === 'independent' || c.independence === 'exceeding';
+                      var confOk = c.confidence === 'developing' || c.confidence === 'confident';
+                      if (!indOk || !confOk) return false;
+                      var applicable = CK_KEYS.filter(function (k) {
+                        return ck[k] !== 'na';
+                      });
+                      if (applicable.length === 0) return false;
+                      var denom = applicable.length + (applicable.indexOf('loggedWintouch') >= 0 ? 1 : 0);
+                      var numer =
+                        applicable.filter(function (k) {
+                          return ck[k] === true;
+                        }).length + (ck.loggedWintouch === true ? 1 : 0);
+                      return numer / denom < 0.8;
+                    }).length;
+                    var passed = pool.filter(isReady).length;
+                    var v3Fail = pool.filter(function (c) {
+                      return c.schemaVersion === 'v3' && !isReady(c);
+                    }).length;
+                    return {
+                      v3Fail: v3Fail,
+                      idFail: idFail,
+                      v1dimFail: v1dimFail,
+                      v2dimFail: v2dimFail,
+                      v2navFail: v2navFail,
+                      v2etqFail: v2etqFail,
+                      v2delFail: v2delFail,
+                      ckFail: ckFail,
+                      passed: passed,
+                      total: pool.length,
+                    };
+                  };
+                  var all = breakdown(scored);
+                  var rec = breakdown(recent);
+                  var row = function (label, val, col) {
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { display: 'flex', gap: 6, alignItems: 'baseline', marginBottom: 2 } },
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        { style: { fontFamily: MO, fontSize: 9, color: col || C.mu, minWidth: 130 } },
+                        label
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        { style: { fontFamily: MO, fontSize: 10, fontWeight: 'bold', color: col || C.tx } },
+                        val
+                      )
+                    );
+                  };
+                  return /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { marginTop: 8, display: 'flex', gap: 16, flexWrap: 'wrap' } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          flex: 1,
+                          minWidth: 180,
+                          background: C.su,
+                          borderRadius: 6,
+                          padding: '8px 10px',
+                          border: '1px solid ' + C.bo,
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            color: C.mu,
+                            letterSpacing: 2,
+                            marginBottom: 6,
+                          },
+                        },
+                        'ALL ' + all.total + ' CALLS'
+                      ),
+                      row('Passed all criteria:', all.passed + ' calls', C.gr),
+                      all.idFail > 0 &&
+                        row('Failed — did not identify the issue:', all.idFail + ' calls', C.rd),
+                      all.v1dimFail > 0 &&
+                        row('Failed — independence or confidence (v1):', all.v1dimFail + ' calls', C.rd),
+                      all.v2navFail > 0 &&
+                        row('Failed — Problem Navigation: Needs Work:', all.v2navFail + ' calls', C.rd),
+                      all.v2etqFail > 0 &&
+                        row('Failed — Call Etiquette: Needs Work:', all.v2etqFail + ' calls', C.rd),
+                      all.v2delFail > 0 &&
+                        row(
+                          'Confidence in Delivery: Needs Work (weighted):',
+                          all.v2delFail + ' calls',
+                          C.yl
+                        ),
+                      all.v3Fail > 0 &&
+                        row('Failed \u2014 rubric score under 75%:', all.v3Fail + ' calls', C.rd),
+                      all.ckFail > 0 && row('Failed — checklist below 80%:', all.ckFail + ' calls', C.yl),
+                      gapPenalty &&
+                        row(
+                          'Gap penalty — Identified Issue miss rate:',
+                          'Identified Issue ' + Math.round(idIssueMissRate * 100) + '% miss',
+                          C.rd
+                        )
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          flex: 1,
+                          minWidth: 180,
+                          background: C.su,
+                          borderRadius: 6,
+                          padding: '8px 10px',
+                          border: '1px solid ' + C.bo,
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            color: C.mu,
+                            letterSpacing: 2,
+                            marginBottom: 6,
+                          },
+                        },
+                        'LAST ' + rw + ' CALLS'
+                      ),
+                      row('Passed all criteria:', rec.passed + ' calls', C.gr),
+                      rec.idFail > 0 &&
+                        row('Failed — did not identify the issue:', rec.idFail + ' calls', C.rd),
+                      rec.v1dimFail > 0 &&
+                        row('Failed — independence or confidence (v1):', rec.v1dimFail + ' calls', C.rd),
+                      rec.v2navFail > 0 &&
+                        row('Failed — Problem Navigation: Needs Work:', rec.v2navFail + ' calls', C.rd),
+                      rec.v2etqFail > 0 &&
+                        row('Failed — Call Etiquette: Needs Work:', rec.v2etqFail + ' calls', C.rd),
+                      rec.v2delFail > 0 &&
+                        row(
+                          'Confidence in Delivery: Needs Work (weighted):',
+                          rec.v2delFail + ' calls',
+                          C.yl
+                        ),
+                      rec.v3Fail > 0 &&
+                        row('Failed \u2014 rubric score under 75%:', rec.v3Fail + ' calls', C.rd),
+                      rec.ckFail > 0 && row('Failed — checklist below 80%:', rec.ckFail + ' calls', C.yl)
+                    )
+                  );
+                })()
+            );
+          })(),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                background: C.ca,
+                border: '1px solid ' + C.bo,
+                borderRadius: 8,
+                padding: 12,
+                marginBottom: 14,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  marginBottom: 10,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 12, fontWeight: 'bold', color: C.tx } },
+                'Buddy Calls'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                '(Days 20\u201325)'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 4, alignItems: 'center' } },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+                  'Goal:'
+                ),
+                editBuddyGoal
+                  ? /*#__PURE__*/ React.createElement(
+                      React.Fragment,
+                      null,
+                      /*#__PURE__*/ React.createElement('input', {
+                        autoFocus: true,
+                        type: 'number',
+                        min: 1,
+                        value: buddyGoalDraft,
+                        onChange: (e) => setBuddyGoalDraft(e.target.value),
+                        onKeyDown: (e) => {
+                          if (e.key === 'Enter') saveBuddyGoal();
+                          if (e.key === 'Escape') setEditBuddyGoal(false);
+                        },
+                        style: { ...inpS, width: 60, padding: '2px 6px', fontSize: 11 },
+                      }),
+                      /*#__PURE__*/ React.createElement(
+                        OBtn,
+                        { onClick: saveBuddyGoal, style: { fontSize: 10, padding: '2px 8px' } },
+                        '\u2713'
+                      )
+                    )
+                  : /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: () => {
+                          setBuddyGoalDraft(String(buddyGoal));
+                          setEditBuddyGoal(true);
+                        },
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 11,
+                          padding: '2px 10px',
+                          background: C.su,
+                          border: '1px solid ' + C.bo,
+                          borderRadius: 4,
+                          color: C.bl,
+                          cursor: 'pointer',
+                        },
+                      },
+                      buddyGoal,
+                      ' \u270E'
+                    )
+              ),
+              /*#__PURE__*/ React.createElement(
+                OBtn,
+                { onClick: openBuddy, style: { fontSize: 11, padding: '5px 12px', flexShrink: 0 } },
+                '+ Log Call'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: () => {
+                    setShowBuddyImport((p) => !p);
+                    setBuddyImportError('');
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    border: `1px solid ${showBuddyImport ? C.pu : C.bo}`,
+                    background: showBuddyImport ? C.pu + '22' : C.ca,
+                    color: showBuddyImport ? C.pu : C.mu,
+                    flexShrink: 0,
+                  },
+                },
+                '\uD83D\uDCE5 Import'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyBuddyReport();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedBuddy ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedBuddy ? C.gr : C.bo}`,
+                    borderRadius: 6,
+                    color: copiedBuddy ? C.gr : C.tx,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedBuddy ? '✓ COPIED' : '📤 Copy Report'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyBuddyFeedback();
+                  },
+                  title: 'Copy observer data as a Perplexity prompt',
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedBuddyFeedback ? C.pu + '22' : C.ca,
+                    border: `1px solid ${copiedBuddyFeedback ? C.pu : C.pu + '66'}`,
+                    borderRadius: 6,
+                    color: C.pu,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedBuddyFeedback ? '✓ COPIED' : 'Feedback'
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    color: buddyPct >= 100 ? C.gr : C.bl,
+                    flexShrink: 0,
+                  },
+                },
+                buddyCalls.length,
+                '/',
+                buddyGoal
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { flex: 1, height: 5, background: C.bo, borderRadius: 3 } },
+                /*#__PURE__*/ React.createElement('div', {
+                  style: {
+                    height: '100%',
+                    width: `${buddyPct}%`,
+                    background: buddyPct >= 100 ? C.gr : C.bl,
+                    borderRadius: 3,
+                    transition: 'width .4s',
+                  },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 13,
+                    fontWeight: 'bold',
+                    color: buddyPct >= 100 ? C.gr : C.bl,
+                    flexShrink: 0,
+                  },
+                },
+                buddyPct,
+                '%'
+              )
+            )
+          ),

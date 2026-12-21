@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-cR7mLG8tz83RY8Uqb3BL+PnS9f39eCMhipdlWVD6MWQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Hr1zg+eaIMZpeMfKZIYH9eq7ic6yyE3Pp8LKkR2U4Ck='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.24.4';
+const DPS_VERSION = 'v35.0.0';
 const DPS_CHANGELOG = [
+  {v:'35.0.0',d:'2026-12-20',items:[
+    'Organize application source into smaller ordered files with clear feature areas; generate the same standalone HTML and embedded libraries.',
+    'Automate reproducible builds, CSP hash generation, source-to-output checks, regression tests, and isolated Chromium smoke tests.',
+    'Architecture-only release: preserve existing workflows, data formats, appearance, and runtime behavior.'
+  ]},
   {v:'34.24.4',d:'2026-12-20',items:[
     'Use the same project status colors in personal and department projects, including archived cards and selected rows; reserve purple on the main navigation for training.',
     'Use shared named confirmations for destructive task, note, step and topic deletion; do not log a cancelled milestone deletion.',

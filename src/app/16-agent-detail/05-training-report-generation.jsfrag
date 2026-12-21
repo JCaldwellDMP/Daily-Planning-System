@@ -1,0 +1,1072 @@
+  const generateReport = () => {
+    const L = [];
+    const today = new Date().toLocaleDateString('en-US', {
+      month: 'numeric',
+      day: 'numeric',
+      year: '2-digit',
+    }); // INTRO
+    L.push(`Here is the progress report for ${hire.name}. Please let me know if you have any questions.\n`); // HEADER
+    L.push('NEW HIRE PROGRESS REPORT\n========================');
+    L.push(
+      `Name: ${hire.name}${profileSupervisor ? '\nSupervisor: ' + profileSupervisor : ''}${hire.discProfile ? '\nDISC Profile: ' + hire.discProfile : ''}\nStart Date: ${fmtShortDate(hire.startDate)}\nCurrent Phase: ${phaseLabel(hire)}\nGenerated: ${today}`
+    ); // QUIZ PERFORMANCE
+    const allPcts = Object.values(hire.days)
+      .map((d) => dayQuizPct(d))
+      .filter((s) => s != null);
+    if (allPcts.length > 0 || finalQuizPct != null) {
+      if (allPcts.length > 0) {
+        const avg = Math.round(allPcts.reduce((a, b) => a + b, 0) / allPcts.length);
+        const hiPct = Math.max(...allPcts);
+        const loPct = Math.min(...allPcts);
+        const hiDay = outlineDays.find((td) => dayQuizPct(hire.days[td.id]) === hiPct);
+        const loDay = outlineDays.find((td) => dayQuizPct(hire.days[td.id]) === loPct);
+        L.push(
+          `\nQUIZ PERFORMANCE (per-day)\nAgent's Average Quiz Score: ${avg}%\nAgent's Highest Quiz Score: ${hiPct}%${hiDay ? ' (Day ' + hiDay.day + ' — ' + hiDay.topics + ')' : ''}\nAgent's Lowest Quiz Score:  ${loPct}%${loDay ? ' (Day ' + loDay.day + ' — ' + loDay.topics + ')' : ''}`
+        );
+      }
+      if (finalQuizPct != null)
+        L.push(`Final Quiz Score: ${finalQuizPct}% (${hire.finalQuizCorrect}/${hire.finalQuizTotal})`);
+    } // DOING WELL / AREAS OF IMPROVEMENT
+    if (hire.doingWell) L.push(`\nWhat the Agent is Doing Well\n${hire.doingWell}`);
+    if (hire.areasOfImprovement) L.push(`\nAreas of Improvement\n${hire.areasOfImprovement}`); // TRAINING DAYS COMPLETED (completed only)
+    const completedDays = outlineDays.filter((td) => hire.days[td.id] && hire.days[td.id].completed);
+    L.push(`\nTraining Days Completed (${daysComp}/${totalDays} = ${daysPct}%)`);
+    if (completedDays.length === 0) {
+      L.push('  No days completed yet.');
+    } else {
+      completedDays.forEach((td) => {
+        const d = hire.days[td.id];
+        const qpct = dayQuizPct(d);
+        const badge = quizBadge(qpct, td.id);
+        const badgeText = badge
+          ? ` — ${badge.label.replace('\u25b2 ', '').replace('\u25bc ', '').replace('= ', '')} Score`
+          : '';
+        const quizStr =
+          qpct != null
+            ? ` | Quiz: ${qpct}% (${d.quizCorrect}/${d.quizTotal})${badgeText}`
+            : isNoQuizDay(td, d, qpct)
+              ? ' | No Quiz'
+              : '';
+        const fqLine =
+          td.finalQuiz && finalQuizPct != null
+            ? `\n  Final Quiz: ${finalQuizPct}% (${hire.finalQuizCorrect}/${hire.finalQuizTotal})`
+            : '';
+        const csLines = (d.customSteps || [])
+          .filter(
+            (s) => s.isQuiz && s.quizCorrect != null && s.quizTotal != null && parseFloat(s.quizTotal) > 0
+          )
+          .map((s) => {
+            const p = Math.round((parseFloat(s.quizCorrect) / parseFloat(s.quizTotal)) * 100);
+            return `\n  ${s.label}: ${p}% (${s.quizCorrect}/${s.quizTotal})`;
+          })
+          .join('');
+        L.push(`Day ${td.day}${quizStr}${fqLine}${csLines}\n~ ${td.topics}\n`);
+      });
+    } // HOMEWORK (completed only)
+    const hwEn = outlineDays.filter((td) => !td.review && (hire.days[td.id] || {}).hasHw !== false);
+    const hwDone = hwEn.filter((td) => (hire.days[td.id] || {}).hwComplete);
+    L.push(`\nHomework (${hwDone.length}/${hwEn.length} Completed)`);
+    if (hwDone.length === 0) {
+      L.push('  No homework submitted yet.');
+    } else {
+      hwDone.forEach((td) => L.push(`Day ${td.day} Homework - Completed`));
+    } // NEXT TRAINING DAY
+    const nextDay = outlineDays.find((td) => !(hire.days[td.id] || {}).completed);
+    if (nextDay) {
+      L.push(`\nNext Training Day\nDay ${nextDay.day}\n~ ${nextDay.topics}`);
+    }
+    return L.join('\n');
+  };
+  const generateReportHtml = function (showSubject) {
+    const today = new Date().toLocaleDateString('en-US', {
+      month: 'numeric',
+      day: 'numeric',
+      year: '2-digit',
+    });
+    const mu = '#444';
+    const tx = '#111';
+    const gr = '#166534';
+    const rd = '#991b1b';
+    const yl = '#713f12';
+    const h = (tag, style, content) => `<${tag} style="${style}">${content}</${tag}>`;
+    const div = (s, c) => h('div', s, c);
+    const sp = (s, c) => h('span', s, c);
+    const p = (s, c) => h('p', s, c);
+    const base = 'font-family:Calibri,Arial,sans-serif;font-size:14px;color:' + tx + ';';
+    const rows = []; // SUBJECT LINE SUGGESTION
+    const todayFull = new Date().toLocaleDateString('en-US', {
+      month: 'numeric',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    if (showSubject !== false) {
+      rows.push(
+        div(
+          'font-size:12px;color:#888;margin-bottom:8px;',
+          'Subject: New Hire Progress Report: ' + hire.name + ' - ' + todayFull
+        )
+      );
+    } // INTRO (standalone only)
+    if (showSubject !== false) {
+      rows.push(
+        p(
+          'font-size:14px;color:' + tx + ';margin-bottom:16px;',
+          'Here is the progress report for ' +
+            sp('font-weight:bold;', hire.name) +
+            '. Please let me know if you have any questions.'
+        )
+      );
+    } // HEADER
+    rows.push(
+      div(
+        'margin-bottom:16px;',
+        h('h2', 'margin:0 0 4px;font-size:18px;color:#222;', 'NEW HIRE PROGRESS REPORT') +
+          div(
+            'font-size:13px;color:' + mu + ';line-height:1.8;',
+            sp('', 'Name: ') +
+              sp('font-weight:bold;color:' + tx + ';', hire.name) +
+              '<br/>' +
+              (profileSupervisor
+                ? sp('', 'Supervisor: ') + sp('font-weight:bold;', profileSupervisor) + '<br/>'
+                : '') +
+              (hire.discProfile
+                ? sp('', 'DISC Profile: ') + sp('font-weight:bold;', hire.discProfile) + '<br/>'
+                : '') +
+              sp('', 'Start Date: ') +
+              sp('font-weight:bold;', fmtShortDate(hire.startDate)) +
+              '<br/>' +
+              sp('', 'Current Phase: ') +
+              sp('font-weight:bold;', phaseLabel(hire)) +
+              '<br/>' +
+              (hire.trainingDaysCompleteDate
+                ? sp('', 'Training Days Complete: ') +
+                  sp('font-weight:bold;color:' + gr + ';', fmtShortDate(hire.trainingDaysCompleteDate)) +
+                  '<br/>'
+                : '') +
+              (hire.mockCallsCompleteDate
+                ? sp('', 'Mock Calls Complete: ') +
+                  sp('font-weight:bold;color:' + gr + ';', fmtShortDate(hire.mockCallsCompleteDate)) +
+                  '<br/>'
+                : '') +
+              (hire.buddyCallsCompleteDate
+                ? sp('', 'Buddy Calls Complete: ') +
+                  sp('font-weight:bold;color:' + gr + ';', fmtShortDate(hire.buddyCallsCompleteDate)) +
+                  '<br/>'
+                : '') +
+              sp('', 'Generated: ') +
+              sp('font-weight:bold;', today)
+          )
+      )
+    ); // NEXT TRAINING DAY (only shown when days not complete)
+    if (!hire.trainingDaysComplete) {
+      const nextDay = outlineDays.find((td) => !(hire.days[td.id] || {}).completed);
+      if (nextDay) {
+        rows.push(
+          div(
+            'background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:10px;',
+            h('div', 'font-weight:bold;color:#1e40af;margin-bottom:4px;', '⏭️ Next Training Day') +
+              div('font-size:14px;font-weight:bold;color:' + tx + ';', 'Day ' + nextDay.day) +
+              div('font-size:12px;color:' + mu + ';margin-top:2px;', '~ ' + nextDay.topics)
+          )
+        );
+      }
+    }
+    return rows.join('');
+  };
+  const quizNarrativeSectionHtml = () => {
+    const mu = '#444';
+    const tx = '#111';
+    const gr = '#166534';
+    const rd = '#991b1b';
+    const yl = '#713f12';
+    const h = (tag, style, content) => `<${tag} style="${style}">${content}</${tag}>`;
+    const div = (s, c) => h('div', s, c);
+    const sp = (s, c) => h('span', s, c);
+    const rows = []; // QUIZ PERFORMANCE
+    const allPcts = Object.values(hire.days)
+      .map((d) => dayQuizPct(d))
+      .filter((s) => s != null);
+    if (allPcts.length > 0 || finalQuizPct != null) {
+      const qpLines = [];
+      if (allPcts.length > 0) {
+        const avg = Math.round(allPcts.reduce((a, b) => a + b, 0) / allPcts.length);
+        const hiPct = Math.max(...allPcts);
+        const loPct = Math.min(...allPcts);
+        const hiDay = outlineDays.find((td) => dayQuizPct(hire.days[td.id]) === hiPct);
+        const loDay = outlineDays.find((td) => dayQuizPct(hire.days[td.id]) === loPct);
+        qpLines.push(
+          div(
+            '',
+            '' +
+              sp('color:' + mu + ';', "Agent's Average Quiz Score: ") +
+              sp('font-weight:bold;font-size:15px;', avg + '%')
+          )
+        );
+        qpLines.push(
+          div(
+            '',
+            '' +
+              sp('color:' + mu + ';', "Agent's Highest Quiz Score: ") +
+              sp('font-weight:bold;color:' + gr + ';font-size:15px;', hiPct + '%') +
+              (hiDay
+                ? ' ' +
+                  sp('color:' + mu + ';font-size:12px;', '(Day ' + hiDay.day + ' — ' + hiDay.topics + ')')
+                : '')
+          )
+        );
+        qpLines.push(
+          div(
+            '',
+            '' +
+              sp('color:' + mu + ';', "Agent's Lowest Quiz Score:  ") +
+              sp('font-weight:bold;color:' + rd + ';font-size:15px;', loPct + '%') +
+              (loDay
+                ? ' ' +
+                  sp('color:' + mu + ';font-size:12px;', '(Day ' + loDay.day + ' — ' + loDay.topics + ')')
+                : '')
+          )
+        );
+      }
+      if (finalQuizPct != null)
+        qpLines.push(
+          div(
+            'margin-top:4px;',
+            '' +
+              sp('color:' + mu + ';', '🏁 Final Quiz Score: ') +
+              sp(
+                'font-weight:bold;font-size:15px;color:' +
+                  (finalQuizPct >= 90 ? gr : finalQuizPct >= 75 ? yl : rd) +
+                  ';',
+                finalQuizPct + '%'
+              ) +
+              sp(
+                'color:' + mu + ';font-size:12px;margin-left:6px;',
+                '(' + hire.finalQuizCorrect + '/' + hire.finalQuizTotal + ')'
+              )
+          )
+        );
+      rows.push(
+        div(
+          'margin-bottom:16px;border-left:4px solid #3b82f6;padding-left:12px;',
+          h('h3', 'margin:0 0 8px;font-size:15px;color:#1e40af;', '📊 Quiz Performance (per-day)') +
+            div('line-height:2;font-size:13px;', qpLines.join(''))
+        )
+      );
+    } // DOING WELL / AREAS OF IMPROVEMENT
+    if (hire.doingWell || hire.areasOfImprovement) {
+      const cols = [];
+      if (hire.doingWell)
+        cols.push(
+          div(
+            'flex:1;min-width:200px;background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:10px;',
+            h(
+              'div',
+              'font-weight:bold;color:' + gr + ';margin-bottom:4px;',
+              '✅ Training Days - What the Agent is Doing Well'
+            ) + div('font-size:13px;color:' + tx + ';white-space:pre-wrap;', hire.doingWell)
+          )
+        );
+      if (hire.areasOfImprovement)
+        cols.push(
+          div(
+            'flex:1;min-width:200px;background:#fefce8;border:1px solid #fde047;border-radius:6px;padding:10px;',
+            h(
+              'div',
+              'font-weight:bold;color:' + yl + ';margin-bottom:4px;',
+              '⚠️ Training Days - Areas of Improvement'
+            ) + div('font-size:13px;color:' + tx + ';white-space:pre-wrap;', hire.areasOfImprovement)
+          )
+        );
+      rows.push(div('display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;', cols.join('')));
+    }
+    return rows.join('');
+  };
+  const daysSectionHtml = (includeNotes = false) => {
+    const mu = '#444';
+    const tx = '#111';
+    const gr = '#166534';
+    const rd = '#991b1b';
+    const yl = '#713f12';
+    const h = (tag, style, content) => `<${tag} style="${style}">${content}</${tag}>`;
+    const div = (s, c) => h('div', s, c);
+    const p = (s, c) => h('p', s, c);
+    const sp = (s, c) => h('span', s, c);
+    const rows = []; // TRAINING DAYS COMPLETED
+    const completedDays = outlineDays.filter((td) => hire.days[td.id] && hire.days[td.id].completed);
+    rows.push(
+      h(
+        'h3',
+        'margin:0 0 8px;font-size:15px;color:#222;',
+        `📋 Training Days Completed (${daysComp}/${totalDays} = ${daysPct}%)`
+      )
+    );
+    if (completedDays.length === 0) {
+      rows.push(p('color:' + mu + ';font-size:13px;', 'No days completed yet.'));
+    } else {
+      const dayRows = completedDays.map((td) => {
+        const d = hire.days[td.id];
+        const qpct = dayQuizPct(d);
+        const badge = quizBadge(qpct, td.id);
+        const badgeCol = badge
+          ? { color: badge.label.includes('Above') ? gr : badge.label.includes('Below') ? rd : yl }
+          : { color: mu };
+        const badgeHtml = badge
+          ? sp(
+              'font-weight:bold;color:' + badgeCol.color + ';font-size:12px;margin-left:8px;',
+              badge.label.replace('▲ ', '').replace('▼ ', '').replace('= ', '') + ' Score'
+            )
+          : '';
+        const quizHtml =
+          qpct != null
+            ? sp('font-weight:bold;', ` | Quiz: ${qpct}% (${d.quizCorrect}/${d.quizTotal})`) + badgeHtml
+            : isNoQuizDay(td, d, qpct)
+              ? sp('font-weight:bold;color:' + mu + ';', ' | No Quiz')
+              : '';
+        const fqHtml =
+          td.finalQuiz && finalQuizPct != null
+            ? div(
+                'font-size:12px;color:' + mu + ';margin-top:3px;',
+                '🏁 Final Quiz: ' +
+                  sp(
+                    'font-weight:bold;color:' +
+                      (finalQuizPct >= 90 ? gr : finalQuizPct >= 75 ? yl : rd) +
+                      ';',
+                    finalQuizPct + '%'
+                  ) +
+                  sp('color:' + mu + ';', ' (' + hire.finalQuizCorrect + '/' + hire.finalQuizTotal + ')')
+              )
+            : '';
+        const csHtml = (d.customSteps || [])
+          .filter(
+            (s) => s.isQuiz && s.quizCorrect != null && s.quizTotal != null && parseFloat(s.quizTotal) > 0
+          )
+          .map((s) => {
+            const p2 = Math.round((parseFloat(s.quizCorrect) / parseFloat(s.quizTotal)) * 100);
+            return div(
+              'font-size:12px;color:' + mu + ';margin-top:3px;',
+              sp('', '📝 ' + s.label + ': ') +
+                sp('font-weight:bold;color:' + (p2 >= 90 ? gr : p2 >= 75 ? yl : rd) + ';', p2 + '%') +
+                sp('color:' + mu + ';', ' (' + s.quizCorrect + '/' + s.quizTotal + ')')
+            );
+          })
+          .join('');
+        const notesHtml =
+          includeNotes && d.notes && d.notes.trim()
+            ? div('font-size:12px;color:' + mu + ';margin-top:3px;', '📝 Notes: ' + d.notes.trim())
+            : '';
+        return div(
+          'margin-bottom:10px;padding:8px 10px;background:#f8f9fa;border-radius:4px;border-left:3px solid #cbd5e1;',
+          div('font-size:14px;font-weight:bold;color:' + tx + ';', 'Day ' + td.day + quizHtml) +
+            div('font-size:12px;color:' + mu + ';margin-top:2px;', '~ ' + td.topics) +
+            fqHtml +
+            csHtml +
+            notesHtml
+        );
+      });
+      rows.push(div('margin-bottom:16px;', dayRows.join('')));
+    } // HOMEWORK
+    const hwEn = outlineDays.filter((td) => !td.review && (hire.days[td.id] || {}).hasHw !== false);
+    const hwDone = hwEn.filter((td) => (hire.days[td.id] || {}).hwComplete);
+    rows.push(
+      h(
+        'h3',
+        'margin:0 0 8px;font-size:15px;color:#222;',
+        `📎 Homework (${hwDone.length}/${hwEn.length} Completed)`
+      )
+    );
+    if (hwDone.length === 0) {
+      rows.push(p('color:' + mu + ';font-size:13px;', 'No homework submitted yet.'));
+    } else {
+      rows.push(
+        div(
+          'margin-bottom:16px;',
+          hwDone
+            .map((td) =>
+              div(
+                'font-size:13px;color:' + gr + ';line-height:1.8;',
+                '✅ Day ' + td.day + ' Homework — Completed'
+              )
+            )
+            .join('')
+        )
+      );
+    }
+    return rows.join('');
+  };
+  const copyReport = () => {
+    const comp = daysComp;
+    const mockLen = mockCallsDoneCount(hire);
+    const buddyLen = (hire.buddyCalls || []).length;
+    const hasMock = hire.trainingDaysComplete || comp >= totalDays || mockLen > 0;
+    const hasBuddy = hire.mockCallsComplete || buddyLen > 0;
+    const hasEval = hire.buddyCallsComplete && hire.trainingEval;
+    const base = 'font-family:Calibri,Arial,sans-serif;font-size:14px;color:#111;';
+    var inner = generateReportHtml();
+    if (hasEval) inner += evalSectionHtml();
+    if (hasBuddy) inner += buddySectionHtml();
+    if (hasMock) inner += mockSectionHtml();
+    inner += quizNarrativeSectionHtml();
+    inner += daysSectionHtml();
+    const full = '<div style="' + base + '">' + inner + '</div>';
+    copyClipboardReport(full)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      })
+      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+  };
+
+  // ── Staged report helpers ─────────────────────────────────────────────────
+  const mu2 = '#444';
+  const tx2 = '#111';
+  const gr2 = '#166534';
+  const rd2 = '#991b1b';
+  const yl2 = '#713f12';
+  const bl2 = '#1e40af';
+  const hTag = (tag, style, content) => `<${tag} style="${style}">${content}</${tag}>`;
+  const dv = (s, c) => hTag('div', s, c);
+  const sp2 = (s, c) => hTag('span', s, c);
+  const perfDot = (v) => (v === 'great' ? '🟡' : v === 'good' ? '🟢' : '🔴');
+  const indDot = (v) => (v === 'exceeding' ? '🟢' : v === 'independent' ? '🟠' : '🔴');
+  const confDot = (v) => (v === 'confident' ? '🟢' : v === 'developing' ? '🟠' : '🔴'); // Wintouch-optional helpers: a call is "optional-ticket" when its scenario has wintouchOptional ticked.
+  const wtYes = (v) => (typeof v === 'string' && v.trim().toLowerCase() === 'yes') || v === true;
+  const wtOptional = (c) => {
+    const sc = scenarioByNum[c.scenarioNum];
+    return !!(sc && sc.wintouchOptional);
+  }; // True when the Wintouch ticket should be ignored for this call (optional scenario, no ticket logged).
+  const wtExempt = (c) => wtOptional(c) && !wtYes(c.loggedWintouch);
+  const mockSectionHtml = () => {
+    const calls = mockCallsGraded(hire); // graded calls only — pending / ungraded slots are ignored
+    const goal = hire.mockCallsGoal || 15;
+    const rows = [];
+    rows.push(
+      hTag(
+        'h3',
+        'margin:16px 0 8px;font-size:15px;color:#222;border-top:2px solid #e2e8f0;padding-top:12px;',
+        `📞 Mock Calls (${calls.length}/${goal})`
+      )
+    );
+    if (calls.length === 0) {
+      rows.push(dv('color:' + mu2 + ';font-size:13px;margin-bottom:12px;', 'No mock calls logged yet.'));
+      return rows.join('');
+    } // Resolution rate
+    const resolved = calls.filter((c) => c.resolved).length;
+    const resPct = Math.round((resolved / calls.length) * 100); // Checklist compliance
+    const ckKeys = [
+      ['askedCompanyName', 'Asked company name'],
+      ['askedMyName', 'Asked caller name'],
+      ['askedPanelType', 'Asked panel type'],
+      ['pulledPanelProgramming', 'Pulled panel programming'],
+      ['loggedWintouch', 'Logged HubSpot ticket'],
+    ];
+    const ckStats = ckKeys
+      .map(([k, l]) => {
+        const yes = calls.filter((c) => wtYes(c[k])).length;
+        const den = k === 'loggedWintouch' ? calls.filter((c) => !wtExempt(c)).length : calls.length;
+        const pct = den ? Math.round((yes / den) * 100) : null;
+        return { k, l, yes, pct };
+      })
+      .filter((x) => x.pct !== null); // Trend dots
+    const dots = calls.map((c) => perfDot(c.overallPerformance)).join(' ');
+    rows.push(
+      dv(
+        'margin-bottom:12px;',
+        dv(
+          'display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px;',
+          dv(
+            'font-size:13px;color:' + mu2 + ';',
+            'Resolution rate: ' +
+              sp2(
+                'font-weight:bold;color:' + (resPct >= 80 ? gr2 : resPct >= 60 ? yl2 : rd2) + ';',
+                resPct + '%'
+              )
+          ) + dv('font-size:13px;color:' + mu2 + ';', 'Performance trend: ' + dots)
+        ) +
+          hTag('h4', 'margin:8px 0 4px;font-size:13px;color:#333;', 'Checklist Compliance') +
+          ckStats
+            .map(({ l, pct }) =>
+              dv(
+                'font-size:13px;color:' + (pct >= 80 ? gr2 : pct >= 60 ? yl2 : rd2) + ';line-height:1.8;',
+                (pct >= 80 ? '✅ ' : '⚠️ ') + l + ': ' + pct + '%' + (pct < 80 ? ' — below 80%' : '')
+              )
+            )
+            .join('')
+      )
+    );
+    if (hire.mockDoingWell || hire.mockAreasOfImprovement) {
+      var mcols = [];
+      if (hire.mockDoingWell) {
+        var dwItems = hire.mockDoingWell.split('\n\n').filter(function (l) {
+          return l.trim();
+        });
+        var dwList =
+          dwItems.length > 1
+            ? hTag(
+                'ul',
+                'margin:4px 0 0;padding-left:18px;font-size:13px;color:' + tx2 + ';line-height:1.8;',
+                dwItems
+                  .map(function (l) {
+                    return hTag('li', '', l.trim());
+                  })
+                  .join('')
+              )
+            : dv('font-size:13px;color:' + tx2 + ';white-space:pre-wrap;', hire.mockDoingWell);
+        mcols.push(
+          dv(
+            'flex:1;min-width:200px;background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:10px;',
+            hTag(
+              'div',
+              'font-weight:bold;color:' + gr2 + ';margin-bottom:4px;',
+              '✅ Mock Calls - Doing Well'
+            ) + dwList
+          )
+        );
+      }
+      if (hire.mockAreasOfImprovement) {
+        var aiItems = hire.mockAreasOfImprovement.split('\n\n').filter(function (l) {
+          return l.trim();
+        });
+        var aiList =
+          aiItems.length > 1
+            ? hTag(
+                'ul',
+                'margin:4px 0 0;padding-left:18px;font-size:13px;color:' + tx2 + ';line-height:1.8;',
+                aiItems
+                  .map(function (l) {
+                    return hTag('li', '', l.trim());
+                  })
+                  .join('')
+              )
+            : dv('font-size:13px;color:' + tx2 + ';white-space:pre-wrap;', hire.mockAreasOfImprovement);
+        mcols.push(
+          dv(
+            'flex:1;min-width:200px;background:#fefce8;border:1px solid #fde047;border-radius:6px;padding:10px;',
+            hTag(
+              'div',
+              'font-weight:bold;color:' + yl2 + ';margin-bottom:4px;',
+              '⚠️ Mock Calls - Areas to Develop'
+            ) + aiList
+          )
+        );
+      }
+      rows.push(dv('display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 12px;', mcols.join('')));
+    }
+    rows.push(hTag('h4', 'margin:8px 0 6px;font-size:13px;color:#333;', 'Call Log'));
+    calls.forEach((c, i) => {
+      const col = c.overallPerformance === 'great' ? yl2 : c.overallPerformance === 'good' ? gr2 : rd2;
+      rows.push(
+        dv(
+          'margin-bottom:10px;padding:8px 10px;background:#f8f9fa;border-radius:4px;border-left:3px solid ' +
+            (c.overallPerformance === 'great'
+              ? '#eab308'
+              : c.overallPerformance === 'good'
+                ? '#22c55e'
+                : '#ef4444') +
+            ';',
+          dv(
+            'font-size:13px;font-weight:bold;color:' + tx2 + ';',
+            'Call #' +
+              (c.callNum || i + 1) +
+              (c.date ? ' — ' + c.date : '') +
+              ' ' +
+              perfDot(c.overallPerformance) +
+              sp2(
+                'font-weight:normal;font-size:12px;color:' + mu2 + ';margin-left:8px;',
+                (c.resolved ? '✅ Resolved' : '❌ Not Resolved') +
+                  (c.wintouchCaseNum ? ' · Case# ' + c.wintouchCaseNum : '')
+              )
+          ) +
+            dv(
+              'font-size:11px;color:' + mu2 + ';margin-top:3px;',
+              (c.wintouchQuality && !wtExempt(c)
+                ? sp2(
+                    'color:' +
+                      (c.wintouchQuality === 'great'
+                        ? '#eab308'
+                        : c.wintouchQuality === 'good'
+                          ? '#166534'
+                          : '#991b1b') +
+                      ';',
+                    ticketName(c) +
+                      ': ' +
+                      (c.wintouchQuality === 'great'
+                        ? 'Great Work'
+                        : c.wintouchQuality === 'good'
+                          ? 'Good Work'
+                          : 'Needs Work')
+                  )
+                : '') +
+                (c.wintouchQuality && !wtExempt(c) && c.overallPerformance ? ' · ' : '') +
+                (c.overallPerformance
+                  ? sp2(
+                      'color:' +
+                        (c.overallPerformance === 'great'
+                          ? '#eab308'
+                          : c.overallPerformance === 'good'
+                            ? '#166534'
+                            : '#991b1b') +
+                        ';',
+                      'Grade: ' +
+                        (c.overallPerformance === 'great'
+                          ? 'Great Work'
+                          : c.overallPerformance === 'good'
+                            ? 'Good Work'
+                            : 'Needs Work')
+                    )
+                  : '')
+            ) +
+            (c.whatWentWell
+              ? dv('font-size:12px;color:' + gr2 + ';margin-top:4px;', '👍 Doing Well: ' + c.whatWentWell)
+              : '') +
+            (c.whatToImprove
+              ? dv(
+                  'font-size:12px;color:' + yl2 + ';margin-top:2px;',
+                  '⚠️ Areas to Develop: ' + c.whatToImprove
+                )
+              : '') +
+            (c.wintouchNotesFeedback
+              ? dv(
+                  'font-size:12px;color:' + bl2 + ';margin-top:2px;',
+                  '📋 ' + ticketName(c) + ' Notes: ' + c.wintouchNotesFeedback
+                )
+              : '')
+        )
+      );
+    });
+    return rows.join('');
+  };
+  const buddySectionHtml = () => {
+    const calls = hire.buddyCalls || [];
+    const goal = hire.buddyCallsGoal || 25;
+    const rows = [];
+    rows.push(
+      hTag(
+        'h3',
+        'margin:16px 0 8px;font-size:15px;color:#222;border-top:2px solid #e2e8f0;padding-top:12px;',
+        `🤝 Buddy Calls (${calls.length}/${goal})`
+      )
+    ); // Doing Well / Areas to Develop boxes, same layout as the mock calls section (blank-line separated entries become bullets).
+    const noteBox = (text, title, boxStyle, titleColor) => {
+      const items = text.split(/\r?\n\s*\r?\n/).filter((l) => l.trim());
+      const body =
+        items.length > 1
+          ? hTag(
+              'ul',
+              'margin:4px 0 0;padding-left:18px;font-size:13px;color:' + tx2 + ';line-height:1.8;',
+              items.map((l) => hTag('li', '', l.trim())).join('')
+            )
+          : dv('font-size:13px;color:' + tx2 + ';white-space:pre-wrap;', text);
+      return dv(
+        'flex:1;min-width:200px;' + boxStyle + 'border-radius:6px;padding:10px;',
+        hTag('div', 'font-weight:bold;color:' + titleColor + ';margin-bottom:4px;', title) + body
+      );
+    };
+    const bcols = [];
+    if ((hire.buddyDoingWell || '').trim())
+      bcols.push(
+        noteBox(
+          hire.buddyDoingWell,
+          '✅ Buddy Calls - Doing Well',
+          'background:#f0fdf4;border:1px solid #86efac;',
+          gr2
+        )
+      );
+    if ((hire.buddyAreasOfImprovement || '').trim())
+      bcols.push(
+        noteBox(
+          hire.buddyAreasOfImprovement,
+          '⚠️ Buddy Calls - Areas to Develop',
+          'background:#fefce8;border:1px solid #fde047;',
+          yl2
+        )
+      );
+    const buddyNotesHtml = bcols.length
+      ? dv('display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 12px;', bcols.join(''))
+      : '';
+    if (calls.length === 0) {
+      rows.push(dv('color:' + mu2 + ';font-size:13px;margin-bottom:12px;', 'No buddy calls logged yet.'));
+      rows.push(buddyNotesHtml);
+      return rows.join('');
+    }
+    const withInd = calls.filter((c) => c.independence);
+    const withConf = calls.filter((c) => c.confidence);
+    const indDots = withInd.map((c) => indDot(c.independence)).join(' ');
+    const confDots = withConf.map((c) => confDot(c.confidence)).join(' ');
+    const ckBKeys = [
+      ['greetedCorrectly', 'Greeted caller correctly'],
+      ['confirmedIssue', 'Confirmed the problem statement with the caller'],
+      ['identifiedIssue', 'Identified the issue'],
+      ['pulledProgramming', 'Pulled panel programming'],
+      ['loggedWintouch', 'Logged HubSpot ticket'],
+      ['askedForHelpApprop', 'Asked for help appropriately'],
+    ]; // Schema-aware: checklist and Independence/Confidence belong to the older (V1) form; V2 calls have their own three ratings.
+    const bsm = summarizeBuddyObserver(calls);
+    const v2c = calls.filter((c) => c.schemaVersion === 'v2');
+    const dimDot = (v) => (v === 3 ? '🟢' : v === 2 ? '🟠' : '🔴');
+    const dimTrend = (f) =>
+      v2c
+        .filter((c) => c[f] === 1 || c[f] === 2 || c[f] === 3)
+        .map((c) => dimDot(c[f]))
+        .join(' ');
+    const navTr = dimTrend('problemNavigation'),
+      etqTr = dimTrend('callEtiquette'),
+      delTr = dimTrend('confidenceInDelivery');
+    const ckBStats = ckBKeys
+      .map(([k, l]) => ({ l, pct: bsm.v1.ck[k] ? bsm.v1.ck[k].pct : null }))
+      .filter((x) => x.pct !== null);
+    const v3c = calls.filter((c) => c.schemaVersion === 'v3');
+    const v3Tr = v3c
+      .map((c) => {
+        const st = brScore(c).status;
+        return st === 'pass' ? '\uD83D\uDFE2' : st === 'fail' ? '\uD83D\uDD34' : '\u26AA';
+      })
+      .join(' ');
+    const v3Miss = Object.keys(bsm.v3.missed)
+      .map((k) => k + ' (' + bsm.v3.missed[k] + ')')
+      .join(', ');
+    rows.push(
+      dv(
+        'margin-bottom:12px;',
+        (v3Tr
+          ? dv(
+              'font-size:13px;color:' + mu2 + ';margin-bottom:4px;',
+              'Rubric results: ' +
+                v3Tr +
+                ' \u2014 ' +
+                bsm.v3.pass +
+                ' passed, ' +
+                bsm.v3.fail +
+                ' failed, ' +
+                bsm.v3.incomplete +
+                ' incomplete'
+            ) +
+            v3c
+              .map((c) =>
+                dv(
+                  'font-size:12px;color:' + mu2 + ';',
+                  'Call #' +
+                    (calls.indexOf(c) + 1) +
+                    ': ' +
+                    brResultText(c) +
+                    (brHelpFlag(c) ? ' \u00b7 ' + brHelpFlag(c) : '')
+                )
+              )
+              .join('') +
+            (v3Miss
+              ? dv('font-size:13px;color:' + mu2 + ';margin:4px 0 8px;', 'Missed or partial: ' + v3Miss)
+              : '')
+          : '') +
+          (navTr
+            ? dv(
+                'font-size:13px;color:' + mu2 + ';margin-bottom:4px;',
+                'Problem Navigation trend: ' + navTr
+              )
+            : '') +
+          (etqTr
+            ? dv('font-size:13px;color:' + mu2 + ';margin-bottom:4px;', 'Call Etiquette trend: ' + etqTr)
+            : '') +
+          (delTr
+            ? dv(
+                'font-size:13px;color:' + mu2 + ';margin-bottom:8px;',
+                'Confidence in Delivery trend: ' + delTr
+              )
+            : '') +
+          (indDots
+            ? dv('font-size:13px;color:' + mu2 + ';margin-bottom:4px;', 'Independence trend: ' + indDots)
+            : '') +
+          (confDots
+            ? dv('font-size:13px;color:' + mu2 + ';margin-bottom:8px;', 'Confidence trend:  ' + confDots)
+            : '') +
+          (bsm.v1.count > 0 && ckBStats.length > 0
+            ? hTag(
+                'h4',
+                'margin:8px 0 4px;font-size:13px;color:#333;',
+                'Checklist Compliance' +
+                  (bsm.v2.count > 0
+                    ? ' (older form, ' + bsm.v1.count + ' call' + (bsm.v1.count !== 1 ? 's' : '') + ')'
+                    : '')
+              ) +
+              ckBStats
+                .map(({ l, pct }) =>
+                  dv(
+                    'font-size:13px;color:' +
+                      (pct >= 80 ? gr2 : pct >= 60 ? yl2 : rd2) +
+                      ';line-height:1.8;',
+                    (pct >= 80 ? '✅ ' : '⚠️ ') + l + ': ' + pct + '%' + (pct < 80 ? ' — below 80%' : '')
+                  )
+                )
+                .join('')
+            : '')
+      )
+    );
+    rows.push(buddyNotesHtml);
+    const withNotes = calls.filter((c) => c.agentNotes || c.traineeNotes || c.keepBehavior || c.coachNext);
+    if (withNotes.length > 0) {
+      rows.push(hTag('h4', 'margin:8px 0 6px;font-size:13px;color:#333;', 'Observer Notes'));
+      withNotes.forEach((c, i) => {
+        rows.push(
+          dv(
+            'margin-bottom:8px;padding:7px 10px;background:#f8f9fa;border-radius:4px;border-left:3px solid #a855f7;',
+            dv(
+              'font-size:12px;font-weight:bold;color:' + tx2 + ';margin-bottom:3px;',
+              'Call #' +
+                (calls.indexOf(c) + 1) +
+                (c.date ? ' — ' + c.date : '') +
+                (c.observerName ? ' · ' + c.observerName : '')
+            ) +
+              (c.agentNotes ? dv('font-size:12px;color:' + gr2 + ';', '👁 ' + c.agentNotes) : '') +
+              (c.keepBehavior ? dv('font-size:12px;color:' + tx2 + ';', 'Keep: ' + c.keepBehavior) : '') +
+              (c.coachNext ? dv('font-size:12px;color:' + tx2 + ';', 'Improve: ' + c.coachNext) : '') +
+              (c.traineeNotes
+                ? dv('font-size:12px;color:#5b21b6;margin-top:2px;', '🔄 ' + c.traineeNotes)
+                : '')
+          )
+        );
+      });
+    }
+    return rows.join('');
+  };
+  const evalSectionHtml = () => {
+    const ev = hire.trainingEval;
+    if (!ev) return '';
+    const rows = [];
+    rows.push(
+      hTag(
+        'h3',
+        'margin:16px 0 8px;font-size:15px;color:#222;border-top:2px solid #e2e8f0;padding-top:12px;',
+        '📝 Training Evaluation'
+      )
+    );
+    if (ev.signedOff)
+      rows.push(
+        dv(
+          'background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:8px 12px;margin-bottom:10px;font-weight:bold;color:' +
+            gr2 +
+            ';',
+          '✅ TRAINING COMPLETE — Signed off ' + fmtShortDate(ev.signedOffDate)
+        )
+      );
+    const renderCats = (title, group) => {
+      const cats = ev[group] || {};
+      const entries = Object.entries(cats);
+      if (!entries.some(([, v]) => v.rating)) return '';
+      const catLabels = {
+        honestyIntegrity: 'Honesty and integrity',
+        innovationInitiative: 'Innovation and initiative',
+        responsiveness: 'Responsiveness',
+        kindness: 'Kindness',
+        fun: 'Fun!',
+        profit: 'Profit',
+        teamworkDmp: 'Teamwork',
+        generosity: 'Generosity',
+        appearance: 'Appearance',
+        resolutionMindset: 'Resolution mindset',
+        phoneEtiquette: 'Phone etiquette',
+        attitude: 'Attitude',
+        initiative: 'Initiative',
+        documentingCalls: 'Documenting calls',
+        responseToCoaching: 'Response to coaching',
+        attendance: 'Attendance',
+        teamworkTswp: 'Teamwork',
+      };
+      const catRows = entries
+        .filter(([, v]) => v.rating)
+        .map(([k, v]) => {
+          const col = v.rating === 'great' ? gr2 : v.rating === 'good' ? yl2 : rd2;
+          const icon = v.rating === 'great' ? '⭐' : v.rating === 'good' ? '👍' : '⚠️';
+          return dv(
+            'font-size:13px;line-height:1.8;color:' + col + ';',
+            icon +
+              ' ' +
+              (catLabels[k] || k) +
+              ': ' +
+              sp2(
+                'font-weight:bold;',
+                v.rating === 'great' ? 'Great Work' : v.rating === 'good' ? 'Good Work' : 'Needs Work'
+              ) +
+              (v.notes ? sp2('font-weight:normal;color:' + mu2 + ';font-size:12px;', ' — ' + v.notes) : '')
+          );
+        })
+        .join('');
+      return (
+        hTag('h4', 'margin:8px 0 4px;font-size:13px;color:#333;', title) +
+        dv('margin-bottom:10px;', catRows)
+      );
+    };
+    rows.push(renderCats('DMP Values', 'dmpValues'));
+    rows.push(renderCats('Tech Support Word Pictures', 'tswp'));
+    return rows.join('');
+  };
+  const [copiedMock, setCopiedMock] = useState(false);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
+  const [copiedBuddyFeedback, setCopiedBuddyFeedback] = useState(false);
+  const [copiedBuddy, setCopiedBuddy] = useState(false);
+  const [copiedEval, setCopiedEval] = useState(false);
+  const [copiedEvalFeedback, setCopiedEvalFeedback] = useState(false);
+  const [copiedDaysProgress, setCopiedDaysProgress] = useState(false);
+  const [copiedDaysReport, setCopiedDaysReport] = useState(false);
+  const [copiedEvalSupEmail, setCopiedEvalSupEmail] = useState(false);
+  const [copiedEvalAgentEmail, setCopiedEvalAgentEmail] = useState(false);
+  const [supEmailSent, setSupEmailSent] = useState(false);
+  const [agentEmailSent, setAgentEmailSent] = useState(false);
+  const [showReadinessWhy, setShowReadinessWhy] = useState(false);
+  const [phaseNarrativesExpanded, setPhaseNarrativesExpanded] = useState(false);
+  const [copiedSupEmail, setCopiedSupEmail] = useState(false);
+  const [copiedAgentEmail, setCopiedAgentEmail] = useState(false);
+  const [copiedMockSupEmail, setCopiedMockSupEmail] = useState(false);
+  const [copiedMockAgentEmail, setCopiedMockAgentEmail] = useState(false);
+  const [copiedBuddySupEmail, setCopiedBuddySupEmail] = useState(false);
+  const [copiedBuddyAgentEmail, setCopiedBuddyAgentEmail] = useState(false);
+  const fmtMockStartDate = (ds, long) => {
+    if (!ds) return '[mock call start date]';
+    const d = new Date(ds + 'T12:00:00');
+    if (long)
+      return d.toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'numeric',
+        day: 'numeric',
+        year: '2-digit',
+      });
+    return d.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' });
+  };
+  const quizTier = (pct) => (pct >= 95 ? 'an outstanding' : pct >= 85 ? 'a great' : 'a solid'); // Standardized subject lines + copy-subject mechanism shared by the Progress, Mock,
+  // Buddy, and Eval supervisor/agent email pairs. Same subject text is used for both the
+  // agent and supervisor version of a given stage. Supervisor emails copy as rich HTML,
+  // so this also gives them an easy plain-text subject to grab on its own, matching what
+  // agent emails (plain text, subject as line 1) already provide.
+  const subjectDays = hire.name + ' \u2014 Training Progress and Next Steps';
+  const subjectMock = hire.name + ' \u2014 Mock Calls Complete and Next Steps';
+  const subjectBuddy = hire.name + ' \u2014 Buddy Calls Complete \u2014 Final Evaluation Next';
+  const subjectEval = hire.name + ' \u2014 Training Complete, Ready for Solo Calls';
+  const [copiedSubjectStage, setCopiedSubjectStage] = useState(null);
+  const copySubject = (stage, subjectText) => {
+    navigator.clipboard
+      .writeText('Subject: ' + subjectText)
+      .then(() => {
+        setCopiedSubjectStage(stage);
+        setTimeout(() => setCopiedSubjectStage(null), 2500);
+      })
+      .catch(() => {});
+  };
+  const generateSupEmailHtml = () => {
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
+    const fqPct = finalQuizPct != null ? finalQuizPct : 0;
+    const msd = fmtMockStartDate(hire.mockCallStartDate, false);
+    const tx2 = '#111';
+    const mu2 = '#555';
+    const gr2 = '#166534';
+    const h = (tag, st, c) => `<${tag} style="${st}">${c}</${tag}>`;
+    const dv = (s, c) => h('div', s, c);
+    const p = (s, c) => h('p', s, c);
+    return dv(
+      'font-family:Calibri,Arial,sans-serif;font-size:14px;color:' + tx2 + ';max-width:700px;',
+      dv('font-size:12px;color:#888;margin-bottom:8px;', 'Subject: ' + subjectDays) +
+        p('margin:0 0 12px;', supFirst + ',') +
+        p(
+          'margin:0 0 12px;',
+          h('b', '', hire.name) +
+            ' has completed their initial ' +
+            totalDays +
+            ' days of training and the final quiz with a passing score of ' +
+            h('b', '', fqPct + '%') +
+            '.'
+        ) +
+        p(
+          'margin:0 0 12px;',
+          'At this point, I would suggest you have a one-on-one with them to discuss how things are going, ask for their feedback on training, and start building their pathway for the next few months.'
+        ) +
+        h('div', 'margin:0 0 8px;font-weight:bold;', 'Next Steps') +
+        h(
+          'ul',
+          'margin:0 0 12px;padding-left:20px;line-height:2;',
+          h('li', '', 'Plan to start Mock Calls on ' + h('b', '', msd) + '.') +
+            h(
+              'li',
+              '',
+              'Needs to get all of their product on their board and ready for mock calls next week (Panels on DA / VK / Remote Link)'
+            ) +
+            h(
+              'li',
+              '',
+              'When they are not on Mock Calls, they need to sit with people in the department and begin taking notes for them while they talk to the caller.'
+            ) +
+            h(
+              'li',
+              '',
+              'After Mock Calls, I will update you on the progress and give the approval to start pulling calls with someone listening to them.'
+            ) +
+            h(
+              'li',
+              '',
+              'When they show proficiency in taking calls, etiquette, note taking, and using the tools, they will be ready to pull calls on their own.'
+            )
+        ) +
+        p(
+          'margin:0 0 12px;',
+          'I will update you on ' +
+            h('b', '', hire.name) +
+            "'s Mock Calls as we progress. I will typically do between 6-10 Mock Calls (but can do more if needed) to gauge their call etiquette and skills before moving to the next steps of pulling calls with someone listening."
+        ) +
+        p('margin:0 0 16px;', "I have attached their quiz to this email for your review if you'd like.") +
+        h('hr', 'border:none;border-top:1px solid #ddd;margin:16px 0;', '') +
+        generateReportHtml(false) +
+        daysSectionHtml()
+    );
+  };
+  const generateAgentEmailText = () => {
+    const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
+    const fqPct = finalQuizPct != null ? finalQuizPct : 0;
+    const tier = quizTier(fqPct);
+    const msd = fmtMockStartDate(hire.mockCallStartDate, true);
+    const wellWrap = hire.doingWell
+      ? 'You have shown several strong qualities that will serve you well in this role, including ' +
+        hire.doingWell +
+        ". Those are important strengths, and they reflect both your work ethic and your approach to learning. Keep up the good work, stay open to coaching, and continue building on the strengths you've already shown."
+      : '';
+    const improvWrap = hire.areasOfImprovement
+      ? 'One area I want you to keep developing is ' +
+        hire.areasOfImprovement +
+        ". We will be able to see this more clearly as you begin mock calls, and I'll continue to give you feedback as we move forward."
+      : '';
+    const lines = [
+      'Subject: ' + subjectDays,
+      '',
+      'Hi ' + agFirst + ',',
+      '',
+      "I wanted to take a moment to recognize the work you've done throughout training. You completed your initial " +
+        totalDays +
+        ' days of training and finished your final quiz with a passing score of ' +
+        fqPct +
+        '%, which is ' +
+        tier +
+        ' result.',
+      '',
+      "Overall, you've made strong progress, and I'm pleased with your approach to training." +
+        (wellWrap ? ' ' + wellWrap : ''),
+      '',
+    ];
+    if (improvWrap) lines.push(improvWrap, '');
+    lines.push(
+      'Your next step will be mock calls beginning ' +
+        msd +
+        '. Before that, please make sure all of your products are set up on your board and ready for the calls next week, including getting all your panels on Dealer Admin, Virtual Keypad, and Remote Link. When you are not on mock calls, you will be shadowing others in the department and taking notes while they work with callers. That will help you continue building familiarity, confidence, and call flow.',
+      '',
+      "As you progress through mock calls, I'll be watching for proficiency in etiquette, note taking, tool use, and how you handle troubleshooting in a live-style setting. Once you are showing consistency in those areas, you'll be ready for buddy calls with someone listening in, and eventually taking calls on your own.",
+      '',
+      'If you have any questions, please feel free to reach out.',
+      '',
+      'Thank you, have a wonderful and blessed day!',
+      ''
+    );
+    return lines.join('\n');
+  };
+  const doCopy = (html, setCp) => {
+    const base = 'font-family:Calibri,Arial,sans-serif;font-size:14px;color:#111;';
+    const full = `<div style="${base}">${html}</div>`;
+    copyClipboardReport(full)
+      .then(() => {
+        setCp(true);
+        setTimeout(() => setCp(false), 2500);
+      })
+      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+  };

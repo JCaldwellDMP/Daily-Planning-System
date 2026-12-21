@@ -1,0 +1,1172 @@
+  // ── render ────────────────────────────────────────────────────────────────
+  return /*#__PURE__*/ React.createElement(
+    'div',
+    {
+      style: {
+        background: C.su,
+        border: `1px solid ${C.bo}`,
+        borderRadius: 10,
+        marginTop: 16,
+        overflow: 'hidden',
+      },
+    },
+    feedbackDraft &&
+      /*#__PURE__*/ React.createElement(
+        Modal,
+        { width: 680, onClose: () => setFeedbackDraft(null) },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { padding: 18 } },
+          /*#__PURE__*/ React.createElement(
+            'h2',
+            { style: { fontFamily: MO, fontSize: 15, marginBottom: 8 } },
+            'Review AI feedback prompt'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'p',
+            { style: { fontSize: 12, color: C.mu, marginBottom: 12 } },
+            'DPS removes recognized names, email addresses, links and phone numbers. Review these notes for other identifying details, including customer information, before sharing them with an approved service.'
+          ),
+          /*#__PURE__*/ React.createElement('textarea', {
+            'aria-label': 'Feedback prompt to review',
+            spellCheck: false,
+            value: feedbackDraft.text,
+            onChange: (event) => setFeedbackDraft({ ...feedbackDraft, text: event.target.value }),
+            style: {
+              width: '100%',
+              height: 'min(48vh,390px)',
+              padding: 10,
+              background: C.bg,
+              color: C.tx,
+              border: '1px solid ' + C.bo,
+              borderRadius: 6,
+            },
+          }),
+          feedbackError &&
+            /*#__PURE__*/ React.createElement(
+              'p',
+              { role: 'alert', style: { color: C.rd, marginTop: 8 } },
+              feedbackError
+            ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, marginTop: 12 } },
+            /*#__PURE__*/ React.createElement(
+              OBtn,
+              { onClick: copyReviewedFeedback, disabled: !feedbackDraft.text.trim() },
+              'Copy reviewed prompt'
+            ),
+            /*#__PURE__*/ React.createElement(Btn, { onClick: () => setFeedbackDraft(null) }, 'Cancel')
+          )
+        )
+      ),
+    hire.hireType === 'penmac' &&
+      !hire.penmacGraduatedDate &&
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            background: C.or + '18',
+            borderBottom: '2px solid ' + C.or + '66',
+            padding: '10px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          null,
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 11, color: C.or, fontWeight: 'bold', letterSpacing: 1 } },
+            '\uD83D\uDCCB PENMAC \u2014 EVALUATION PERIOD'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
+            'Graduate when ready to move to standard DMP training flow.'
+          )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            onClick: () => {
+              if (
+                window.confirm(
+                  'Graduate ' + hire.name + ' to standard DMP training? This ends the Evaluation Period.'
+                )
+              )
+                onUpdate({ ...hire, penmacGraduatedDate: localISO() });
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 11,
+              padding: '6px 16px',
+              borderRadius: 5,
+              cursor: 'pointer',
+              border: '1px solid ' + C.gr,
+              background: C.gr + '22',
+              color: C.gr,
+              fontWeight: 'bold',
+              flexShrink: 0,
+            },
+          },
+          '\u2713 Graduate to Standard Training'
+        )
+      ),
+    /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { background: C.ca, padding: '12px 16px', borderBottom: '1px solid ' + C.bo } },
+      editProfile
+        ? /*#__PURE__*/ React.createElement(
+            'div',
+            null,
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 8,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 10, color: C.or, letterSpacing: 2 } },
+                'EDIT PROFILE'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  OBtn,
+                  { onClick: commitProfile, style: { fontSize: 11, padding: '5px 14px' } },
+                  'Save'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  Btn,
+                  { onClick: () => setEditProfile(false), style: { fontSize: 11 } },
+                  'Cancel'
+                )
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+              /*#__PURE__*/ React.createElement('input', {
+                value: nameDraft,
+                onChange: (e) => setNameDraft(e.target.value),
+                placeholder: 'Full name',
+                style: { ...inpS, flex: '2 1 120px' },
+              }),
+              /*#__PURE__*/ React.createElement('input', {
+                type: 'date',
+                value: startDraft,
+                onChange: (e) => setStartDraft(e.target.value),
+                style: { ...inpS, flex: '1 1 110px', colorScheme: 'dark' },
+              })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+              !departmentProfile && supervisorList.length > 0
+                ? /*#__PURE__*/ React.createElement(
+                    'select',
+                    {
+                      value: supDraft,
+                      onChange: function (e) {
+                        setSupDraft(e.target.value);
+                      },
+                      style: { ...inpS, flex: '1 1 160px' },
+                    },
+                    /*#__PURE__*/ React.createElement('option', { value: '' }, '-- No Supervisor --'),
+                    supervisorList.map(function (s) {
+                      return /*#__PURE__*/ React.createElement('option', { key: s, value: s }, s);
+                    })
+                  )
+                : /*#__PURE__*/ React.createElement('input', {
+                    'aria-label': 'Supervisor',
+                    value: supDraft,
+                    onChange: (e) => setSupDraft(e.target.value),
+                    placeholder: 'Supervisor name\u2026',
+                    maxLength: departmentProfile ? 120 : undefined,
+                    style: { ...inpS, flex: '1 1 160px' },
+                  }),
+              departmentProfile && React.createElement('input', {
+                'aria-label': 'Department role', placeholder: 'Department role', value: roleDraft, maxLength: 120,
+                style: { ...inpS, flex: '1 1 150px' }, onChange: (event) => setRoleDraft(event.target.value),
+              }),
+              /*#__PURE__*/ React.createElement('input', {
+                value: emailDraft,
+                onChange: (e) => setEmailDraft(e.target.value),
+                placeholder: 'email@dmp.com',
+                style: { ...inpS, flex: '1 1 180px' },
+              })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  marginBottom: 10,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 11, color: C.mu, flexShrink: 0 } },
+                'DISC:'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                ['D', 'I', 'S', 'C', 'DI', 'IS', 'SC', 'CD'].map((v) =>
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      key: v,
+                      onClick: () => setDiscDraft(discDraft === v ? '' : v),
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        padding: '3px 9px',
+                        borderRadius: 4,
+                        cursor: 'pointer',
+                        border: `1px solid ${discDraft === v ? C.pu : C.bo}`,
+                        background: discDraft === v ? C.pu + '22' : C.ca,
+                        color: discDraft === v ? C.pu : C.mu,
+                      },
+                    },
+                    v
+                  )
+                ),
+                /*#__PURE__*/ React.createElement('input', {
+                  value: discDraft,
+                  onChange: (e) => setDiscDraft(e.target.value),
+                  placeholder: 'Custom\u2026',
+                  style: { ...inpS, width: 80, padding: '3px 8px', fontSize: 11 },
+                })
+              )
+            ),
+            hire.hireType === 'penmac' &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { borderTop: '1px solid ' + C.or + '44', paddingTop: 10, marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.or, letterSpacing: 2, marginBottom: 8 },
+                  },
+                  '\uD83D\uDCCB PENMAC'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { flex: '1 1 140px' } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                      'PENMAC HIRE DATE (Day 1)'
+                    ),
+                    /*#__PURE__*/ React.createElement('input', {
+                      type: 'date',
+                      value: penmacHireDateDraft,
+                      onChange: (e) => setPenmacHireDateDraft(e.target.value),
+                      style: {
+                        width: '100%',
+                        fontFamily: MO,
+                        fontSize: 11,
+                        background: C.bg,
+                        color: C.tx,
+                        border: '1px solid ' + C.bo,
+                        borderRadius: 5,
+                        padding: '5px 8px',
+                        colorScheme: 'dark',
+                      },
+                    })
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { flex: '1 1 140px' } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                      'DMP HIRE DATE'
+                    ),
+                    /*#__PURE__*/ React.createElement('input', {
+                      type: 'date',
+                      value: dmpHireDateDraft,
+                      onChange: (e) => setDmpHireDateDraft(e.target.value),
+                      style: {
+                        width: '100%',
+                        fontFamily: MO,
+                        fontSize: 11,
+                        background: C.bg,
+                        color: C.tx,
+                        border: '1px solid ' + C.bo,
+                        borderRadius: 5,
+                        padding: '5px 8px',
+                        colorScheme: 'dark',
+                      },
+                    })
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { flex: '1 1 100px' } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                      'ELIGIBLE HOURS'
+                    ),
+                    /*#__PURE__*/ React.createElement('input', {
+                      type: 'number',
+                      value: penmacEligHoursDraft,
+                      onChange: (e) => setPenmacEligHoursDraft(e.target.value),
+                      style: {
+                        width: '100%',
+                        fontFamily: MO,
+                        fontSize: 11,
+                        background: C.bg,
+                        color: C.tx,
+                        border: '1px solid ' + C.bo,
+                        borderRadius: 5,
+                        padding: '5px 8px',
+                      },
+                    })
+                  )
+                )
+              ),
+            !isSpecialized &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { flex: '1 1 200px' } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.gr,
+                        letterSpacing: 1,
+                        marginBottom: 4,
+                      },
+                    },
+                    '\u2705 DOING WELL'
+                  ),
+                  /*#__PURE__*/ React.createElement('textarea', {
+                    value: wellDraft,
+                    onChange: (e) => setWellDraft(e.target.value),
+                    placeholder: 'What are they doing well\u2026',
+                    rows: 3,
+                    style: { ...inpS, width: '100%', resize: 'vertical', fontSize: 11, lineHeight: 1.5 },
+                  })
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { flex: '1 1 200px' } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.yl,
+                        letterSpacing: 1,
+                        marginBottom: 4,
+                      },
+                    },
+                    '\u26A0\uFE0F AREAS TO DEVELOP'
+                  ),
+                  /*#__PURE__*/ React.createElement('textarea', {
+                    value: improveDraft,
+                    onChange: (e) => setImproveDraft(e.target.value),
+                    placeholder: 'Areas to develop\u2026',
+                    rows: 3,
+                    style: { ...inpS, width: '100%', resize: 'vertical', fontSize: 11, lineHeight: 1.5 },
+                  })
+                )
+              ),
+            hire.status !== 'inactive' && !departmentProfile &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { borderTop: '1px solid ' + C.bo, paddingTop: 10, marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.bl, letterSpacing: 2, marginBottom: 8 },
+                  },
+                  '\uD83C\uDFE2 DEPARTMENT'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 } },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
+                    'EMPLOYMENT'
+                  ),
+                  [
+                    ['full', 'Full Time'],
+                    ['part', 'Part Time'],
+                  ].map(function (pair) {
+                    var on = employmentDraft === pair[0];
+                    return /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        key: pair[0],
+                        onClick: function () {
+                          setEmploymentDraft(pair[0]);
+                        },
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 10,
+                          padding: '3px 10px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          border: '1px solid ' + (on ? C.pu : C.bo),
+                          background: on ? C.pu + '22' : C.ca,
+                          color: on ? C.pu : C.mu,
+                        },
+                      },
+                      pair[1]
+                    );
+                  })
+                ),
+                employmentDraft !== 'part' &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { flex: '1 1 140px' } },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                        'SHIFT START'
+                      ),
+                      /*#__PURE__*/ React.createElement('input', {
+                        type: 'time',
+                        value: shiftStartDraft || '',
+                        onChange: (e) => setShiftStartDraft(e.target.value),
+                        style: { ...inpS, width: '100%', fontSize: 11, colorScheme: 'dark' },
+                      })
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { flex: '1 1 140px' } },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                        'SHIFT END'
+                      ),
+                      /*#__PURE__*/ React.createElement('input', {
+                        type: 'time',
+                        value: shiftEndDraft || '',
+                        onChange: (e) => setShiftEndDraft(e.target.value),
+                        style: { ...inpS, width: '100%', fontSize: 11, colorScheme: 'dark' },
+                      })
+                    )
+                  ),
+                employmentDraft !== 'part' &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { marginBottom: 8 } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: C.yl,
+                          letterSpacing: 1,
+                          marginBottom: 5,
+                        },
+                      },
+                      '\u23F3 SCHEDULED SHIFT CHANGES'
+                    ),
+                    shiftHistoryDraft.length === 0 &&
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 6 } },
+                        'No future shift changes scheduled.'
+                      ),
+                    shiftHistoryDraft
+                      .slice()
+                      .sort(function (a, b) {
+                        return a.effective.localeCompare(b.effective);
+                      })
+                      .map(function (entry) {
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            key: entry.id,
+                            style: {
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              marginBottom: 4,
+                              padding: '4px 6px',
+                              background: C.ca,
+                              borderRadius: 4,
+                              border: '1px solid ' + C.bo,
+                            },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 10, color: C.tx, flex: 1 } },
+                            entry.effective,
+                            ' \u2014 ',
+                            fmtTime(entry.start) || '?',
+                            ' to ',
+                            fmtTime(entry.end) || '?'
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: function () {
+                                setShiftHistoryDraft(function (p) {
+                                  return p.filter(function (e) {
+                                    return e.id !== entry.id;
+                                  });
+                                });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                padding: '2px 7px',
+                                borderRadius: 3,
+                                cursor: 'pointer',
+                                border: '1px solid ' + C.rd,
+                                background: C.rd + '22',
+                                color: C.rd,
+                              },
+                            },
+                            'Remove'
+                          )
+                        );
+                      }),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 } },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { flex: '1 1 110px' } },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                          'EFFECTIVE DATE'
+                        ),
+                        /*#__PURE__*/ React.createElement('input', {
+                          type: 'date',
+                          value: newShiftEff,
+                          onChange: function (e) {
+                            setNewShiftEff(e.target.value);
+                          },
+                          style: { ...inpS, width: '100%', fontSize: 10, colorScheme: 'dark' },
+                        })
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { flex: '1 1 90px' } },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                          'NEW START'
+                        ),
+                        /*#__PURE__*/ React.createElement('input', {
+                          type: 'time',
+                          value: newShiftS,
+                          onChange: function (e) {
+                            setNewShiftS(e.target.value);
+                          },
+                          style: { ...inpS, width: '100%', fontSize: 10, colorScheme: 'dark' },
+                        })
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { flex: '1 1 90px' } },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                          'NEW END'
+                        ),
+                        /*#__PURE__*/ React.createElement('input', {
+                          type: 'time',
+                          value: newShiftE,
+                          onChange: function (e) {
+                            setNewShiftE(e.target.value);
+                          },
+                          style: { ...inpS, width: '100%', fontSize: 10, colorScheme: 'dark' },
+                        })
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { display: 'flex', alignItems: 'flex-end' } },
+                        /*#__PURE__*/ React.createElement(
+                          'button',
+                          {
+                            onClick: function () {
+                              if (!newShiftEff || !newShiftS || !newShiftE) return;
+                              var entry = {
+                                id: nid(),
+                                effective: newShiftEff,
+                                start: newShiftS,
+                                end: newShiftE,
+                              };
+                              setShiftHistoryDraft(function (p) {
+                                return [...p, entry];
+                              });
+                              setNewShiftEff('');
+                              setNewShiftS('');
+                              setNewShiftE('');
+                            },
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 10,
+                              padding: '5px 12px',
+                              borderRadius: 4,
+                              cursor: 'pointer',
+                              border: '1px solid ' + C.te,
+                              background: C.te + '22',
+                              color: C.te,
+                            },
+                          },
+                          'Add'
+                        )
+                      )
+                    )
+                  ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      marginBottom: 8,
+                      padding: '8px 10px',
+                      background: C.ca,
+                      border: '1px solid ' + C.pu + '44',
+                      borderRadius: 6,
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.pu,
+                        letterSpacing: 1,
+                        marginBottom: 6,
+                      },
+                    },
+                    employmentDraft === 'part'
+                      ? '🗓 PART-TIME SCHEDULE — any day with no entry is OFF'
+                      : '🗓 DAY-SPECIFIC TIMES (optional) — days with no entry use the regular shift above'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 4 } },
+                    'WEEKLY DEFAULT (optional)'
+                  ),
+                  [0, 1, 2, 3, 4, 5, 6].map(function (d) {
+                    var pp = ptPatternDraft[d] || {};
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      { key: d, style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 } },
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        { style: { fontFamily: MO, fontSize: 10, color: C.tx, width: 30 } },
+                        PT_DOW[d]
+                      ),
+                      /*#__PURE__*/ React.createElement('input', {
+                        type: 'time',
+                        value: pp.start || '',
+                        onChange: function (e) {
+                          setPtPat(d, 'start', e.target.value);
+                        },
+                        style: { ...inpS, width: 110, fontSize: 10, colorScheme: 'dark' },
+                      }),
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                        'to'
+                      ),
+                      /*#__PURE__*/ React.createElement('input', {
+                        type: 'time',
+                        value: pp.end || '',
+                        onChange: function (e) {
+                          setPtPat(d, 'end', e.target.value);
+                        },
+                        style: { ...inpS, width: 110, fontSize: 10, colorScheme: 'dark' },
+                      }),
+                      (pp.start || pp.end) &&
+                        /*#__PURE__*/ React.createElement(
+                          'button',
+                          {
+                            onClick: function () {
+                              setPtPatternDraft(function (p) {
+                                var o = { ...p };
+                                delete o[d];
+                                return o;
+                              });
+                            },
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 9,
+                              padding: '2px 6px',
+                              borderRadius: 3,
+                              cursor: 'pointer',
+                              border: '1px solid ' + C.bo,
+                              background: 'transparent',
+                              color: C.mu,
+                            },
+                          },
+                          'Clear'
+                        )
+                    );
+                  }),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, margin: '8px 0 4px' } },
+                    'SPECIFIC DATES (override the weekly default; past dates allowed)'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { maxHeight: 150, overflowY: 'auto', marginBottom: 4 } },
+                    Object.keys(ptDaysDraft).length === 0 &&
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                        'No specific dates set.'
+                      ),
+                    Object.keys(ptDaysDraft)
+                      .sort()
+                      .map(function (dt) {
+                        var ov = ptDaysDraft[dt] || {};
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            key: dt,
+                            style: {
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              marginBottom: 3,
+                              padding: '3px 6px',
+                              background: C.su,
+                              borderRadius: 4,
+                              border: '1px solid ' + C.bo,
+                            },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: { fontFamily: MO, fontSize: 10, color: ov.off ? C.mu : C.tx, flex: 1 },
+                            },
+                            dt,
+                            ' (',
+                            PT_DOW[new Date(dt + 'T12:00:00').getDay()],
+                            ') \u2014 ',
+                            ov.off ? 'OFF' : (fmtTime(ov.start) || '?') + ' to ' + (fmtTime(ov.end) || '?')
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: function () {
+                                setPtNewDate(dt);
+                                setPtNewOff(!!ov.off);
+                                setPtNewStart(ov.start || '');
+                                setPtNewEnd(ov.end || '');
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                padding: '2px 7px',
+                                borderRadius: 3,
+                                cursor: 'pointer',
+                                border: '1px solid ' + C.te,
+                                background: C.te + '22',
+                                color: C.te,
+                              },
+                            },
+                            'Edit'
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: function () {
+                                setPtDaysDraft(function (p) {
+                                  var o = { ...p };
+                                  delete o[dt];
+                                  return o;
+                                });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                padding: '2px 7px',
+                                borderRadius: 3,
+                                cursor: 'pointer',
+                                border: '1px solid ' + C.rd,
+                                background: C.rd + '22',
+                                color: C.rd,
+                              },
+                            },
+                            'Remove'
+                          )
+                        );
+                      })
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { flex: '1 1 120px' } },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                        'DATE'
+                      ),
+                      /*#__PURE__*/ React.createElement('input', {
+                        type: 'date',
+                        value: ptNewDate,
+                        onChange: function (e) {
+                          setPtNewDate(e.target.value);
+                        },
+                        style: { ...inpS, width: '100%', fontSize: 10, colorScheme: 'dark' },
+                      })
+                    ),
+                    !ptNewOff &&
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { flex: '1 1 90px' } },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                          'START'
+                        ),
+                        /*#__PURE__*/ React.createElement('input', {
+                          type: 'time',
+                          value: ptNewStart,
+                          onChange: function (e) {
+                            setPtNewStart(e.target.value);
+                          },
+                          style: { ...inpS, width: '100%', fontSize: 10, colorScheme: 'dark' },
+                        })
+                      ),
+                    !ptNewOff &&
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { flex: '1 1 90px' } },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                          'END'
+                        ),
+                        /*#__PURE__*/ React.createElement('input', {
+                          type: 'time',
+                          value: ptNewEnd,
+                          onChange: function (e) {
+                            setPtNewEnd(e.target.value);
+                          },
+                          style: { ...inpS, width: '100%', fontSize: 10, colorScheme: 'dark' },
+                        })
+                      ),
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: function () {
+                          setPtNewOff(!ptNewOff);
+                        },
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 10,
+                          padding: '5px 10px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          border: '1px solid ' + (ptNewOff ? C.rd : C.bo),
+                          background: ptNewOff ? C.rd + '22' : C.ca,
+                          color: ptNewOff ? C.rd : C.mu,
+                        },
+                      },
+                      'OFF'
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: function () {
+                          if (!ptNewDate) return;
+                          if (!ptNewOff && (!ptNewStart || !ptNewEnd)) return;
+                          var entry = ptNewOff ? { off: true } : { start: ptNewStart, end: ptNewEnd };
+                          setPtDaysDraft(function (p) {
+                            var o = { ...p };
+                            o[ptNewDate] = entry;
+                            return o;
+                          });
+                          setPtNewDate('');
+                          setPtNewStart('');
+                          setPtNewEnd('');
+                          setPtNewOff(false);
+                        },
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 10,
+                          padding: '5px 12px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          border: '1px solid ' + C.te,
+                          background: C.te + '22',
+                          color: C.te,
+                        },
+                      },
+                      'Set'
+                    )
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, margin: '8px 0 4px' } },
+                    'NEXT 14 DAYS (preview)'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                    Array.from({ length: 14 }, function (_, i) {
+                      var dd = new Date();
+                      dd.setDate(dd.getDate() + i);
+                      var iso =
+                        dd.getFullYear() +
+                        '-' +
+                        String(dd.getMonth() + 1).padStart(2, '0') +
+                        '-' +
+                        String(dd.getDate()).padStart(2, '0');
+                      var sh = getShiftFor(
+                        {
+                          employmentType: employmentDraft,
+                          ptPattern: ptPatternDraft,
+                          ptDays: ptDaysDraft,
+                          shiftStart: shiftStartDraft,
+                          shiftEnd: shiftEndDraft,
+                          shiftHistory: shiftHistoryDraft,
+                        },
+                        iso
+                      );
+                      var on = !!(sh.start && sh.end);
+                      return /*#__PURE__*/ React.createElement(
+                        'span',
+                        {
+                          key: iso,
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            padding: '2px 6px',
+                            borderRadius: 3,
+                            border: '1px solid ' + (on ? C.te + '66' : C.bo),
+                            color: on ? C.te : C.mu,
+                            background: on ? C.te + '11' : 'transparent',
+                          },
+                        },
+                        PT_DOW[dd.getDay()] +
+                          ' ' +
+                          (dd.getMonth() + 1) +
+                          '/' +
+                          dd.getDate() +
+                          ': ' +
+                          (on ? fmtTime(sh.start) + '–' + fmtTime(sh.end) : 'Off')
+                      );
+                    })
+                  )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { marginBottom: 8 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.mu,
+                        letterSpacing: 1,
+                        marginBottom: 5,
+                      },
+                    },
+                    'QUEUES'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
+                    QUEUES.map((q) => {
+                      const active = nz(((queuesDraft || {})[q.id] || {}).active, false);
+                      const qdate = ((queuesDraft || {})[q.id] || {}).date || '';
+                      const isSme = smeDraft.indexOf(q.id) !== -1;
+                      return /*#__PURE__*/ React.createElement(
+                        'div',
+                        { key: q.id, style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                        active &&
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: function () {
+                                setSmeDraft(function (p) {
+                                  return isSme
+                                    ? p.filter(function (id) {
+                                        return id !== q.id;
+                                      })
+                                    : [...p, q.id];
+                                });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                padding: '2px 7px',
+                                borderRadius: 3,
+                                cursor: 'pointer',
+                                border: '1px solid ' + (isSme ? C.te : C.bo),
+                                background: isSme ? C.te + '22' : C.ca,
+                                color: isSme ? C.te : C.mu,
+                                flexShrink: 0,
+                              },
+                            },
+                            'SME'
+                          ),
+                        /*#__PURE__*/ React.createElement(
+                          'button',
+                          {
+                            onClick: () =>
+                              setQueuesDraft((p) => ({
+                                ...p,
+                                [q.id]: {
+                                  active: !active,
+                                  date: !active ? localISO() : ((p || {})[q.id] || {}).date || null,
+                                },
+                              })),
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 10,
+                              padding: '3px 10px',
+                              borderRadius: 4,
+                              cursor: 'pointer',
+                              border: `1px solid ${active ? C.bl : C.bo}`,
+                              background: active ? C.bl + '22' : C.ca,
+                              color: active ? C.bl : C.mu,
+                              minWidth: 130,
+                              textAlign: 'left',
+                            },
+                          },
+                          active ? '✓' : ' ',
+                          ' ',
+                          q.label
+                        ),
+                        active &&
+                          /*#__PURE__*/ React.createElement('input', {
+                            type: 'date',
+                            value: qdate,
+                            onChange: (e) =>
+                              setQueuesDraft((p) => ({
+                                ...p,
+                                [q.id]: { ...p[q.id], date: e.target.value },
+                              })),
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 10,
+                              background: C.ca,
+                              border: '1px solid ' + C.bo,
+                              borderRadius: 4,
+                              padding: '2px 6px',
+                              color: C.tx,
+                              outline: 'none',
+                              colorScheme: 'dark',
+                            },
+                          }),
+                        active &&
+                          qdate &&
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                            'since ',
+                            new Date(qdate + 'T12:00:00').toLocaleDateString('en-US', {
+                              month: 'numeric',
+                              day: 'numeric',
+                              year: '2-digit',
+                            })
+                          )
+                      );
+                    }),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { display: 'flex', gap: 8, marginTop: 4 } },
+                      hire.status !== 'prehire' &&
+                        /*#__PURE__*/ React.createElement(
+                          'button',
+                          {
+                            onClick: () => setTrainingDraft((p) => !p),
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 9,
+                              padding: '3px 7px',
+                              borderRadius: 4,
+                              cursor: 'pointer',
+                              border: `1px solid ${trainingDraft ? C.pu : C.bo}`,
+                              background: trainingDraft ? C.pu + '22' : C.ca,
+                              color: trainingDraft ? C.pu : C.mu,
+                            },
+                          },
+                          '\uD83C\uDF93 Training'
+                        )
+                    )
+                  )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { marginBottom: 8 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.mu,
+                        letterSpacing: 1,
+                        marginBottom: 5,
+                      },
+                    },
+                    'ADDITIONAL ROLES'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                    ADDITIONAL_ROLES.map((r) => {
+                      const on = nz((addRolesDraft || {})[r.id], false);
+                      return /*#__PURE__*/ React.createElement(
+                        'button',
+                        {
+                          key: r.id,
+                          onClick: () => setAddRolesDraft((p) => ({ ...p, [r.id]: !on })),
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            padding: '3px 7px',
+                            borderRadius: 4,
+                            cursor: 'pointer',
+                            border: `1px solid ${on ? C.pu : C.bo}`,
+                            background: on ? C.pu + '22' : C.ca,
+                            color: on ? C.pu : C.mu,
+                          },
+                        },
+                        r.label
+                      );
+                    })
+                  )
+                )
+              ),

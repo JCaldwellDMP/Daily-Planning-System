@@ -1,0 +1,587 @@
+// ── Section 19: Training: Log and Timer ──
+// Records one instructor entry and one session on each attendee's training record.
+
+/** Uses recorded minutes when available and derives them from clock times for older records. */
+function trainingSessionMinutes({ start, end, duration }) {
+  if (Number.isFinite(duration) && duration > 0) return duration;
+  if (!start || !end) return 0;
+  const minutes = (time) => {
+    const [hours, mins] = time.split(':').map(Number);
+    return hours * 60 + (mins || 0);
+  };
+  return Math.max(0, minutes(end) - minutes(start));
+}
+
+/** Gives legacy individual sessions a distinct identity until they are saved as a shared session. */
+function trainingSessionKey(agentId, recordId, session) {
+  return session.groupId
+    ? JSON.stringify(['shared', session.groupId])
+    : JSON.stringify(['individual', agentId, recordId, session.id]);
+}
+
+/** Indexes all attendee records by session so edits can follow the original across dates. */
+function trainingTimeSessions(agents) {
+  const sessions = new Map();
+  for (const agent of agents) {
+    for (const record of agent.extTraining || []) {
+      for (const session of record.timeSessions || []) {
+        const key = trainingSessionKey(agent.id, record.id, session);
+        if (!sessions.has(key)) {
+          sessions.set(key, {
+            key, groupId: session.groupId, date: session.date, start: session.start, end: session.end,
+            duration: session.duration,
+            topic: record.subjectLabel, entries: [],
+          });
+        }
+        sessions.get(key).entries.push({
+          agentId: agent.id, agentName: agent.name, date: session.date, timerLogId: session.timerLogId,
+        });
+      }
+    }
+  }
+  return sessions;
+}
+
+/** Updates existing session copies and adds one copy to each newly selected attendee's record. */
+function changeTrainingSessionAttendees(agents, existing, destinations, visibleIds, sessionTime) {
+  const previousIds = new Set(existing?.entries.map(({ agentId }) => agentId));
+  return agents.flatMap((agent) => {
+    if (!previousIds.has(agent.id) && !destinations.has(agent.id)) return [];
+    const extTraining = (agent.extTraining || []).map((record) => {
+      const sessions = record.timeSessions || [];
+      if (!previousIds.has(agent.id) && destinations.get(agent.id) === record.id) {
+        return { ...record, timeSessions: [...sessions, { id: nid(), ...sessionTime }] };
+      }
+      if (!existing || !sessions.some((session) => trainingSessionKey(agent.id, record.id, session) === existing.key)) {
+        return record;
+      }
+      // A filtered roster can edit the session without dropping attendees outside that filter.
+      const retained = sessionTime && (destinations.has(agent.id) || !visibleIds.has(agent.id));
+      return { ...record, timeSessions: sessions.flatMap((session) => {
+        if (trainingSessionKey(agent.id, record.id, session) !== existing.key) return [session];
+        return retained ? [{ ...session, ...sessionTime }] : [];
+      }) };
+    });
+    return [{ ...agent, extTraining }];
+  });
+}
+
+/** Opens from Department Training or a person's time log and manages both individual and shared sessions. */
+function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onLinkTimer, onClose }) {
+  const { timerEntry } = target;
+  const sessions = trainingTimeSessions(allAgents);
+  const initial = sessions.get(target.sessionKey);
+  const [topic, setTopic] = useState(initial?.topic || target.topic || '');
+  const [selectedIds, setSelectedIds] = useState(() =>
+    new Set(initial ? initial.entries.map(({ agentId }) => agentId) : target.agentId != null ? [target.agentId] : []));
+  const [date, setDate] = useState(target.date || initial?.date || localISO());
+  const [start, setStart] = useState(timerEntry?.startTime || initial?.start || '');
+  const [end, setEnd] = useState(timerEntry?.endTime || initial?.end || '');
+  const [editingKey, setEditingKey] = useState(initial?.key || null);
+  const editing = sessions.get(editingKey);
+  const editingIds = new Set(editing?.entries.map(({ agentId }) => agentId));
+  const activeAgents = agents.filter((agent) => agent.status !== 'inactive' && agent.status !== 'prehire');
+  const activeAgentIds = new Set(activeAgents.map(({ id }) => id));
+  const history = timerEntry ? [] : [...sessions.values()].filter((session) =>
+    session.entries.some((entry) => entry.date === date && activeAgentIds.has(entry.agentId))
+  ).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  const topics = [...new Set(activeAgents.flatMap((agent) => (agent.extTraining || [])
+    .filter((record) => !record.signedOff && record.subjectLabel).map((record) => record.subjectLabel)))].sort();
+  const eligibleAgents = topic ? activeAgents.flatMap((agent) => {
+    const openRecords = (agent.extTraining || []).filter((record) => !record.signedOff && record.subjectLabel === topic);
+    const record = (agent.id === target.agentId && openRecords.find(({ id }) => id === target.recordId)) || openRecords[0];
+    return record || editingIds.has(agent.id) ? [{ agent, recordId: record?.id }] : [];
+  }) : [];
+  const destinations = new Map(eligibleAgents.filter(({ agent }) => selectedIds.has(agent.id))
+    .map(({ agent, recordId }) => [agent.id, recordId]));
+  const hiddenAttendees = [...editingIds].filter((id) => !activeAgentIds.has(id)).length;
+  const attendeeCount = destinations.size + hiddenAttendees;
+  const originalDuration = editing && editing.start === start && editing.end === end ? editing.duration : undefined;
+  const duration = trainingSessionMinutes({ start, end, duration: timerEntry?.duration ?? originalDuration });
+  const valid = Boolean(topic && attendeeCount && isPlannerDate(date) && duration > 0);
+  const fmtDur = (value) => {
+    const hours = Math.floor(value / 60), mins = value % 60;
+    return [hours > 0 && hours + 'h', mins > 0 && mins + 'm'].filter(Boolean).join(' ');
+  };
+  const toggleAgent = (id) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const beginEdit = (session) => {
+    setEditingKey(session.key);
+    setTopic(session.topic || '');
+    setDate(session.date || date);
+    setStart(session.start || '');
+    setEnd(session.end || '');
+    setSelectedIds(new Set(session.entries.map(({ agentId }) => agentId)));
+  };
+  const clearEditor = () => {
+    if (initial) {
+      onClose();
+      return;
+    }
+    setEditingKey(null);
+    setTopic('');
+    setStart('');
+    setEnd('');
+    setSelectedIds(new Set());
+  };
+  const removeSessionLogs = (session, keepId) => {
+    const links = new Map(session.entries.map(({ timerLogId, date }) => [timerLogId, date]));
+    for (const [id, savedDate] of links) {
+      if (isTaskId(id) && id !== keepId) onRemoveTimerLog?.(id, savedDate);
+    }
+  };
+  const handleDelete = (session) => {
+    changeTrainingSessionAttendees(allAgents, session, new Map(), activeAgentIds, null)
+      .forEach((agent) => onUpdateAgent(agent));
+    removeSessionLogs(session);
+  };
+  const handleSubmit = () => {
+    if (!valid || (editingKey && !editing)) return;
+    const timerLogId = timerEntry?.id || editing?.entries.find(({ timerLogId }) => isTaskId(timerLogId))?.timerLogId || nid();
+    const groupId = editing?.groupId || nid();
+    const changes = changeTrainingSessionAttendees(allAgents, editing, destinations, activeAgentIds, {
+      date, start, end, duration, timerLogId, groupId,
+    });
+    if (!changes.length) return;
+    if (timerEntry && !onLinkTimer?.(date, timerLogId)) return;
+    changes.forEach((agent) => onUpdateAgent(agent));
+    if (editing) removeSessionLogs(editing, timerLogId);
+    if (!timerEntry) onUpsertTimerLog?.(timerLogId, start, end, duration, date);
+    if (editing) clearEditor();
+    else onClose();
+  };
+  return React.createElement(
+    'div',
+    {
+      style: {
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        background: 'rgba(0,0,0,0.7)',
+        zIndex: 1000,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      },
+    },
+    React.createElement(
+      'div',
+      {
+        role: 'dialog',
+        'aria-modal': true,
+        'aria-labelledby': 'dps-training-session-title',
+        onKeyDown: (event) => { if (event.key === 'Escape') onClose(); },
+        style: {
+          background: C.su,
+          border: '1px solid ' + C.bo,
+          borderRadius: 10,
+          padding: 22,
+          width: 'min(520px,95vw)',
+          maxHeight: '90vh',
+          overflowY: 'auto',
+        },
+      },
+      React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 16,
+          },
+        },
+        React.createElement(
+          'div',
+          { id: 'dps-training-session-title', style: { fontFamily: MO, fontSize: 13, color: C.te, fontWeight: 'bold' } },
+          timerEntry ? 'Attach Training Time' : editingKey ? 'Edit Training Session' : 'Log Training Session'
+        ),
+        React.createElement(
+          'button',
+          {
+            onClick: onClose,
+            'aria-label': 'Close training session form',
+            style: {
+              fontFamily: MO,
+              fontSize: 12,
+              padding: '3px 9px',
+              border: '1px solid ' + C.bo,
+              borderRadius: 5,
+              background: 'transparent',
+              color: C.mu,
+              cursor: 'pointer',
+            },
+          },
+          '✕'
+        )
+      ),
+      React.createElement(
+        'div',
+        { style: { marginBottom: 12 } },
+        React.createElement(
+          'div',
+          { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginBottom: 4 } },
+          'Training Topic'
+        ),
+        timerEntry && React.createElement(
+          'p',
+          { style: { color: C.mu, fontSize: 11, margin: '0 0 8px' } },
+          fmtDur(duration) + ' is already on your Timer Log. Choose the topic and attendees to attach it.'
+        ),
+        React.createElement(
+          'select',
+          {
+            value: topic,
+            disabled: Boolean(editingKey),
+            'aria-label': 'Training topic',
+            onChange: function (e) {
+              setTopic(e.target.value);
+              setSelectedIds(new Set());
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 11,
+              background: C.bg,
+              color: C.tx,
+              border: '1px solid ' + C.bo,
+              borderRadius: 5,
+              padding: '5px 8px',
+              width: '100%',
+            },
+          },
+          React.createElement('option', { value: '' }, '— Select a topic —'),
+          topic && !topics.includes(topic) && React.createElement('option', { value: topic }, topic),
+          topics.map(function (t) {
+            return React.createElement('option', { key: t, value: t }, t);
+          })
+        )
+      ),
+      !topic && !topics.length && React.createElement(
+        'p',
+        { style: { color: C.mu, fontSize: 11 } },
+        'Create a department training record to log time for that topic.'
+      ),
+      topic &&
+        React.createElement(
+          'div',
+          { style: { marginBottom: 12 } },
+          React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginBottom: 6 } },
+            'Attendees'
+          ),
+          eligibleAgents.length === 0
+            ? React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 11, color: C.rd } },
+                'No agents have "' + topic + '" open.'
+              )
+            : React.createElement(
+                'div',
+                { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+                eligibleAgents.map(function ({ agent }) {
+                  var on = selectedIds.has(agent.id);
+                  return React.createElement(
+                    'button',
+                    {
+                      key: agent.id,
+                      type: 'button',
+                      'aria-pressed': on,
+                      onClick: function () {
+                        toggleAgent(agent.id);
+                      },
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        padding: '4px 10px',
+                        borderRadius: 5,
+                        border: '1px solid ' + (on ? C.te : C.bo),
+                        background: on ? C.te + '22' : 'transparent',
+                        color: on ? C.te : C.mu,
+                        cursor: 'pointer',
+                      },
+                    },
+                    agent.name
+                  );
+                })
+              )
+        ),
+      React.createElement(
+        'div',
+        { style: { display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' } },
+        React.createElement(
+          'div',
+          { style: { flex: '1 1 120px' } },
+          React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginBottom: 4 } },
+            'Date'
+          ),
+          React.createElement('input', {
+            type: 'date',
+            'aria-label': 'Training session date',
+            value: date,
+            readOnly: Boolean(timerEntry),
+            onChange: function (e) {
+              setDate(e.target.value);
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 11,
+              background: C.bg,
+              color: C.tx,
+              border: '1px solid ' + C.bo,
+              borderRadius: 5,
+              padding: '5px 8px',
+              width: '100%',
+              boxSizing: 'border-box',
+              colorScheme: 'dark',
+            },
+          })
+        ),
+        React.createElement(
+          'div',
+          { style: { flex: '1 1 90px' } },
+          React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginBottom: 4 } },
+            'Start'
+          ),
+          React.createElement('input', {
+            type: 'time',
+            'aria-label': 'Training session start',
+            value: start,
+            readOnly: Boolean(timerEntry),
+            onChange: function (e) {
+              setStart(e.target.value);
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 11,
+              background: C.bg,
+              color: C.tx,
+              border: '1px solid ' + C.bo,
+              borderRadius: 5,
+              padding: '5px 8px',
+              width: '100%',
+              boxSizing: 'border-box',
+              colorScheme: 'dark',
+            },
+          })
+        ),
+        React.createElement(
+          'div',
+          { style: { flex: '1 1 90px' } },
+          React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginBottom: 4 } },
+            'End'
+          ),
+          React.createElement('input', {
+            type: 'time',
+            'aria-label': 'Training session end',
+            value: end,
+            readOnly: Boolean(timerEntry),
+            onChange: function (e) {
+              setEnd(e.target.value);
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 11,
+              background: C.bg,
+              color: C.tx,
+              border: '1px solid ' + C.bo,
+              borderRadius: 5,
+              padding: '5px 8px',
+              width: '100%',
+              boxSizing: 'border-box',
+              colorScheme: 'dark',
+            },
+          })
+        )
+      ),
+      valid &&
+        React.createElement(
+          'div',
+          { style: { fontFamily: MO, fontSize: 11, color: C.te, marginBottom: 12 } },
+          fmtDur(duration) + ' on your Timer Log · ' + fmtDur(duration) + ' per attendee (' + attendeeCount + ')'
+        ),
+      React.createElement(
+        'div',
+        { style: { display: 'flex', gap: 8, marginBottom: history.length > 0 ? 18 : 0 } },
+        React.createElement(
+          'button',
+          {
+            onClick: handleSubmit,
+            disabled: !valid,
+            style: {
+              fontFamily: MO,
+              fontSize: 12,
+              padding: '7px 20px',
+              border: '1px solid ' + C.te,
+              borderRadius: 6,
+              background: C.te + '22',
+              color: C.te,
+              cursor: valid ? 'pointer' : 'not-allowed',
+              opacity: valid ? 1 : 0.4,
+            },
+          },
+          timerEntry ? 'Attach to session' : 'Save session'
+        ),
+        editingKey
+          ? React.createElement(
+              'button',
+              {
+                onClick: clearEditor,
+                style: {
+                  fontFamily: MO,
+                  fontSize: 12,
+                  padding: '7px 14px',
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 6,
+                  background: 'transparent',
+                  color: C.mu,
+                  cursor: 'pointer',
+                },
+              },
+              'Cancel Edit'
+            )
+          : React.createElement(
+              'button',
+              {
+                onClick: onClose,
+                style: {
+                  fontFamily: MO,
+                  fontSize: 12,
+                  padding: '7px 14px',
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 6,
+                  background: 'transparent',
+                  color: C.mu,
+                  cursor: 'pointer',
+                },
+              },
+              timerEntry ? 'Keep timer entry only' : 'Cancel'
+            )
+      ),
+      history.length > 0 &&
+        React.createElement(
+          'div',
+          { style: { borderTop: '1px solid ' + C.bo, paddingTop: 14 } },
+          React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 8, letterSpacing: 1 } },
+            'SESSIONS — ' + date
+          ),
+          history.map(function (session) {
+            var isEditing = editingKey === session.key;
+            return React.createElement(
+              'div',
+              {
+                key: session.key,
+                style: {
+                  background: isEditing ? C.te + '11' : C.ca,
+                  border: '1px solid ' + (isEditing ? C.te : C.bo),
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                  marginBottom: 6,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                },
+              },
+              React.createElement(
+                'div',
+                { style: { flex: 1, minWidth: 0 } },
+                React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      color: C.te,
+                      fontWeight: 'bold',
+                      marginBottom: 2,
+                    },
+                  },
+                  session.topic
+                ),
+                React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 10, color: C.tx } },
+                  session.start && session.end
+                    ? fmtTime(session.start) + ' → ' + fmtTime(session.end) + ' (' +
+                      fmtDur(trainingSessionMinutes(session)) + ')'
+                    : 'Time incomplete'
+                ),
+                React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
+                  session.entries.filter(({ agentId }) => activeAgentIds.has(agentId))
+                    .map(({ agentName }) => agentName).join(', '),
+                  session.entries.some(({ agentId }) => !activeAgentIds.has(agentId)) &&
+                    ' · ' + new Set(session.entries.filter(({ agentId }) => !activeAgentIds.has(agentId)).map(({ agentId }) => agentId)).size +
+                    ' other attendees'
+                )
+              ),
+              React.createElement(
+                'button',
+                {
+                  onClick: function () {
+                    beginEdit(session);
+                  },
+                  disabled: !!editingKey && !isEditing,
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 10,
+                    padding: '3px 8px',
+                    border: '1px solid ' + C.yl + '66',
+                    borderRadius: 4,
+                    background: C.yl + '11',
+                    color: C.yl,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    opacity: !!editingKey && !isEditing ? 0.4 : 1,
+                  },
+                },
+                '✎ Edit'
+              ),
+              React.createElement(
+                'button',
+                {
+                  onClick: function () {
+                    handleDelete(session);
+                  },
+                  disabled: !!editingKey,
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 10,
+                    padding: '3px 8px',
+                    border: '1px solid ' + C.rd + '66',
+                    borderRadius: 4,
+                    background: C.rd + '11',
+                    color: C.rd,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    opacity: editingKey ? 0.4 : 1,
+                  },
+                },
+                '✕ Delete'
+              )
+            );
+          })
+        )
+    )
+  );
+}
+
+// ── DeptTrainingTab ───────────────────────────────────────────────────────────

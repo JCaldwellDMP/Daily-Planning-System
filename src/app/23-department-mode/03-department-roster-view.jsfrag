@@ -1,0 +1,848 @@
+    deptTab === 'roster' &&
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { role: 'region', 'aria-label': departmentName + ' roster' },
+        showAddAgent &&
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                background: C.su,
+                border: '1px solid ' + C.gr,
+                borderRadius: 8,
+                padding: 14,
+                marginBottom: 14,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 10, color: C.gr, letterSpacing: 2, marginBottom: 10 } },
+              'ADD NEW AGENT'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+              /*#__PURE__*/ React.createElement('input', {
+                autoFocus: true,
+                value: newName,
+                onChange: (e) => setNewName(e.target.value),
+                onKeyDown: (e) => e.key === 'Enter' && saveNewAgent(),
+                placeholder: 'Full name\u2026',
+                style: { ...inpS, flex: '2 1 160px' },
+              }),
+              supervisorRoleNames.length > 0
+                ? /*#__PURE__*/ React.createElement(
+                    'select',
+                    {
+                      value: newSup,
+                      onChange: (e) => setNewSup(e.target.value),
+                      style: { ...inpS, flex: '2 1 160px' },
+                    },
+                    /*#__PURE__*/ React.createElement('option', { value: '' }, '-- No Supervisor --'),
+                    supervisorRoleNames.map(function (s) {
+                      return /*#__PURE__*/ React.createElement('option', { key: s, value: s }, s);
+                    })
+                  )
+                : /*#__PURE__*/ React.createElement('input', {
+                    value: newSup,
+                    onChange: (e) => setNewSup(e.target.value),
+                    placeholder: 'Supervisor\u2026',
+                    style: { ...inpS, flex: '2 1 160px' },
+                  })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 3, flex: '1 1 120px' } },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                  'HIRE DATE'
+                ),
+                /*#__PURE__*/ React.createElement('input', {
+                  type: 'date',
+                  value: newHireDate,
+                  onChange: (e) => setNewHireDate(e.target.value),
+                  style: { ...inpS, colorScheme: 'dark' },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 3, flex: '1 1 120px' } },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                  'SHIFT START'
+                ),
+                /*#__PURE__*/ React.createElement('input', {
+                  type: 'time',
+                  value: newShiftStart,
+                  onChange: (e) => setNewShiftStart(e.target.value),
+                  style: { ...inpS, colorScheme: 'dark' },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 3, flex: '1 1 120px' } },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                  'SHIFT END'
+                ),
+                /*#__PURE__*/ React.createElement('input', {
+                  type: 'time',
+                  value: newShiftEnd,
+                  onChange: (e) => setNewShiftEnd(e.target.value),
+                  style: { ...inpS, colorScheme: 'dark' },
+                })
+              ),
+              /*#__PURE__*/ React.createElement('input', {
+                value: newDisc,
+                onChange: (e) => setNewDisc(e.target.value),
+                placeholder: 'DISC profile\u2026',
+                style: { ...inpS, flex: '1 1 100px' },
+              })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { marginBottom: 10 } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1, marginBottom: 6 } },
+                'HIRE TYPE'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                [
+                  ['dmp', '🏢 DMP Hire', C.bl],
+                  ['penmac', '📋 Penmac', C.or],
+                ].map(function (arr) {
+                  var type = arr[0],
+                    label = arr[1],
+                    col = arr[2];
+                  return /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      key: type,
+                      onClick: () => setNewHireType(type),
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        padding: '5px 14px',
+                        borderRadius: 5,
+                        cursor: 'pointer',
+                        border: '1px solid ' + (newHireType === type ? col : C.bo),
+                        background: newHireType === type ? col + '22' : C.ca,
+                        color: newHireType === type ? col : C.mu,
+                        fontWeight: newHireType === type ? 'bold' : 'normal',
+                      },
+                    },
+                    label
+                  );
+                })
+              ),
+              newHireType === 'penmac' &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 10, color: C.or, marginTop: 5 } },
+                  '\u26A0 Penmac hire \u2014 Evaluation Period begins on start date.'
+                )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 10, color: C.yl, marginBottom: 10 } },
+              '\uD83D\uDD50 New agents are added as Pre-Hire. Status auto-moves to Trainee on the hire date, or you can graduate them manually any time from their detail panel.'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8 } },
+              /*#__PURE__*/ React.createElement(
+                OBtn,
+                { onClick: saveNewAgent, disabled: !newName.trim() },
+                '+ Add Agent'
+              ),
+              /*#__PURE__*/ React.createElement(
+                Btn,
+                {
+                  onClick: () => {
+                    setShowAddAgent(false);
+                    setNewName('');
+                    setNewSup('');
+                    setNewShiftStart('');
+                    setNewShiftEnd('');
+                    setNewDisc('');
+                    setNewHireType('dmp');
+                    setNewHireDate(localISO());
+                  },
+                },
+                'Cancel'
+              )
+            )
+          ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' } },
+          React.createElement('input', { value: searchRoster, placeholder: 'Search roster', 'aria-label': 'Search roster',
+            onChange: (event) => setSearchRoster(event.target.value), style: inpS }),
+          /*#__PURE__*/ React.createElement(
+            'select',
+            { 'aria-label': 'Filter by supervisor', value: supervisors.includes(filterSup) ? filterSup : '',
+              onChange: (e) => setFilterSup(e.target.value), style: { ...inpS } },
+            /*#__PURE__*/ React.createElement('option', { value: '' }, 'All Supervisors'),
+            supervisors.map((s) => /*#__PURE__*/ React.createElement('option', { key: s, value: s }, s))
+          ),
+          !customDepartment && /*#__PURE__*/ React.createElement(
+            'select',
+            { value: filterQueue, onChange: (e) => setFilterQueue(e.target.value), style: { ...inpS } },
+            /*#__PURE__*/ React.createElement('option', { value: '' }, 'All Queues'),
+            QUEUES.map((q) =>
+              /*#__PURE__*/ React.createElement('option', { key: q.id, value: q.id }, q.label)
+            )
+          ),
+          (searchRoster || filterSup || filterQueue) &&
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => {
+                  setFilterSup('');
+                  setFilterQueue('');
+                  setSearchRoster('');
+                },
+                style: {
+                  fontFamily: MO,
+                  fontSize: 10,
+                  padding: '4px 8px',
+                  borderRadius: 5,
+                  border: '1px solid ' + C.bo,
+                  background: C.ca,
+                  color: C.mu,
+                  cursor: 'pointer',
+                },
+              },
+              '\u2715 Clear'
+            ),
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+            filtered.length,
+            ' of ',
+            activeAgents.length
+          ),
+          !customDepartment && /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: function () {
+                setShowSME(function (v) {
+                  return !v;
+                });
+                setShowLeads(false);
+                setSelectedId(null);
+              },
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                padding: '3px 10px',
+                borderRadius: 20,
+                border: '1px solid ' + (showSME ? C.te : C.bo),
+                background: showSME ? C.te + '22' : 'transparent',
+                color: showSME ? C.te : C.mu,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              },
+            },
+            '\u2B50 SME'
+          ),
+          !customDepartment && /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: function () {
+                setShowLeads(function (v) {
+                  return !v;
+                });
+                setShowSME(false);
+                setSelectedId(null);
+              },
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                padding: '3px 10px',
+                borderRadius: 20,
+                border: '1px solid ' + (showLeads ? C.or : C.bo),
+                background: showLeads ? C.or + '22' : 'transparent',
+                color: showLeads ? C.or : C.mu,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              },
+            },
+            '\uD83C\uDFF7\uFE0F LEADS (',
+            leadsAgents.length,
+            ')'
+          ),
+          /*#__PURE__*/ React.createElement(
+            OBtn,
+            {
+              onClick: () => {
+                if (customDepartment) {
+                  onAddRosterPerson();
+                  return;
+                }
+                setShowAddAgent((v) => !v);
+                setSelectedId(null);
+              },
+              style: { marginLeft: 'auto', fontSize: 10, padding: '3px 10px' },
+            },
+            customDepartment ? '+ Add Person' : showAddAgent ? '✕ Cancel' : '+ Add Agent'
+          )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { display: 'flex', gap: 0, alignItems: 'flex-start', minHeight: 400 } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                width: 220,
+                flexShrink: 0,
+                background: C.su,
+                border: '1px solid ' + C.bo,
+                borderRadius: 8,
+                overflowY: 'auto',
+                maxHeight: 'calc(100vh - 220px)',
+                marginRight: 12,
+              },
+            },
+            filtered.length === 0
+              ? /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      color: C.mu,
+                      padding: '20px 12px',
+                      textAlign: 'center',
+                    },
+                  },
+                  'No agents match filters.'
+                )
+              : [...filtered]
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((a) => {
+                    const teamColor = teamHex(a.team || 'none') || C.mu;
+                    const supervisor = rosterSupervisor(a);
+                    const isSel = selectedId === a.id;
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        key: a.id,
+                        onClick: () => setSelectedId(isSel ? null : a.id),
+                        style: {
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          padding: '9px 12px',
+                          cursor: 'pointer',
+                          borderBottom: '1px solid ' + C.bo,
+                          background: isSel ? C.bl + '22' : 'transparent',
+                          borderLeft: `3px solid ${isSel ? C.bl : 'transparent'}`,
+                          transition: 'all .1s',
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        null,
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 12,
+                              fontWeight: isSel ? 'bold' : 'normal',
+                              color: isSel ? C.tx : '#c8ccd8',
+                            },
+                          },
+                          a.name
+                        ),
+                        isShared(a) && React.createElement('span', { style: { fontSize: 9, color: C.te } }, 'Shared'),
+                        a.status === 'trainee' &&
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 8, color: C.pu }, title: 'Trainee' },
+                            '\uD83C\uDF93 Trainee'
+                          ),
+                        a.status === 'prehire' &&
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 8, color: C.yl }, title: 'Pre-Hire' },
+                            '\uD83D\uDD50 Pre-Hire'
+                          ),
+                        !customDepartment && ADDITIONAL_ROLES.filter((r) => (a.additionalRoles || {})[r.id]).map((r) =>
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              key: r.id,
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 7,
+                                color: C.or,
+                                display: 'inline-block',
+                                marginRight: 3,
+                                marginTop: 1,
+                              },
+                            },
+                            '\u25C6 ',
+                            r.label
+                          )
+                        )
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        { style: { fontFamily: MO, fontSize: 9, color: teamColor, flexShrink: 0 } },
+                        supervisor ? supervisor.split(' ').slice(-1)[0] : '—'
+                      )
+                    );
+                  })
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { flex: 1, minWidth: 0 } },
+            showLeads
+              ? /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      background: C.su,
+                      border: '1px solid ' + C.bo,
+                      borderRadius: 8,
+                      padding: '20px 24px',
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        color: C.or,
+                        letterSpacing: 2,
+                        marginBottom: 6,
+                      },
+                    },
+                    '\uD83C\uDFF7 DEPARTMENT LEADS'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 13, color: C.mu, marginBottom: 18 } },
+                    (function () {
+                      var n = leadsAgents.length;
+                      return n + ' agent' + (n !== 1 ? 's' : '') + ' with lead designation';
+                    })()
+                  ),
+                  leadsAgents.length === 0
+                    ? /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 12,
+                            color: C.mu,
+                            padding: '40px 0',
+                            textAlign: 'center',
+                          },
+                        },
+                        'No department leads assigned yet.'
+                      )
+                    : /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))',
+                            gap: 14,
+                          },
+                        },
+                        leadsAgents
+                          .slice()
+                          .sort(function (a, b) {
+                            return a.name.localeCompare(b.name);
+                          })
+                          .map(function (a) {
+                            var supColor = teamHex(a.team || 'none') || C.mu;
+                            var supLast = a.supervisor ? a.supervisor.split(' ').slice(-1)[0] : '—';
+                            var roles = ADDITIONAL_ROLES.filter(function (r) {
+                              return a.additionalRoles && a.additionalRoles[r.id];
+                            });
+                            return /*#__PURE__*/ React.createElement(
+                              'div',
+                              {
+                                key: a.id,
+                                onClick: function () {
+                                  setShowLeads(false);
+                                  setSelectedId(a.id);
+                                },
+                                style: {
+                                  background: C.ca,
+                                  border: '1px solid ' + C.or + '44',
+                                  borderRadius: 10,
+                                  padding: '16px 18px',
+                                  cursor: 'pointer',
+                                  transition: 'border-color .15s',
+                                },
+                                onMouseEnter: function (e) {
+                                  e.currentTarget.style.borderColor = C.or;
+                                },
+                                onMouseLeave: function (e) {
+                                  e.currentTarget.style.borderColor = C.or + '44';
+                                },
+                              },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 15,
+                                    fontWeight: 'bold',
+                                    color: C.tx,
+                                    marginBottom: 4,
+                                  },
+                                },
+                                a.name
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: supColor,
+                                    marginBottom: 12,
+                                  },
+                                },
+                                supLast
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+                                roles.map(function (r) {
+                                  return /*#__PURE__*/ React.createElement(
+                                    'div',
+                                    { key: r.id, style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                                    /*#__PURE__*/ React.createElement(
+                                      'span',
+                                      { style: { fontFamily: MO, fontSize: 10, color: C.or } },
+                                      '\u25C6'
+                                    ),
+                                    /*#__PURE__*/ React.createElement(
+                                      'span',
+                                      { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                      r.label
+                                    )
+                                  );
+                                })
+                              )
+                            );
+                          })
+                      )
+                )
+              : showSME
+                ? /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        background: C.su,
+                        border: '1px solid ' + C.bo,
+                        borderRadius: 8,
+                        padding: '16px 20px',
+                      },
+                    },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: C.te,
+                          letterSpacing: 2,
+                          marginBottom: 4,
+                        },
+                      },
+                      '\u2B50 SUBJECT MATTER EXPERTS'
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { fontFamily: MO, fontSize: 12, color: C.mu, marginBottom: 14 } },
+                      (function () {
+                        var n = activeAgents.filter(function (a) {
+                          return (a.smeQueues || []).length > 0;
+                        }).length;
+                        return n + ' agent' + (n !== 1 ? 's' : '') + ' with SME designation';
+                      })()
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { display: 'flex', flexWrap: 'wrap', gap: 10 } },
+                      (function () {
+                        var smeAgents = activeAgents
+                          .filter(function (a) {
+                            return (a.smeQueues || []).length > 0;
+                          })
+                          .sort(function (a, b) {
+                            return a.name.localeCompare(b.name);
+                          });
+                        if (smeAgents.length === 0)
+                          return /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 11,
+                                color: C.mu,
+                                padding: '40px 0',
+                                width: '100%',
+                                textAlign: 'center',
+                              },
+                            },
+                            'No SME designations set yet. Open an agent profile, click Edit Profile, and toggle SME on any queue.'
+                          );
+                        return smeAgents.map(function (a) {
+                          var supColor = teamHex(a.team || 'none') || C.mu;
+                          var supLast = a.supervisor ? a.supervisor.split(' ').slice(-1)[0] : '—';
+                          return /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              key: a.id,
+                              onClick: function () {
+                                setShowSME(false);
+                                setSelectedId(a.id);
+                              },
+                              style: {
+                                background: C.ca,
+                                border: '1px solid ' + C.te + '44',
+                                borderRadius: 8,
+                                padding: '12px 14px',
+                                minWidth: 180,
+                                maxWidth: 220,
+                                flex: '1 1 180px',
+                                cursor: 'pointer',
+                                transition: 'border-color .15s',
+                              },
+                              onMouseEnter: function (e) {
+                                e.currentTarget.style.borderColor = C.te;
+                              },
+                              onMouseLeave: function (e) {
+                                e.currentTarget.style.borderColor = C.te + '44';
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              {
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 12,
+                                  fontWeight: 'bold',
+                                  color: C.tx,
+                                  marginBottom: 2,
+                                },
+                              },
+                              a.name
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { fontFamily: MO, fontSize: 9, color: supColor, marginBottom: 8 } },
+                              supLast
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                              (a.smeQueues || []).map(function (qid) {
+                                var qObj = QUEUES.find(function (q) {
+                                  return q.id === qid;
+                                });
+                                var qLabel = qObj ? qObj.label.split('/')[0].trim() : qid;
+                                return /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  { key: qid, style: { display: 'flex', alignItems: 'center', gap: 5 } },
+                                  /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                                    'Q'
+                                  ),
+                                  /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    { style: { fontFamily: MO, fontSize: 9, color: C.tx } },
+                                    qLabel
+                                  ),
+                                  /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    {
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 8,
+                                        padding: '1px 5px',
+                                        borderRadius: 3,
+                                        background: C.te + '22',
+                                        border: '1px solid ' + C.te + '55',
+                                        color: C.te,
+                                        marginLeft: 2,
+                                      },
+                                    },
+                                    'SME'
+                                  )
+                                );
+                              })
+                            )
+                          );
+                        });
+                      })()
+                    )
+                  )
+                : /*#__PURE__*/ React.createElement(
+                    'div',
+                    null,
+                    !selectedAgent &&
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            background: C.su,
+                            border: '1px dashed ' + C.bo,
+                            borderRadius: 8,
+                            padding: '60px 20px',
+                            textAlign: 'center',
+                            fontFamily: MO,
+                            fontSize: 12,
+                            color: C.mu,
+                          },
+                        },
+                        'Select an agent from the list to view their profile.'
+                      ),
+                    selectedAgent &&
+                      (selectedAgent.status === 'active' ||
+                        selectedAgent.status === 'trainee' ||
+                        selectedAgent.status === 'prehire') &&
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        null,
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            style: {
+                              display: 'flex',
+                              justifyContent: 'flex-end',
+                              alignItems: 'center',
+                              gap: 8,
+                              marginBottom: 8,
+                            },
+                          },
+                          !customDepartment && selectedAgent.scheduledInactiveDate &&
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontFamily: MO, fontSize: 9, color: C.yl } },
+                                'Inactive on ' + selectedAgent.scheduledInactiveDate,
+                                selectedAgent.transferSupervisorTo
+                                  ? ' -> ' +
+                                      selectedAgent.transferSupervisorTo +
+                                      ' (' +
+                                      selectedAgent.transferTeamDate +
+                                      ')'
+                                  : ''
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'button',
+                                {
+                                  onClick: function () {
+                                    var a = agents.find(function (x) {
+                                      return String(x.id) === String(selectedAgent.id);
+                                    });
+                                    if (a)
+                                      onUpdateAgent({
+                                        ...a,
+                                        scheduledInactiveDate: null,
+                                        transferSupervisorTo: null,
+                                        transferTeamDate: null,
+                                      });
+                                  },
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    background: C.rd + '22',
+                                    border: '1px solid ' + C.rd + '44',
+                                    borderRadius: 3,
+                                    color: C.rd,
+                                    cursor: 'pointer',
+                                    padding: '1px 6px',
+                                  },
+                                },
+                                'Cancel'
+                              )
+                            ),
+                          !customDepartment && /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => {
+                                setInactiveModalTarget({ id: selectedAgent.id, name: selectedAgent.name });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '4px 10px',
+                                borderRadius: 5,
+                                border: '1px solid ' + C.rd,
+                                background: C.rd + '18',
+                                color: C.rd,
+                                cursor: 'pointer',
+                              },
+                            },
+                            'Set Inactive'
+                          ),
+                          !customDepartment && /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => {
+                                setPromoteModalTarget({ id: selectedAgent.id, name: selectedAgent.name });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '4px 10px',
+                                borderRadius: 5,
+                                border: '1px solid ' + C.te,
+                                background: C.te + '18',
+                                color: C.te,
+                                cursor: 'pointer',
+                              },
+                            },
+                            'Promote'
+                          ),
+                          React.createElement('button', { type: 'button', style: snapshotButtonStyle,
+                            onClick: () => onEditAssignments(selectedAgent.id) }, 'Edit Assignments')
+                        ),
+                        /*#__PURE__*/ React.createElement(AgentDetail, {
+                          key: selectedAgent.id,
+                          hire: selectedAgent,
+                          departmentProfile,
+                          onUpdate: (a, assignment) => onUpdateAgent(sanitizeAgent(a),
+                            assignment ? { departmentId: customDepartment.id, changes: assignment } : undefined),
+                          peerHires: agents.filter((a) => a.id !== selectedAgent.id),
+                          supervisorList: agents
+                            .filter((a) => a.specializedRole === 'supervisor' && a.status !== 'inactive')
+                            .map((a) => a.name)
+                            .sort(),
+                          supervisorAgents: customDepartment ? agents : agents.filter(
+                            (a) => a.specializedRole === 'supervisor' && a.status !== 'inactive'
+                          ),
+                        })
+                      )
+                  )
+          )
+        )
+      ),

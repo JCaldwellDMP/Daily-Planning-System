@@ -1,0 +1,746 @@
+          showBuddyImport &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.pu,
+                  borderRadius: 8,
+                  padding: 14,
+                  marginBottom: 14,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 10, color: C.pu, letterSpacing: 2, marginBottom: 8 } },
+                'IMPORT BUDDY CALL'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginBottom: 8 } },
+                'Paste the full buddy call form email submission below. All available fields will be auto-filled.'
+              ),
+              /*#__PURE__*/ React.createElement('textarea', {
+                value: buddyImportText,
+                onChange: (e) => {
+                  setBuddyImportText(e.target.value);
+                  setBuddyImportError('');
+                },
+                rows: 8,
+                placeholder: 'Paste email text here\u2026',
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  color: C.tx,
+                  background: C.su,
+                  border: `1px solid ${buddyImportError ? C.rd : C.bo}`,
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                  width: '100%',
+                  resize: 'vertical',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                  lineHeight: 1.5,
+                  marginBottom: 6,
+                },
+              }),
+              buddyImportError &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 11, color: C.rd, marginBottom: 6 } },
+                  buddyImportError
+                ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  OBtn,
+                  { onClick: importBuddyCall, style: { background: C.pu } },
+                  '\uD83D\uDCE5 Parse & Import'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  Btn,
+                  {
+                    onClick: () => {
+                      setShowBuddyImport(false);
+                      setBuddyImportText('');
+                      setBuddyImportError('');
+                    },
+                  },
+                  'Cancel'
+                )
+              )
+            ),
+          newBuddyOpen &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.bl,
+                  borderRadius: 8,
+                  padding: 14,
+                  marginBottom: 14,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: { fontFamily: MO, fontSize: 10, color: C.bl, letterSpacing: 2, marginBottom: 10 },
+                },
+                'LOG BUDDY CALL'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { flex: 1, minWidth: 140 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                    'DATE'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'date',
+                    value: buddyDraft.date || '',
+                    onChange: function (e) {
+                      setBuddyDraft(function (p) {
+                        return Object.assign({}, p, { date: e.target.value });
+                      });
+                    },
+                    style: Object.assign({}, inpS, { colorScheme: 'dark', width: '100%' }),
+                  })
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { flex: 2, minWidth: 180 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                    'OBSERVER NAME'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    value: buddyDraft.observerName || '',
+                    onChange: function (e) {
+                      setBuddyDraft(function (p) {
+                        return Object.assign({}, p, { observerName: e.target.value });
+                      });
+                    },
+                    placeholder: 'Seasoned agent name...',
+                    style: Object.assign({}, inpS, { width: '100%' }),
+                  })
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { flex: 1, minWidth: 120 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                    'CASE #'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    value: buddyDraft.wintouchCaseNum || '',
+                    onChange: function (e) {
+                      setBuddyDraft(function (p) {
+                        return Object.assign({}, p, { wintouchCaseNum: e.target.value });
+                      });
+                    },
+                    placeholder: 'Ticket number',
+                    style: Object.assign({}, inpS, { width: '100%' }),
+                  })
+                )
+              ),
+              String(buddyDraft.date || '') >= BR_FORM_DATE
+                ? /*#__PURE__*/ React.createElement(BuddyRubricFields, {
+                    call: buddyDraft,
+                    onPatch: function (u) {
+                      setBuddyDraft(function (p) {
+                        return Object.assign({}, p, u);
+                      });
+                    },
+                  })
+                : /*#__PURE__*/ React.createElement(
+                    'div',
+                    null,
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          background: C.su,
+                          border: '1px solid ' + C.te + '44',
+                          borderRadius: 6,
+                          padding: '10px 12px',
+                          marginBottom: 8,
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            color: C.te,
+                            letterSpacing: 1,
+                            marginBottom: 8,
+                          },
+                        },
+                        'RATINGS'
+                      ),
+                      [
+                        ['problemNavigation', 'Problem Navigation'],
+                        ['callEtiquette', 'Call Etiquette'],
+                        ['confidenceInDelivery', 'Confidence in Delivery'],
+                      ].map(function (pair) {
+                        var field = pair[0];
+                        var label = pair[1];
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          { key: field, style: { marginBottom: 8 } },
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 4 } },
+                            label
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            { style: { display: 'flex', gap: 5, flexWrap: 'wrap' } },
+                            [
+                              [1, 'Needs Work', C.rd],
+                              [2, 'Good Work', C.yl],
+                              [3, 'Great Work', C.gr],
+                            ].map(function (t) {
+                              var val = t[0];
+                              var lbl = t[1];
+                              var col = t[2];
+                              var active = buddyDraft[field] === val;
+                              return /*#__PURE__*/ React.createElement(
+                                'button',
+                                {
+                                  key: val,
+                                  onClick: function () {
+                                    setBuddyDraft(function (p) {
+                                      var u = Object.assign({}, p);
+                                      u[field] = active ? null : val;
+                                      return u;
+                                    });
+                                  },
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 10,
+                                    padding: '3px 10px',
+                                    borderRadius: 4,
+                                    cursor: 'pointer',
+                                    border: '1px solid ' + (active ? col : C.bo),
+                                    background: active ? col + '22' : C.ca,
+                                    color: active ? col : C.mu,
+                                    fontWeight: active ? 'bold' : 'normal',
+                                  },
+                                },
+                                lbl
+                              );
+                            })
+                          )
+                        );
+                      })
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { marginBottom: 8 } },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            color: C.mu,
+                            letterSpacing: 1,
+                            marginBottom: 4,
+                          },
+                        },
+                        'NEEDED TO PULL PROGRAMMING?'
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { display: 'flex', gap: 8 } },
+                        [
+                          ['yes', true, 'Yes', C.gr],
+                          ['no', false, 'No', C.rd],
+                          ['na', null, 'N/A', C.mu],
+                        ].map(function (item) {
+                          var bval = item[1];
+                          var lbl = item[2];
+                          var col = item[3];
+                          var isActive = buddyDraft.neededToPullProgramming === bval;
+                          return /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              key: item[0],
+                              onClick: function () {
+                                setBuddyDraft(function (p) {
+                                  return Object.assign({}, p, { neededToPullProgramming: bval });
+                                });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '3px 10px',
+                                borderRadius: 4,
+                                border: '1px solid ' + (isActive ? col : C.bo),
+                                background: isActive ? col + '22' : 'transparent',
+                                color: isActive ? col : C.mu,
+                                cursor: 'pointer',
+                              },
+                            },
+                            lbl
+                          );
+                        })
+                      )
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { marginBottom: 8 } },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            color: C.yl,
+                            letterSpacing: 1,
+                            marginBottom: 4,
+                          },
+                        },
+                        'SITUATIONAL FLAGS (optional)'
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { display: 'flex', gap: 5, flexWrap: 'wrap' } },
+                        [
+                          ['disconnected', 'Call disconnected'],
+                          ['hostile', 'Hostile customer'],
+                          ['technical', 'Technical issue'],
+                          ['calledAway', 'Observer called away'],
+                          ['observerTookOver', 'Observer took over'],
+                        ].map(function (pair) {
+                          var key = pair[0];
+                          var lbl = pair[1];
+                          var flags = buddyDraft.situationalFlags || [];
+                          var on = flags.indexOf(key) !== -1;
+                          return /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              key: key,
+                              onClick: function () {
+                                setBuddyDraft(function (p) {
+                                  var f = p.situationalFlags || [];
+                                  var nf =
+                                    f.indexOf(key) !== -1
+                                      ? f.filter(function (x) {
+                                          return x !== key;
+                                        })
+                                      : [...f, key];
+                                  return Object.assign({}, p, { situationalFlags: nf });
+                                });
+                              },
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                padding: '3px 8px',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                border: '1px solid ' + (on ? C.yl : C.bo),
+                                background: on ? C.yl + '22' : C.ca,
+                                color: on ? C.yl : C.mu,
+                              },
+                            },
+                            lbl
+                          );
+                        })
+                      )
+                    )
+                  ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.gr, letterSpacing: 1, marginBottom: 3 },
+                  },
+                  String(buddyDraft.date || '') >= BR_FORM_DATE
+                    ? 'OBSERVATION NOTES'
+                    : 'AGENT NOTES (your observations)'
+                ),
+                /*#__PURE__*/ React.createElement('textarea', {
+                  value: buddyDraft.agentNotes || '',
+                  onChange: function (e) {
+                    setBuddyDraft(function (p) {
+                      return Object.assign({}, p, { agentNotes: e.target.value });
+                    });
+                  },
+                  rows: 3,
+                  placeholder: 'Your notes from sitting with them...',
+                  style: Object.assign({}, inpS, { width: '100%', resize: 'vertical', lineHeight: 1.5 }),
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 12 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.pu, letterSpacing: 1, marginBottom: 3 },
+                  },
+                  'TRAINEE NOTES (their self-reflection)'
+                ),
+                /*#__PURE__*/ React.createElement('textarea', {
+                  value: buddyDraft.traineeNotes || '',
+                  onChange: function (e) {
+                    setBuddyDraft(function (p) {
+                      return Object.assign({}, p, { traineeNotes: e.target.value });
+                    });
+                  },
+                  rows: 3,
+                  placeholder: "Trainee's own notes or reflections...",
+                  style: Object.assign({}, inpS, { width: '100%', resize: 'vertical', lineHeight: 1.5 }),
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                /*#__PURE__*/ React.createElement(OBtn, { onClick: saveBuddy, style: { flex: 1 } }, 'Save'),
+                /*#__PURE__*/ React.createElement(
+                  Btn,
+                  {
+                    onClick: function () {
+                      setNewBuddyOpen(false);
+                    },
+                  },
+                  'Cancel'
+                )
+              )
+            ),
+          buddyCalls.length === 0 &&
+            !newBuddyOpen &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px dashed ' + C.bo,
+                  borderRadius: 8,
+                  padding: '20px 16px',
+                  textAlign: 'center',
+                  fontFamily: MO,
+                  fontSize: 12,
+                  color: C.mu,
+                  marginBottom: 14,
+                },
+              },
+              'No buddy calls logged yet.'
+            ),
+          buddyCalls.map((call, i) => {
+            const isExp = expandedBuddy === call.id;
+            const isEditing = editingBuddy === call.id;
+            const updBuddy = function (patch) {
+              return onUpdate({
+                ...hire,
+                buddyCalls: buddyCalls.map(function (c) {
+                  return c.id === call.id ? { ...c, ...patch } : c;
+                }),
+              });
+            };
+            const updCk = function (key) {
+              var ck = Object.assign({}, call.checklist);
+              var cur = ck[key];
+              ck[key] = cur === false ? true : cur === true ? 'na' : false;
+              updBuddy({ checklist: ck });
+            };
+            const INDEP = [
+              ['guidance', C.rd, 'Needed Guidance'],
+              ['independent', C.yl, 'Handled Independently'],
+              ['exceeding', C.gr, 'Exceeded Expectations'],
+            ];
+            const CONF = [
+              ['low', C.rd, 'Low'],
+              ['developing', C.yl, 'Developing'],
+              ['confident', C.gr, 'Confident'],
+            ];
+            const CK_ITEMS = [
+              ['greetedCorrectly', 'Greeted caller correctly'],
+              ['confirmedIssue', 'Confirmed the problem statement with the caller'],
+              ['identifiedIssue', 'Identified the issue'],
+              ['pulledProgramming', 'Pulled panel programming'],
+              ['loggedWintouch', 'Logged HubSpot ticket'],
+              ['askedForHelpApprop', 'Asked for help appropriately'],
+            ];
+            const ntpp = call.neededToPullProgramming;
+            return /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                key: call.id,
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 7,
+                  marginBottom: 6,
+                  overflow: 'hidden',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  onClick: () => {
+                    if (isExp) {
+                      setExpandedBuddy(null);
+                      setEditingBuddy(null);
+                    } else {
+                      setExpandedBuddy(call.id);
+                      setEditingBuddy(null);
+                      setPendingDeleteBuddy(null);
+                    }
+                  },
+                  style: {
+                    display: 'flex',
+                    gap: 6,
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    cursor: 'pointer',
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    style: { fontFamily: MO, fontSize: 11, fontWeight: 'bold', color: C.bl, flexShrink: 0 },
+                  },
+                  '#',
+                  i + 1
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 10, color: C.mu, flexShrink: 0 } },
+                  fmtShortDate(call.date)
+                ),
+                call.newHireName &&
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 10, color: C.pu, flexShrink: 0 } },
+                    call.newHireName
+                  ),
+                call.wintouchCaseNum &&
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.te, flexShrink: 0 } },
+                    '#' + call.wintouchCaseNum
+                  ),
+                /*#__PURE__*/ React.createElement('span', { style: { flex: 1 } }),
+                call.observerName &&
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, flexShrink: 0 } },
+                    call.observerName
+                  ),
+                call.schemaVersion === 'v3'
+                  ? [
+                      [
+                        brResultText(call),
+                        brScore(call).status === 'pass'
+                          ? C.gr
+                          : brScore(call).status === 'fail'
+                            ? C.rd
+                            : C.mu,
+                      ],
+                      [brHelpFlag(call), C.yl],
+                    ].map(function (t) {
+                      return t[0]
+                        ? /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              key: t[0],
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                color: t[1],
+                                border: '1px solid ' + t[1] + '44',
+                                padding: '1px 5px',
+                                borderRadius: 3,
+                                flexShrink: 0,
+                              },
+                            },
+                            t[0]
+                          )
+                        : null;
+                    })
+                  : call.schemaVersion === 'v2'
+                    ? [
+                        ['Problem Navigation', call.problemNavigation],
+                        ['Call Etiquette', call.callEtiquette],
+                        ['Confidence in Delivery', call.confidenceInDelivery],
+                      ].map(function (pair) {
+                        var lbl = pair[0];
+                        var val = pair[1];
+                        var col = val === 3 ? C.gr : val === 2 ? C.yl : val === 1 ? C.rd : C.mu;
+                        var txt =
+                          val === 3
+                            ? 'Great Work'
+                            : val === 2
+                              ? 'Good Work'
+                              : val === 1
+                                ? 'Needs Work'
+                                : '?';
+                        return val
+                          ? /*#__PURE__*/ React.createElement(
+                              'span',
+                              {
+                                key: lbl,
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 9,
+                                  color: col,
+                                  border: '1px solid ' + col + '44',
+                                  padding: '1px 5px',
+                                  borderRadius: 3,
+                                  flexShrink: 0,
+                                },
+                              },
+                              lbl + ': ' + txt
+                            )
+                          : null;
+                      })
+                    : [
+                        call.independence &&
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              key: 'ind',
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                color:
+                                  call.independence === 'exceeding'
+                                    ? C.gr
+                                    : call.independence === 'independent'
+                                      ? C.yl
+                                      : C.rd,
+                                border:
+                                  '1px solid ' +
+                                  (call.independence === 'exceeding'
+                                    ? C.gr
+                                    : call.independence === 'independent'
+                                      ? C.yl
+                                      : C.rd) +
+                                  '44',
+                                padding: '1px 5px',
+                                borderRadius: 3,
+                                flexShrink: 0,
+                              },
+                            },
+                            call.independence === 'exceeding'
+                              ? 'Exceeded'
+                              : call.independence === 'independent'
+                                ? 'Independent'
+                                : 'Guided'
+                          ),
+                        call.confidence &&
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              key: 'conf',
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                color:
+                                  call.confidence === 'confident'
+                                    ? C.gr
+                                    : call.confidence === 'developing'
+                                      ? C.yl
+                                      : C.rd,
+                                border:
+                                  '1px solid ' +
+                                  (call.confidence === 'confident'
+                                    ? C.gr
+                                    : call.confidence === 'developing'
+                                      ? C.yl
+                                      : C.rd) +
+                                  '44',
+                                padding: '1px 5px',
+                                borderRadius: 3,
+                                flexShrink: 0,
+                              },
+                            },
+                            call.confidence === 'confident'
+                              ? 'Confident'
+                              : call.confidence === 'developing'
+                                ? 'Developing'
+                                : 'Low'
+                          ),
+                      ],
+                pendingDeleteBuddy === call.id
+                  ? /*#__PURE__*/ React.createElement(
+                      'span',
+                      {
+                        style: { display: 'flex', gap: 4, flexShrink: 0 },
+                        onClick: (e) => e.stopPropagation(),
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'button',
+                        {
+                          onClick: (e) => {
+                            e.stopPropagation();
+                            deleteBuddy(call.id);
+                            setPendingDeleteBuddy(null);
+                          },
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            background: C.rd + '22',
+                            color: C.rd,
+                            border: '1px solid ' + C.rd + '66',
+                            borderRadius: 4,
+                            padding: '2px 7px',
+                            cursor: 'pointer',
+                          },
+                        },
+                        'Delete'
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'button',
+                        {
+                          onClick: (e) => {
+                            e.stopPropagation();
+                            setPendingDeleteBuddy(null);
+                          },
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            background: 'transparent',
+                            color: C.mu,
+                            border: '1px solid ' + C.bo,
+                            borderRadius: 4,
+                            padding: '2px 7px',
+                            cursor: 'pointer',
+                          },
+                        },
+                        'Cancel'
+                      )
+                    )
+                  : /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: (e) => {
+                          e.stopPropagation();
+                          setPendingDeleteBuddy(call.id);
+                        },
+                        style: {
+                          background: 'none',
+                          border: 'none',
+                          color: C.mu,
+                          cursor: 'pointer',
+                          fontSize: 11,
+                          flexShrink: 0,
+                        },
+                      },
+                      '\u2715'
+                    )
+              ),

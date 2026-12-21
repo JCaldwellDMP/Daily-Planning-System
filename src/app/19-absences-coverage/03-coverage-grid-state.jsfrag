@@ -1,0 +1,361 @@
+/**
+ * CoverageGrid — 15-minute interval coverage visualization grid.
+ * Shows all active agents as lane strips across the day, color-coded by queue,
+ * with absence overlays. Allows inline queue assignment per time slot.
+ * @param {Object[]} agents - Full active agent roster.
+ * @param {string} date - Current date string (YYYY-MM-DD).
+ * @param {Function} onQueueUpdate - Persist a queue assignment change for an agent/slot.
+ */
+function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId, rosterForDate }) {
+  const GRID_START = 7 * 60;
+  const GRID_END = 19 * 60;
+  const SLOT_MIN = 30;
+  const NUM_SLOTS = (GRID_END - GRID_START) / SLOT_MIN;
+  const TODAY = localISO();
+  const queueTools = !departmentId;
+  // Keep the existing Tech Support files and use a separate private record for other departments.
+  const readCoverage = (key) => {
+    if (!departmentId) return JSON.parse(store.getItem(key) || '{}');
+    const all = JSON.parse(store.getItem('dps-department-coverage') || '{}');
+    return Object.hasOwn(all, departmentId) ? all[departmentId][key] || {} : {};
+  };
+  const writeCoverage = (key, record) => {
+    if (!departmentId) {
+      store.setItem(key, JSON.stringify(record));
+      return;
+    }
+    const all = JSON.parse(store.getItem('dps-department-coverage') || '{}');
+    const previous = Object.hasOwn(all, departmentId) ? all[departmentId] : {};
+    store.setItem('dps-department-coverage', JSON.stringify({
+      ...all, [departmentId]: { ...previous, [key]: record },
+    }));
+  };
+  const [filterTeam, setFilterTeam] = React.useState('');
+  const [filterQueue, setFilterQueue] = React.useState('');
+  const [showQueues, setShowQueues] = React.useState(false);
+  const [showTeams, setShowTeams] = React.useState(false);
+  const [showLookahead, setShowLookahead] = React.useState(true);
+  const [expandedDay, setExpandedDay] = React.useState(null);
+  var gridDate = date || TODAY; // Schedule shows Active agents only (graduation-date aware); see onScheduleOn.
+  const agents = React.useMemo(()=>(rosterForDate?rosterForDate(gridDate):allAgentsIn||[]).filter(a=>onScheduleOn(a,gridDate)),[allAgentsIn,gridDate,rosterForDate]);
+  const [allAbsences, setAllAbsences] = React.useState(() => {
+    try {
+      return readCoverage('dps-absences');
+    } catch (e) {
+      return {};
+    }
+  });
+  const [absenceModal, setAbsenceModal] = React.useState(null);
+
+  // ── Lunch tracking ────────────────────────────────────────────────────────
+  const lunchKey = (d) => 'dps-lunch-' + d;
+  const [lunchTaken, setLunchTaken] = React.useState(() => {
+    try {
+      return readCoverage(lunchKey(gridDate));
+    } catch (e) {
+      return {};
+    }
+  });
+  React.useEffect(
+    function () {
+      try {
+        setLunchTaken(readCoverage(lunchKey(gridDate)));
+      } catch (e) {
+        setLunchTaken({});
+      }
+    },
+    [gridDate]
+  );
+  const persistLunch = (date, next) => {
+    try {
+      writeCoverage(lunchKey(date), next);
+    } catch (e) {}
+  };
+  const toggleLunch = (agentId) => {
+    setLunchTaken(function (prev) {
+      var next = Object.assign({}, prev);
+      if (next[String(agentId)]) {
+        delete next[String(agentId)];
+      } else {
+        next[String(agentId)] = true;
+      }
+      persistLunch(gridDate, next);
+      return next;
+    });
+  };
+
+  // ── Lunch omit (exclude from count + queue) ──────────────────────────────
+  const lunchOmitKey = (d) => 'dps-lunch-omit-' + d;
+  const [lunchOmit, setLunchOmit] = React.useState(() => {
+    try {
+      return readCoverage(lunchOmitKey(gridDate));
+    } catch (e) {
+      return {};
+    }
+  });
+  React.useEffect(
+    function () {
+      try {
+        setLunchOmit(readCoverage(lunchOmitKey(gridDate)));
+      } catch (e) {
+        setLunchOmit({});
+      }
+    },
+    [gridDate]
+  );
+  const persistLunchOmit = (date, next) => {
+    try {
+      writeCoverage(lunchOmitKey(date), next);
+    } catch (e) {}
+  };
+  const toggleLunchOmit = (agentId) => {
+    setLunchOmit(function (prev) {
+      var next = Object.assign({}, prev);
+      if (next[String(agentId)]) {
+        delete next[String(agentId)];
+      } else {
+        next[String(agentId)] = true;
+      }
+      persistLunchOmit(gridDate, next);
+      return next;
+    });
+  };
+  const [showMins, setShowMins] = React.useState(false);
+  const [queueMins, setQueueMins] = React.useState(() => {
+    if (!queueTools) return {};
+    try {
+      const saved = JSON.parse(store.getItem('dps-queue-minimums') || 'null');
+      return saved || {};
+    } catch (e) {
+      return {};
+    }
+  });
+  const saveMins = (mins) => {
+    setQueueMins(mins);
+    try {
+      store.setItem('dps-queue-minimums', JSON.stringify(mins));
+    } catch (e) {}
+  };
+  const persistAbsences = (next) => {
+    try {
+      writeCoverage('dps-absences', next);
+    } catch (e) {}
+  };
+  const applyAbsenceRecord = (date, mainRec, partnerRec, rangeEnd) => {
+    setAllAbsences((prev) => {
+      var next;
+      if (rangeEnd && mainRec.kind === 'full') {
+        var cur = new Date(date + 'T12:00:00');
+        var end = new Date(rangeEnd + 'T12:00:00');
+        var overlaps = [];
+        var tmp = new Date(cur);
+        while (tmp <= end) {
+          var ds = tmp.toISOString().split('T')[0];
+          if (getAbsenceRecord(prev, ds, mainRec.agentId)) overlaps.push(ds);
+          tmp.setDate(tmp.getDate() + 1);
+        }
+        if (overlaps.length > 0) {
+          var proceed = window.confirm(
+            overlaps.length +
+              ' day(s) in this range already have a record.\n\nOverwrite all days from ' +
+              date +
+              ' through ' +
+              rangeEnd +
+              '?'
+          );
+          if (!proceed) return prev;
+        }
+        next = applyAbsenceRange(prev, date, rangeEnd, mainRec);
+      } else {
+        next = saveAbsenceRec(prev, date, mainRec, partnerRec || null);
+      }
+      persistAbsences(next);
+      return next;
+    }); // Keep modal open so user can add more records
+  };
+  const removeAbsenceByIdHandler = (date, recordId) => {
+    setAllAbsences((prev) => {
+      var next = removeAbsenceById(prev, date, recordId);
+      persistAbsences(next);
+      return next;
+    });
+  };
+  const clearAllAbsences = (date, agentId) => {
+    setAllAbsences((prev) => {
+      var next = removeAbsenceRec(prev, date, agentId);
+      persistAbsences(next);
+      return next;
+    });
+    setAbsenceModal(null);
+  };
+  const clearAbsenceRecord = (date, agentId) => {
+    setAllAbsences((prev) => {
+      var next = removeAbsenceRec(prev, date, agentId);
+      persistAbsences(next);
+      return next;
+    });
+    setAbsenceModal(null);
+  }; // Lookahead chip: simple full-day toggle for future dates
+  const toggleAbsentForDate = (id, date) => {
+    setAllAbsences((prev) => {
+      var existing = getAbsenceRecord(prev, date, id);
+      var next = existing
+        ? removeAbsenceRec(prev, date, id)
+        : saveAbsenceRec(
+            prev,
+            date,
+            {
+              id: nid(),
+              agentId: id,
+              kind: 'full',
+              absenceType: 'Approved Time Off',
+              time: null,
+              swapWithId: null,
+            },
+            null
+          );
+      persistAbsences(next);
+      return next;
+    });
+  };
+  const toMin = (t) => {
+    if (!t) return null;
+    const parts = t.split(':').map(Number);
+    return parts[0] * 60 + (parts[1] || 0);
+  };
+  const fmtSlot = (min) => {
+    const h = Math.floor(min / 60),
+      m = min % 60,
+      h12 = h > 12 ? h - 12 : h === 0 ? 12 : h;
+    return `${h12}${m ? ':' + String(m).padStart(2, '0') : ''}`;
+  };
+  const fmtTime = (t) => {
+    if (!t) return '—';
+    const [hh, mm] = t.split(':').map(Number);
+    const ap = hh >= 12 ? 'PM' : 'AM',
+      h12 = hh > 12 ? hh - 12 : hh === 0 ? 12 : hh;
+    return `${h12}:${String(mm || 0).padStart(2, '0')} ${ap}`;
+  };
+  const getLunch = (shiftStart) => {
+    if (!shiftStart) return null;
+    const m = toMin(shiftStart);
+    if (m === null) return null;
+    const lm = m + 240; // lunch always 4hr after start
+    const h = Math.floor(lm / 60),
+      mn = lm % 60;
+    return `${String(h).padStart(2, '0')}:${String(mn).padStart(2, '0')}`;
+  };
+  const slots = Array.from({ length: NUM_SLOTS }, (_, i) => GRID_START + i * SLOT_MIN);
+  const visible = agents.filter((a) => {
+    if (filterTeam && (a.supervisor || '') !== filterTeam) return false;
+    if (filterQueue && !coverageQueueOn(a,filterQueue,gridDate)) return false;
+    return true;
+  });
+  const sorted = [...visible].sort((a, b) => {
+    const am = toMin(coverageShiftOn(a, gridDate).start) || 0,
+      bm = toMin(coverageShiftOn(b, gridDate).start) || 0;
+    return am !== bm ? am - bm : a.name.localeCompare(b.name);
+  });
+  const allMeta=agents.map(a=>coverageAgentDay(a,gridDate,agents,allAbsences,lunchOmit));
+  const byId=new Map(allMeta.map(m=>[String(m.a.id),m]));
+  const agentMeta=sorted.map(a=>({...byId.get(String(a.id)),teamColor:teamHex(a.team||'none')||C.mu}));
+  const inShift=coverageInShift;
+  const coverage=slots.map(sl=>agentMeta.filter(m=>coverageAt(m,sl).available).length);
+  const presentCoverage=slots.map(sl=>agentMeta.filter(m=>coverageAt(m,sl).present).length);
+  const scheduledCoverage=slots.map(sl=>agentMeta.filter(m=>coverageAt(m,sl).scheduled).length);
+  const queueMeta=(queueTools?QUEUES:[]).map(q=>({q,counts:slots.map(sl=>agentMeta.filter(m=>coverageQueueOn(m.a,q.id,gridDate)&&coverageAt(m,sl).available).length)}));
+  const teamKeys = [...new Set(agents.map((a) => a.team || 'none'))].sort();
+  const teamMeta = teamKeys.map((tk) => ({
+    tk,
+    color: teamHex(tk) || C.mu,
+    label:
+      tk === 'none'
+        ? 'No Team'
+        : TEAM_COLORS[tk]
+          ? tk.replace('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+          : (
+              agents.find(function (x) {
+                return x.team === tk && x.supervisor;
+              }) || {}
+            ).supervisor || tk,
+    counts: slots.map(
+      (sl) =>
+        agentMeta.filter(function (m) {
+          return (
+            (m.a.team || 'none') === tk && coverageAt(m,sl).available
+          );
+        }).length
+    ),
+  }));
+  const absentAgents = agentMeta.filter((m) => m.rec && m.rec.kind !== 'swap');
+
+  // ── Notify parent of queue changes ──────────────────────────────────────
+  React.useEffect(
+    function () {
+      if (!onQueueUpdate) return;
+      var q = allMeta.filter(function (m) {
+        return (
+          m.lunchStr &&
+          !(m.rec && m.rec.kind === 'full') &&
+          !lunchOmit[String(m.a.id)] &&
+          !lunchTaken[String(m.a.id)]
+        );
+      });
+      var items = q.slice(0, 6).map(function (m) {
+        var parts = m.a.name.split(' ');
+        return {
+          id: m.a.id,
+          name: parts[0] + (parts.length > 1 ? ' ' + parts[parts.length - 1] : ''),
+          lunchStr: m.lunchStr,
+        };
+      });
+      const next={items,total:q.length};
+      onQueueUpdate(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
+    },
+    [lunchTaken, lunchOmit, gridDate, agents, allAbsences, onQueueUpdate]
+  );
+  const sickCount = agentMeta.filter(function (m) {
+    return m.rec && m.rec.absenceType === 'Sick';
+  }).length;
+  const ptoCount = agentMeta.filter(function (m) {
+    return m.rec && m.rec.absenceType === 'PTO';
+  }).length;
+  const approvedCount = agentMeta.filter(function (m) {
+    return m.rec && m.rec.absenceType === 'Approved Time Off';
+  }).length;
+  const swapPairCount = Math.round(
+    agentMeta.filter(function (m) {
+      return m.isSwap;
+    }).length / 2
+  );
+  const presentCount = agentMeta.filter(function (m) {
+    return !m.absent&&m.s!==null&&m.e!==null&&m.s<m.e;
+  }).length;
+  const covColor = (n) => (n === 0 ? C.rd : n <= 2 ? C.yl : C.gr);
+  const inpS = {
+    fontFamily: MO,
+    fontSize: 11,
+    background: C.ca,
+    border: '1px solid ' + C.bo,
+    borderRadius: 5,
+    padding: '4px 8px',
+    color: C.tx,
+    outline: 'none',
+    colorScheme: 'dark',
+  };
+  const hdrTxt = {
+    fontFamily: MO,
+    fontSize: 9,
+    color: C.mu,
+    letterSpacing: 1,
+    textAlign: 'center',
+    whiteSpace: 'nowrap',
+  }; // Fixed left cols: Name(150) Schedule(110) Lunch(62) | then slots | Supervisor(110)
+  const COL_NAME = 190,
+    COL_SCHED = 110,
+    COL_LUNCH = 82,
+    COL_SLOT = 40,
+    COL_SUP = 75;
+  const leftCols = `${COL_NAME}px ${COL_SCHED}px ${COL_LUNCH}px`;
+  const gridCols = `${leftCols} repeat(${NUM_SLOTS},${COL_SLOT}px) ${COL_SUP}px`;
+  const cellBorder = '1px solid ' + C.bo + '55';

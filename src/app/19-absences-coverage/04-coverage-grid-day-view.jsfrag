@@ -1,0 +1,833 @@
+  return /*#__PURE__*/ React.createElement(
+    'div',
+    null,
+    /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' } },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            background: C.su,
+            border: '1px solid ' + C.bo,
+            borderRadius: 6,
+            padding: '3px 10px',
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
+          'DATE'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+          new Date(gridDate + 'T12:00:00').toLocaleDateString('en-US', {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+          })
+        ),
+        gridDate === TODAY &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 9,
+                color: C.gr,
+                background: C.gr + '18',
+                border: '1px solid ' + C.gr + '33',
+                borderRadius: 4,
+                padding: '1px 5px',
+              },
+            },
+            'TODAY'
+          )
+      ),
+      makeAbsentSet(allAbsences, gridDate).size > 0 &&
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            onClick: function () {
+              if (window.confirm('Clear all absence records for ' + gridDate + '?')) {
+                setAllAbsences(function (prev) {
+                  var u = Object.assign({}, prev);
+                  u[gridDate] = [];
+                  persistAbsences(u);
+                  return u;
+                });
+              }
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 9,
+              padding: '3px 8px',
+              borderRadius: 5,
+              border: '1px solid ' + C.rd + '44',
+              background: C.rd + '11',
+              color: C.rd,
+              cursor: 'pointer',
+            },
+          },
+          'Clear Day'
+        ),
+      /*#__PURE__*/ React.createElement(
+        'select',
+        { value: filterTeam, onChange: (e) => setFilterTeam(e.target.value), style: inpS },
+        /*#__PURE__*/ React.createElement('option', { value: '' }, 'All Supervisors'),
+        Array.from(new Set(agents.map((a) => a.supervisor).filter(Boolean)))
+          .sort()
+          .map((n) => /*#__PURE__*/ React.createElement('option', { key: n, value: n }, n))
+      ),
+      queueTools && /*#__PURE__*/ React.createElement(
+        'select',
+        { value: filterQueue, onChange: (e) => setFilterQueue(e.target.value), style: inpS },
+        /*#__PURE__*/ React.createElement('option', { value: '' }, 'All Queues'),
+        QUEUES.map((q) => /*#__PURE__*/ React.createElement('option', { key: q.id, value: q.id }, q.label))
+      ),
+      (filterTeam || filterQueue) &&
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            onClick: () => {
+              setFilterTeam('');
+              setFilterQueue('');
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 10,
+              padding: '4px 8px',
+              borderRadius: 5,
+              border: '1px solid ' + C.bo,
+              background: C.ca,
+              color: C.mu,
+              cursor: 'pointer',
+            },
+          },
+          '\u2715 Clear'
+        ),
+      React.createElement('span',{style:{fontFamily:MO,fontSize:10,color:C.mu}},'30-min samples · estimated lunch 30 min + recorded training excluded'+(gridDate<TODAY?' · Undated legacy history may be incomplete.':'')),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+        sickCount > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                color: C.gr,
+                background: C.gr + '18',
+                border: '1px solid ' + C.gr + '33',
+                borderRadius: 5,
+                padding: '2px 7px',
+              },
+            },
+            sickCount + ' sick'
+          ),
+        ptoCount > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                color: C.or,
+                background: C.or + '18',
+                border: '1px solid ' + C.or + '33',
+                borderRadius: 5,
+                padding: '2px 7px',
+              },
+            },
+            ptoCount + ' PTO'
+          ),
+        approvedCount > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                color: C.or,
+                background: C.or + '18',
+                border: '1px solid ' + C.or + '33',
+                borderRadius: 5,
+                padding: '2px 7px',
+              },
+            },
+            approvedCount + ' approved'
+          ),
+        swapPairCount > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                color: C.te,
+                background: C.te + '18',
+                border: '1px solid ' + C.te + '33',
+                borderRadius: 5,
+                padding: '2px 7px',
+              },
+            },
+            swapPairCount + (swapPairCount === 1 ? ' swap' : ' swaps')
+          ),
+        (function () {
+          var lunchEligible = agentMeta.filter(function (m) {
+            return m.lunchStr && !(m.rec && m.rec.kind === 'full') && !lunchOmit[String(m.a.id)];
+          });
+          var lunchLeft = lunchEligible.filter(function (m) {
+            return !lunchTaken[String(m.a.id)];
+          }).length;
+          if (lunchEligible.length === 0) return null;
+          var col = lunchLeft === 0 ? C.gr : C.yl;
+          return /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                color: col,
+                background: col + '18',
+                border: '1px solid ' + col + '33',
+                borderRadius: 5,
+                padding: '2px 7px',
+              },
+            },
+            '🍽 ' + (lunchLeft === 0 ? 'all lunched' : lunchLeft + ' lunch left')
+          );
+        })(),
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+          presentCount + '/' + sorted.length + ' working today'
+        )
+      )
+    ),
+    /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { overflowX: 'auto', borderRadius: 8, border: '1px solid ' + C.bo, background: C.su } },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            display: 'grid',
+            gridTemplateColumns: gridCols,
+            background: C.ca,
+            borderBottom: '2px solid ' + C.bo,
+            position: 'sticky',
+            top: 0,
+            zIndex: 2,
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              ...hdrTxt,
+              textAlign: 'left',
+              padding: '7px 10px',
+              fontSize: 10,
+              color: C.tx,
+              fontWeight: 'bold',
+              borderRight: cellBorder,
+            },
+          },
+          'TECHNICIAN'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              ...hdrTxt,
+              padding: '7px 4px',
+              borderRight: cellBorder,
+              fontSize: 10,
+              color: C.tx,
+              fontWeight: 'bold',
+            },
+          },
+          'SCHEDULE'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              ...hdrTxt,
+              padding: '7px 4px',
+              borderRight: cellBorder,
+              fontSize: 10,
+              color: C.tx,
+              fontWeight: 'bold',
+            },
+          },
+          'LUNCH'
+        ),
+        slots.map((sl) => {
+          const isHour = sl % 60 === 0;
+          return /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              key: sl,
+              style: {
+                ...hdrTxt,
+                padding: '5px 1px',
+                borderRight: cellBorder,
+                fontWeight: isHour ? 'bold' : 'normal',
+                color: isHour ? C.tx : C.mu,
+                fontSize: isHour ? 9 : 7,
+              },
+            },
+            fmtSlot(sl)
+          );
+        }),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              ...hdrTxt,
+              padding: '7px 6px',
+              fontSize: 10,
+              color: C.tx,
+              fontWeight: 'bold',
+              borderLeft: '1px solid ' + C.bo,
+            },
+          },
+          'SUPERVISOR'
+        )
+      ),
+      agentMeta.length === 0 &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { fontFamily: MO, fontSize: 12, color: C.mu, padding: '30px', textAlign: 'center' } },
+          'No agents match filters.'
+        ),
+      agentMeta.map(
+        (
+          {
+            a,
+            s,
+            e,
+            lm,
+            lunchStr,
+            teamColor,
+            rec,
+            recs,
+            absent,
+            isSwap,
+            isShift,
+            isLate,
+            isEarly,
+            swapRec,
+            lateRec,
+            earlyRec,
+            effStart,
+            effEnd,
+            baseS,baseE,lunchEnd,training,
+          },
+          ri
+        ) => {
+          var partial = isLate || isEarly;
+          var rowBg = absent
+            ? C.rd + '08'
+            : isSwap
+              ? C.te + '08'
+              : isShift
+                ? C.pu + '08'
+                : partial
+                  ? C.yl + '08'
+                  : ri % 2 === 0
+                    ? C.su
+                    : C.su + '88';
+          var barColor = absent ? C.mu : isSwap ? C.te : isShift ? C.pu : partial ? C.yl : teamColor;
+          var tookLunch = !!lunchTaken[String(a.id)];
+          var hasAny = recs.length > 0;
+          var swapPartnerName = '';
+          if (isSwap && swapRec && swapRec.swapWithId) {
+            var sp = agents.find(function (x) {
+              return String(x.id) === String(swapRec.swapWithId);
+            });
+            swapPartnerName = sp ? sp.name.split(' ')[0] : '?';
+          } // Build badge list from all records
+          function kindColor2(k) {
+            return k === 'swap' ? C.te : k === 'shift' ? C.pu : C.rd;
+          }
+          var badges = recs.map(function (r) {
+            var col = kindColor2(r.kind);
+            var at = r.absenceType || '';
+            var lbl =
+              r.kind === 'full'
+                ? at === 'Sick'
+                  ? 'SICK'
+                  : at === 'PTO'
+                    ? 'PTO'
+                    : at === 'Approved Time Off'
+                      ? 'APPR'
+                      : 'ABS'
+                : r.kind === 'swap'
+                  ? 'SWAP' + (swapPartnerName ? ' ' + swapPartnerName : '')
+                  : r.kind === 'shift'
+                    ? 'SHIFT'
+                    : r.kind === 'early'
+                      ? 'OUT ' + (r.time ? fmtTime(r.time) : '')
+                      : r.kind === 'late'
+                        ? 'IN ' + (r.time ? fmtTime(r.time) : '')
+                        : r.kind.toUpperCase();
+            return { lbl, col, id: r.id };
+          });
+          return /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              key: a.id,
+              style: {
+                display: 'grid',
+                gridTemplateColumns: gridCols,
+                borderBottom: cellBorder,
+                background: rowBg,
+                opacity: absent ? 0.55 : 1,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  padding: '0 6px 0 10px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  overflow: 'hidden',
+                  borderRight: cellBorder,
+                  minHeight: 30,
+                },
+              },
+              /*#__PURE__*/ React.createElement('div', {
+                style: {
+                  width: 3,
+                  height: 16,
+                  borderRadius: 2,
+                  background: absent ? C.rd : isSwap ? C.te : partial ? C.yl : isShift ? C.pu : teamColor,
+                  flexShrink: 0,
+                },
+              }),
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    color: absent ? C.rd : C.tx,
+                    flex: 1,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    textDecoration: absent ? 'line-through' : 'none',
+                  },
+                },
+                a.name
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: { display: 'flex', gap: 3, flexShrink: 0, flexWrap: 'nowrap', overflow: 'hidden' },
+                },
+                badges.map(function (b) {
+                  return /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      key: b.id,
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 7,
+                        color: b.col,
+                        background: b.col + '22',
+                        border: '1px solid ' + b.col + '44',
+                        borderRadius: 3,
+                        padding: '1px 3px',
+                        whiteSpace: 'nowrap',
+                      },
+                    },
+                    b.lbl
+                  );
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: function () {
+                    setAbsenceModal({ agent: a, date: gridDate });
+                  },
+                  title: hasAny ? 'Edit absence records' : 'Record absence',
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 9,
+                    padding: '1px 5px',
+                    borderRadius: 4,
+                    border: '1px solid ' + (hasAny ? C.gr + '66' : C.rd + '66'),
+                    background: hasAny ? C.gr + '18' : C.rd + '18',
+                    color: hasAny ? C.gr : C.rd,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    lineHeight: 1,
+                  },
+                },
+                hasAny ? '✓' : '✕'
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRight: cellBorder,
+                  padding: '0 4px',
+                },
+              },
+              (function () {
+                var hasPending = (a.shiftHistory || []).some(function (e) {
+                  return e.effective > gridDate;
+                });
+                var shiftLabel = effStart && effEnd ? fmtTime(effStart) + ' – ' + fmtTime(effEnd) : '—';
+                return /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu, whiteSpace: 'nowrap' } },
+                  shiftLabel,
+                  hasPending &&
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      { style: { marginLeft: 3, color: C.yl, fontSize: 8 } },
+                      '\u23F3'
+                    )
+                );
+              })()
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 3,
+                  borderRight: cellBorder,
+                  padding: '0 3px',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 9,
+                    color: lunchOmit[String(a.id)] ? C.rd : C.mu,
+                    whiteSpace: 'nowrap',
+                    textDecoration: lunchOmit[String(a.id)] ? 'line-through' : 'none',
+                  },
+                },
+                lunchStr ? fmtTime(lunchStr) : '—'
+              ),
+              lunchStr &&
+                /*#__PURE__*/ React.createElement(
+                  'button',
+                  {
+                    onClick: function () {
+                      toggleLunchOmit(a.id);
+                    },
+                    title: 'Omit from lunch count',
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 8,
+                      padding: '1px 3px',
+                      borderRadius: 3,
+                      border: '1px solid ' + (lunchOmit[String(a.id)] ? C.mu + '66' : C.rd + '66'),
+                      background: lunchOmit[String(a.id)] ? C.bo : C.rd + '18',
+                      color: lunchOmit[String(a.id)] ? C.mu : C.rd,
+                      cursor: 'pointer',
+                      lineHeight: 1,
+                      flexShrink: 0,
+                    },
+                  },
+                  '✕'
+                )
+            ),
+            slots.map((sl, si) => {
+              const ins = inShift(s, e, sl);
+              const state=coverageAt({s,e,lm,lunchEnd,baseS,baseE,training,absent},sl);
+              var isLunchWindow=state.lunch;
+              var showBar=state.present;
+              const showAbsent=state.scheduled&&!state.present;
+              const isFirst = showBar && (si === 0 || !inShift(s, e, slots[si - 1]));
+              const isLast = showBar && (si === slots.length - 1 || !inShift(s, e, slots[si + 1]));
+              return /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  key: sl, title: state.training?'Recorded off-queue training':state.lunch?'Estimated lunch':state.present?'Expected present':state.scheduled?'Scheduled, absent':'Not scheduled',
+                  style: {
+                    height: 30,
+                    borderRight: cellBorder,
+                    position: 'relative',
+                    overflow: 'hidden',
+                    background: showAbsent ? C.rd + '18' : state.training ? C.pu+'33' : showBar ? barColor + '33' : 'transparent',
+                    
+                    cursor: isLunchWindow && ins && !showAbsent ? 'pointer' : 'default',
+                  },
+                  onClick:
+                    isLunchWindow && ins && !showAbsent
+                      ? function () {
+                          toggleLunch(a.id);
+                        }
+                      : undefined,
+                },
+                showBar &&
+                  /*#__PURE__*/ React.createElement('div', {
+                    style: {
+                      position: 'absolute',
+                      inset: 0,
+                      borderTop: isFirst ? '2px solid ' + barColor : 'none',
+                      borderBottom: isLast ? '2px solid ' + barColor : 'none',
+                      borderLeft: isFirst ? '2px solid ' + barColor : 'none',
+                      borderRight: isLast ? '2px solid ' + barColor : 'none',
+                      background: barColor + '22',
+                    },
+                  }),
+                isLunchWindow &&
+                  ins &&
+                  !showAbsent &&
+                  !tookLunch &&
+                  /*#__PURE__*/ React.createElement('div', {
+                    style: {
+                      position: 'absolute',
+                      inset: 0,
+                      background: C.yl + '14',
+                      borderTop: '1px dashed ' + C.yl + '55',
+                      borderBottom: '1px dashed ' + C.yl + '55',
+                    },
+                  }),
+                isLunchWindow &&
+                  ins &&
+                  !showAbsent &&
+                  tookLunch &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        position: 'absolute',
+                        inset: 0,
+                        background: '#2a2d3a',
+                        borderTop: '2px solid #52566a',
+                        borderBottom: '2px solid #52566a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      },
+                    },
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      { style: { fontSize: 9, color: C.gr, fontWeight: 'bold', pointerEvents: 'none' } },
+                      '\u2713'
+                    )
+                  )
+              );
+            }),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '0 8px',
+                  borderLeft: '1px solid ' + C.bo,
+                  minWidth: 120,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 10, color: C.mu, whiteSpace: 'nowrap' } },
+                a.supervisor || '—'
+              )
+            )
+          );
+        }
+      ),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            display: 'grid',
+            gridTemplateColumns: gridCols,
+            background: C.ca,
+            borderTop: '2px solid ' + C.bo,
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { padding: '0 10px', display: 'flex', alignItems: 'center', borderRight: cellBorder } },
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
+            'AVAILABLE / PRESENT / SCHED'
+          )
+        ),
+        /*#__PURE__*/ React.createElement('div', { style: { borderRight: cellBorder } }),
+        /*#__PURE__*/ React.createElement('div', { style: { borderRight: cellBorder } }),
+        coverage.map(function (n, i) {
+          var missing = scheduledCoverage[i] - presentCoverage[i];
+          return /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              key: i, title: n+' estimated available · '+presentCoverage[i]+' expected present · '+scheduledCoverage[i]+' scheduled',
+              style: {
+                borderRight: cellBorder,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: 36,
+                gap: 1,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'span',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  fontWeight: 'bold',
+                  color: covColor(n),
+                  lineHeight: 1,
+                },
+              },
+              n
+            ),
+            /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 9, fontWeight: 'bold', color: missing>0?C.rd:C.mu, lineHeight: 1 } },
+                presentCoverage[i]+'/'+scheduledCoverage[i]
+              )
+          );
+        }),
+        /*#__PURE__*/ React.createElement('div', null)
+      )
+    ),
+    (function () {
+      var absPartial = agentMeta.filter(function (m) {
+        return m.rec && m.rec.kind !== 'swap';
+      });
+      var swaps = agentMeta.filter(function (m) {
+        return m.isSwap;
+      });
+      var showAny = absPartial.length > 0 || swaps.length > 0;
+      if (!showAny) return null;
+      var stripBg = absPartial.length > 0 ? C.rd + '0d' : C.te + '0d';
+      var stripBorder = absPartial.length > 0 ? C.rd + '33' : C.te + '33';
+      return /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            marginTop: 8,
+            background: stripBg,
+            border: '1px solid ' + stripBorder,
+            borderRadius: 7,
+            padding: '8px 12px',
+            display: 'flex',
+            gap: 6,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          },
+        },
+        absPartial.length > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 9, color: C.rd, letterSpacing: 2, flexShrink: 0 } },
+            'ABSENT'
+          ),
+        absPartial.map(function (m) {
+          var lbl =
+            m.rec.kind === 'early' && m.rec.time
+              ? m.a.name.split(' ')[0] + ' (out ' + fmtTime(m.rec.time) + ')'
+              : m.rec.kind === 'late' && m.rec.time
+                ? m.a.name.split(' ')[0] + ' (in ' + fmtTime(m.rec.time) + ')'
+                : m.a.name;
+          var col = m.rec.kind === 'full' ? C.rd : C.yl;
+          return /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              key: m.a.id,
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                color: col,
+                background: col + '18',
+                border: '1px solid ' + col + '44',
+                borderRadius: 4,
+                padding: '2px 7px',
+              },
+            },
+            lbl
+          );
+        }),
+        swaps.length > 0 &&
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 9,
+                color: C.te,
+                letterSpacing: 2,
+                flexShrink: 0,
+                marginLeft: absPartial.length > 0 ? 8 : 0,
+              },
+            },
+            'SWAP'
+          ),
+        swaps.map(function (m) {
+          var sp = agents.find(function (x) {
+            return String(x.id) === String(m.rec.swapWithId);
+          });
+          var spName = sp ? sp.name.split(' ')[0] : '?';
+          return /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              key: m.a.id,
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                color: C.te,
+                background: C.te + '18',
+                border: '1px solid ' + C.te + '44',
+                borderRadius: 4,
+                padding: '2px 7px',
+              },
+            },
+            m.a.name.split(' ')[0] + ' \u2194 ' + spName
+          );
+        })
+      );
+    })(),
+    absenceModal &&
+      /*#__PURE__*/ React.createElement(AbsenceModal, {
+        agent: absenceModal.agent,
+        allAgents:(rosterForDate?rosterForDate(absenceModal.date):allAgentsIn||[]).filter(a=>onScheduleOn(a,absenceModal.date)),
+        existingRecords: getAbsenceRecords(allAbsences, absenceModal.date, absenceModal.agent.id),
+        modalDate: absenceModal.date,
+        onSave: function (mainRec, partnerRec, rangeEnd) {
+          applyAbsenceRecord(absenceModal.date, mainRec, partnerRec, rangeEnd);
+        },
+        onRemoveById: function (recId) {
+          removeAbsenceByIdHandler(absenceModal.date, recId);
+        },
+        onClearAll: function () {
+          clearAllAbsences(absenceModal.date, absenceModal.agent.id);
+        },
+        onClose: function () {
+          setAbsenceModal(null);
+        },
+      }),

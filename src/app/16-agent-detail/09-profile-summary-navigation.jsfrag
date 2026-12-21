@@ -1,0 +1,1184 @@
+            hire.status !== 'inactive' && /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { flex: '1 1 200px' } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: C.rd,
+                          letterSpacing: 1,
+                          marginBottom: 4,
+                        },
+                      },
+                      '\u26A0\uFE0F CURRENT ISSUES'
+                    ),
+                    /*#__PURE__*/ React.createElement('textarea', {
+                      value: currentIssuesDraft,
+                      onChange: (e) => setCurrentIssuesDraft(e.target.value),
+                      placeholder: 'Any active issues\u2026',
+                      rows: 2,
+                      style: { ...inpS, width: '100%', resize: 'vertical', fontSize: 11, lineHeight: 1.5 },
+                    })
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { flex: '1 1 200px' } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: C.yl,
+                          letterSpacing: 1,
+                          marginBottom: 4,
+                        },
+                      },
+                      '\uD83D\uDCDA TRAINING NEEDS'
+                    ),
+                    /*#__PURE__*/ React.createElement('textarea', {
+                      value: trainingNeedsDraft,
+                      onChange: (e) => setTrainingNeedsDraft(e.target.value),
+                      placeholder: 'Skills to develop\u2026',
+                      rows: 2,
+                      style: { ...inpS, width: '100%', resize: 'vertical', fontSize: 11, lineHeight: 1.5 },
+                    })
+                  )
+                ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8 } },
+              /*#__PURE__*/ React.createElement(
+                OBtn,
+                { onClick: commitProfile, style: { fontSize: 11, padding: '5px 14px' } },
+                'Save'
+              ),
+              /*#__PURE__*/ React.createElement(
+                Btn,
+                { onClick: () => setEditProfile(false), style: { fontSize: 11 } },
+                'Cancel'
+              )
+            )
+          )
+        : /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                flexWrap: 'wrap',
+                gap: 8,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              null,
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    marginBottom: 3,
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
+                  hire.name
+                ),
+                hire.discProfile &&
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        padding: '1px 7px',
+                        borderRadius: 3,
+                        border: '1px solid ' + C.pu + '55',
+                        color: C.pu,
+                        background: C.pu + '11',
+                      },
+                    },
+                    'DISC: ',
+                    hire.discProfile
+                  ),
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 9,
+                      padding: '2px 7px',
+                      borderRadius: 3,
+                      border: `1px solid ${hire.status === 'active' ? C.gr : hire.status === 'trainee' ? C.pu : hire.status === 'prehire' ? C.yl : C.mu}44`,
+                      color:
+                        hire.status === 'active'
+                          ? C.gr
+                          : hire.status === 'trainee'
+                            ? C.pu
+                            : hire.status === 'prehire'
+                              ? C.yl
+                              : C.mu,
+                    },
+                    title:
+                      hire.status === 'prehire'
+                        ? 'Pre-Hire'
+                        : hire.status === 'trainee'
+                          ? 'Trainee'
+                          : hire.status,
+                  },
+                  hire.status === 'prehire'
+                    ? '🕐 Pre-Hire'
+                    : hire.status === 'trainee'
+                      ? '🎓 Trainee'
+                      : hire.status
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                hire.status === 'prehire'
+                  ? 'Starts ' + fmtShortDate(hire.startDate)
+                  : 'Started ' + fmtShortDate(hire.startDate),
+                profileSupervisor ? ' · Supervisor: ' + profileSupervisor : '',
+                departmentProfile?.role ? ' · ' + departmentProfile.role : '',
+                hire.email ? ' · ' + hire.email : '',
+                isTrainee ? ' · ' + phaseLabel(hire) : ''
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              hire.status === 'prehire' &&
+                /*#__PURE__*/ React.createElement(
+                  'button',
+                  {
+                    onClick: () => {
+                      if (window.confirm('Move ' + hire.name + ' to Trainee status now?'))
+                        onUpdate({ ...hire, status: 'trainee' });
+                    },
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      fontWeight: 'bold',
+                      padding: '5px 12px',
+                      background: C.yl + '22',
+                      border: '1px solid ' + C.yl,
+                      borderRadius: 6,
+                      color: C.yl,
+                      cursor: 'pointer',
+                    },
+                  },
+                  '\uD83C\uDF93 Move to Trainee'
+                ),
+              /*#__PURE__*/ React.createElement(
+                Btn,
+                { onClick: () => openProfileEditor(), style: { fontSize: 11, padding: '5px 10px' } },
+                '\u270E Profile'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyReport();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copied ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copied ? C.gr : C.bo}`,
+                    borderRadius: 6,
+                    color: copied ? C.gr : C.tx,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                  },
+                },
+                copied ? '✓ COPIED' : '📤 Copy Report'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: function (e) {
+                    flash(e);
+                    copyDaysFeedback();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: C.ca,
+                    border: '1px solid ' + C.pu + '66',
+                    borderRadius: 6,
+                    color: C.pu,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                  },
+                },
+                'Feedback'
+              )
+            )
+          )
+    ),
+    isTrainee &&
+      !showTraining &&
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { background: C.su, borderBottom: '1px solid ' + C.bo, padding: '12px 16px' } },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { fontFamily: MO, fontSize: 9, color: C.or, letterSpacing: 2, marginBottom: 10 } },
+          '\uD83D\uDCCA PROGRESS SNAPSHOT'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+          [
+            [`📋 Days`, `${daysComp}/${totalDays}`, daysPct >= 100 ? C.gr : C.or, `${daysPct}%`],
+            [
+              `📞 Calls`,
+              `${mockCallsDoneCount(hire)}/${mockGoal}`,
+              mockPct >= 100 ? C.gr : C.or,
+              `${mockPct}%`,
+            ],
+            [
+              `🤝 Buddy`,
+              `${buddyCalls.length}/${buddyGoal}`,
+              buddyPct >= 100 ? C.gr : C.bl,
+              `${buddyPct}%`,
+            ],
+            [`📌 Notes`, `${hire.notes.length}`, '', ''],
+          ].map(([label, val, col, pct]) =>
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                key: label,
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 6,
+                  padding: '6px 10px',
+                  minWidth: 80,
+                  flex: '1 1 80px',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                label
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: col || C.tx } },
+                val,
+                pct &&
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontSize: 10, color: col, marginLeft: 4 } },
+                    pct
+                  )
+              )
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                background: C.ca,
+                border: '1px solid ' + C.bo,
+                borderRadius: 6,
+                padding: '6px 10px',
+                minWidth: 80,
+                flex: '1 1 80px',
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+              '\uD83D\uDCDD Homework'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: 13,
+                  fontWeight: 'bold',
+                  color: hwDoneCount === hwEnabledDays.length && hwEnabledDays.length > 0 ? C.gr : C.tx,
+                },
+              },
+              hwDoneCount,
+              '/',
+              hwEnabledDays.length
+            )
+          )
+        ),
+        (quizAvg != null || finalQuizPct != null) &&
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                gap: 6,
+                flexWrap: 'wrap',
+                marginBottom: hire.doingWell || hire.areasOfImprovement ? 10 : 0,
+              },
+            },
+            quizAvg != null &&
+              [
+                ['Avg Quiz', quizAvg],
+                [' High', quizHigh],
+                ['Low', quizLow],
+              ].map(([label, val]) =>
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    key: label,
+                    style: {
+                      background: C.ca,
+                      border: '1px solid ' + C.bo,
+                      borderRadius: 6,
+                      padding: '6px 10px',
+                      flex: '1 1 60px',
+                      minWidth: 60,
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                    label
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 13,
+                        fontWeight: 'bold',
+                        color: val >= 90 ? C.gr : val >= 70 ? C.yl : C.rd,
+                      },
+                    },
+                    val,
+                    '%'
+                  )
+                )
+              ),
+            finalQuizPct != null &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    background: C.ca,
+                    border: '1px solid ' + C.or + '44',
+                    borderRadius: 6,
+                    padding: '6px 10px',
+                    flex: '1 1 80px',
+                    minWidth: 80,
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.or, marginBottom: 2 } },
+                  '\uD83C\uDFC1 Final Quiz'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 13,
+                      fontWeight: 'bold',
+                      color: finalQuizPct >= 90 ? C.gr : finalQuizPct >= 75 ? C.yl : C.rd,
+                    },
+                  },
+                  finalQuizPct,
+                  '% ',
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontSize: 10, color: C.mu } },
+                    '(',
+                    hire.finalQuizCorrect,
+                    '/',
+                    hire.finalQuizTotal,
+                    ')'
+                  )
+                )
+              )
+          ),
+        (hire.doingWell || hire.areasOfImprovement) &&
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+            hire.doingWell &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    flex: '1 1 200px',
+                    background: C.gr + '0d',
+                    border: '1px solid ' + C.gr + '33',
+                    borderRadius: 6,
+                    padding: '8px 10px',
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.gr, letterSpacing: 1, marginBottom: 4 },
+                  },
+                  '\u2705 DOING WELL'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      color: C.tx,
+                      lineHeight: 1.5,
+                      whiteSpace: 'pre-wrap',
+                    },
+                  },
+                  hire.doingWell
+                )
+              ),
+            hire.areasOfImprovement &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    flex: '1 1 200px',
+                    background: C.yl + '0d',
+                    border: '1px solid ' + C.yl + '33',
+                    borderRadius: 6,
+                    padding: '8px 10px',
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.yl, letterSpacing: 1, marginBottom: 4 },
+                  },
+                  '\u26A0\uFE0F AREAS TO DEVELOP'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      color: C.tx,
+                      lineHeight: 1.5,
+                      whiteSpace: 'pre-wrap',
+                    },
+                  },
+                  hire.areasOfImprovement
+                )
+              )
+          )
+      ),
+    (hire.status === 'active' ||
+      hire.status === 'trainee' ||
+      hire.status === 'prehire' ||
+      hire.status === 'inactive') &&
+      (() => {
+        const teamColor = departmentProfile ? C.bl : teamHex(hire.team || 'none') || C.mu;
+        const activeQueues = QUEUES.filter((q) => ((hire.queues || {})[q.id] || {}).active);
+        const activeRoles = departmentProfile ? [] : ADDITIONAL_ROLES.filter((r) => (hire.additionalRoles || {})[r.id]);
+        const shiftText = departmentProfile ? departmentProfile.shift
+          : hire.employmentType === 'part' ? 'Part-time · by day' : fmtShift(hire.shiftStart, hire.shiftEnd);
+        const seatLabel = departmentProfile ? departmentProfile.seat : hire.seatId;
+        return /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { background: C.su, borderBottom: '1px solid ' + C.bo, padding: '12px 16px' } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 9, color: C.bl, letterSpacing: 2, marginBottom: 10 } },
+            '\uD83C\uDFE2 DEPARTMENT INFO'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 6,
+                  padding: '6px 10px',
+                  flex: '1 1 100px',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                'SUPERVISOR'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 12, fontWeight: 'bold', color: teamColor } },
+                profileSupervisor || 'Unassigned'
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 6,
+                  padding: '6px 10px',
+                  flex: '1 1 100px',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                'SHIFT'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 12,
+                    fontWeight: 'bold',
+                    color: shiftText ? C.tx : C.mu,
+                  },
+                },
+                shiftText || 'Not set'
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 6,
+                  padding: '6px 10px',
+                  flex: '1 1 100px',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 2 } },
+                'SEAT'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 12,
+                    fontWeight: 'bold',
+                    color: seatLabel ? C.tx : C.mu,
+                  },
+                },
+                seatLabel || 'Unassigned'
+              )
+            ),
+            !departmentProfile && /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 6,
+                  padding: '8px 12px',
+                  flex: '2 1 200px',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 6 } },
+                'QUEUES (',
+                activeQueues.length,
+                ')'
+              ),
+              activeQueues.length === 0
+                ? /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        color: C.mu,
+                        display: 'block',
+                        marginBottom: 6,
+                      },
+                    },
+                    'None active'
+                  )
+                : /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 8 } },
+                    activeQueues.map((q) => {
+                      const qdate = ((hire.queues || {})[q.id] || {}).date;
+                      const isSme = (hire.smeQueues || []).indexOf(q.id) !== -1;
+                      return /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          key: q.id,
+                          style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+                        },
+                        /*#__PURE__*/ React.createElement(
+                          'span',
+                          {
+                            style: {
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              fontFamily: MO,
+                              fontSize: 10,
+                              color: C.bl,
+                            },
+                          },
+                          '\u2713 ',
+                          q.label,
+                          isSme &&
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              {
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 8,
+                                  padding: '1px 5px',
+                                  borderRadius: 3,
+                                  background: C.te + '22',
+                                  border: '1px solid ' + C.te + '55',
+                                  color: C.te,
+                                },
+                              },
+                              'SME'
+                            )
+                        ),
+                        qdate &&
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                            'since ',
+                            new Date(qdate + 'T12:00:00').toLocaleDateString('en-US', {
+                              month: 'numeric',
+                              day: 'numeric',
+                              year: '2-digit',
+                            })
+                          )
+                      );
+                    })
+                  ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                /*#__PURE__*/ React.createElement(
+                  'button',
+                  {
+                    onClick: () => onUpdate(toggleTrainingStatus(hire)),
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 9,
+                      padding: '2px 7px',
+                      borderRadius: 3,
+                      cursor: 'pointer',
+                      border: '1px solid ' + (hire.status === 'trainee' ? C.pu : C.bo),
+                      background: hire.status === 'trainee' ? C.pu + '22' : C.ca,
+                      color: hire.status === 'trainee' ? C.pu : C.mu,
+                      transition: 'all .15s',
+                    },
+                  },
+                  '\uD83C\uDF93 Training'
+                )
+              )
+            )
+          ),
+          activeRoles.length > 0 &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { marginBottom: hire.currentIssues || hire.trainingNeeds ? 10 : 0 } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1, marginBottom: 4 } },
+                'ADDITIONAL ROLES'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                activeRoles.map((r) =>
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      key: r.id,
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        padding: '2px 6px',
+                        borderRadius: 3,
+                        background: C.pu + '22',
+                        border: '1px solid ' + C.pu + '44',
+                        color: C.pu,
+                      },
+                    },
+                    r.label
+                  )
+                )
+              )
+            ),
+          (hire.currentIssues || hire.trainingNeeds) &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+              hire.currentIssues &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      flex: '1 1 200px',
+                      background: C.rd + '0d',
+                      border: '1px solid ' + C.rd + '33',
+                      borderRadius: 6,
+                      padding: '8px 10px',
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.rd,
+                        letterSpacing: 1,
+                        marginBottom: 4,
+                      },
+                    },
+                    '\u26A0\uFE0F CURRENT ISSUES'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        color: C.tx,
+                        lineHeight: 1.5,
+                        whiteSpace: 'pre-wrap',
+                      },
+                    },
+                    hire.currentIssues
+                  )
+                ),
+              hire.trainingNeeds &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      flex: '1 1 200px',
+                      background: C.yl + '0d',
+                      border: '1px solid ' + C.yl + '33',
+                      borderRadius: 6,
+                      padding: '8px 10px',
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        color: C.yl,
+                        letterSpacing: 1,
+                        marginBottom: 4,
+                      },
+                    },
+                    '\uD83D\uDCDA TRAINING NEEDS'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        color: C.tx,
+                        lineHeight: 1.5,
+                        whiteSpace: 'pre-wrap',
+                      },
+                    },
+                    hire.trainingNeeds
+                  )
+                )
+            )
+        );
+      })(),
+    (() => {
+      const agentDisc = (hire.discProfile || '').trim().toUpperCase();
+      const agentPrimary = agentDisc[0];
+      if (!agentDisc || !['D', 'I', 'S', 'C'].includes(agentPrimary)) return null;
+      const viewerPrimary = (discViewer.disc || 'I')[0].toUpperCase();
+      const g =
+        (DISC_MATRIX[viewerPrimary] || DISC_MATRIX['I'])[agentPrimary] || DISC_MATRIX['I'][agentPrimary];
+      const agentColor = { D: C.rd, I: C.or, S: C.gr, C: C.bl }[agentPrimary] || C.mu;
+      const viewerColor = { D: C.rd, I: C.or, S: C.gr, C: C.bl }[viewerPrimary] || C.mu;
+      const viewers = [{ name: 'Viewer', fullName: 'Viewer', disc: 'I' }].concat(
+        supervisorAgents
+          .filter(function (a) {
+            return a.status !== 'inactive';
+          })
+          .map(function (a) {
+            return {
+              name: (a.name || '').split(' ')[0],
+              fullName: a.name || '',
+              disc: (a.discProfile || 'I').trim().toUpperCase(),
+            };
+          })
+      );
+      function copyRichText() {
+        var gr2 = '#22c55e';
+        var yl2 = '#eab308';
+        var or2 = '#f97316';
+        var bg2 = '#1c1f2b';
+        var tx2 = '#e8ebf4';
+        var bo2 = '#252836';
+        var cardStyle =
+          'display:inline-block;width:31%;min-width:160px;vertical-align:top;background:' +
+          bg2 +
+          ';border-radius:8px;padding:14px 16px;margin:0 1%;';
+        var viewerFullName = discViewer.fullName || discViewer.name;
+        var subject =
+          'DISC Interaction Guide \u2014 ' +
+          viewerFullName +
+          ' (' +
+          viewerPrimary +
+          ') & ' +
+          hire.name +
+          ' (' +
+          agentPrimary +
+          ')';
+        var html =
+          '<div style="font-family:Courier New,monospace;font-size:12px;color:#8b90a8;margin-bottom:12px;padding:6px 10px;background:#1c1f2b;border-radius:5px;border:1px solid #252836;">Subject: ' +
+          subject +
+          '</div>' +
+          '<div style="font-family:Courier New,monospace;background:#111318;padding:20px;border-radius:10px;max-width:680px;">' +
+          '<div style="font-size:11px;color:#8b90a8;letter-spacing:2px;margin-bottom:4px;">DISC INTERACTION GUIDE</div>' +
+          '<div style="font-size:18px;font-weight:bold;color:' +
+          tx2 +
+          ';margin-bottom:4px;">' +
+          discViewer.name +
+          ' <span style="color:' +
+          viewerColor +
+          ';">' +
+          viewerPrimary +
+          '</span> &harr; ' +
+          hire.name.split(' ')[0] +
+          ' <span style="color:' +
+          agentColor +
+          ';">' +
+          agentPrimary +
+          '</span></div>' +
+          '<div style="font-size:11px;color:#8b90a8;margin-bottom:16px;">How ' +
+          discViewer.name +
+          ' (DISC: ' +
+          viewerPrimary +
+          ') can best work with ' +
+          hire.name +
+          ' (DISC: ' +
+          agentPrimary +
+          ')</div>' +
+          '<div style="margin-bottom:12px;">' +
+          '<div style="' +
+          cardStyle +
+          'border:1px solid ' +
+          gr2 +
+          '44;">' +
+          '<div style="font-size:10px;font-weight:bold;color:' +
+          gr2 +
+          ';letter-spacing:1px;margin-bottom:8px;">STRENGTHS</div>' +
+          '<div style="font-size:12px;color:' +
+          tx2 +
+          ';line-height:1.7;">' +
+          g.strengths +
+          '</div></div>' +
+          '<div style="' +
+          cardStyle +
+          'border:1px solid ' +
+          yl2 +
+          '44;">' +
+          '<div style="font-size:10px;font-weight:bold;color:' +
+          yl2 +
+          ';letter-spacing:1px;margin-bottom:8px;">STRUGGLES</div>' +
+          '<div style="font-size:12px;color:' +
+          tx2 +
+          ';line-height:1.7;">' +
+          g.struggles +
+          '</div></div>' +
+          '<div style="' +
+          cardStyle +
+          'border:1px solid ' +
+          or2 +
+          '44;">' +
+          '<div style="font-size:10px;font-weight:bold;color:' +
+          or2 +
+          ';letter-spacing:1px;margin-bottom:8px;">STRATEGIES</div>' +
+          '<div style="font-size:12px;color:' +
+          tx2 +
+          ';line-height:1.7;">' +
+          g.strategies +
+          '</div></div>' +
+          '</div>' +
+          '<div style="font-size:10px;color:#8b90a8;border-top:1px solid ' +
+          bo2 +
+          ';padding-top:10px;margin-top:4px;">Generated by DPS &mdash; Daily Planning System</div>' +
+          '</div>';
+        copyClipboardReport(html)
+          .then(() => {
+            alert('Formatted report copied to the clipboard.');
+          })
+          .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      }
+      return /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { borderBottom: '1px solid ' + C.bo } },
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            onClick: () => setShowDiscGuide((p) => !p),
+            style: {
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '8px 16px',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              textAlign: 'left',
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 10, color: C.pu, letterSpacing: 2 } },
+            'DISC INTERACTION GUIDE'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'span',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                padding: '1px 7px',
+                borderRadius: 3,
+                border: '1px solid ' + viewerColor + '55',
+                color: viewerColor,
+                background: viewerColor + '11',
+              },
+            },
+            discViewer.name +
+              ' ' +
+              viewerPrimary +
+              ' \u2194 ' +
+              hire.name.split(' ')[0] +
+              ' ' +
+              agentPrimary
+          ),
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginLeft: 'auto' } },
+            showDiscGuide ? 'hide' : 'show'
+          )
+        ),
+        showDiscGuide &&
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { padding: '0 12px 14px' } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  marginBottom: 10,
+                  flexWrap: 'wrap',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                'View as:'
+              ),
+              viewers.map(function (v) {
+                var vp = (v.disc || 'I')[0].toUpperCase();
+                var vc = { D: C.rd, I: C.or, S: C.gr, C: C.bl }[vp] || C.mu;
+                var active = v.name === discViewer.name;
+                return /*#__PURE__*/ React.createElement(
+                  'button',
+                  {
+                    key: v.name,
+                    onClick: function () {
+                      setDiscViewer(v);
+                    },
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 10,
+                      padding: '2px 10px',
+                      borderRadius: 10,
+                      border: '1px solid ' + (active ? vc : C.bo),
+                      background: active ? vc + '22' : C.ca,
+                      color: active ? vc : C.mu,
+                      cursor: 'pointer',
+                      fontWeight: active ? 'bold' : 'normal',
+                    },
+                  },
+                  v.name + ' (' + vp + ')'
+                );
+              }),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: copyRichText,
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 10,
+                    padding: '2px 10px',
+                    borderRadius: 10,
+                    border: '1px solid ' + C.te + '55',
+                    background: C.te + '11',
+                    color: C.te,
+                    cursor: 'pointer',
+                    marginLeft: 'auto',
+                  },
+                },
+                'Copy for Email'
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 0 } },
+              [
+                ['Strengths', g.strengths, C.gr],
+                ['Struggles', g.struggles, C.yl],
+                ['Strategies', g.strategies, C.or],
+              ].map(function (row) {
+                var label = row[0];
+                var text = row[1];
+                var col = row[2];
+                return /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    key: label,
+                    style: {
+                      flex: 1,
+                      background: C.bg,
+                      border: '1px solid ' + col + '33',
+                      borderRadius: 7,
+                      padding: '10px 12px',
+                      margin: '0 4px',
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        fontWeight: 'bold',
+                        color: col,
+                        letterSpacing: 1,
+                        marginBottom: 6,
+                      },
+                    },
+                    label
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 11, color: C.tx, lineHeight: 1.6 } },
+                    text
+                  )
+                );
+              })
+            )
+          )
+      );
+    })(),
+    /*#__PURE__*/ React.createElement(
+      'div',
+      {
+        style: {
+          display: 'flex',
+          gap: 0,
+          borderBottom: '1px solid ' + C.bo,
+          overflowX: 'auto',
+          alignItems: 'center',
+        },
+      },
+      (showTabs
+        ? [
+            ['days', `📋 Days ${daysComp}/${totalDays} · ${daysPct}%`],
+            ['mocks', `📞 Calls ${mockCallsDoneCount(hire)}/${mockGoal} · ${mockPct}%`],
+            ['buddy', `🤝 Buddy ${buddyCalls.length}/${buddyGoal} · ${buddyPct}%`],
+            ['eval', '📊 Eval'],
+            ['notes', '📌 Notes'],
+          ]
+        : [['notes', '📌 Notes']]
+      ).map(([k, l]) =>
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            key: k,
+            onClick: () => setSection(k),
+            style: {
+              fontFamily: MO,
+              fontSize: 11,
+              padding: '9px 16px',
+              cursor: 'pointer',
+              border: 'none',
+              borderBottom: `2px solid ${section === k ? C.or : 'transparent'}`,
+              background: 'transparent',
+              color: section === k ? C.or : C.mu,
+              transition: 'all .15s',
+              flex: 1,
+              whiteSpace: 'nowrap',
+            },
+          },
+          l
+        )
+      ),
+      !isTrainee &&
+        /*#__PURE__*/ React.createElement(
+          'button',
+          {
+            onClick: () => {
+              setShowTraining((p) => !p);
+              setSection(showTraining ? 'notes' : 'days');
+            },
+            style: {
+              fontFamily: MO,
+              fontSize: 10,
+              padding: '6px 12px',
+              marginLeft: 'auto',
+              marginRight: 8,
+              cursor: 'pointer',
+              border: `1px solid ${showTraining ? C.pu : C.bo}`,
+              borderRadius: 5,
+              background: showTraining ? C.pu + '22' : 'transparent',
+              color: showTraining ? C.pu : C.mu,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            },
+          },
+          showTraining ? '🎓 Hide Training' : '🎓 Training History'
+        )
+    ),
+    /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { padding: 16 } },
