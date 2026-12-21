@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-vLdjypP5mApKXrfjOUMVHhRw/sO/uD1rnz8BAokJMfI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-cR7mLG8tz83RY8Uqb3BL+PnS9f39eCMhipdlWVD6MWQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.24.3';
+const DPS_VERSION = 'v34.24.4';
 const DPS_CHANGELOG = [
+  {v:'34.24.4',d:'2026-12-20',items:[
+    'Use the same project status colors in personal and department projects, including archived cards and selected rows; reserve purple on the main navigation for training.',
+    'Use shared named confirmations for destructive task, note, step and topic deletion; do not log a cancelled milestone deletion.',
+    'Explain Snapshot priority qualification with accessible row labels and shared task tag rendering.'
+  ]},
   {v:'34.24.3',d:'2026-12-20',items:[
     'Stats shows weighted task completion, excludes taskless days from completion charts, distinguishes carry appearances from unique tasks, and breaks streaks on missing weekdays.',
     'Stats tags use the same prefix parser as To-Do, including numeric tags.',
@@ -16016,6 +16021,12 @@ function plannerTaskTag(title) {
     !/^\s*\d{1,2}:\d{2}(?:\b|\s)/.test(title) ? prefix : '';
 }
 
+/** Uniform confirmation for deletion of saved content; cancel makes no changes. */
+function confirmPlannerDeletion(kind, title, detail='') {
+  const name = typeof title === 'string' ? title.trim().slice(0,100) : '';
+  return window.confirm('Delete ' + kind + (name ? ' "' + name + '"' : '') + '?' + (detail ? '\n' + detail : '') + '\nThis removes saved content.');
+}
+
 /** Accents a recognized label while keeping the full task title as selectable text. */
 function todoTaskTitle(title) {
   const prefix = plannerTaskTag(title);
@@ -20873,7 +20884,10 @@ function NotesTab({ notes = [], onUpdateNotes, fontSize }) {
     setTag('');
     setCustomTag('');
   };
-  const deleteNote = (id) => onUpdateNotes(notes.filter((n) => n.id !== id));
+  const deleteNote = (id) => {
+    const note=notes.find(n=>n.id===id);
+    if (note && confirmPlannerDeletion('note',note.body)) onUpdateNotes(notes.filter(n=>n.id!==id));
+  };
   const startEdit = (note) => {
     setEditId(note.id);
     setEditBody(note.body);
@@ -22687,7 +22701,10 @@ function MilestoneRow({
     onUpdate({ done: !milestone.done, status: !milestone.done ? 'done' : 'in-progress' });
   };
   const steps = milestone.steps || [];
-  const deleteStep = (sid) => onUpdate({ steps: steps.filter((s) => s.id !== sid) });
+  const deleteStep = (sid) => {
+    const step=steps.find(s=>s.id===sid);
+    if (step && confirmPlannerDeletion('project step',step.text,'Existing copies sent to To-Do are retained.')) onUpdate({steps:steps.filter(s=>s.id!==sid)});
+  };
   const moveStep = (sid, dir) => {
     var idx = steps.findIndex((s) => s.id === sid);
     var j = idx + dir;
@@ -23762,7 +23779,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     setShowCopyProject(false);
   };
   const deleteProject = (id) => {
-    if (!window.confirm('Delete this project and all its content?')) return;
+    if (!confirmPlannerDeletion('project',projects.find(p=>p.id===id)?.title,'Includes all milestones and steps. Archive instead if you want to keep the history.')) return;
     save(projects.filter((p) => p.id !== id));
     if (selectedId === id) setSelectedId(null);
   };
@@ -24083,7 +24100,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 cursor: 'pointer',
                 border: `1px solid ${active ? C.te : C.bo}`,
                 background: active ? C.te + '11' : C.ca,
-                borderLeft: `3px solid ${active ? C.te : projectStatusColor(p)}`,
+                borderLeft: `3px solid ${projectStatusColor(p)}`,
                 transition: 'all .12s',
                 position: 'relative',
               },
@@ -24621,7 +24638,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                           allItems.map((i) => (i.id === item.id ? { ...i, ...changes } : i))
                         ),
                       onDelete: () => {
-                        if (window.confirm('Delete this milestone and all its steps?'))
+                        if (confirmPlannerDeletion('milestone',item.title,'Includes all steps. Existing copies sent to To-Do are retained.'))
                           updateItems(
                             selected.id,
                             allItems.filter((i) => i.id !== item.id)
@@ -24665,11 +24682,9 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                         ),
                       onSend: (date) =>
                         sendItemToDate(date, selected, item, projectPlannerTitle(selected, item)),
-                      onDelete: () =>
-                        updateItems(
-                          selected.id,
-                          allItems.filter((i) => i.id !== item.id)
-                        ),
+                      onDelete: () => {
+                        if (confirmPlannerDeletion('project task',item.text || item.title,'Existing copies sent to To-Do are retained.')) updateItems(selected.id,allItems.filter(i=>i.id!==item.id));
+                      },
                     });
                   return null;
                 };
@@ -25002,7 +25017,10 @@ function MeetingTopicRow({
     onUpdate({ resolved: !topic.resolved });
   };
   const items = topic.actionItems || [];
-  const deleteItem = (iid) => onUpdate({ actionItems: items.filter((s) => s.id !== iid) });
+  const deleteItem = (iid) => {
+    const item=items.find(s=>s.id===iid);
+    if (item && confirmPlannerDeletion('meeting action',item.text,'Existing copies sent to To-Do are retained.')) onUpdate({actionItems:items.filter(s=>s.id!==iid)});
+  };
   const moveActionItem = (iid, dir) => {
     var idx = items.findIndex((s) => s.id === iid);
     var j = idx + dir;
@@ -25969,7 +25987,7 @@ function MeetingsTab({
     setNewTitle('');
   };
   const deleteMeeting = (id) => {
-    if (!window.confirm('Delete this meeting and all its topics/action items?')) return;
+    if (!confirmPlannerDeletion('meeting',meetings.find(m=>m.id===id)?.title,'Includes all topics and action items.')) return;
     setMeetings((current) => current.flatMap((meeting) => {
       if (meeting.id !== id) return [meeting];
       return meeting.routineId ? [{ id, routineId: meeting.routineId, routineDate: meeting.routineDate, cancelled: true }] : [];
@@ -25986,12 +26004,11 @@ function MeetingsTab({
           : { ...m, topics: (m.topics || []).map((t) => (t.id === tid ? { ...t, ...changes } : t)) }
       )
     );
-  const deleteTopic = (mid, tid) =>
-    setMeetings((current) =>
-      current.map((m) =>
-        m.id !== mid ? m : { ...m, topics: (m.topics || []).filter((t) => t.id !== tid) }
-      )
-    );
+  const deleteTopic = (mid, tid) => {
+    const topic=meetings.find(m=>m.id===mid)?.topics?.find(t=>t.id===tid);
+    if (!topic || !confirmPlannerDeletion('meeting topic',topic.title || topic.text,'Includes '+(topic.actionItems||[]).length+' action item(s). Existing copies sent to To-Do are retained.')) return;
+    setMeetings(current=>current.map(m=>m.id!==mid?m:{...m,topics:(m.topics||[]).filter(t=>t.id!==tid)}));
+  };
   const moveTopic = (mid, idx, dir) => {
     setMeetings((current) =>
       current.map((m) => {
@@ -59006,7 +59023,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
   };
   const deleteProject = (id) => {
     const proj = projects.find((p) => p.id === id);
-    if (!window.confirm('Delete this project and all its content?')) return;
+    if (!confirmPlannerDeletion('project',proj?.title,'Includes all milestones and steps. Archive instead if you want to keep the history.')) return;
     save(projects.filter((p) => p.id !== id));
     if (selectedId === id) setSelectedId(null);
     if (onAudit && proj) onAudit('deleted project', proj.title, bucketId);
@@ -59322,7 +59339,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                 cursor: 'pointer',
                 border: '1px solid ' + (active ? C.bl : C.bo),
                 background: active ? C.bl + '11' : C.ca,
-                borderLeft: '3px solid ' + (active ? C.bl : STATUS_COLOR[p.status] || C.bo),
+                borderLeft: '3px solid ' + projectStatusColor(p),
                 transition: 'all .12s',
                 position: 'relative',
               },
@@ -59348,8 +59365,8 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                 {
                   style: {
                     fontSize: 9,
-                    color: STATUS_COLOR[p.status],
-                    border: '1px solid ' + STATUS_COLOR[p.status] + '44',
+                    color: projectStatusColor(p),
+                    border: '1px solid ' + projectStatusColor(p) + '44',
                     padding: '1px 5px',
                     borderRadius: 3,
                   },
@@ -59810,11 +59827,8 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                         (selected.items || []).map((i) => (i.id === item.id ? { ...i, ...changes } : i))
                       ),
                     onDelete: () => {
-                      if (window.confirm('Delete this milestone and all its steps?'))
-                        updateItems(
-                          selected.id,
-                          (selected.items || []).filter((i) => i.id !== item.id)
-                        );
+                      if (!confirmPlannerDeletion('milestone',item.title,'Includes all steps. Existing copies sent to To-Do are retained.')) return;
+                      updateItems(selected.id,(selected.items || []).filter(i=>i.id!==item.id));
                       if (onAudit) onAudit('deleted milestone', item.title, bucketId);
                     },
                     onSend: (date, step) => {
@@ -59857,11 +59871,9 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                         (selected.items || []).map((i) => (i.id === item.id ? { ...i, notes } : i))
                       ),
                     onSend: (date) => sendItemToDate(date, selected, item, null, selected.title + ': ' + item.text),
-                    onDelete: () =>
-                      updateItems(
-                        selected.id,
-                        (selected.items || []).filter((i) => i.id !== item.id)
-                      ),
+                    onDelete: () => {
+                      if (confirmPlannerDeletion('project task',item.text || item.title,'Existing copies sent to To-Do are retained.')) updateItems(selected.id,(selected.items||[]).filter(i=>i.id!==item.id));
+                    },
                   });
                 return null;
               })
@@ -60045,8 +60057,8 @@ function DeptProjectsOverview({ allBuckets }) {
                 {
                   style: {
                     fontSize: 9,
-                    color: STATUS_COLOR[p.status],
-                    border: '1px solid ' + STATUS_COLOR[p.status] + '44',
+                    color: projectStatusColor(p),
+                    border: '1px solid ' + projectStatusColor(p) + '44',
                     padding: '1px 5px',
                     borderRadius: 3,
                   },
@@ -64999,6 +65011,11 @@ function snapshotPriorities(todayTasks, pastDue, completedChildren, today, group
     Number(b.pinned) - Number(a.pinned) || rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item));
 }
 
+/** Explain why a row qualified without changing its ranking. */
+function snapshotPriorityReason({pinned,priority,badge}) {
+  return [pinned && 'Pinned',badge,priority==='High' && 'High priority'].filter(Boolean).join(' · ');
+}
+
 /** Group the already-qualified rows by stable group identity, not the title. */
 function snapshotPriorityRows(records) {
   const rows = [];
@@ -65354,7 +65371,9 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
   const renderRow = (color) => ({ text, detail, priority, badge, pinned, tab, date, elapsed, nested, groupHeading }, rowIndex) => React.createElement(
     'button',
     {
-      key: rowIndex, type: 'button', onClick: () => onOpen(tab, date), title: text,
+      key: rowIndex, type: 'button', onClick: () => onOpen(tab, date),
+      title: [text,snapshotPriorityReason({pinned,priority,badge}),detail].filter(Boolean).join(' — '),
+      'aria-label': [text,snapshotPriorityReason({pinned,priority,badge}),detail].filter(Boolean).join(' — '),
       style: {
         display: 'flex', gap: 8, width: '100%', minHeight: nested ? 35 : groupHeading ? 36 : 52, alignItems: 'center', justifyContent: 'space-between',
         color: C.tx, padding: nested ? '5px 3px 5px 18px' : '7px 3px', background: 'none', border: 0, borderTop: nested ? 0 : '1px solid ' + C.bo,
@@ -65363,7 +65382,7 @@ function PlannerSnapshot({ data, nowMin, isMobile, onOpen, onDigest }) {
     },
     React.createElement(
       'span', { style: { minWidth: 0, display: 'grid', gap: 2 } },
-      React.createElement('span', { style: { fontSize: nested ? 12 : 13, fontWeight: groupHeading ? 600 : undefined, textDecoration: elapsed ? 'line-through' : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, nested ? '\u21B3 ' + text : text),
+      React.createElement('span', { style: { fontSize: nested ? 12 : 13, fontWeight: groupHeading ? 600 : undefined, textDecoration: elapsed ? 'line-through' : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, nested ? React.createElement(React.Fragment,null,'\u21B3 ',todoTaskTitle(text)) : tab==='todo' ? todoTaskTitle(text) : text),
       detail && React.createElement('span', { style: { color: C.mu, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, detail)
     ),
     (priority || badge || pinned) && React.createElement(
@@ -66746,7 +66765,7 @@ function DailyPlanner({ onClearSampleSession }) {
     projects: { label: 'Projects', icon: '🗂', step: null, color: C.te },
     meetings: { label: 'Standup & Meetings', icon: '🗒', step: null, color: C.yl },
     notes: { label: 'Notes', icon: '📝', step: null, color: C.bl },
-    stats: { label: 'Stats', icon: '📊', step: null, color: C.pu },
+    stats: { label: 'Stats', icon: '📊', step: null, color: C.bl },
   };
   const inProjects = tab === 'projects' || tab === 'dept-projects';
   const projectDestination = features.deptProjects && (!features.projects || lastProjectView === 'dept-projects')
