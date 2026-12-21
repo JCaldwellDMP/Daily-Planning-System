@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-QoaNoEDejlujkgbZH/kQzw3TfNgv687qXr2Qf4SEkU8='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-5Uur2ChhekzCMHgrksrMsIVa01NnjKWqMwUoD6NGvdI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.24.1';
+const DPS_VERSION = 'v34.24.2';
 const DPS_CHANGELOG = [
+  {v:'34.24.2',d:'2026-12-20',items:[
+    'Require recorded classroom completion, configured final quiz and all evaluation categories before graduation; retain trainer judgment without fixed score or call-count thresholds.',
+    'Preserve graduated trainee outline snapshots and identify actual unfinished classroom days.',
+    'Training materials scans isolate checkbox state by full folder path, skip ambiguous day numbers and merge selected documents atomically without deleting existing files.'
+  ]},
   {v:'34.24.1',d:'2026-12-20',items:[
     'Share time-aware coverage rules across Schedule, Department and queue lookahead, including partial absences, swaps and temporary shifts.',
     'Distinguish scheduled, expected present and estimated available staff; subtract planned lunch and recorded training sessions from available staffing.',
@@ -5678,8 +5683,11 @@ const migrateDaysToIds = (days, outline) => {
  * @param {Object[]} [outline] - Normalized outline (loaded if omitted).
  * @returns {number}
  */
+function trainingOutlineFor(hire, fallback) {
+  return Array.isArray(hire?.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length ? hire.trainingOutlineSnapshot : (fallback || loadOutline());
+}
 const countCompletedDays = (hire, outline) => {
-  const ol = outline || loadOutline();
+  const ol = trainingOutlineFor(hire, outline);
   const days = (hire && hire.days) || {};
   return ol.filter((od) => days[od.id] && days[od.id].completed).length;
 };
@@ -6006,6 +6014,36 @@ async function restoreMissingTrainDocs(files) {
   });
 }
 
+/** Merge selected paths without removing unrelated attachments. A matching full path updates that file. */
+function mergeTrainingMaterialFiles(existing, incoming) {
+  const files = [...(existing || [])];
+  for (const file of incoming) {
+    const i = files.findIndex(old => old.path === file.path);
+    if (i < 0) files.push(file);
+    else files[i] = { ...file, id: files[i].id };
+  }
+  return files;
+}
+async function mergeTrainingMaterialBatch(batch) {
+  if (!batch.length) return;
+  const migration = await ensureTrainDocsMigrated();
+  if (!migration.ok) throw new Error('Training materials migration is incomplete; nothing imported.');
+  return withTrainDocsLock(async function () {
+    const db = await openTrainDocsDB();
+    try {
+      const records = new Map((await idbGetAll(db, TRAINDOCS_STORE_V2)).map(r => [r.dayId, r.files]));
+      await new Promise((resolve,reject) => {
+        const tx = db.transaction(TRAINDOCS_STORE_V2,'readwrite');
+        const os = tx.objectStore(TRAINDOCS_STORE_V2);
+        for (const row of batch) os.put({ dayId: row.dayId, files: mergeTrainingMaterialFiles(records.get(row.dayId),row.files),updatedAt: Date.now() });
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error('Training material import failed.'));
+        tx.onabort = () => reject(tx.error || new Error('Training material import aborted; no files were changed.'));
+      });
+    } finally { db.close(); }
+  });
+}
+
 /** removeTrainDoc — removes a single file (by id) from one day's stored list. */
 function removeTrainDoc(
   dayId,
@@ -6028,7 +6066,7 @@ function removeTrainDoc(
 async function scanTrainingFolder(rootHandle) {
   const liveNums = {};
   loadOutline().forEach(function (d) {
-    liveNums[d.day] = true;
+    liveNums[d.day] = (liveNums[d.day] || 0) + 1;
   });
   const matched = {};
   const unmatched = [];
@@ -6055,7 +6093,8 @@ async function scanTrainingFolder(rootHandle) {
       unmatched.push(name);
       continue;
     }
-    await walk(entry, day, '');
+    if (liveNums[day] !== 1) { unmatched.push(name + ' (ambiguous day number — rename outline days before importing)'); continue; }
+    await walk(entry, day, name + '/');
   }
   return { matched, unmatched };
 }
@@ -6609,6 +6648,7 @@ const defaultStepOrder = function (d) {
  */
 const sanitizeAgent = (h) => ({
   ...h,
+  ...(h.trainingEval?.signedOff && !h.trainingOutlineSnapshot?.length ? { trainingOutlineSnapshot: loadOutline(), trainingOutlineCapturedAt: localISO(), trainingOutlineCaptureSource: 'legacy-current-outline' } : {}),
   supervisor: h.supervisor || '',
   discProfile: h.discProfile || '',
   status: h.status || 'trainee',
@@ -6796,7 +6836,7 @@ const sanitizeAgent = (h) => ({
   ctSessions: h.ctSessions || [],
   extTraining: h.extTraining || [],
   days: (function () {
-    const ol = loadOutline();
+    const ol = trainingOutlineFor(h);
     const src = migrateDaysToIds(h.days, ol);
     const ids = ol.map(function (o) {
       return o.id;
@@ -6978,15 +7018,30 @@ const initAgent = (name, startDate) => ({
  * @param {Object} hire - Agent object.
  * @returns {boolean} True if all ratings have been submitted.
  */
-const evalAllRatedGlobal = (hire) => {
-  const ev = hire.trainingEval;
-  return (
-    ev &&
-    hire.mockCallsComplete &&
-    hire.buddyCallsComplete &&
-    [...Object.values(ev.dmpValues || {}), ...Object.values(ev.tswp || {})].every((c) => c.rating != null)
-  );
-};
+function trainingQuizScore(correct, total) {
+  if (correct == null || total == null || String(correct).trim() === '' || String(total).trim() === '') return null;
+  const c = Number(correct), t = Number(total);
+  return Number.isFinite(c) && Number.isFinite(t) && c >= 0 && t > 0 && c <= t ? Math.round(c / t * 100) : null;
+}
+function trainingGraduationMissing(hire, outline) {
+  const ol = trainingOutlineFor(hire, outline);
+  const missing = [];
+  const unfinished = ol.filter(d => !hire.days?.[d.id]?.completed);
+  if (unfinished.length) missing.push('complete ' + unfinished.length + ' remaining classroom day(s)');
+  if (!hire.trainingDaysComplete) missing.push('mark classroom training complete');
+  if (ol.some(d => d.isFinalQuiz) && trainingQuizScore(hire.finalQuizCorrect, hire.finalQuizTotal) == null)
+    missing.push('record a valid final quiz score');
+  if (!hire.mockCallsComplete) missing.push('complete mock calls');
+  if (!hire.buddyCallsComplete) missing.push('complete buddy calls');
+  const groups = {
+    dmpValues: ['honestyIntegrity','innovationInitiative','responsiveness','kindness','fun','profit','teamworkDmp','generosity','appearance'],
+    tswp: ['resolutionMindset','phoneEtiquette','attitude','initiative','documentingCalls','responseToCoaching','attendance','teamworkTswp']
+  };
+  const unrated = Object.entries(groups).reduce((n,[group,keys]) => n + keys.filter(key => !['needs-work','good','great'].includes(hire.trainingEval?.[group]?.[key]?.rating)).length,0);
+  if (unrated) missing.push('rate all evaluation categories (' + unrated + ' remaining)');
+  return missing;
+}
+const evalAllRatedGlobal = (hire) => trainingGraduationMissing(hire).length === 0;
 /**
  * mockCallsDoneCount — count of mock calls that are actually done = graded (see mockCallIsGraded).
  * Excludes pending pathway slots AND blank calls added with + Insert Call that have no grade yet.
@@ -7022,19 +7077,20 @@ const mockCallsGraded = (hire) => (hire.mockCalls || []).filter(mockCallIsGraded
  * @returns {string} Current phase label string.
  */
 const phaseLabel = (hire) => {
-  const ol = loadOutline();
+  const ol = trainingOutlineFor(hire);
   const totalDays = ol.length;
   const comp = countCompletedDays(hire, ol);
   if ((hire.trainingEval || {}).signedOff) return 'Training Complete ✓';
   if (comp >= totalDays) {
-    const ev = hire.trainingEval;
     const allRated = evalAllRatedGlobal(hire);
     if (allRated) return 'Ready for Sign-Off';
     const bLen = (hire.buddyCalls || []).length,
       bGoal = hire.buddyCallsGoal || 25;
     const mGoal = hire.mockCallsGoal || 15;
-    if (hire.mockCallsComplete || bLen > 0) return `Buddy Calls (${bLen}/${bGoal})`;
-    return `Mock Calls (${mockCallsDoneCount(hire)}/${mGoal})`;
+    if (!hire.trainingDaysComplete) return 'Mark classroom training complete';
+    if (!hire.mockCallsComplete) return `Mock Calls (${mockCallsDoneCount(hire)}/${mGoal})`;
+    if (!hire.buddyCallsComplete) return `Buddy Calls (${bLen}/${bGoal})`;
+    return 'Final evaluation';
   }
   return `Training Day ${comp + 1} of ${totalDays}`;
 };
@@ -8851,7 +8907,7 @@ function TimePicker({ value, onChange }) {
  * @param {Function} onSelectTraining - Called to open agent detail view.
  */
 function HireCard({ hire, selected, onSelect, onSelectTraining }) {
-  const hcOutline = loadOutline();
+  const hcOutline = trainingOutlineFor(hire);
   const totalDays = hcOutline.length;
   const comp = countCompletedDays(hire, hcOutline);
   const dayPct = Math.round((comp / Math.max(totalDays, 1)) * 100);
@@ -28532,7 +28588,7 @@ function AgentDetail({
       setFeedbackError('Clipboard access failed. You can select and copy the reviewed text.');
     }
   };
-  const outlineDays = loadOutline().map((od) => ({
+  const outlineDays = trainingOutlineFor(hire).map((od) => ({
     ...od,
     review: od.isReviewDay,
     topics: od.title,
@@ -29332,6 +29388,9 @@ function AgentDetail({
       ...hire,
       status: 'active',
       trainingEval: { ...hire.trainingEval, signedOff: true, signedOffDate: today },
+      trainingOutlineSnapshot: trainingOutlineFor(hire),
+      trainingOutlineCapturedAt: hire.trainingOutlineCapturedAt || today,
+      trainingOutlineCaptureSource: hire.trainingOutlineCaptureSource || 'graduation',
       queues: { ...hire.queues, programming: { active: true, date: today } },
       agentHistory: [...(hire.agentHistory || []), entry],
     };
@@ -42597,13 +42656,7 @@ function AgentDetail({
                     },
                   },
                   '\u2705 CLEAR FOR SOLO \u2014 Sign Off',
-                  !allRated
-                    ? !hire.mockCallsComplete
-                      ? ' (complete mock calls first)'
-                      : !hire.buddyCallsComplete
-                        ? ' (complete buddy calls first)'
-                        : ' (rate all categories first)'
-                    : ''
+                  !allRated ? ' (' + trainingGraduationMissing(hire).join('; ') + ')' : ''
                 ),
             /*#__PURE__*/ React.createElement(
               'div',
@@ -48374,15 +48427,19 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
   Object.keys(scan.matched).forEach((day) => {
     scan.matched[day].forEach((f, i) => {
       const key = day + '|' + i;
-      initialChecked[key] = savedCheckState.hasOwnProperty(f.path) ? !!savedCheckState[f.path] : true;
+      initialChecked[key] = Object.prototype.hasOwnProperty.call(savedCheckState, f.path) ? !!savedCheckState[f.path] : true;
     });
   });
   const [checked, setChecked] = useState(initialChecked);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState('');
   const toggle = (key) => setChecked((c) => ({ ...c, [key]: !c[key] }));
   const days = Object.keys(scan.matched)
     .map(Number)
     .sort((a, b) => a - b);
-  const confirm = () => {
+  const confirm = async () => {
+    if (importing) return;
+    setImporting(true); setImportError('');
     const selected = {};
     const newCheckState = { ...savedCheckState };
     days.forEach((day) => {
@@ -48392,8 +48449,11 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
       const files = scan.matched[day].filter((f, i) => checked[day + '|' + i]);
       if (files.length) selected[day] = files;
     });
-    saveTrainDocsCheckState(newCheckState);
-    onConfirm(selected);
+    try {
+      await onConfirm(selected);
+      saveTrainDocsCheckState(newCheckState);
+    } catch (e) { setImportError(e?.message || 'Import failed'); }
+    finally { setImporting(false); }
   };
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -48436,7 +48496,7 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
           { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
           'Found ',
           days.length,
-          " matching day folder(s). Uncheck anything you don't want imported \u2014 nothing is saved until you confirm. Checkbox state is remembered per file for next time."
+          " matching day folder(s). Selected files will be merged; unchecked or missing files already saved will be retained. Checkbox state is remembered per full folder path."
         )
       ),
       /*#__PURE__*/ React.createElement(
@@ -48469,6 +48529,7 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
                 /*#__PURE__*/ React.createElement('input', {
                   type: 'checkbox',
                   checked: !!checked[key],
+                  disabled: importing,
                   onChange: () => toggle(key),
                 }),
                 /*#__PURE__*/ React.createElement(
@@ -48508,7 +48569,7 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
             /*#__PURE__*/ React.createElement(
               'div',
               { style: { fontFamily: MO, fontSize: 10, color: C.yl, marginBottom: 4 } },
-              '\u26A0 Not imported (no "Day N" match):'
+              '\u26A0 Not imported (unmatched or ambiguous day):'
             ),
             scan.unmatched.map((n) =>
               /*#__PURE__*/ React.createElement(
@@ -48518,6 +48579,7 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
               )
             )
           ),
+        importError && React.createElement('div', {role:'alert',style:{color:C.rd,fontSize:11}},importError),
         days.length === 0 &&
           /*#__PURE__*/ React.createElement(
             'div',
@@ -48540,6 +48602,7 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
           'button',
           {
             onClick: onCancel,
+            disabled: importing,
             style: {
               fontFamily: MO,
               fontSize: 11,
@@ -48557,7 +48620,7 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
           'button',
           {
             onClick: confirm,
-            disabled: days.length === 0,
+            disabled: importing || days.length === 0,
             style: {
               fontFamily: MO,
               fontSize: 11,
@@ -48569,7 +48632,7 @@ function TrainDocsReviewModal({ scan, onConfirm, onCancel }) {
               cursor: days.length ? 'pointer' : 'default',
             },
           },
-          'Import Selected'
+          importing ? 'Importing…' : 'Import Selected'
         )
       )
     )
@@ -48686,40 +48749,31 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
   };
   const confirmImport = async function (selected) {
     setSyncStatus('Importing…');
-    const ol = loadOutline();
-    const updated = { ...trainDocs };
-    let importedDays = 0;
-    for (const dayStr of Object.keys(selected)) {
-      const day = parseInt(dayStr, 10);
-      const od = ol.find(function (o) {
-        return o.day === day;
-      }); // folder "Day N" -> the first outline row showing number N
-      if (!od) continue;
-      const entries = selected[dayStr];
-      const files = [];
-      for (const entry of entries) {
-        const file = await entry.handle.getFile();
-        files.push({
-          id: od.id + '-' + entry.name + '-' + Date.now(),
-          name: entry.name,
-          ext: entry.ext,
-          path: entry.path,
-          size: file.size,
-          blob: file,
-        });
-      }
-      await setTrainDocsForDay(od.id, files);
-      updated[od.id] = files;
-      importedDays++;
-    }
-    setTrainDocs(updated);
-    setPendingScan(null);
-    const now = new Date().toLocaleString();
-    setLastSyncAt(now);
     try {
-      store.setItem('dps-traindocs-lastsync', now);
-    } catch (e) {}
-    setSyncStatus('Imported ' + importedDays + ' day(s).');
+      const ol = loadOutline();
+      const batch = [];
+      for (const dayStr of Object.keys(selected)) {
+        const matches = ol.filter(o => o.day === Number(dayStr));
+        if (matches.length !== 1) throw new Error('Day ' + dayStr + ' has no unique outline match. Rescan after correcting the outline.');
+        const od = matches[0];
+        const files = [];
+        for (const entry of selected[dayStr]) {
+          const file = await entry.handle.getFile();
+          files.push({ id: nid(), name: entry.name, ext: entry.ext, path: entry.path, size: file.size, blob: file });
+        }
+        batch.push({ dayId: od.id, files });
+      }
+      await mergeTrainingMaterialBatch(batch);
+      setTrainDocs(await getAllTrainDocs());
+      setPendingScan(null);
+      const now = new Date().toLocaleString();
+      setLastSyncAt(now);
+      try { store.setItem('dps-traindocs-lastsync', now); } catch (e) {}
+      setSyncStatus('Merged ' + batch.length + ' day(s); existing unselected files retained.');
+    } catch (e) {
+      setSyncStatus('Import failed: ' + (e?.message || 'unknown error'));
+      throw e;
+    }
   };
   const removeDoc = async function (dayId, fileId) {
     const next = await removeTrainDoc(dayId, fileId, trainDocs[dayId] || []);
@@ -50145,11 +50199,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
 function QuizScoresPanel({ agents, onClose }) {
   const [filter, setFilter] = useState('all');
   const outline = loadOutline();
-  const pctOf = (c, t) => {
-    const cc = parseFloat(c),
-      tt = parseFloat(t);
-    return isNaN(cc) || isNaN(tt) || tt <= 0 ? null : Math.round((cc / tt) * 100);
-  };
+  const pctOf = trainingQuizScore;
   const people = (agents || []).filter((a) => a && (filter === 'all' || a.status === 'trainee'));
   const flagOf = (pct, avg, n) => {
     if (n < 2 || avg == null) return null;
@@ -50656,7 +50706,7 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
   // ── New Hire helpers ───────────────────────────────────────────────────────
   const overallPct = (hire) => {
     if (hire.trainingEval && hire.trainingEval.signedOff) return 100;
-    const ol = loadOutline();
+    const ol = trainingOutlineFor(hire);
     const days = Math.round((countCompletedDays(hire, ol) / Math.max(ol.length, 1)) * 33.33);
     const mock = Math.round(
       (Math.min(mockCallsDoneCount(hire), hire.mockCallsGoal || 15) / (hire.mockCallsGoal || 15)) * 33.33
@@ -50668,17 +50718,18 @@ function TrainingOverview({ trainees, agents, onSwitchTab }) {
     return Math.min(100, days + mock + buddy);
   };
   const nextThing = (hire) => {
-    const outline = loadOutline();
+    const outline = trainingOutlineFor(hire);
+    if (hire.trainingEval?.signedOff) return null;
     const comp = countCompletedDays(hire, outline);
     if (comp < outline.length) {
-      const next = outline[comp];
+      const next = outline.find(day => !hire.days?.[day.id]?.completed);
       if (!next) return null;
       return next.isReviewDay ? `Day ${next.day} — Review` : `Day ${next.day}`;
     }
     const mockGoal = hire.mockCallsGoal || 15;
     const buddyGoal = hire.buddyCallsGoal || 25;
-    if (mockCallsDoneCount(hire) < mockGoal) return `Mock Calls (${mockCallsDoneCount(hire)}/${mockGoal})`;
-    if ((hire.buddyCalls || []).length < buddyGoal)
+    if (!hire.mockCallsComplete) return `Mock Calls (${mockCallsDoneCount(hire)}/${mockGoal})`;
+    if (!hire.buddyCallsComplete)
       return `Buddy Calls (${(hire.buddyCalls || []).length}/${buddyGoal})`;
     if (!(hire.trainingEval || {}).signedOff) return 'Eval & Sign-Off';
     return null; // complete
@@ -64762,14 +64813,13 @@ function snapshotOpenTasks(state, today, through, from = today) {
 
 /** Summarizes the same completion gates used by New Hire Training and its sign-off screen. */
 function snapshotNewHire(hire, outline) {
+  outline = trainingOutlineFor(hire, outline);
   const days = countCompletedDays(hire, outline);
   const unfinishedDays = outline.filter((day) => !hire.days?.[day.id]?.completed);
   const mocks = mockCallsDoneCount(hire) + '/' + (hire.mockCallsGoal || 15) + ' graded';
   const buddy = (hire.buddyCalls || []).length + '/' + (hire.buddyCallsGoal || 25) + ' logged';
-  const ratings = [...Object.values(hire.trainingEval?.dmpValues || {}), ...Object.values(hire.trainingEval?.tswp || {})];
-  const unrated = ratings.filter((rating) => rating.rating == null).length;
   const remaining = [];
-  if (!hire.trainingDaysComplete) {
+  if (!hire.trainingDaysComplete || unfinishedDays.length) {
     remaining.push(unfinishedDays.length ? {
       text: 'Training days left',
       days: unfinishedDays.map((day) => ({
@@ -64780,15 +64830,17 @@ function snapshotNewHire(hire, outline) {
   }
   if (!hire.mockCallsComplete) remaining.push({ text: 'Complete Mock Calls (' + mocks + ')' });
   if (!hire.buddyCallsComplete) remaining.push({ text: 'Complete Buddy Calls (' + buddy + ')' });
-  if (unrated) remaining.push({ text: 'Finish ' + unrated + ' evaluation rating' + (unrated === 1 ? '' : 's') });
+  for (const reason of trainingGraduationMissing(hire, outline)) {
+    if (reason.startsWith('record ') || reason.startsWith('rate ')) remaining.push({ text: reason.charAt(0).toUpperCase() + reason.slice(1) });
+  }
   if (!hire.trainingEval?.signedOff) remaining.push({ text: 'Clear for Solo sign-off' });
   const phase = hire.trainingEval?.signedOff ? 'Signed off'
-    : !hire.trainingDaysComplete ? 'Training days (' + days + '/' + outline.length + ')'
+    : (!hire.trainingDaysComplete || unfinishedDays.length) ? 'Training days (' + days + '/' + outline.length + ')'
       : !hire.mockCallsComplete ? 'Mock Calls (' + mocks + ')'
         : !hire.buddyCallsComplete ? 'Buddy Calls (' + buddy + ')'
           : evalAllRatedGlobal(hire) ? 'Ready for sign-off' : 'Final evaluation';
   const nextDay = unfinishedDays[0];
-  const next = !hire.trainingDaysComplete && nextDay ? 'Next: Day ' + nextDay.day + (nextDay.title ? ' – ' + nextDay.title : '')
+  const next = nextDay ? 'Next: Day ' + nextDay.day + (nextDay.title ? ' – ' + nextDay.title : '')
     : remaining[0]?.text;
   return { hire, phase, remaining, next, ready: phase === 'Ready for sign-off' };
 }
