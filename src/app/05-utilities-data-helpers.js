@@ -816,6 +816,21 @@ const mockCallIsGraded = (c) =>
  * @returns {Array} Graded mock call objects.
  */
 const mockCallsGraded = (hire) => (hire.mockCalls || []).filter(mockCallIsGraded);
+/** Count only observed resolution outcomes among graded mock calls. */
+function mockResolutionStats(calls) {
+  const graded = calls.filter(mockCallIsGraded);
+  const known = graded.filter(c => c.resolved === true || c.resolved === false);
+  const resolved = known.filter(c => c.resolved === true).length;
+  return { resolved, observed: known.length, unobserved: graded.length - known.length,
+    pct: known.length ? Math.round(resolved / known.length * 100) : null };
+}
+function mockResolutionRateText(stats) {
+  if (stats.pct === null) return 'not recorded';
+  return stats.pct + '%' + (stats.unobserved ? ' (' + stats.observed + ' observed; ' + stats.unobserved + ' unrecorded)' : '');
+}
+function mockResolvedLabel(call) {
+  return call.resolved === true ? 'Yes' : call.resolved === false ? 'No' : 'Not recorded';
+}
 /**
  * phaseLabel — return the current training phase label for an agent.
  * Phases: "Pre-Training", "In Training", "Mock Calls", "Buddy Calls", "Complete".

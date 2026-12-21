@@ -31,21 +31,28 @@ function parseMockCallEmail(txt) {
     whatToImprove: '',
     loggedWintouch: '',
     wintouchCaseNum: '',
-    wintouchQuality: 'good',
+    wintouchQuality: null,
     wintouchNotesFeedback: '',
     totalCallTime: '',
-    resolved: true,
-    overallPerformance: 'good',
+    resolved: null,
+    overallPerformance: null,
     feedbackFromCall: '',
     details: '',
-    duration: '15-20',
+    duration: null,
   };
   const lines = txt.split('\n');
   let i = 0,
     lastAnchor = '';
-  const ratingMap = (r) =>
-    r.toLowerCase().includes('great') ? 'great' : r.toLowerCase().includes('needs') ? 'needs-work' : 'good';
-  const boolStr = (v) => v.trim().toLowerCase() === 'yes';
+  // A missing or unfamiliar answer is unobserved, never an implied passing grade.
+  const ratingMap = (r) => {
+    const value = r.trim().replace(/^[-–—]\s*/, '').trim();
+    const match = value.match(/^(great(?:\s+(?:work|job))?|good(?:\s+(?:work|job))?|needs[-\s]+(?:work|improvement))\s*(?:[.!]*$|[:–—(]|-\s)/i);
+    return match ? (match[1].toLowerCase().startsWith('great') ? 'great' : match[1].toLowerCase().startsWith('good') ? 'good' : 'needs-work') : null;
+  };
+  const boolStr = (v) => {
+    const answer = v.trim().toLowerCase();
+    return answer === 'yes' ? true : answer === 'no' ? false : null;
+  };
   const parseD = (s) => {
     try {
       const d = new Date(s);
@@ -186,15 +193,21 @@ function parseMockCallEmail(txt) {
           .trim()
           .replace(/hubspot/ig, 'Wintouch'),
         value = raw.slice(ti + 1).trim();
-      if (label && tabMap[label]) tabMap[label](value);
+      if (label && tabMap[label]) {
+        lastAnchor = '';
+        tabMap[label](value);
+      }
       else if (!label && value.startsWith('-')) {
         if (lastAnchor === 'wtcase') out.wintouchQuality = ratingMap(value);
         else if (lastAnchor === 'resolved') out.overallPerformance = ratingMap(value);
+        lastAnchor = '';
       }
+      else if (label) lastAnchor = '';
       i++;
       continue;
     }
     if (secMap[tr]) {
+      lastAnchor = '';
       const key = secMap[tr];
       i++;
       const bl = [];
@@ -212,6 +225,7 @@ function parseMockCallEmail(txt) {
       else if (lastAnchor === 'resolved') out.overallPerformance = ratingMap(tr);
       lastAnchor = '';
     }
+    else if (tr) lastAnchor = '';
     i++;
   }
   return out;

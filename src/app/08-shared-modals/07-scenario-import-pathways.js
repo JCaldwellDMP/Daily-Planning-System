@@ -638,7 +638,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
                   { style: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' } },
                   pw.callIds.map(function (cid, idx) {
                     var s = byNum[cid];
-                    var isWO = s ? s.isWriteOff : cid === 28 || cid === 29 || cid === 30;
+                    var isWO = cid === 29 || cid === 30 || (cid !== 28 && !!(s && s.isWriteOff));
                     var dc =
                       s && s.difficultyBand ? DIFFICULTY_COLORS[s.difficultyBand] || '#8b90a8' : '#8b90a8';
                     return /*#__PURE__*/ React.createElement(

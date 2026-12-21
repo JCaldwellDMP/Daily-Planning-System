@@ -484,8 +484,7 @@
     const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, false)
       : '[buddy call start date]';
@@ -510,7 +509,7 @@
             ' has completed their mock calls phase. They completed ' +
             h('b', '', mCnt) +
             ' mock calls with a resolution rate of ' +
-            h('b', '', resPct + '%') +
+            h('b', '', resolution) +
             '.'
         ) +
         p(
@@ -559,8 +558,7 @@
     const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, true)
       : '[buddy call start date]';
@@ -584,8 +582,8 @@
         ' mock call' +
         (mCnt !== 1 ? 's' : '') +
         ' with a resolution rate of ' +
-        resPct +
-        '%. That is solid progress and a good foundation going into the next phase.',
+        resolution +
+        '. That is a foundation going into the next phase.',
       '',
       'Overall, I am pleased with your effort and approach during this phase.' +
         (wellWrap ? ' ' + wellWrap : ''),
@@ -677,7 +675,7 @@
             ['Trainer', yn(call.trainerName)],
             ['Duration', yn(call.duration)],
             ['Total Call Time', yn(call.totalCallTime)],
-            ['Resolved', call.resolved !== false ? 'Yes' : 'No'],
+            ['Resolved', mockResolvedLabel(call)],
             ['Asked Company Name', yn(call.askedCompanyName)],
             ['Asked My Name', yn(call.askedMyName)],
             ['Asked Panel Type', yn(call.askedPanelType)],
@@ -752,7 +750,7 @@
         ' | Total Call Time: ' +
         yn(call.totalCallTime) +
         ' | Resolved: ' +
-        (call.resolved !== false ? 'Yes' : 'No'),
+        mockResolvedLabel(call),
       ticketName(call) +
         ' Notes Quality: ' +
         (qualLabel(call.wintouchQuality) || '\u2014') +

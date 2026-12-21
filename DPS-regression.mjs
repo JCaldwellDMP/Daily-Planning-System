@@ -890,6 +890,77 @@ export async function runDpsRegression(source, fixture = null) {
     assert(source.includes("trainingOutlineCaptureSource: 'legacy-current-outline'"));
     assert(source.includes("trainingOutlineCaptureSource: hire.trainingOutlineCaptureSource || 'graduation'"));
   });
+  const mock = new Function(extract('parseMockCallEmail') + '\n' +
+    constBlock('const mockCallsDoneCount =', '/**\n * phaseLabel') +
+    constBlock('const TICKET_SWITCH_DATE =', 'const PD =') +
+    '\nreturn {parseMockCallEmail,mockCallIsGraded,mockCallsDoneCount,mockCallsGraded,mockResolutionStats,mockResolutionRateText,mockResolvedLabel,ticketName};')();
+  const parseMock = lines => mock.parseMockCallEmail(lines.join('\n'));
+  await test('Mock email import does not fabricate grades, resolution, or duration',()=>{
+    const c=parseMock(['Date\t12/21/2026','Mock Call #\t28','HubSpot Case#\t12345678901','Did they resolve the call?\t']);
+    equal([c.overallPerformance,c.wintouchQuality,c.resolved,c.duration],[null,null,null,null]);
+    assert(!mock.mockCallIsGraded({...c,status:'logged'}));
+    equal(mock.mockCallsDoneCount({mockCalls:[c,{status:'pending',overallPerformance:'good'}]}),0);
+    for(const answer of ['- Unknown','- Not observed','- Good luck with training','- Not good']) {
+      const x=parseMock(['Date\t12/21/2026','Did they resolve the call?\tNot observed',answer]);
+      equal([x.overallPerformance,x.resolved],[null,null]);
+    }
+  });
+  await test('Mock email parser accepts explicit ratings and both ticket wordings without changing historical labels',()=>{
+    for(const [date,system,expected] of [['12/01/2026','Wintouch','Wintouch'],['12/02/2026','HubSpot','HubSpot']]) {
+      for(const [label,grade] of [['Great Work','great'],['Good Work','good'],['Needs Work','needs-work']]) {
+        const c=parseMock(['Date\t'+date,'Did they log a '+system+' Ticket?\tYes',system+' Case#\t12345678901','\t- '+label,'Did they resolve the call?\tNo','- '+label,'How long was the call?\t5-10 minutes']);
+        equal([c.wintouchQuality,c.overallPerformance,c.resolved,c.duration,c.loggedWintouch,c.wintouchCaseNum],[grade,grade,false,'5-10','Yes','12345678901']);
+        equal(mock.ticketName(c),expected); assert(mock.mockCallIsGraded({...c,status:'logged'}));
+      }
+    }
+    const x=parseMock(['Date\t12/21/2026','Did they resolve the call?\tYes','What went well on the call?','- Great Work']);
+    equal(x.overallPerformance,null); equal(x.resolved,true);
+    const y=parseMock(['Date\t12/21/2026','Did they resolve the call?\tYes','How long was the call?\t5-10 minutes','- Good Work']);
+    equal(y.overallPerformance,null);
+  });
+  await test('A graded but unobserved mock resolution is not a success or a failure in reports',()=>{
+    const calls=[{overallPerformance:'great',resolved:true},{overallPerformance:'good',resolved:false},
+      {overallPerformance:'good',resolved:null},{overallPerformance:null,resolved:true},{status:'pending',overallPerformance:'great',resolved:true}];
+    const before=JSON.stringify(calls);
+    equal(mock.mockCallsDoneCount({mockCalls:calls}),3);
+    equal(mock.mockResolutionStats(calls),{resolved:1,observed:2,unobserved:1,pct:50});
+    equal(mock.mockResolutionRateText(mock.mockResolutionStats(calls)),'50% (2 observed; 1 unrecorded)');
+    equal(mock.mockResolutionRateText(mock.mockResolutionStats([calls[2]])),'not recorded');
+    equal(mock.mockResolvedLabel(calls[2]),'Not recorded');equal(JSON.stringify(calls),before);
+    assert(source.includes('mockResolutionRateText(mockResolutionStats(gradedCalls))'));
+    assert(source.includes('mockResolutionRateText(resolution)'));
+    assert(!source.includes("qualLabel(c.wintouchQuality || 'good')"));
+  });
+  await test('New manual mock calls are ungraded and auto-import only fills a pending slot, not a logged record',()=>{
+    const callActions=constBlock('  const openCall = (call) => {','  }; // Buddy calls');
+    for(const field of ['duration','resolved','wintouchQuality','overallPerformance']) assert(callActions.includes(field+': null'));
+    assert(callActions.includes('overallPerformance: p.overallPerformance,'));
+    assert(callActions.includes("c.status === 'pending' && String(c.scenarioNum) === String(p.scenarioNum)"));
+    assert(!callActions.includes("p.overallPerformance || 'good'"));
+  });
+  const bank=new Function('let id=0;const nid=()=>"fixture-"+(++id);'+
+    constBlock('const PERSONA_LIBRARY =','const loadPathways =')+
+    constBlock('const MOCKBANK_FIELD_MAP =','/** Loads recurring task routines')+
+    '\nreturn {parseMockCallBankText,STANDARD_PATHWAYS,routeForPathway,mergeStandardPathways};')();
+  const scenario=(num,difficulty='Advanced',ticket='HubSpot')=>`## Mock Call #${num} - Fictional scenario ${num}\n**Difficulty:** ${difficulty}\n**Training Source Day(s):** 1\n**Panel / Product:** Fictional panel\n**Caller Persona:** P1\n### Opening Statement\n> Test opener\n### Fault Setup\nTest fault\n### Expected Solution / Acceptable Outcome\nTest solution\n### Evaluation Intent\nTest evaluation\n### ${ticket} Expectation\nTest notes\n### Technical Verification Status\nVerified\n`;
+  await test('Markdown bank imports #28 as practice and #29/#30 as final write-offs, including legacy labels',()=>{
+    const parsed=bank.parseMockCallBankText(scenario(28,'Write-Off','WinTouch')+scenario(29,'Write-Off')+scenario(30));
+    equal(parsed.errors,[]);equal(parsed.scenarios.map(s=>[s.num,s.isWriteOff]),[[28,false],[29,true],[30,true]]);
+    assert(parsed.warnings.some(w=>w.includes('Call #28')&&w.includes('Imported as practice')));
+    equal(parsed.scenarios[0].winTouchExpectation,'Test notes');equal(parsed.scenarios[1].winTouchExpectation,'Test notes');
+    equal(bank.parseMockCallBankText(scenario(28)).scenarios[0].isWriteOff,false);
+    assert(bank.parseMockCallBankText(scenario(28)+scenario(28)).errors.some(e=>e.includes('Duplicate scenario number')));
+  });
+  await test('All nine standard pathways end #29 → #30, omit optional #28, and keep existing variant IDs',()=>{
+    const routes=bank.STANDARD_PATHWAYS;equal(routes.length,9);
+    equal([...new Set(routes.map(bank.routeForPathway))].sort(),['Route A','Route B','Route C','Route D','Route E','Route F','Route G','Route H','Route I']);
+    for(const pw of routes){equal(pw.callIds.slice(-2),[29,30]);assert(!pw.callIds.includes(28));}
+    const old=[{id:'keep',level:'Typical',variant:'B',callIds:[28,29,30],active:true}];
+    const next=bank.mergeStandardPathways(old);equal(next.find(p=>p.id==='keep').callIds,routes.find(p=>p.level==='Typical'&&p.variant==='B').callIds);equal(old[0].callIds,[28,29,30]);
+    const routeText='# Approved Pathway Variants\n'+routes.map(p=>'- **'+p.level+' '+p.variant+':** '+p.callIds.join(' → ')).join('\n');
+    const parsed=bank.parseMockCallBankText(routeText);equal(parsed.errors,[]);equal(parsed.warnings,[]);equal(parsed.pathways.map(p=>p.callIds),routes.map(p=>p.callIds));
+    assert(source.includes('cid === 29 || cid === 30 || (cid !== 28'));
+  });
   await test('Training material merge preserves unselected attachments and updates matching full paths idempotently',()=>{
     const old=[{id:'keep',path:'Day 1/notes.pdf',size:1},{id:'update',path:'Day 1/quiz.docx',size:1}];
     const incoming=[{id:'new',path:'Day 1/quiz.docx',size:2},{id:'other',path:'Day 2/quiz.docx',size:3}];

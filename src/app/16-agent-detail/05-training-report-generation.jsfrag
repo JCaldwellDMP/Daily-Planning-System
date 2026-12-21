@@ -450,14 +450,15 @@
       rows.push(dv('color:' + mu2 + ';font-size:13px;margin-bottom:12px;', 'No mock calls logged yet.'));
       return rows.join('');
     } // Resolution rate
-    const resolved = calls.filter((c) => c.resolved).length;
-    const resPct = Math.round((resolved / calls.length) * 100); // Checklist compliance
+    const resolution = mockResolutionStats(calls);
+    const resPct = resolution.pct; // Checklist compliance
+    const ticketSystems = [...new Set(calls.map(ticketName))];
     const ckKeys = [
       ['askedCompanyName', 'Asked company name'],
       ['askedMyName', 'Asked caller name'],
       ['askedPanelType', 'Asked panel type'],
       ['pulledPanelProgramming', 'Pulled panel programming'],
-      ['loggedWintouch', 'Logged HubSpot ticket'],
+      ['loggedWintouch', 'Logged ' + (ticketSystems.length === 1 ? ticketSystems[0] + ' ticket' : 'ticket (WinTouch / HubSpot)')],
     ];
     const ckStats = ckKeys
       .map(([k, l]) => {
@@ -477,8 +478,8 @@
             'font-size:13px;color:' + mu2 + ';',
             'Resolution rate: ' +
               sp2(
-                'font-weight:bold;color:' + (resPct >= 80 ? gr2 : resPct >= 60 ? yl2 : rd2) + ';',
-                resPct + '%'
+                'font-weight:bold;color:' + (resPct === null ? mu2 : resPct >= 80 ? gr2 : resPct >= 60 ? yl2 : rd2) + ';',
+                mockResolutionRateText(resolution)
               )
           ) + dv('font-size:13px;color:' + mu2 + ';', 'Performance trend: ' + dots)
         ) +
@@ -572,7 +573,7 @@
               perfDot(c.overallPerformance) +
               sp2(
                 'font-weight:normal;font-size:12px;color:' + mu2 + ';margin-left:8px;',
-                (c.resolved ? '✅ Resolved' : '❌ Not Resolved') +
+                (c.resolved === true ? '✅ Resolved' : c.resolved === false ? '❌ Not Resolved' : 'Resolution not recorded') +
                   (c.wintouchCaseNum ? ' · Case# ' + c.wintouchCaseNum : '')
               )
           ) +
