@@ -562,7 +562,7 @@ export async function runDpsRegression(source, fixture = null) {
     const m={id:'meeting',topics:[]};
     const one=planning.importPlannerTaskToMeeting(m,single);
     equal(one.topics[0].title,'Master');equal(one.topics[0].actionItems.length,1);
-    const a=one.topics[0].actionItems[0];equal(a.notes,'keep');equal(a.dueDate,t);equal(a.priority,'High');equal(a.webUrl,'https://example.com');
+    const a=one.topics[0].actionItems[0];equal(a.notes,'keep');equal(a.dueDate,t);equal(a.priority,'High');equal(a.webUrl,new URL('https://example.com').href);
     const all=planning.importPlannerTaskToMeeting(one,master);equal(all.topics[0].actionItems.length,3);
     assert(all.topics[0].actionItems.find(x=>x.plannerSourceKey==='subtask:D').done);
     assert(planning.importPlannerTaskToMeeting(all,master)===all);
