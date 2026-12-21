@@ -906,6 +906,32 @@ export async function runDpsRegression(source, fixture = null) {
     equal(result.matched[1][0].path,'Day 1/quiz.pdf');equal(result.matched[2][0].path,'Day 2/quiz.pdf');
     assert(!result.matched[3]);assert(result.unmatched[0].includes('ambiguous'));
   });
+  const stats = new Function('localISO',extract('statsTaskMetrics')+'\nreturn statsTaskMetrics;')(d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));
+  const statDay=(date,comp,total,carry=0)=>({d:date,comp,total,_comp:Array.from({length:comp},(_,i)=>({carried:i<carry})),_undo:Array.from({length:total-comp},(_,i)=>({carried:comp+i<carry}))});
+  await test('Stats weighted completion does not count taskless days and carry rate is explicitly task appearances',()=>{
+    const r=stats([statDay('2026-12-17',1,1,1),statDay('2026-12-18',0,0),statDay('2026-12-21',1,9,2)]);
+    equal([r.avgPct,r.taskDays,r.totalComp,r.totalTasks,r.avgTasks,r.totalCarried,r.carryRate],[20,2,2,10,5,3,30]);
+    equal(stats([statDay('2026-12-18',0,0)]).avgPct,null);
+  });
+  await test('Stats streaks allow empty weekends, reset on missing weekdays, and use exact 80% threshold',()=>{
+    const r=stats([statDay('2026-12-18',4,5),statDay('2026-12-21',5,5),statDay('2026-12-23',5,5),statDay('2026-12-24',79,99)]);
+    equal([r.bestStreak,r.curStreak],[2,0]);
+  });
+  await test('Snapshot shows a future deadline separately from the linked appointment, without duplicate same-day entries',()=>{
+    const apply=new Function('isPlannerDate',extract('snapshotLinkedSchedule')+'\nreturn snapshotLinkedSchedule;')(api.isPlannerDate);
+    const results=[],add=(date,entry)=>results.push([date,entry.kind]);
+    const entry={date:'2026-12-21',kind:'Scheduled'};
+    apply({item:{text:'task',dueDate:'2026-12-23'},scheduled:'2026-12-21'},entry,add);
+    equal(results,[['2026-12-23','Due']]);equal(entry.kind,'Scheduled');
+    results.length=0;apply({item:{text:'task',dueDate:'2026-12-21'},scheduled:'2026-12-21'},entry,add);
+    equal(results,[]);equal(entry.kind,'Scheduled · Due');
+    results.length=0;apply({item:{text:'task',dueDate:'2026-12-23'},scheduled:'2026-12-23',returnDate:'2026-12-23'},entry,add);
+    equal(results,[['2026-12-23','Deferred · Due']]);
+  });
+  await test('Snapshot memoization depends on task, roster, routine, date and active tab state and Stats uses shared tag parsing',()=>{
+    assert(source.includes('[storageReady,appMode,tab,sd,agents,routines,TODAY]'));
+    assert(extract('StatsTab').includes('plannerTaskTag(t.text)'));
+  });
   return results;
 }
 
