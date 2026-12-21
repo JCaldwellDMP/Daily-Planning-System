@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Mg12GNQr0PdeWwYoioT8OJh9HCKo8v3wSJbR4RCPTmA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-QoaNoEDejlujkgbZH/kQzw3TfNgv687qXr2Qf4SEkU8='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,14 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.24.0';
+const DPS_VERSION = 'v34.24.1';
 const DPS_CHANGELOG = [
+  {v:'34.24.1',d:'2026-12-20',items:[
+    'Share time-aware coverage rules across Schedule, Department and queue lookahead, including partial absences, swaps and temporary shifts.',
+    'Distinguish scheduled, expected present and estimated available staff; subtract planned lunch and recorded training sessions from available staffing.',
+    'Respect dated queue qualification and staffing status history, recording future roster changes without fabricating missing legacy history.',
+    'Prevent redundant lunch queue updates and label coverage estimates and time samples.'
+  ]},
   { v: '34.24.0', d: '2026-12-20', items: [
     'Show master tasks in the Schedule Block Editor without counting them as standalone To-Do work.',
     'Highlight the full tag before the first colon, including numeric and multi-word tags.',
@@ -18998,7 +19004,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
  * @param {Object[]} agents - Full agent roster array.
  * @param {string} date - Current date string (YYYY-MM-DD).
  */
-function CoverageAlertPanel({ agents, date }) {
+function CoverageAlertPanel({ agents, date, nowMin }) {
   const TODAY = localISO();
   var gridDate = date || TODAY;
   const [open, setOpen] = useState(true);
@@ -19010,45 +19016,20 @@ function CoverageAlertPanel({ agents, date }) {
       return {};
     }
   })();
-  const absentIds = makeAbsentSet(absences, gridDate);
-  const active = agents.filter((a) => onScheduleOn(a, gridDate));
-  const qMins = (() => {
-    try {
-      return JSON.parse(store.getItem('dps-queue-minimums') || 'null') || {};
-    } catch (e) {
-      return {};
-    }
-  })();
-  const qStats = QUEUES.map((q) => {
-    const base = active.filter((a) => ((a.queues || {})[q.id] || {}).active);
-    const present = base.filter((a) => !absentIds.has(a.id));
-    const pct = base.length === 0 ? 100 : Math.round((present.length / base.length) * 100);
-    const min = nz(qMins[q.id], 0);
-    return { q, base: base.length, present: present.length, pct, min };
-  }).filter((s) => s.base > 0);
-  const missingOpeners = active.filter(function (a) {
-    if (getShiftFor(a, gridDate).start !== '07:00') return false;
-    var rec = getAbsenceRecord(absences, gridDate, a.id);
-    if (!rec) return false;
-    return rec.kind !== 'swap' && rec.kind !== 'early' && rec.kind !== 'late';
-  });
-  const missingClosers = active.filter(function (a) {
-    if (getShiftFor(a, gridDate).start !== '10:30') return false;
-    var rec = getAbsenceRecord(absences, gridDate, a.id);
-    if (!rec) return false;
-    return rec.kind !== 'swap' && rec.kind !== 'late';
-  });
-  const lateAgents = active
-    .filter(function (a) {
-      var rec = getAbsenceRecord(absences, gridDate, a.id);
-      return rec && rec.kind === 'late';
-    })
-    .map(function (a) {
-      var rec = getAbsenceRecord(absences, gridDate, a.id);
-      return { agent: a, rec: rec, shift: getShiftFor(a, gridDate) };
-    });
+  const [sampleTime,setSampleTime]=useState('');
+  useEffect(()=>setSampleTime(''),[gridDate]);
+  const minute=coverageMinute(sampleTime)??(gridDate===TODAY&&Number.isFinite(nowMin)?nowMin:720);
+  const duringHours=minute>=420&&minute<1140;
+  const active=agents.filter(a=>onScheduleOn(a,gridDate));
+  const qMins=(()=>{try{return JSON.parse(store.getItem('dps-queue-minimums')||'null')||{};}catch(e){return {};}})();
+  const lunchOmit=(()=>{try{return JSON.parse(store.getItem('dps-lunch-omit-'+gridDate)||'{}');}catch(e){return {};}})();
+  const rows=active.map(a=>coverageAgentDay(a,gridDate,active,absences,lunchOmit));
+  const hasSchedule=rows.some(m=>m.baseS!==null&&m.baseE!==null&&m.baseS<m.baseE);
+  const qStats=coverageQueueStats(rows,QUEUES,gridDate,minute,qMins);
+  const {missingOpeners,missingClosers}=coverageBoundaryGaps(rows);
+  const lateAgents=rows.filter(m=>m.isLate&&m.s!==null&&minute<m.s).map(m=>({agent:m.a,rec:m.lateRec,shift:coverageShiftOn(m.a,gridDate)}));
   const alertCount =
-    qStats.filter((s) => s.pct < 90 || s.present < s.min).length +
+    (duringHours && hasSchedule ? qStats.filter(s=>s.available===0||s.available<s.min||s.pct<90).length : 0) +
     missingOpeners.length +
     missingClosers.length +
     lateAgents.length;
@@ -19088,7 +19069,7 @@ function CoverageAlertPanel({ agents, date }) {
   const levelLabel = (pct, present, min) =>
     pct === 0 ? '⛔ ZERO' : present < min ? '🔴 DANGER' : pct < 90 ? '🟡 THIN' : '✓';
   const agentQueues = (a) =>
-    QUEUES.filter((q) => ((a.queues || {})[q.id] || {}).active)
+    QUEUES.filter(q=>coverageQueueOn(a,q.id,gridDate))
       .map((q) => q.label.split('/')[0].trim())
       .join(', ') || 'None';
   const doCopy = (text, key) => {
@@ -19191,7 +19172,7 @@ function CoverageAlertPanel({ agents, date }) {
           : /*#__PURE__*/ React.createElement(
               'span',
               { style: { fontFamily: MO, fontSize: 9, color: C.gr } },
-              '\u2713 Nominal'
+              !hasSchedule ? 'No scheduled shifts' : !duringHours ? 'Outside coverage hours' : '\u2713 Nominal'
             ),
         sickCount > 0 &&
           /*#__PURE__*/ React.createElement(
@@ -19300,6 +19281,10 @@ function CoverageAlertPanel({ agents, date }) {
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { padding: '10px 12px', background: C.su } },
+        React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:8,color:C.mu,fontSize:10}},
+          React.createElement('label',null,'Coverage at ',React.createElement('input',{type:'time',value:coverageClock(minute)||'12:00',onChange:e=>setSampleTime(e.target.value),style:{background:C.ca,color:C.tx,border:'1px solid '+C.bo,colorScheme:'dark'}})),
+          sampleTime&&React.createElement('button',{type:'button',style:snapshotButtonStyle,onClick:()=>setSampleTime('')},'Reset time'),
+          'Estimated available / scheduled · planned lunch (30 min) and logged training excluded',!duringHours?' · Outside normal hours':'',gridDate<TODAY?' · Undated legacy history may be incomplete.':''),
         /*#__PURE__*/ React.createElement(
           'div',
           {
@@ -19310,9 +19295,10 @@ function CoverageAlertPanel({ agents, date }) {
               marginBottom: missingOpeners.length || missingClosers.length ? 10 : 0,
             },
           },
-          qStats.map(({ q, base, present, pct, min }) => {
-            const col = levelColor(pct, present, min);
-            const flagged = pct < 90 || present < min;
+          qStats.map(({ q, base, present, available, pct, min }) => {
+            const applicable=duringHours&&hasSchedule;
+            const col = applicable?levelColor(pct, available, min):C.mu;
+            const flagged=applicable&&(available===0||pct<90||available<min);
             return /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -19342,7 +19328,7 @@ function CoverageAlertPanel({ agents, date }) {
                 /*#__PURE__*/ React.createElement(
                   'span',
                   { style: { fontFamily: MO, fontSize: 9, color: col, fontWeight: 'bold' } },
-                  levelLabel(pct, present, min)
+                  applicable?levelLabel(pct, available, min):'—'
                 )
               ),
               /*#__PURE__*/ React.createElement(
@@ -19353,13 +19339,14 @@ function CoverageAlertPanel({ agents, date }) {
                   {
                     style: { fontFamily: MO, fontSize: 20, fontWeight: 'bold', color: col, lineHeight: 1 },
                   },
-                  present
+                  available
                 ),
                 /*#__PURE__*/ React.createElement(
                   'span',
                   { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
                   '/ ',
-                  base
+                  base,
+                  ' scheduled · ', present, ' present'
                 ),
                 min > 0 &&
                   /*#__PURE__*/ React.createElement(
@@ -19371,8 +19358,7 @@ function CoverageAlertPanel({ agents, date }) {
                 /*#__PURE__*/ React.createElement(
                   'span',
                   { style: { fontFamily: MO, fontSize: 10, color: col, marginLeft: 'auto' } },
-                  pct,
-                  '%'
+                  applicable?pct+'%':'—'
                 )
               ),
               /*#__PURE__*/ React.createElement(
@@ -19381,7 +19367,7 @@ function CoverageAlertPanel({ agents, date }) {
                 /*#__PURE__*/ React.createElement('div', {
                   style: {
                     height: '100%',
-                    width: pct + '%',
+                    width: Math.min(100,pct) + '%',
                     background: col,
                     borderRadius: 2,
                     transition: 'width .3s',
@@ -19761,7 +19747,7 @@ function ScheduleTab({
       }, compactSidebarOpen ? 'Hide Tasks' : 'Show Tasks')
     ),
     features.deptCoverage !== false &&
-      /*#__PURE__*/ React.createElement(CoverageAlertPanel, { agents: agents, date: date }),
+      /*#__PURE__*/ React.createElement(CoverageAlertPanel, { agents: agents, date: date, nowMin }),
     features.timers !== false &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -52140,11 +52126,145 @@ function AbsenceModal({
  * @param {string} dateStr - Date (YYYY-MM-DD).
  * @returns {boolean}
  */
-function onScheduleOn(agent, dateStr) {
-  if (!agent || agent.status !== 'active') return false;
-  var so = agent.trainingEval && agent.trainingEval.signedOffDate;
-  if (so && dateStr && dateStr < so) return false;
-  return true;
+function coverageHistoryValue(events,date,fallback) {
+  const rows=Array.isArray(events)?events.filter(e=>isPlannerDate(e.date)).slice().sort((a,b)=>a.date.localeCompare(b.date)):[];
+  const at=rows.filter(e=>e.date<=date).pop();
+  return at ? at.value : rows.length ? rows[0].previous : fallback;
+}
+
+function coverageStatusOn(agent,date) {
+  if(!agent)return null;
+  let status=coverageHistoryValue(agent.coverageStatusHistory,date,agent.status);
+  // Legacy automatic inactive entries are affirmative evidence of a prior departure.
+  if(!agent.coverageStatusHistory?.length && agent.status==='inactive') {
+    const inactive=(agent.agentHistory||[]).filter(e=>e.type==='auto'&&e.text==='Set to inactive.'&&isPlannerDate(e.date)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    if(inactive&&date<inactive.date&&agent.trainingEval?.signedOffDate&&date>=agent.trainingEval.signedOffDate)status='active';
+  }
+  if(isPlannerDate(agent.scheduledInactiveDate)&&date>=agent.scheduledInactiveDate)return 'inactive';
+  return status;
+}
+
+function onScheduleOn(agent,dateStr) {
+  if(!isPlannerDate(dateStr))dateStr=localISO();
+  if(!agent||coverageStatusOn(agent,dateStr)!=='active')return false;
+  const start=agent.trainingEval?.signedOffDate||agent.dmpHireDate||agent.startDate;
+  return !isPlannerDate(start)||!isPlannerDate(dateStr)||dateStr>=start;
+}
+
+function coverageQueueOn(agent,queueId,date) {
+  const q=coverageHistoryValue(agent.coverageQueueHistory?.[queueId],date,agent.queues?.[queueId]||{});
+  return !!q?.active&&(!isPlannerDate(q.date)||date>=q.date);
+}
+
+function coverageRoleOn(agent,date) {
+  const role={specializedRole:agent.specializedRole||'',homeDepartmentId:agent.homeDepartmentId,departmentAssignments:agent.departmentAssignments||[]};
+  if(!agent.coverageRoleHistory?.length&&isPlannerDate(agent.specializedDate)&&date<agent.specializedDate&&(agent.trainingEval?.signedOffDate||Object.values(agent.queues||{}).some(q=>q.active&&isPlannerDate(q.date)&&q.date<=date)))role.specializedRole='';
+  return coverageHistoryValue(agent.coverageRoleHistory,date,role);
+}
+
+function coverageShiftOn(agent,date) {
+  const fields=coverageHistoryValue(agent.coverageShiftHistory,date,null);
+  return getShiftFor(fields?{...agent,...fields}:agent,date);
+}
+
+function coverageRosterForDepartment(agents,date,departmentId,departments,excludeSpecialized=true) {
+  return (agents||[]).filter(a=>{
+    const role=coverageRoleOn(a,date);
+    if(excludeSpecialized&&role.specializedRole)return false;
+    return belongsToDepartment({...a,...role},departmentId,departments);
+  });
+}
+
+/** Record only changed staffing fields with dated previous values; don't invent old events. */
+function recordCoverageHistory(previous,next,today) {
+  const byId=new Map(previous.map(a=>[String(a.id),a]));
+  const append=(history,date,oldValue,value)=>{
+    const rows=Array.isArray(history)?history.slice():[];
+    const last=rows[rows.length-1];
+    if(last?.date===date)rows[rows.length-1]={...last,value};
+    else rows.push({date,previous:oldValue,value});
+    return rows;
+  };
+  const role=a=>({specializedRole:a.specializedRole||'',homeDepartmentId:a.homeDepartmentId,departmentAssignments:a.departmentAssignments||[]});
+  const shift=a=>({shiftStart:a.shiftStart||null,shiftEnd:a.shiftEnd||null,employmentType:a.employmentType||'full',ptPattern:a.ptPattern||{},ptDays:a.ptDays||{}});
+  return next.map(a=>{
+    const old=byId.get(String(a.id));
+    if(!old||old===a)return a;
+    let result=a;
+    if(old.status!==a.status){
+      const effective=a.status==='inactive'&&isPlannerDate(old.scheduledInactiveDate)&&old.scheduledInactiveDate<=today?old.scheduledInactiveDate:today;
+      result={...result,coverageStatusHistory:append(old.coverageStatusHistory,effective,old.status,a.status)};
+    }
+    for(const key of new Set([...Object.keys(old.queues||{}),...Object.keys(a.queues||{})])){
+      const prior=old.queues?.[key]||{},value=a.queues?.[key]||{};
+      if(!!prior.active===!!value.active&&(prior.date||null)===(value.date||null))continue;
+      const date=value.active&&!prior.active&&isPlannerDate(value.date)&&value.date<=today?value.date:today;
+      result={...result,coverageQueueHistory:{...result.coverageQueueHistory,[key]:append(old.coverageQueueHistory?.[key],date,prior,value)}};
+    }
+    if(JSON.stringify(role(old))!==JSON.stringify(role(a)))result={...result,coverageRoleHistory:append(old.coverageRoleHistory,isPlannerDate(a.specializedDate)&&a.specializedRole!==old.specializedRole?a.specializedDate:today,role(old),role(a))};
+    if(JSON.stringify(shift(old))!==JSON.stringify(shift(a)))result={...result,coverageShiftHistory:append(old.coverageShiftHistory,today,shift(old),shift(a))};
+    return result;
+  });
+}
+
+function coverageMinute(value) {
+  if(typeof value!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))return null;
+  const [h,m]=value.split(':').map(Number);return h*60+m;
+}
+
+function coverageClock(min) {
+  return Number.isFinite(min)?String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0'):null;
+}
+
+/** Resolve planned shifts, partial absences and known off-queue time once for all views. */
+function coverageAgentDay(agent,date,roster,absences,lunchOmit={}) {
+  const recs=getAbsenceRecords(absences||{},date,agent.id);
+  const one=kind=>recs.find(r=>r.kind===kind)||null;
+  const fullRec=one('full'),swapRec=one('swap'),shiftRec=one('shift'),lateRec=one('late'),earlyRec=one('early');
+  const own=coverageShiftOn(agent,date);
+  const partner=swapRec&&roster.find(a=>String(a.id)===String(swapRec.swapWithId));
+  const shift=partner?coverageShiftOn(partner,date):shiftRec?.shiftStart&&shiftRec?.shiftEnd?{start:shiftRec.shiftStart,end:shiftRec.shiftEnd}:own;
+  const baseS=coverageMinute(shift.start),baseE=coverageMinute(shift.end);
+  const late=coverageMinute(lateRec?.time),early=coverageMinute(earlyRec?.time);
+  const s=baseS===null?null:late===null?baseS:Math.max(baseS,late);
+  const e=baseE===null?null:early===null?baseE:Math.min(baseE,early);
+  const employmentType=coverageHistoryValue(agent.coverageShiftHistory,date,null)?.employmentType||agent.employmentType;
+  const lm=employmentType!=='part'&&s!==null&&e!==null&&s+240<e?s+240:null;
+  const training=[];
+  for(const record of agent.extTraining||[])for(const session of record.timeSessions||[]) {
+    if(session.date!==date)continue;
+    const start=coverageMinute(session.start),statedEnd=coverageMinute(session.end);
+    const end=statedEnd??(start!==null&&Number.isFinite(session.duration)&&session.duration>0?Math.min(1440,start+session.duration):null);
+    if(start!==null&&end!==null&&start<end)training.push([start,end]);
+  }
+  return {a:agent,date,s,e,lm,lunchStr:coverageClock(lm),lunchEnd:lm===null||lunchOmit[String(agent.id)]?null:Math.min(e,lm+30),training,
+    rec:fullRec||swapRec||shiftRec||lateRec||earlyRec,recs,absent:!!fullRec,isSwap:!!swapRec,isShift:!!shiftRec,isLate:!!lateRec,isEarly:!!earlyRec,
+    fullRec,swapRec,shiftRec,lateRec,earlyRec,effStart:coverageClock(s),effEnd:coverageClock(e),baseS,baseE};
+}
+function coverageInShift(s,e,minute) {return s!==null&&e!==null&&s<e&&minute>=s&&minute<e;}
+
+function coverageAt(row,minute) {
+  const scheduled=coverageInShift(row.baseS,row.baseE,minute);
+  const present=!row.absent&&coverageInShift(row.s,row.e,minute);
+  const lunch=present&&coverageInShift(row.lm,row.lunchEnd,minute);
+  const training=present&&row.training.some(([s,e])=>coverageInShift(s,e,minute));
+  return {scheduled,present,available:present&&!lunch&&!training,lunch,training};
+}
+
+function coverageQueueStats(rows,queues,date,minute,minimums={}) {
+  return queues.map(q=>{
+    const eligible=rows.filter(m=>coverageQueueOn(m.a,q.id,date));
+    const base=eligible.filter(m=>coverageAt(m,minute).scheduled).length;
+    const present=eligible.filter(m=>coverageAt(m,minute).present).length;
+    const available=eligible.filter(m=>coverageAt(m,minute).available).length;
+    const min=Object.hasOwn(minimums,q.id)?Math.max(0,Number(minimums[q.id])||0):Math.floor(base*.75);
+    return {q,base,present,available,min,pct:base?Math.round(available/base*100):available?100:0,eligible:eligible.length,minute};
+  });
+}
+
+function coverageBoundaryGaps(rows) {
+  return {missingOpeners:rows.filter(m=>coverageAt(m,420).scheduled&&!coverageAt(m,420).present).map(m=>m.a),
+    missingClosers:rows.filter(m=>coverageAt(m,1139).scheduled&&!coverageAt(m,1139).present).map(m=>m.a)};
 }
 /**
  * getShiftFor — resolve an agent's effective shift times for a given date.
@@ -52209,12 +52329,12 @@ function ActiveQueueGrid({ agents, date }) {
       return onScheduleOn(a, gridDate);
     })
     .sort(function (a, b) {
-      var am = mins(getShiftFor(a, gridDate).start) || 0,
-        bm = mins(getShiftFor(b, gridDate).start) || 0;
+      var am = mins(coverageShiftOn(a, gridDate).start) || 0,
+        bm = mins(coverageShiftOn(b, gridDate).start) || 0;
       return am !== bm ? am - bm : a.name.localeCompare(b.name);
     });
   function has(a, qid) {
-    return !!((a.queues || {})[qid] || {}).active;
+    return coverageQueueOn(a,qid,gridDate);
   }
   var totals = cols.map(function (c) {
     return rows.filter(function (a) {
@@ -52255,7 +52375,7 @@ function ActiveQueueGrid({ agents, date }) {
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { fontFamily: MO, fontSize: 12, color: C.mu, padding: '30px', textAlign: 'center' } },
-        'No active agents on the Schedule for this date.'
+        'No eligible agents for this date.'
       ),
     rows.length > 0 &&
       /*#__PURE__*/ React.createElement(
@@ -52385,7 +52505,7 @@ function ActiveQueueGrid({ agents, date }) {
  * @param {string} date - Current date string (YYYY-MM-DD).
  * @param {Function} onQueueUpdate - Persist a queue assignment change for an agent/slot.
  */
-function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }) {
+function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId, rosterForDate }) {
   const GRID_START = 7 * 60;
   const GRID_END = 19 * 60;
   const SLOT_MIN = 30;
@@ -52416,9 +52536,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
   const [showLookahead, setShowLookahead] = React.useState(true);
   const [expandedDay, setExpandedDay] = React.useState(null);
   var gridDate = date || TODAY; // Schedule shows Active agents only (graduation-date aware); see onScheduleOn.
-  const agents = (allAgentsIn || []).filter(function (a) {
-    return onScheduleOn(a, gridDate);
-  });
+  const agents = React.useMemo(()=>(rosterForDate?rosterForDate(gridDate):allAgentsIn||[]).filter(a=>onScheduleOn(a,gridDate)),[allAgentsIn,gridDate,rosterForDate]);
   const [allAbsences, setAllAbsences] = React.useState(() => {
     try {
       return readCoverage('dps-absences');
@@ -52502,23 +52620,13 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
     });
   };
   const [showMins, setShowMins] = React.useState(false);
-  const deriveMins = (agentList) => {
-    const obj = {};
-    QUEUES.forEach((q) => {
-      const base = agentList.filter(
-        (a) => a.status === 'active' && ((a.queues || {})[q.id] || {}).active
-      ).length;
-      obj[q.id] = Math.floor(base * 0.75);
-    });
-    return obj;
-  };
   const [queueMins, setQueueMins] = React.useState(() => {
     if (!queueTools) return {};
     try {
       const saved = JSON.parse(store.getItem('dps-queue-minimums') || 'null');
-      return saved || deriveMins(agents);
+      return saved || {};
     } catch (e) {
-      return deriveMins(agents);
+      return {};
     }
   });
   const saveMins = (mins) => {
@@ -52639,137 +52747,22 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
   const slots = Array.from({ length: NUM_SLOTS }, (_, i) => GRID_START + i * SLOT_MIN);
   const visible = agents.filter((a) => {
     if (filterTeam && (a.supervisor || '') !== filterTeam) return false;
-    if (filterQueue && !((a.queues || {})[filterQueue] || {}).active) return false;
+    if (filterQueue && !coverageQueueOn(a,filterQueue,gridDate)) return false;
     return true;
   });
   const sorted = [...visible].sort((a, b) => {
-    const am = toMin(getShiftFor(a, gridDate).start) || 0,
-      bm = toMin(getShiftFor(b, gridDate).start) || 0;
+    const am = toMin(coverageShiftOn(a, gridDate).start) || 0,
+      bm = toMin(coverageShiftOn(b, gridDate).start) || 0;
     return am !== bm ? am - bm : a.name.localeCompare(b.name);
   });
-  const agentMeta = sorted.map((a) => {
-    var recs = getAbsenceRecords(allAbsences, gridDate, a.id);
-    var fullRec =
-      recs.find(function (r) {
-        return r.kind === 'full';
-      }) || null;
-    var swapRec =
-      recs.find(function (r) {
-        return r.kind === 'swap';
-      }) || null;
-    var shiftRec =
-      recs.find(function (r) {
-        return r.kind === 'shift';
-      }) || null;
-    var lateRec =
-      recs.find(function (r) {
-        return r.kind === 'late';
-      }) || null;
-    var earlyRec =
-      recs.find(function (r) {
-        return r.kind === 'early';
-      }) || null;
-    var rec = fullRec || swapRec || shiftRec || lateRec || earlyRec || null; // primary for compat
-    var absent = !!fullRec;
-    var isSwap = !!swapRec;
-    var isShift = !!shiftRec;
-    var isLate = !!lateRec;
-    var isEarly = !!earlyRec; // Effective shift base
-    var effStart, effEnd;
-    if (isSwap && swapRec.swapWithId) {
-      var partner = agents.find(function (x) {
-        return String(x.id) === String(swapRec.swapWithId);
-      });
-      var psh = partner ? getShiftFor(partner, gridDate) : getShiftFor(a, gridDate);
-      effStart = psh.start;
-      effEnd = psh.end;
-    } else if (isShift && shiftRec.shiftStart && shiftRec.shiftEnd) {
-      effStart = shiftRec.shiftStart;
-      effEnd = shiftRec.shiftEnd;
-    } else {
-      var selfSh = getShiftFor(a, gridDate);
-      effStart = selfSh.start;
-      effEnd = selfSh.end;
-    } // Apply late/early adjustments
-    if (isLate && lateRec.time) effStart = lateRec.time;
-    if (isEarly && earlyRec.time) effEnd = earlyRec.time;
-    var s = toMin(effStart),
-      e = toMin(effEnd),
-      lunchStr = a.employmentType === 'part' ? null : getLunch(effStart);
-    var lm = lunchStr ? toMin(lunchStr) : null;
-    var teamColor = teamHex(a.team || 'none') || C.mu;
-    var baseShift = getShiftFor(a, gridDate);
-    var baseS = isSwap || isShift ? s : toMin(baseShift.start);
-    var baseE = isSwap || isShift ? e : toMin(baseShift.end);
-    return {
-      a,
-      s,
-      e,
-      lm,
-      lunchStr,
-      teamColor,
-      rec,
-      recs,
-      absent,
-      isSwap,
-      isShift,
-      isLate,
-      isEarly,
-      fullRec,
-      swapRec,
-      lateRec,
-      earlyRec,
-      effStart,
-      effEnd,
-      baseS,
-      baseE,
-    };
-  });
-  const inShift = (s, e, slot) => s !== null && e !== null && slot >= s && slot < e;
-  const agentAvailAt = (rec, slotMin) => {
-    if (!rec) return 'available';
-    if (rec.kind === 'full') return 'absent';
-    if (rec.kind === 'early') {
-      var dep = toMin(rec.time);
-      return dep !== null && slotMin >= dep ? 'absent' : 'available';
-    }
-    if (rec.kind === 'late') {
-      var arr = toMin(rec.time);
-      return arr !== null && slotMin < arr ? 'absent' : 'available';
-    }
-    return 'available'; // swap — working partner's shift
-  }; // Pre-Hire / Trainee rows stay on the grid but never count toward coverage, queue or team numbers.
-  const countsInCov = function (m) {
-    return m.a.status === 'active';
-  };
-  const coverage = slots.map(
-    (sl) =>
-      agentMeta.filter(function (m) {
-        return countsInCov(m) && inShift(m.s, m.e, sl) && agentAvailAt(m.rec, sl) !== 'absent';
-      }).length
-  );
-  const scheduledCoverage = slots.map(
-    (sl) =>
-      agentMeta.filter(function (m) {
-        return countsInCov(m) && inShift(m.baseS, m.baseE, sl);
-      }).length
-  );
-  const queueMeta = (queueTools ? QUEUES : []).map((q) => ({
-    q,
-    counts: slots.map(
-      (sl) =>
-        agentMeta.filter(function (m) {
-          return (
-            countsInCov(m) &&
-            inShift(m.s, m.e, sl) &&
-            agentAvailAt(m.rec, sl) !== 'absent' &&
-            m.a.queues &&
-            m.a.queues[q.id] &&
-            m.a.queues[q.id].active
-          );
-        }).length
-    ),
-  }));
+  const allMeta=agents.map(a=>coverageAgentDay(a,gridDate,agents,allAbsences,lunchOmit));
+  const byId=new Map(allMeta.map(m=>[String(m.a.id),m]));
+  const agentMeta=sorted.map(a=>({...byId.get(String(a.id)),teamColor:teamHex(a.team||'none')||C.mu}));
+  const inShift=coverageInShift;
+  const coverage=slots.map(sl=>agentMeta.filter(m=>coverageAt(m,sl).available).length);
+  const presentCoverage=slots.map(sl=>agentMeta.filter(m=>coverageAt(m,sl).present).length);
+  const scheduledCoverage=slots.map(sl=>agentMeta.filter(m=>coverageAt(m,sl).scheduled).length);
+  const queueMeta=(queueTools?QUEUES:[]).map(q=>({q,counts:slots.map(sl=>agentMeta.filter(m=>coverageQueueOn(m.a,q.id,gridDate)&&coverageAt(m,sl).available).length)}));
   const teamKeys = [...new Set(agents.map((a) => a.team || 'none'))].sort();
   const teamMeta = teamKeys.map((tk) => ({
     tk,
@@ -52788,10 +52781,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
       (sl) =>
         agentMeta.filter(function (m) {
           return (
-            countsInCov(m) &&
-            (m.a.team || 'none') === tk &&
-            inShift(m.s, m.e, sl) &&
-            agentAvailAt(m.rec, sl) !== 'absent'
+            (m.a.team || 'none') === tk && coverageAt(m,sl).available
           );
         }).length
     ),
@@ -52802,7 +52792,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
   React.useEffect(
     function () {
       if (!onQueueUpdate) return;
-      var q = agentMeta.filter(function (m) {
+      var q = allMeta.filter(function (m) {
         return (
           m.lunchStr &&
           !(m.rec && m.rec.kind === 'full') &&
@@ -52818,9 +52808,10 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
           lunchStr: m.lunchStr,
         };
       });
-      onQueueUpdate({ items: items, total: q.length });
+      const next={items,total:q.length};
+      onQueueUpdate(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
     },
-    [lunchTaken, lunchOmit, gridDate, agents, allAbsences]
+    [lunchTaken, lunchOmit, gridDate, agents, allAbsences, onQueueUpdate]
   );
   const sickCount = agentMeta.filter(function (m) {
     return m.rec && m.rec.absenceType === 'Sick';
@@ -52837,7 +52828,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
     }).length / 2
   );
   const presentCount = agentMeta.filter(function (m) {
-    return !m.absent;
+    return !m.absent&&m.s!==null&&m.e!==null&&m.s<m.e;
   }).length;
   const covColor = (n) => (n === 0 ? C.rd : n <= 2 ? C.yl : C.gr);
   const inpS = {
@@ -52979,6 +52970,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
           },
           '\u2715 Clear'
         ),
+      React.createElement('span',{style:{fontFamily:MO,fontSize:10,color:C.mu}},'30-min samples · estimated lunch 30 min + recorded training excluded'+(gridDate<TODAY?' · Undated legacy history may be incomplete.':'')),
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
@@ -53074,7 +53066,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
         /*#__PURE__*/ React.createElement(
           'span',
           { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
-          presentCount + '/' + sorted.length + ' on site'
+          presentCount + '/' + sorted.length + ' working today'
         )
       )
     ),
@@ -53197,6 +53189,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
             earlyRec,
             effStart,
             effEnd,
+            baseS,baseE,lunchEnd,training,
           },
           ri
         ) => {
@@ -53426,22 +53419,23 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
             ),
             slots.map((sl, si) => {
               const ins = inShift(s, e, sl);
-              var avail = agentAvailAt(rec, sl);
-              var isLunchWindow = lm !== null && sl >= lm - 30 && sl <= lm + 30;
-              var showBar = ins && avail !== 'absent';
-              const showAbsent = ins && avail === 'absent';
+              const state=coverageAt({s,e,lm,lunchEnd,baseS,baseE,training,absent},sl);
+              var isLunchWindow=state.lunch;
+              var showBar=state.present;
+              const showAbsent=state.scheduled&&!state.present;
               const isFirst = showBar && (si === 0 || !inShift(s, e, slots[si - 1]));
               const isLast = showBar && (si === slots.length - 1 || !inShift(s, e, slots[si + 1]));
               return /*#__PURE__*/ React.createElement(
                 'div',
                 {
-                  key: sl,
+                  key: sl, title: state.training?'Recorded off-queue training':state.lunch?'Estimated lunch':state.present?'Expected present':state.scheduled?'Scheduled, absent':'Not scheduled',
                   style: {
                     height: 30,
                     borderRight: cellBorder,
                     position: 'relative',
                     overflow: 'hidden',
-                    background: showAbsent ? C.rd + '18' : showBar ? barColor + '33' : 'transparent',
+                    background: showAbsent ? C.rd + '18' : state.training ? C.pu+'33' : showBar ? barColor + '33' : 'transparent',
+                    
                     cursor: isLunchWindow && ins && !showAbsent ? 'pointer' : 'default',
                   },
                   onClick:
@@ -53538,17 +53532,17 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
           /*#__PURE__*/ React.createElement(
             'span',
             { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
-            'COVERAGE'
+            'AVAILABLE / PRESENT / SCHED'
           )
         ),
         /*#__PURE__*/ React.createElement('div', { style: { borderRight: cellBorder } }),
         /*#__PURE__*/ React.createElement('div', { style: { borderRight: cellBorder } }),
         coverage.map(function (n, i) {
-          var missing = scheduledCoverage[i] - n;
+          var missing = scheduledCoverage[i] - presentCoverage[i];
           return /*#__PURE__*/ React.createElement(
             'div',
             {
-              key: i,
+              key: i, title: n+' estimated available · '+presentCoverage[i]+' expected present · '+scheduledCoverage[i]+' scheduled',
               style: {
                 borderRight: cellBorder,
                 display: 'flex',
@@ -53570,13 +53564,12 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
                   lineHeight: 1,
                 },
               },
-              n || ''
+              n
             ),
-            missing > 0 &&
-              /*#__PURE__*/ React.createElement(
+            /*#__PURE__*/ React.createElement(
                 'span',
-                { style: { fontFamily: MO, fontSize: 9, fontWeight: 'bold', color: C.rd, lineHeight: 1 } },
-                '-' + missing
+                { style: { fontFamily: MO, fontSize: 9, fontWeight: 'bold', color: missing>0?C.rd:C.mu, lineHeight: 1 } },
+                presentCoverage[i]+'/'+scheduledCoverage[i]
               )
           );
         }),
@@ -53682,9 +53675,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
     absenceModal &&
       /*#__PURE__*/ React.createElement(AbsenceModal, {
         agent: absenceModal.agent,
-        allAgents: agents.filter(function (a) {
-          return a.status === 'active';
-        }),
+        allAgents:(rosterForDate?rosterForDate(absenceModal.date):allAgentsIn||[]).filter(a=>onScheduleOn(a,absenceModal.date)),
         existingRecords: getAbsenceRecords(allAbsences, absenceModal.date, absenceModal.agent.id),
         modalDate: absenceModal.date,
         onSave: function (mainRec, partnerRec, rangeEnd) {
@@ -53972,10 +53963,8 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
             'Set the minimum viable headcount per queue. Below this = \uD83D\uDD34 DANGER regardless of %.'
           ),
           QUEUES.map((q) => {
-            const base = agents.filter(
-              (a) => a.status === 'active' && ((a.queues || {})[q.id] || {}).active
-            ).length;
-            const cur = nz(queueMins[q.id], 0);
+            const base = agents.filter(a=>coverageQueueOn(a,q.id,gridDate)).length;
+            const cur = Object.hasOwn(queueMins,q.id)?queueMins[q.id]:Math.floor(base*.75);
             return /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -54059,7 +54048,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
           /*#__PURE__*/ React.createElement(
             'button',
             {
-              onClick: () => saveMins(deriveMins(agents)),
+              onClick: () => saveMins({}),
               style: {
                 fontFamily: MO,
                 fontSize: 10,
@@ -54072,12 +54061,12 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
                 marginTop: 4,
               },
             },
-            '\u21BA Reset to Auto (75% floor)'
+            '\u21BA Reset to Auto (75% of scheduled)'
           )
         )
     ),
     (() => {
-      const activeOnly = agents.filter((a) => a.status === 'active');
+      const rosterOn=day=>(rosterForDate?rosterForDate(day):allAgentsIn||[]).filter(a=>onScheduleOn(a,day));
       const weekdays = [];
       const d = new Date(gridDate + 'T12:00:00');
       d.setDate(d.getDate() + 1);
@@ -54095,19 +54084,13 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
           date: dt.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }),
         };
       };
-      const worstQueue = (abIds) => {
-        let worst = null;
-        QUEUES.forEach((q) => {
-          const base = activeOnly.filter((a) => ((a.queues || {})[q.id] || {}).active);
-          if (!base.length) return;
-          const present = base.filter((a) => !abIds.has(a.id));
-          const pct = Math.round((present.length / base.length) * 100);
-          const min = nz(queueMins[q.id], 0);
-          const belowMin = present.length < min;
-          const score = belowMin ? -1 : pct;
-          if (worst === null || score < (worst.belowMin ? -1 : worst.pct))
-            worst = { pct, present: present.length, min, belowMin, label: q.label.split('/')[0].trim() };
-        });
+      const worstQueue=(rows,iso)=>{
+        let worst=null;
+        for(const minute of slots)for(const stat of coverageQueueStats(rows,QUEUES,iso,minute,queueMins)) {
+          if(!rows.some(m=>coverageAt(m,minute).scheduled))continue;
+          const score=stat.available===0?-2:stat.available<stat.min?-1:stat.pct;
+          if(!worst||score<worst.score)worst={...stat,score,present:stat.available,label:stat.q.label.split('/')[0].trim()};
+        }
         return worst;
       };
       const badgeFor = (pct, present, min) => {
@@ -54150,23 +54133,12 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
             'div',
             { style: { padding: '10px 12px' } },
             weekdays.map((iso) => {
-              const abIds = makeAbsentSet(allAbsences, iso);
-              const absentList = activeOnly.filter((a) => abIds.has(a.id));
-              var dayAbsRecs = allAbsences[iso] || [];
-              var trueAbsentCount = dayAbsRecs.filter(function (r) {
-                return typeof r === 'string' ? true : r.kind === 'full';
-              }).length;
-              const openers = activeOnly.filter(function (a) {
-                if (getShiftFor(a, iso).start !== '07:00') return false;
-                var rec = getAbsenceRecord(allAbsences, iso, a.id);
-                return rec && rec.kind !== 'swap' && rec.kind !== 'early';
-              });
-              const closers = activeOnly.filter(function (a) {
-                if (getShiftFor(a, iso).start !== '10:30') return false;
-                var rec = getAbsenceRecord(allAbsences, iso, a.id);
-                return rec && rec.kind !== 'swap';
-              });
-              const wq = worstQueue(abIds);
+              const activeOnly=rosterOn(iso);
+              let omit={};try{omit=readCoverage(lunchOmitKey(iso));}catch(e){}
+              const rows=activeOnly.map(a=>coverageAgentDay(a,iso,activeOnly,allAbsences,omit));
+              const trueAbsentCount=rows.filter(m=>m.absent).length;
+              const {missingOpeners:openers,missingClosers:closers}=coverageBoundaryGaps(rows);
+              const wq=worstQueue(rows,iso);
               const badge = badgeFor(
                 nz((wq || {}).pct, null),
                 nz((wq || {}).present, 0),
@@ -54248,7 +54220,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
                       },
                       badge.text,
                       ' \u2014 ',
-                      wq.label
+                      wq.label+' @ '+fmtSlot(wq.minute)
                     ),
                   openers.length > 0 &&
                     /*#__PURE__*/ React.createElement(
@@ -54301,11 +54273,8 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
                         },
                       },
                       QUEUES.map((q) => {
-                        const base = activeOnly.filter((a) => ((a.queues || {})[q.id] || {}).active);
-                        if (!base.length) return null;
-                        const present = base.filter((a) => !abIds.has(a.id));
-                        const pct = Math.round((present.length / base.length) * 100);
-                        const min = nz(queueMins[q.id], 0);
+                        const stat=coverageQueueStats(rows,[q],iso,wq?.minute??720,queueMins)[0];
+                        const base={length:stat.base},present={length:stat.available},pct=stat.pct,min=stat.min;
                         const col = pct === 0 ? C.rd : present.length < min ? C.rd : pct < 90 ? C.yl : C.gr;
                         const flagged = pct < 90 || present.length < min;
                         return /*#__PURE__*/ React.createElement(
@@ -54374,7 +54343,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
                             'div',
                             { style: { height: 3, background: C.bo, borderRadius: 2, marginTop: 4 } },
                             /*#__PURE__*/ React.createElement('div', {
-                              style: { height: '100%', width: pct + '%', background: col, borderRadius: 2 },
+                              style: { height: '100%', width: Math.min(100,pct) + '%', background: col, borderRadius: 2 },
                             })
                           )
                         );
@@ -54391,7 +54360,7 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
                           marginBottom: 5,
                         },
                       },
-                      'CLICK AGENT TO TOGGLE ABSENCE'
+                      'CLICK AGENT TO ADD OR EDIT ABSENCE'
                     ),
                     /*#__PURE__*/ React.createElement(
                       'div',
@@ -54399,23 +54368,25 @@ function CoverageGrid({ agents: allAgentsIn, date, onQueueUpdate, departmentId }
                       activeOnly
                         .sort((a, b) => a.name.localeCompare(b.name))
                         .map((a) => {
-                          var chipRec = getAbsenceRecord(allAbsences, iso, a.id);
-                          var absent = chipRec && chipRec.kind !== 'swap';
-                          var isSwap = chipRec && chipRec.kind === 'swap';
+                          const chipRecs=getAbsenceRecords(allAbsences,iso,a.id);
+                          var absent=chipRecs.some(r=>r.kind==='full');
+                          var isSwap=chipRecs.some(r=>r.kind==='swap');
+                          const partial=chipRecs.length&&!absent&&!isSwap;
                           return /*#__PURE__*/ React.createElement(
                             'button',
                             {
                               key: a.id,
-                              onClick: () => toggleAbsentForDate(a.id, iso),
+                              title:chipRecs.length?'Edit existing absence records':'Add full-day absence',
+                              onClick: () => chipRecs.length?setAbsenceModal({agent:a,date:iso}):toggleAbsentForDate(a.id,iso),
                               style: {
                                 fontFamily: MO,
                                 fontSize: 10,
                                 padding: '3px 9px',
                                 borderRadius: 4,
                                 cursor: 'pointer',
-                                border: '1px solid ' + (absent ? C.rd + '66' : isSwap ? C.te + '55' : C.bo),
+                                border: '1px solid ' + (absent ? C.rd + '66' : isSwap ? C.te + '55' : partial?C.yl+'66':C.bo),
                                 background: absent ? C.rd + '22' : isSwap ? C.te + '18' : C.ca,
-                                color: absent ? C.rd : isSwap ? C.te : C.tx,
+                                color: absent ? C.rd : isSwap ? C.te : partial?C.yl:C.tx,
                                 transition: 'all .15s',
                                 textDecoration: absent ? 'line-through' : 'none',
                               },
@@ -60800,18 +60771,18 @@ function DepartmentWeeklyShifts({ people, departmentId, onUpdate, onClose }) {
 }
 
 /** Presents scoped shifts to the existing coverage grid without inheriting Tech Support hours. */
-function DepartmentStaffing({ department, people, date, onUpdate }) {
+function DepartmentStaffing({ department, people, date, onUpdate, coverageRoster }) {
   const h = React.createElement;
   const [editing, setEditing] = useState(false);
-  const roster = people.map((person) => {
-    const assignment = departmentAssignmentFor(person, department.id);
+  const scopedRoster = day => (coverageRoster?coverageRoster(day):people).map((person) => {
+    const assignment = departmentAssignmentFor({...person,...coverageRoleOn(person,day)}, department.id);
     return { ...person, supervisor: assignment.supervisor, team: assignment.supervisor ? 'dept:' + assignment.supervisor : 'none',
-      employmentType: 'full', ptDays: {}, ptPattern: assignment.weeklyShifts || {}, shiftHistory: [], shiftStart: null, shiftEnd: null };
+      employmentType: 'full', ptDays: {}, ptPattern: assignment.weeklyShifts || {}, shiftHistory: [], coverageShiftHistory:[], shiftStart: null, shiftEnd: null };
   });
   return h('section', { 'aria-label': department.name + ' schedule' },
     h('button', { type: 'button', style: { ...snapshotButtonStyle, marginBottom: 10 },
       onClick: () => setEditing(true) }, 'Edit Weekly Shifts'),
-    h(CoverageGrid, { agents: roster, date, departmentId: department.id }),
+    h(CoverageGrid, { agents: scopedRoster(date), rosterForDate:scopedRoster, date, departmentId: department.id }),
     editing && h(DepartmentWeeklyShifts, { people, departmentId: department.id, onUpdate, onClose: () => setEditing(false) }));
 }
 
@@ -60825,6 +60796,7 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, selectedVi
     departments.find(({ id }) => id === TECH_SUPPORT_ID);
   const techSupport = department.id === TECH_SUPPORT_ID;
   const people = agents.filter((person) => belongsToDepartment(person, department.id, departments));
+  const coverageRoster=React.useCallback(day=>coverageRosterForDepartment(agents,day,department.id,departments,techSupport),[agents,department.id,departments,techSupport]);
   const localViews = [['roster', 'Roster'], ['specialized', 'Specialized'], ['seating', 'Seating'],
     ['inactive', 'Inactive'], ['schedule', 'Schedule']];
   const view = techSupport || localViews.some(([id]) => id === selectedView) ? selectedView : 'roster';
@@ -60841,7 +60813,7 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, selectedVi
       h('button', { type: 'button', style: snapshotButtonStyle, onClick: () => setEditor({}) }, 'Manage Assignments'),
       !techSupport && view !== 'roster' && h('button', { type: 'button', style: snapshotButtonStyle,
         onClick: () => setEditor({ addToDepartment: true }) }, '+ Add Person')),
-    techSupport ? h(DepartmentMode, { ...actions, agents: people,
+    techSupport ? h(DepartmentMode, { ...actions, agents: people, coverageRoster,
       departmentName: department.name,
       isShared: (person) => homeDepartmentFor(person, departments) !== TECH_SUPPORT_ID,
       showProducts: config.showTechSupportProducts,
@@ -60867,7 +60839,7 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, selectedVi
           onSeatAssignments: (changes, removedSeatId) => onAssignDepartmentSeats(department.id, changes, removedSeatId),
           onChangeSeats: (update) => setConfig((current) => ({ ...current, departments: current.departments.map((item) =>
             item.id === department.id ? { ...item, seats: update(item.seats || []) } : item) })) }),
-        view === 'schedule' && h(DepartmentStaffing, { department, people, date: actions.date, onUpdate: updateAssignment })),
+        view === 'schedule' && h(DepartmentStaffing, { department, people, date: actions.date, onUpdate: updateAssignment, coverageRoster })),
     showSettings && h(DepartmentSettings, { config, agents, onChange: setConfig, onSelect,
       onDelete: onDeleteDepartment, onClose: () => setShowSettings(false) }),
     editor && h(DepartmentAssignmentEditor, { ...editor, agents, departments, currentDepartmentId: department.id,
@@ -60877,6 +60849,7 @@ function DepartmentWorkspace({ agents, config, setConfig, selectedId, selectedVi
 /** Shared roster and profile view, plus the built-in department's specialist tools. */
 function DepartmentMode({
   agents,
+  coverageRoster,
   departmentName,
   customDepartment,
   onAddRosterPerson,
@@ -62848,12 +62821,13 @@ function DepartmentMode({
       /*#__PURE__*/ React.createElement(SeatingChart, { agents, onUpdateAgent, departmentName }),
     deptTab === 'schedule' &&
       /*#__PURE__*/ React.createElement(CoverageGrid, {
-        agents: activeAgents,
+        agents: coverageRoster?undefined:agents.filter(a=>!a.specializedRole),
+        rosterForDate:coverageRoster,
         date: date,
         onQueueUpdate: setLunchQueue,
       }),
     deptTab === 'queues' &&
-      /*#__PURE__*/ React.createElement(ActiveQueueGrid, { agents: activeAgents, date: date }),
+      /*#__PURE__*/ React.createElement(ActiveQueueGrid, { agents: coverageRoster?coverageRoster(date):agents.filter(a=>!a.specializedRole), date: date }),
     showProducts && deptTab === 'inventory' && /*#__PURE__*/ React.createElement(InventoryTab, null),
     deptTab === 'inactive' &&
       /*#__PURE__*/ React.createElement(
@@ -65675,9 +65649,10 @@ function DailyPlanner({ onClearSampleSession }) {
       return [];
     }
   };
-  const [agents, setAgents] = useState(function () {
+  const [agents, setAgentsRaw] = useState(function () {
     return migrateAgents();
   });
+  const setAgents = update => setAgentsRaw(current=>recordCoverageHistory(current,typeof update==='function'?update(current):update,localISO()));
   const [departmentConfig, setDepartmentConfig] = useState(() => {
     try {
       const saved = JSON.parse(store.getItem('dps-departments') || 'null');
@@ -67589,7 +67564,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   timerLogs: timerLogs,
                   timerDefs: timerDefs,
                   deferred: deferred,
-                  agents: agents,
+                  agents: coverageRosterForDepartment(agents,ds,TECH_SUPPORT_ID,departmentConfig.departments),
                   blockDefaults: blockDefaults,
                   onSaveDefaults: function (arr) {
                     setBlockDefaults(arr);
