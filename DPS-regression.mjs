@@ -785,6 +785,87 @@ export async function runDpsRegression(source, fixture = null) {
     assert(control.includes('formatMainTaskClipboard(date,format,group,activeSubtasks,deferred)'));
     assert(control.includes('setManual(content)'));
   });
+  const coverageNames=['coverageHistoryValue','coverageStatusOn','onScheduleOn','coverageQueueOn','coverageRoleOn','coverageShiftOn','coverageRosterForDepartment','recordCoverageHistory','coverageMinute','coverageClock','coverageAgentDay','coverageInShift','coverageAt','coverageQueueStats','coverageBoundaryGaps','getShiftFor','getAbsenceRecords','getAbsenceRecord','makeAbsentSet','belongsToDepartment','homeDepartmentFor'];
+  const cov=new Function('api',"const {isPlannerDate}=api;const TECH_SUPPORT_ID='tech-support';"+coverageNames.map(extract).join('\n')+'\nreturn {'+coverageNames.join(',')+'};')(api);
+  const ca={id:'a',name:'Agent A',status:'active',startDate:'2026-01-01',shiftStart:'07:00',shiftEnd:'15:30',employmentType:'full',queues:{programming:{active:true,date:'2026-01-02'}}};
+  const cb={...ca,id:'b',name:'Agent B',shiftStart:'10:30',shiftEnd:'19:00'};
+  const cd='2026-12-18',q=[{id:'programming',label:'Programming'}];
+  const abs=(...records)=>({[cd]:records});
+  const row=(agent,records=[],omit={})=>cov.coverageAgentDay(agent,cd,[ca,cb],abs(...records),omit);
+  await test('Coverage uses scheduled and present intervals for late, early, full and temporary shifts',()=>{
+    const a=row(ca,[{agentId:'a',kind:'late',time:'10:00'},{agentId:'a',kind:'early',time:'14:00'}]);
+    equal(cov.coverageAt(a,540),{scheduled:true,present:false,available:false,lunch:false,training:false});
+    assert(cov.coverageAt(a,600).available);assert(!cov.coverageAt(a,840).present);
+    const full=row(ca,[{agentId:'a',kind:'full'}]);assert(cov.coverageAt(full,600).scheduled&&!cov.coverageAt(full,600).present);
+    const change=row(ca,[{agentId:'a',kind:'shift',shiftStart:'09:00',shiftEnd:'17:30'},{agentId:'a',kind:'late',time:'10:00'}]);
+    assert(!cov.coverageAt(change,480).scheduled&&cov.coverageAt(change,600).present);
+    const off=row({...ca,employmentType:'part',ptPattern:{}},[{agentId:'a',kind:'late',time:'08:00'}]);
+    assert(!cov.coverageAt(off,600).scheduled&&!cov.coverageAt(off,600).present);
+  });
+  await test('Shift swaps exchange effective shifts and boundaries without false opener or closer warnings',()=>{
+    const records=[{agentId:'a',kind:'swap',swapWithId:'b'},{agentId:'b',kind:'swap',swapWithId:'a'}];
+    const a=row(ca,records),b=row(cb,records);
+    equal([a.baseS,a.baseE,b.baseS,b.baseE],[630,1140,420,930]);
+    equal(cov.coverageBoundaryGaps([a,b]),{missingOpeners:[],missingClosers:[]});
+    const late=row(ca,[{agentId:'a',kind:'late',time:'08:00'}]);
+    equal(cov.coverageBoundaryGaps([late]).missingOpeners.map(x=>x.id),['a']);
+    const early=row(cb,[{agentId:'b',kind:'early',time:'18:00'}]);
+    equal(cov.coverageBoundaryGaps([early]).missingClosers.map(x=>x.id),['b']);
+  });
+  await test('Lunch and logged training subtract from availability, not present or scheduled headcount',()=>{
+    const trained={...ca,extTraining:[{timeSessions:[{date:cd,start:'10:00',end:'10:35'},{date:cd,start:'10:15',end:'10:45'}]}]};
+    const a=row(trained),b=row(cb);
+    assert(cov.coverageAt(a,615).training&&!cov.coverageAt(a,615).available);
+    assert(cov.coverageAt(a,660).lunch&&!cov.coverageAt(a,660).available);
+    assert(cov.coverageAt(a,690).available);
+    assert(cov.coverageAt(row(ca,[],{a:true}),660).available);
+    const stat=cov.coverageQueueStats([a,b],q,cd,660)[0];
+    equal([stat.base,stat.present,stat.available,stat.min,stat.pct],[2,2,1,1,50]);
+    equal(cov.coverageQueueStats([a,b],q,cd,660,{programming:2})[0].min,2);
+  });
+  await test('Queue and roster history respect effective qualification, departure, reactivation, role and shift dates',()=>{
+    const prior={...ca,homeDepartmentId:'tech-support'};
+    const updated={...prior,status:'inactive',scheduledInactiveDate:null,queues:{programming:{active:false,date:null}},shiftStart:'08:00',specializedRole:'supervisor'};
+    const old={...prior,scheduledInactiveDate:'2026-12-22'};
+    assert(!cov.onScheduleOn(old,'2026-12-22'));
+    const [after]=cov.recordCoverageHistory([old],[updated],'2026-12-23');
+    assert(cov.onScheduleOn(after,'2026-12-21'));assert(!cov.onScheduleOn(after,'2026-12-22'));
+    assert(cov.coverageQueueOn(after,'programming','2026-12-21'));assert(!cov.coverageQueueOn(after,'programming','2026-12-23'));
+    equal(cov.coverageShiftOn(after,'2026-12-21').start,'07:00');equal(cov.coverageShiftOn(after,'2026-12-23').start,'08:00');
+    equal(cov.coverageRoleOn(after,'2026-12-21').specializedRole,'');equal(cov.coverageRoleOn(after,'2026-12-23').specializedRole,'supervisor');
+    const [reactivated]=cov.recordCoverageHistory([after],[{...after,status:'active',specializedRole:''}],'2026-12-28');
+    assert(!cov.onScheduleOn(reactivated,'2026-12-24'));assert(cov.onScheduleOn(reactivated,'2026-12-28'));
+    assert(!cov.coverageQueueOn(prior,'programming','2026-01-01'));
+    const [newQualification]=cov.recordCoverageHistory([updated],[{...updated,queues:{programming:{active:true,date:'2026-12-21'}}}],'2026-12-23');
+    assert(!cov.coverageQueueOn(newQualification,'programming','2026-12-20'));assert(cov.coverageQueueOn(newQualification,'programming','2026-12-21'));
+  });
+  await test('Department scope and historical role do not count specialized agents or cross-department staff',()=>{
+    const deps=[{id:'tech-support'},{id:'org-dev'}];
+    const a={...ca,homeDepartmentId:'tech-support'},b={...cb,homeDepartmentId:'org-dev'};
+    const [moved]=cov.recordCoverageHistory([a],[{...a,homeDepartmentId:'org-dev'}],'2026-12-21');
+    equal(cov.coverageRosterForDepartment([moved,b],cd,'tech-support',deps).map(x=>x.id),['a']);
+    equal(cov.coverageRosterForDepartment([moved,b],'2026-12-21','tech-support',deps),[]);
+    equal(cov.coverageRosterForDepartment([{...a,specializedRole:'supervisor'}],cd,'tech-support',deps),[]);
+  });
+  await test('Coverage views share time-aware helpers, report estimates and avoid redundant lunch updates',()=>{
+    const panel=extract('CoverageAlertPanel'),grid=extract('CoverageGrid');
+    assert(panel.includes('coverageAgentDay')&&panel.includes('coverageQueueStats'));
+    assert(grid.includes('coverageAgentDay')&&grid.includes('coverageAt(m,sl).available'));
+    assert(grid.includes('onQueueUpdate(old=>JSON.stringify(old)===JSON.stringify(next)?old:next)'));
+    assert(grid.includes('setAbsenceModal({agent:a,date:iso})'));
+    assert(source.includes('rosterForDate:coverageRoster'));
+  });
+  await test('Render Coverage panel and grid with fictional populated roster and mixed absences',()=>{
+    const React={createElement:(type,props,...children)=>({type,props,children}),useState:initial=>[typeof initial==='function'?initial():initial,()=>{}],useEffect:()=>{},useMemo:fn=>fn()};
+    const mockStore={getItem:key=>key==='dps-absences'?JSON.stringify(abs({agentId:'a',kind:'late',time:'10:00'})):null};
+    const C=new Proxy({},{get:()=> '#123456'});
+    const fn=new Function('cov','React','store','C','QUEUES','localISO','isPlannerDate',
+      'const {useState,useEffect}=React;const MO="monospace",TEAM_COLORS={},snapshotButtonStyle={};const teamHex=()=>null,nz=(v,d)=>v??d,nid=()=>"mock",fmtTime=t=>t;const AbsenceModal=()=>null;'+
+      'const {'+coverageNames.join(',')+'}=cov;'+extract('CoverageAlertPanel')+'\n'+extract('CoverageGrid')+'\nreturn {panel:CoverageAlertPanel,grid:CoverageGrid};'
+    )(cov,React,mockStore,C,q,()=>cd,api.isPlannerDate);
+    assert(fn.panel({agents:[ca,cb],date:cd,nowMin:750}));
+    assert(fn.grid({agents:[ca,cb],date:cd}));
+  });
   return results;
 }
 
