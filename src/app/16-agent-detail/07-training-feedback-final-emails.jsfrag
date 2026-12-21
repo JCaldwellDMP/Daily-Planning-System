@@ -60,26 +60,7 @@
             ? Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100)
             : null;
         var scoreStr = pct != null ? pct + '% (' + cs.quizCorrect + '/' + cs.quizTotal + ')' : '';
-        var peerScores = peerHires
-          .map(function (h) {
-            var s = ((h.days || {})[td.id] || {}).customSteps || [];
-            var m = s.find(function (x) {
-              return x.id === cs.id;
-            });
-            if (!m || m.quizTotal == null || m.quizCorrect == null || parseFloat(m.quizTotal) === 0)
-              return null;
-            return Math.round((parseFloat(m.quizCorrect) / parseFloat(m.quizTotal)) * 100);
-          })
-          .filter(function (s) {
-            return s != null;
-          });
-        var pAvg = peerScores.length
-          ? Math.round(
-              peerScores.reduce(function (a, b) {
-                return a + b;
-              }, 0) / peerScores.length
-            )
-          : null;
+        var pAvg = peerBenchmark(quizKeyForStep(td.id,cs.id)).avg;
         lines.push(cmpLine(cs.label, pct, scoreStr, pAvg));
       });
       var stepIds = reviewSteps.map(function (cs) {
@@ -87,20 +68,7 @@
       });
       var ownAvg = avgReviewStepsPct(hire, td.id, stepIds);
       if (ownAvg != null) {
-        var peerAvgs = peerHires
-          .map(function (h) {
-            return avgReviewStepsPct(h, td.id, stepIds);
-          })
-          .filter(function (v) {
-            return v != null;
-          });
-        var poolAvg = peerAvgs.length
-          ? Math.round(
-              peerAvgs.reduce(function (a, b) {
-                return a + b;
-              }, 0) / peerAvgs.length
-            )
-          : null;
+        var poolAvg = peerBenchmark(null,h=>avgReviewStepsPct(h,td.id,stepIds)).avg;
         lines.push(cmpLine('Combined Review Quiz Average', ownAvg, ownAvg + '%', poolAvg));
       }
     }
@@ -116,6 +84,10 @@
       lines.push(cmpLine('Quiz', qpct, scoreStr, avgDayQuizPct(td.id)));
     }
     lines.push('Notes: ' + (d.notes && d.notes.trim() ? d.notes.trim() : 'No notes entered'));
+    if(!td.finalQuiz)for(const step of d.customSteps||[])if(step.isQuiz){
+      const pct=trainingQuizScore(step.quizCorrect,step.quizTotal);
+      lines.push(cmpLine(step.label||'Quiz',pct,pct==null?'':pct+'% ('+step.quizCorrect+'/'+step.quizTotal+')',peerBenchmark(quizKeyForStep(td.id,step.id)).avg));
+    }
     if (td.finalQuiz) lines = lines.concat(buildFinalDayExtraLines(d, td));
     return (
       lines[0] +
@@ -484,8 +456,7 @@
     const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, false)
       : '[buddy call start date]';
@@ -510,7 +481,7 @@
             ' has completed their mock calls phase. They completed ' +
             h('b', '', mCnt) +
             ' mock calls with a resolution rate of ' +
-            h('b', '', resPct + '%') +
+            h('b', '', resolution) +
             '.'
         ) +
         p(
@@ -559,8 +530,7 @@
     const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, true)
       : '[buddy call start date]';
@@ -584,8 +554,8 @@
         ' mock call' +
         (mCnt !== 1 ? 's' : '') +
         ' with a resolution rate of ' +
-        resPct +
-        '%. That is solid progress and a good foundation going into the next phase.',
+        resolution +
+        '. That is a foundation going into the next phase.',
       '',
       'Overall, I am pleased with your effort and approach during this phase.' +
         (wellWrap ? ' ' + wellWrap : ''),
@@ -677,7 +647,7 @@
             ['Trainer', yn(call.trainerName)],
             ['Duration', yn(call.duration)],
             ['Total Call Time', yn(call.totalCallTime)],
-            ['Resolved', call.resolved !== false ? 'Yes' : 'No'],
+            ['Resolved', mockResolvedLabel(call)],
             ['Asked Company Name', yn(call.askedCompanyName)],
             ['Asked My Name', yn(call.askedMyName)],
             ['Asked Panel Type', yn(call.askedPanelType)],
@@ -752,7 +722,7 @@
         ' | Total Call Time: ' +
         yn(call.totalCallTime) +
         ' | Resolved: ' +
-        (call.resolved !== false ? 'Yes' : 'No'),
+        mockResolvedLabel(call),
       ticketName(call) +
         ' Notes Quality: ' +
         (qualLabel(call.wintouchQuality) || '\u2014') +

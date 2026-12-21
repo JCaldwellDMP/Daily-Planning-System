@@ -452,8 +452,11 @@ const parseMockCallBankText = function (text) {
         rec[k] = norm[k];
       });
     }
-    rec.isWriteOff =
-      rec.difficultyBand === 'Write-Off' || rec.num === 28 || rec.num === 29 || rec.num === 30; // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
+    // Only #29 and #30 are the approved final write-offs. #28 remains optional practice.
+    rec.isWriteOff = rec.num === 29 || rec.num === 30;
+    if (!rec.isWriteOff && /^write[- ]?off$/i.test(rec.difficultyBand))
+      warnings.push('Call #' + numStr + ' is labelled Write-Off; only #29 and #30 are final write-offs. Imported as practice.');
+    // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
     // role-separated views ship in v32.25.0).
     rec.problemStatement = rec.openingStatement || '';
     rec.moreInfo = rec.callerInstructions || '';
@@ -461,29 +464,6 @@ const parseMockCallBankText = function (text) {
     if (bankMeta) rec.bankVersion = bankMeta.bankVersion;
     scenarios.push(rec);
   });
-  var writeOffNums = scenarios
-    .filter(function (s) {
-      return s.isWriteOff;
-    })
-    .map(function (s) {
-      return s.num;
-    })
-    .sort(function (a, b) {
-      return a - b;
-    });
-  if (writeOffNums.length > 0) {
-    var expected = [28, 29, 30].filter(function (n) {
-      return scenarios.some(function (s) {
-        return s.num === n;
-      });
-    });
-    if (JSON.stringify(writeOffNums) !== JSON.stringify(expected))
-      warnings.push(
-        'Write-off calls in this paste are ' +
-          writeOffNums.join(',') +
-          ' — expected only 28, 29, 30 among calls present.'
-      );
-  }
   var call13 = scenarios.filter(function (s) {
     return s.num === 13;
   })[0];
@@ -696,6 +676,88 @@ const migrateDaysToIds = (days, outline) => {
  */
 function trainingOutlineFor(hire, fallback) {
   return Array.isArray(hire?.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length ? hire.trainingOutlineSnapshot : (fallback || loadOutline());
+}
+/** Assign a deep, stable copy; never replace an existing snapshot implicitly. */
+function pinTrainingOutline(hire, reason, outline, capturedDate) {
+  if (Array.isArray(hire.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length) return hire;
+  return { ...hire, trainingOutlineSnapshot: JSON.parse(JSON.stringify(outline || loadOutline())),
+    trainingOutlineCapturedAt: capturedDate || localISO(), trainingOutlineCaptureSource: reason };
+}
+/** Saved versions are immutable definition copies. Attachments remain linked by stable day ID. */
+function loadOutlineVersions() {
+  const raw = store.getItem('dps-training-outline-versions');
+  if (raw == null) return [];
+  validateStoredValue('dps-training-outline-versions', raw);
+  return JSON.parse(raw);
+}
+function addOutlineVersion(versions, name, kind, outline, savedDate, id) {
+  const label = name.trim();
+  if (!label || label.length > 80) throw new Error('Enter a name of 1–80 characters.');
+  if (!['version','template'].includes(kind)) throw new Error('Choose a version or template.');
+  if (versions.some(v=>v.name.trim().toLowerCase()===label.toLowerCase())) throw new Error('That name already exists. Choose a unique name.');
+  const record = { id, name: label, kind, savedDate, outline: JSON.parse(JSON.stringify(normalizeOutline(outline))) };
+  const next = [...versions, record];
+  validateStoredValue('dps-training-outline-versions', JSON.stringify(next));
+  return next;
+}
+/** Create a new curriculum with no inherited days, quiz history identities, or steps. */
+function planArchiveOutline(versions, name, outline, savedDate, versionId, dayId, agents) {
+  const referenced = new Set([
+    ...outline.map(d=>d.id),
+    ...versions.flatMap(v=>v.outline.map(d=>d.id)),
+    ...agents.flatMap(a=>[...(a.trainingOutlineSnapshot||[]).map(d=>d.id), ...Object.keys(a.days||{})])
+  ]);
+  if (!dayId || referenced.has(dayId)) throw new Error('Could not allocate a fresh day ID. Try again.');
+  const next = addOutlineVersion(versions,name,'version',outline,savedDate,versionId);
+  const blank = normalizeOutline([{
+    id:dayId, day:1, title:'New Day', showHwToggle:false, showQuizToggle:false,
+    hasReviewQuiz:false, isReviewDay:false, isFinalQuiz:false, customSteps:[]
+  }]);
+  return {versions:next, outline:blank};
+}
+/** Commit the archive first. A failed archive cannot replace the current definition. */
+async function archiveAndStartOutline(storage, flush, outline, name, date, versionId, dayId, agents) {
+  const versionKey='dps-training-outline-versions', outlineKey='dps-training-outline';
+  const prior=storage.getItem(outlineKey), priorVersions=storage.getItem(versionKey);
+  if(prior!==null) {
+    validateStoredValue(outlineKey,prior);
+    if(JSON.stringify(normalizeOutline(JSON.parse(prior)))!==JSON.stringify(normalizeOutline(outline))) {
+      throw new Error('The current outline changed. Reopen the Outline tab before archiving.');
+    }
+  }
+  if(priorVersions!==null) validateStoredValue(versionKey,priorVersions);
+  const persistedAgents=JSON.parse(storage.getItem('dps-agents')||'[]');
+  if(!Array.isArray(persistedAgents)) throw new Error('The trainee records could not be verified.');
+  const needsSnapshot=a=>(a.trainingEval?.signedOff || !a.status || a.status==='trainee') && !a.trainingOutlineSnapshot?.length;
+  if(agents.some(needsSnapshot)||persistedAgents.some(needsSnapshot)) {
+    throw new Error('Existing trainee outlines are not pinned yet. Reopen DPS and verify the roster before archiving.');
+  }
+  const plan=planArchiveOutline(JSON.parse(priorVersions||'[]'),name,outline,date,versionId,dayId,[...agents,...persistedAgents]);
+  const archived=JSON.stringify(plan.versions), fresh=JSON.stringify(plan.outline);
+  storage.setItem(versionKey,archived);
+  if(storage.getItem(versionKey)!==archived || !(await flush()) || storage.getItem(versionKey)!==archived) {
+    throw new Error('Archive save could not be verified. The current outline was not replaced. Check folder status.');
+  }
+  if(storage.getItem(outlineKey)!==prior) throw new Error('Archive saved, but the current outline changed. Reopen the Outline tab before continuing.');
+  storage.setItem(outlineKey,fresh);
+  if(storage.getItem(outlineKey)!==fresh || !(await flush()) || storage.getItem(outlineKey)!==fresh) {
+    // If no intervening edit occurred, queue the original current definition again. The durable
+    // archive stays available even if the data folder is offline or a conflict pauses the rollback.
+    if(storage.getItem(outlineKey)===fresh) {
+      if(prior===null) storage.removeItem(outlineKey); else storage.setItem(outlineKey,prior);
+    }
+    throw new Error('Archive saved, but the new outline could not be verified. The original outline is retained in the archive. Resolve folder status and reopen the Outline tab before continuing.');
+  }
+  return plan;
+}
+function reuseOutlineDay(current, saved, dayId) {
+  const day = saved.outline.find(d=>d.id===dayId);
+  if (!day) throw new Error('Choose a saved day.');
+  if (current.some(d=>d.id===dayId)) throw new Error('This day is already in the current outline. Edit or move the existing day.');
+  // Append a copy, retaining the stable identity for quiz records/materials. Its display number is recalculated.
+  const copy = JSON.parse(JSON.stringify(day));
+  delete copy.dayNo;
+  return normalizeOutline([...current, copy]);
 }
 const countCompletedDays = (hire, outline) => {
   const ol = trainingOutlineFor(hire, outline);

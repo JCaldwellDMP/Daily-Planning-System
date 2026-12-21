@@ -9,7 +9,8 @@
  */
 function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChanged }) {
   const allActive = agents
-    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole)
+    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole &&
+      !a.trainingEval?.signedOff && (!a.trainingOutlineSnapshot?.length || (a.status === 'trainee' && !a.trainingDaysComplete)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const [outline, setOutline] = useState(loadOutline);
   const [undoStack, setUndoStack] = useState([]);
@@ -22,6 +23,19 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
   const [dragOver, setDragOver] = useState(null);
   const [targetAgentId, setTargetAgentId] = useState('');
   const [pushMsg, setPushMsg] = useState({});
+  const [versionState, setVersionState] = useState(()=>{
+    try { return { versions: loadOutlineVersions(), message: '', error: false }; }
+    catch(e) { return { versions: [], message: 'Saved outlines could not be read: '+e.message, error: true }; }
+  });
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const archiveLock = React.useRef(false);
+  const [versionName, setVersionName] = useState('');
+  const [versionKind, setVersionKind] = useState('version');
+  const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [selectedSavedDay, setSelectedSavedDay] = useState('');
+  const [quizLinkMessage,setQuizLinkMessage]=useState({});
+  const selectedVersion = versionState.versions.find(v=>v.id===selectedVersionId);
+  const historyCatalog=React.useMemo(()=>trainingQuizHistoryCatalog(agents,versionState.versions,outline),[agents,versionState.versions,outline]);
   const inpS = {
     fontFamily: MO,
     fontSize: 11,
@@ -102,20 +116,84 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setTrainDocs((prev) => ({ ...prev, [dayId]: next }));
   };
   const applyChange = (newOutline) => {
+    if (archiveLock.current) return false;
+    newOutline = normalizeOutline(newOutline);
+    const quizKeys=trainingOutlineQuizzes(newOutline).map(q=>q.key);
+    if(new Set(quizKeys).size!==quizKeys.length){showVersionMessage('Two quizzes would share a history. Keep each quiz linked independently.',true);return false;}
     setUndoStack((prev) => [...prev.slice(-19), outline]);
     setOutline(newOutline);
     saveOutline(newOutline);
+    return true;
   };
   const undo = () => {
-    if (!undoStack.length) return;
+    if (archiveLock.current || !undoStack.length) return;
     const prev = undoStack[undoStack.length - 1];
     setUndoStack((s) => s.slice(0, -1));
     setOutline(prev);
     saveOutline(prev);
   };
+  const showVersionMessage = (message,error=false) => setVersionState(v=>({...v,message,error}));
+  const saveVersion = () => {
+    if (archiveLock.current) return;
+    try {
+      const next = addOutlineVersion(loadOutlineVersions(),versionName,versionKind,outline,localISO(),nid());
+      const raw = JSON.stringify(next);
+      store.setItem('dps-training-outline-versions',raw);
+      if (store.getItem('dps-training-outline-versions') !== raw) throw new Error('The saved copy could not be verified.');
+      setVersionState({versions:next,message:'Saved immutable '+versionKind+'.',error:false});
+      setSelectedVersionId(next[next.length-1].id);
+      setSelectedSavedDay('');
+      setVersionName('');
+    } catch(e) { showVersionMessage(e.message,true); }
+  };
+  const archiveCurrent = async () => {
+    if (archiveLock.current || !versionName.trim()) return;
+    if (!window.confirm('Archive the current outline as "'+versionName.trim()+'" and start with one blank Day 1? Existing assigned trainee outlines and scores stay unchanged. The blank outline becomes the current curriculum for future trainees; complete it before starting a new trainee.')) return;
+    archiveLock.current=true;setArchiveBusy(true);
+    showVersionMessage('Saving the archive before starting a new outline…');
+    try {
+      const plan=await archiveAndStartOutline(store,()=>sampleSession?Promise.resolve(true):FolderIO.flushNow(),
+        outline,versionName,localISO(),nid(),'d_'+nid(),agents);
+      setUndoStack(prev=>[...prev.slice(-19),outline]);
+      setOutline(plan.outline);setExpanded(plan.outline[0].id);
+      setNewStep({});setNewStepType({});setDayNoDraft({});setNewDayNo('');setQuizLinkMessage({});
+      setVersionState({versions:plan.versions,message:'Archived current outline. Started a blank Day 1.',error:false});
+      setSelectedVersionId(plan.versions[plan.versions.length-1].id);
+      setSelectedSavedDay('');setVersionName('');setVersionKind('version');
+    } catch(e) {
+      let versions;
+      try { versions=loadOutlineVersions(); } catch (_) {}
+      setVersionState(v=>({versions:versions||v.versions,message:e.message,error:true}));
+    } finally {archiveLock.current=false;setArchiveBusy(false);}
+  };
+  const loadVersion = () => {
+    if (!selectedVersion) return;
+    if (!window.confirm('Load "'+selectedVersion.name+'" as the current outline? Save your current draft as a named copy first if needed. Assigned trainee outlines and saved versions remain unchanged.')) return;
+    if(!applyChange(JSON.parse(JSON.stringify(selectedVersion.outline))))return;
+    setExpanded(null);
+    showVersionMessage('Loaded as an editable current outline.');
+  };
+  const reuseDay = () => {
+    if (!selectedVersion || !selectedSavedDay) return;
+    try {
+      const next=reuseOutlineDay(outline,selectedVersion,selectedSavedDay);
+      if(!applyChange(next))return;setExpanded(selectedSavedDay);
+      showVersionMessage('Reused the saved day; assigned trainee outlines are unchanged.');
+    } catch(e) { showVersionMessage(e.message,true); }
+  };
   const updateDay = (id, patch) => {
     applyChange(outline.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   }; // renumber — recompute display numbers (override, else previous row + 1) after any move/add/remove.
+  const linkQuizHistory=(day,stepId,value)=>{
+    const ownKey=stepId==null?'day:'+day.id:'step:'+day.id+':'+stepId;
+    const key=value==='__own__'?ownKey:value;
+    const conflict=trainingOutlineQuizzes(outline).some(q=>q.key===key&&(q.dayId!==day.id||q.stepId!==stepId));
+    if(conflict){setQuizLinkMessage(p=>({...p,[day.id]:'That history is already assigned to another quiz in the current outline. Keep each quiz separate.'}));return;}
+    const def=key===ownKey?undefined:key;
+    if(stepId==null)updateDay(day.id,{quizHistoryKey:def});
+    else updateDay(day.id,{customSteps:(day.customSteps||[]).map(s=>s.id===stepId?{...s,quizHistoryKey:def}:s)});
+    setQuizLinkMessage(p=>({...p,[day.id]:'Quiz history linked for future assignments. Historical scores stay unchanged.'}));
+  };
   const renumber = (arr) => normalizeOutline(arr); // Add Step (any preset) — always a custom step, appended to the end of the day's step order.
   const addStep = (id) => {
     const d = outline.find((o) => o.id === id);
@@ -245,7 +323,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           d.day +
           ' ("' +
           d.title +
-          '") from the outline?\n\nOnly the outline changes. No trainee record is edited: anything already saved for this day stays in their record, but the day no longer shows or counts toward progress. Attached training materials stay in storage. Undo is available until you leave this screen.' +
+        '") from the current outline?\n\nAssigned outlines and saved trainee records are unchanged. Future trainees will not have this day. Attached training materials stay in storage. Undo is available until you leave this screen.' +
           fqNote
       )
     )
@@ -273,16 +351,26 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setDragOver(null);
   };
   const executePushTo = (daysToProcess, msgKey) => {
+    if (archiveLock.current) return;
     var agent = allActive.find(function (a) {
       return String(a.id) === String(targetAgentId);
     });
     if (!agent) return;
+    const pinned = !!agent.trainingOutlineSnapshot?.length;
+    if (pinned && (agent.status !== 'trainee' || agent.trainingDaysComplete || agent.trainingEval?.signedOff)) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'Assigned curriculum is protected after classroom completion.'}));
+      return;
+    }
+    if (pinned && msgKey !== 'all' && !agent.trainingOutlineSnapshot.some(d=>d.id===daysToProcess[0])) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'This day is not in the assigned outline. Use Push All to deliberately assign the current outline.'}));
+      return;
+    }
     if (
-      msgKey === 'all' &&
+      (msgKey === 'all' || pinned) &&
       !window.confirm(
-        'Push full outline to ' +
-          agent.name +
-          '? Adds missing steps, and updates labels/Q-D-P flags on steps that already exist. Entered data — checkmarks, dates, quiz scores, and who they sat with — is never touched.'
+        (msgKey === 'all' ? 'Push full outline to ' : 'Push this day to ') + agent.name +
+          '? Adds missing steps and updates definition fields. Entered checkmarks, dates, quiz scores and partners are retained.' +
+          (pinned ? '\n\nThis explicitly changes the assigned outline for this trainee only. '+(msgKey==='all'?'Days removed from the current outline will no longer count, but their records remain.':'Other assigned days stay unchanged.') : '')
       )
     )
       return;
@@ -324,6 +412,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           isQuiz: f.isQuiz,
           isPersonPick: f.isPersonPick,
           plannedDate: f.plannedDate,
+          quizHistoryKey: f.quizHistoryKey,
         };
       });
       var existSet = {};
@@ -339,6 +428,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         showHwToggle: od.showHwToggle,
         showQuizToggle: od.showQuizToggle,
         hasReviewQuiz: od.hasReviewQuiz,
+        quizHistoryKey: od.quizHistoryKey,
         stepOrder: od.stepOrder || defaultStepOrder(od),
         customSteps: syncedExisting.concat(
           fresh.map(function (s) {
@@ -354,7 +444,13 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         ),
       };
     });
-    onUpdateAgent({ ...agent, days: updatedDays });
+    const assigned = pinned ? (msgKey === 'all' ? freshOutline : agent.trainingOutlineSnapshot.map(old=>{
+      const replacement = freshOutline.find(d=>d.id===old.id && daysToProcess.includes(d.id));
+      return replacement ? {...replacement,day:old.day,...(Object.hasOwn(old,'dayNo')?{dayNo:old.dayNo}:{dayNo:undefined})} : old;
+    })) : null;
+    onUpdateAgent(sanitizeAgent({ ...agent, days: updatedDays, ...(assigned?{
+      trainingOutlineSnapshot:JSON.parse(JSON.stringify(assigned)),trainingOutlineCapturedAt:localISO(),trainingOutlineCaptureSource:'explicit-outline-push'
+    }:{}) }));
     var parts = [];
     if (addedCount > 0) parts.push(addedCount + ' new step' + (addedCount !== 1 ? 's' : '') + ' added');
     if (updatedCount > 0) parts.push(updatedCount + ' step' + (updatedCount !== 1 ? 's' : '') + ' updated');
@@ -386,8 +482,8 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
   };
   const toggleField = (id, field) => updateDay(id, { [field]: !outline.find((d) => d.id === id)[field] });
   return /*#__PURE__*/ React.createElement(
-    'div',
-    null,
+    'fieldset',
+    {disabled:archiveBusy,'aria-busy':archiveBusy,style:{border:0,padding:0,margin:0,minWidth:0}},
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -411,7 +507,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 12, color: C.mu } },
-          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless you override it (Day 0, shared numbers). Changes auto-save. Future new hires use this outline."
+          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless overridden. Changes auto-save for future trainees; assigned outlines stay pinned."
         )
       ),
       /*#__PURE__*/ React.createElement(
@@ -476,6 +572,23 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         )
       )
     ),
+    React.createElement('div',{style:{padding:'10px 12px',border:'1px solid '+C.bo,borderRadius:7,background:C.ca,marginBottom:12}},
+      React.createElement('div',{style:{color:C.tx,fontSize:13,fontWeight:600,marginBottom:6}},'Saved outlines & templates'),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
+        React.createElement('input',{value:versionName,maxLength:80,placeholder:'Name this outline', 'aria-label':'Saved outline name',onChange:e=>setVersionName(e.target.value),style:{...inpS,width:220}}),
+        React.createElement('select',{value:versionKind,'aria-label':'Saved outline type',onChange:e=>setVersionKind(e.target.value),style:{...inpS,width:'auto'}},
+          React.createElement('option',{value:'version'},'Historical version'),React.createElement('option',{value:'template'},'Reusable template')),
+        React.createElement('button',{onClick:saveVersion,disabled:!versionName.trim(),style:{...inpS,width:'auto',cursor:'pointer',color:C.gr}},'Save copy'),
+        React.createElement('button',{onClick:archiveCurrent,disabled:archiveBusy||!versionName.trim(),style:{...inpS,width:'auto',cursor:'pointer',color:C.yl,borderColor:C.yl}},'Archive & Start New')),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+        React.createElement('select',{value:selectedVersionId,'aria-label':'Saved outline',onChange:e=>{setSelectedVersionId(e.target.value);setSelectedSavedDay('');},style:{...inpS,width:285}},
+          React.createElement('option',{value:''},'Select saved outline'),...versionState.versions.map(v=>React.createElement('option',{key:v.id,value:v.id},v.name+' · '+v.kind+' · '+v.savedDate))),
+        React.createElement('button',{onClick:loadVersion,disabled:!selectedVersion,style:{...inpS,width:'auto',cursor:'pointer'}},'Load as current'),
+        selectedVersion && React.createElement('select',{value:selectedSavedDay,'aria-label':'Saved outline day',onChange:e=>setSelectedSavedDay(e.target.value),style:{...inpS,width:245}},
+          React.createElement('option',{value:''},'Select a day to reuse'),...selectedVersion.outline.map(d=>React.createElement('option',{key:d.id,value:d.id,disabled:outline.some(x=>x.id===d.id)},'Day '+d.day+' · '+d.title))),
+        selectedVersion && React.createElement('button',{onClick:reuseDay,disabled:!selectedSavedDay,style:{...inpS,width:'auto',cursor:'pointer'}},'Reuse day')),
+      React.createElement('div',{style:{fontSize:10,color:C.mu,marginTop:6}},'Archive & Start New saves a historical copy, then begins a blank current outline. Saved definitions are immutable; files remain shared by stable day ID.'),
+      versionState.message && React.createElement('div',{role:versionState.error?'alert':'status',style:{fontSize:11,color:versionState.error?C.rd:C.gr,marginTop:5}},versionState.message)),
     (syncStatus || lastSyncAt) &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -775,6 +888,22 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { padding: '10px 14px', background: C.su } },
+            (()=>{
+              const quizzes=trainingOutlineQuizzes([d]);
+              if(!quizzes.length)return null;
+              return React.createElement('div',{style:{border:'1px solid '+C.bo,borderRadius:6,marginBottom:10,padding:'8px 10px'}},
+                React.createElement('div',{style:{fontSize:11,fontWeight:600,color:C.tx,marginBottom:5}},'Quiz history links'),
+                quizzes.map(q=>{
+                  const natural=q.stepId==null?'day:'+d.id:'step:'+d.id+':'+q.stepId;
+                  const ownLabel=q.stepId==null?'Regular quiz':(d.customSteps||[]).find(s=>s.id===q.stepId)?.label||'Custom quiz';
+                  return React.createElement('label',{key:q.stepId||'regular',style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',fontSize:11,color:C.mu,marginBottom:4}},
+                    React.createElement('span',{style:{minWidth:115}},ownLabel),
+                    React.createElement('select',{value:q.key===natural?'__own__':q.key,onChange:e=>linkQuizHistory(d,q.stepId,e.target.value),style:{...inpS,width:'auto',maxWidth:'100%',flex:'1'},'aria-label':'Quiz history for '+ownLabel},
+                      React.createElement('option',{value:'__own__'},'Independent history ('+natural+')'),
+                      ...historyCatalog.filter(h=>h.key!==natural).map(h=>React.createElement('option',{key:h.key,value:h.key},h.label+' ['+h.key+']'))));
+                }),React.createElement('div',{style:{fontSize:10,color:C.mu}},'Link only the same quiz content. Relocated quizzes can use different historical identities; no scores are copied or renamed.'),
+                quizLinkMessage[d.id]&&React.createElement('div',{style:{fontSize:11,color:C.te,marginTop:4},role:'status'},quizLinkMessage[d.id]));
+            })(),
             /*#__PURE__*/ React.createElement(
               'div',
               {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Rn86hqCbTHWJML9Lxut71oabB5MqXN7ekI7h+TLF7Mw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-3++cbYYCEd12fkRVT/GYUDjh69DElPERF0lF0Vbj+tM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -660,7 +660,7 @@ const FOLDER_KEYS = [
   'dps-mock-pathways',
   'dps-mock-bank-meta', // v34.6.0: mock call library lives in the folder too
   'dps-inventory', 'dps-inventory-locations', 'dps-inventory-identifiers',
-  'dps-training-outline', 'dps-training-templates', 'dps-timer-defs',
+  'dps-training-outline', 'dps-training-outline-versions', 'dps-training-templates', 'dps-timer-defs',
 ]; // Keys that lived only in the browser before they became folder keys. First read with nothing in the
 // folder copies the browser value into the folder (one time, browser copy left untouched).
 const SEED_FROM_BROWSER_KEYS = ['dps-mock-scenarios', 'dps-mock-pathways', 'dps-mock-bank-meta',
@@ -716,6 +716,7 @@ const BACKUP_ARRAY_RECORDS = new Set([
   'dps-mock-scenarios',
   'dps-mock-pathways',
   'dps-training-outline',
+  'dps-training-outline-versions',
   'dps-timer-defs',
   'dps-training-templates',
   'dps-inventory',
@@ -746,6 +747,7 @@ const BACKUP_TEXT = new Set([
   'dps-training-subtab',
   'dps-traindocs-lastsync',
   'dps-traindocs-migrated-v2',
+  'dps-quiz-benchmark-limit',
 ]);
 const BACKUP_BOOLEANS = new Set(['dps-collect-showSchedule', 'dps-collect-showLabels']);
 
@@ -1118,6 +1120,7 @@ function validateStoredValue(key, raw) {
   if (typeof raw !== 'string' || raw.length > MAX_IMPORT_BYTES)
     throw new Error('Invalid DPS data for ' + key + '.');
   if (BACKUP_TEXT.has(key)) {
+    if (key === 'dps-quiz-benchmark-limit' && raw !== '6' && raw !== '10') throw new Error('Invalid quiz benchmark size.');
     if (raw.length > 200) throw new Error('Invalid DPS setting for ' + key + '.');
     return raw;
   }
@@ -1134,6 +1137,18 @@ function validateStoredValue(key, raw) {
   let valid = false;
   if (BACKUP_ARRAY_RECORDS.has(key)) {
     valid = Array.isArray(value) && value.every(isRecord);
+    if (valid && key === 'dps-training-outline-versions') {
+      valid = value.every(v => typeof v.id === 'string' && v.id.length > 0 &&
+        typeof v.name === 'string' && v.name.trim() && v.name.length <= 80 &&
+        ['version','template'].includes(v.kind) && isPlannerDate(v.savedDate) &&
+        Array.isArray(v.outline) && v.outline.length > 0 && v.outline.every(d =>
+          isRecord(d) && typeof d.id === 'string' && d.id.length > 0 && typeof d.title === 'string' &&
+          Number.isInteger(d.day) && d.day >= 0 && (!Object.hasOwn(d,'customSteps') ||
+            Array.isArray(d.customSteps) && d.customSteps.every(s => isRecord(s) && typeof s.id === 'string' && typeof s.label === 'string'))) &&
+        new Set(v.outline.map(d=>d.id)).size === v.outline.length) &&
+        new Set(value.map(v=>v.id)).size === value.length &&
+        new Set(value.map(v=>v.name.trim().toLowerCase())).size === value.length;
+    }
     if (valid && key === 'dps-projects') {
       valid = value.every((project) => isTaskId(project.id) && typeof project.title === 'string' &&
         Array.isArray(project.items) && project.items.every((item) => isRecord(item) && isTaskId(item.id) &&
@@ -2793,8 +2808,24 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.0.3';
+const DPS_VERSION = 'v35.3.0';
 const DPS_CHANGELOG = [
+  {v:'35.3.0',d:'2026-12-21',items:[
+    'Archive the current training outline as an immutable historical version, verify the archive is saved, then start a blank Day 1 without inherited steps, materials or quiz links.',
+    'Create a new curriculum from scratch or reuse archived days; keep assigned trainee snapshots and grades intact.',
+    'Includes v35.0.1, v35.1.0, v35.2.0 training updates and both v35.0.2 and v35.0.3 live task-list hotfixes.'
+  ]},
+  {v:'35.2.0',d:'2026-12-21',items:[
+    'Benchmark regular, custom and final quizzes against the last 10 earlier scored trainees (selectable 6); exclude missing, invalid, future and same-start cohort records.',
+    'Link moved quiz steps to explicit historical identities without moving or changing old grades. Separate histories for independent quizzes stay available even after classroom-day consolidation.',
+    'Quiz Score History and report/feedback badges use independent quiz identities and recent comparisons; keep historical scores accessible and retain all v35.1.0 fixes and curriculum versioning.'
+  ]},
+  {v:'35.1.0',d:'2026-12-21',items:[
+    'Pin classroom outlines when trainees enter training, retain existing assigned snapshots, and capture the existing outline for previously unpinned trainees without rewriting scores or completion history.',
+    'Save immutable named outline versions or reusable templates in the private data folder; load a saved copy for future trainees or reuse a historical day with its stable ID. Include versions in backup and restore.',
+    'Make assignment changes explicit through Push to Agent, protect completed and graduated curriculum history, and identify pinned outlines in the classroom tracker.',
+    'Include the v35.0.1 mock-call import, grading and final write-off corrections.'
+  ]},
   {v:'35.0.3',d:'2026-12-21',items:[
     'Preserve exact master-task links when copying Day History from a day whose heading is stored elsewhere. Stop copying if a required heading cannot be identified.',
     'Keep master and sub-task links needed by other dates when restoring an older day; block conflicting identities rather than silently orphan work.',
@@ -2803,6 +2834,11 @@ const DPS_CHANGELOG = [
   {v:'35.0.2',d:'2026-12-21',items:[
     'Fix a To-Do/Schedule render error triggered by colon-prefixed task labels. Share the same safe label parser across highlighting, task counts and batch selection.',
     'Add regression and browser tests for tagged tasks, multiple matching labels, ordinary URLs and clock times. No record format or stored task changes.'
+  ]},
+  {v:'35.0.1',d:'2026-12-21',items:[
+    'Require an explicit overall mock-call grade before counting a call as completed. Leave missing grades, duration, and resolution unrecorded on new imports and manual entries; preserve existing records.',
+    'Use observed resolution outcomes consistently across mock reports, feedback and emails; retain date-appropriate ticket-system wording and protect logged calls from automatic import replacement.',
+    'Correct Markdown bank and pathway write-off classification: #29 and #30 are standard final write-offs; #28 is optional practice. Document parser behavior and cover the corrected workflows with regression tests.'
   ]},
   {v:'35.0.0',d:'2026-12-20',items:[
     'Organize application source into smaller ordered files with clear feature areas; generate the same standalone HTML and embedded libraries.',
@@ -5465,8 +5501,11 @@ const parseMockCallBankText = function (text) {
         rec[k] = norm[k];
       });
     }
-    rec.isWriteOff =
-      rec.difficultyBand === 'Write-Off' || rec.num === 28 || rec.num === 29 || rec.num === 30; // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
+    // Only #29 and #30 are the approved final write-offs. #28 remains optional practice.
+    rec.isWriteOff = rec.num === 29 || rec.num === 30;
+    if (!rec.isWriteOff && /^write[- ]?off$/i.test(rec.difficultyBand))
+      warnings.push('Call #' + numStr + ' is labelled Write-Off; only #29 and #30 are final write-offs. Imported as practice.');
+    // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
     // role-separated views ship in v32.25.0).
     rec.problemStatement = rec.openingStatement || '';
     rec.moreInfo = rec.callerInstructions || '';
@@ -5474,29 +5513,6 @@ const parseMockCallBankText = function (text) {
     if (bankMeta) rec.bankVersion = bankMeta.bankVersion;
     scenarios.push(rec);
   });
-  var writeOffNums = scenarios
-    .filter(function (s) {
-      return s.isWriteOff;
-    })
-    .map(function (s) {
-      return s.num;
-    })
-    .sort(function (a, b) {
-      return a - b;
-    });
-  if (writeOffNums.length > 0) {
-    var expected = [28, 29, 30].filter(function (n) {
-      return scenarios.some(function (s) {
-        return s.num === n;
-      });
-    });
-    if (JSON.stringify(writeOffNums) !== JSON.stringify(expected))
-      warnings.push(
-        'Write-off calls in this paste are ' +
-          writeOffNums.join(',') +
-          ' — expected only 28, 29, 30 among calls present.'
-      );
-  }
   var call13 = scenarios.filter(function (s) {
     return s.num === 13;
   })[0];
@@ -5709,6 +5725,88 @@ const migrateDaysToIds = (days, outline) => {
  */
 function trainingOutlineFor(hire, fallback) {
   return Array.isArray(hire?.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length ? hire.trainingOutlineSnapshot : (fallback || loadOutline());
+}
+/** Assign a deep, stable copy; never replace an existing snapshot implicitly. */
+function pinTrainingOutline(hire, reason, outline, capturedDate) {
+  if (Array.isArray(hire.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length) return hire;
+  return { ...hire, trainingOutlineSnapshot: JSON.parse(JSON.stringify(outline || loadOutline())),
+    trainingOutlineCapturedAt: capturedDate || localISO(), trainingOutlineCaptureSource: reason };
+}
+/** Saved versions are immutable definition copies. Attachments remain linked by stable day ID. */
+function loadOutlineVersions() {
+  const raw = store.getItem('dps-training-outline-versions');
+  if (raw == null) return [];
+  validateStoredValue('dps-training-outline-versions', raw);
+  return JSON.parse(raw);
+}
+function addOutlineVersion(versions, name, kind, outline, savedDate, id) {
+  const label = name.trim();
+  if (!label || label.length > 80) throw new Error('Enter a name of 1–80 characters.');
+  if (!['version','template'].includes(kind)) throw new Error('Choose a version or template.');
+  if (versions.some(v=>v.name.trim().toLowerCase()===label.toLowerCase())) throw new Error('That name already exists. Choose a unique name.');
+  const record = { id, name: label, kind, savedDate, outline: JSON.parse(JSON.stringify(normalizeOutline(outline))) };
+  const next = [...versions, record];
+  validateStoredValue('dps-training-outline-versions', JSON.stringify(next));
+  return next;
+}
+/** Create a new curriculum with no inherited days, quiz history identities, or steps. */
+function planArchiveOutline(versions, name, outline, savedDate, versionId, dayId, agents) {
+  const referenced = new Set([
+    ...outline.map(d=>d.id),
+    ...versions.flatMap(v=>v.outline.map(d=>d.id)),
+    ...agents.flatMap(a=>[...(a.trainingOutlineSnapshot||[]).map(d=>d.id), ...Object.keys(a.days||{})])
+  ]);
+  if (!dayId || referenced.has(dayId)) throw new Error('Could not allocate a fresh day ID. Try again.');
+  const next = addOutlineVersion(versions,name,'version',outline,savedDate,versionId);
+  const blank = normalizeOutline([{
+    id:dayId, day:1, title:'New Day', showHwToggle:false, showQuizToggle:false,
+    hasReviewQuiz:false, isReviewDay:false, isFinalQuiz:false, customSteps:[]
+  }]);
+  return {versions:next, outline:blank};
+}
+/** Commit the archive first. A failed archive cannot replace the current definition. */
+async function archiveAndStartOutline(storage, flush, outline, name, date, versionId, dayId, agents) {
+  const versionKey='dps-training-outline-versions', outlineKey='dps-training-outline';
+  const prior=storage.getItem(outlineKey), priorVersions=storage.getItem(versionKey);
+  if(prior!==null) {
+    validateStoredValue(outlineKey,prior);
+    if(JSON.stringify(normalizeOutline(JSON.parse(prior)))!==JSON.stringify(normalizeOutline(outline))) {
+      throw new Error('The current outline changed. Reopen the Outline tab before archiving.');
+    }
+  }
+  if(priorVersions!==null) validateStoredValue(versionKey,priorVersions);
+  const persistedAgents=JSON.parse(storage.getItem('dps-agents')||'[]');
+  if(!Array.isArray(persistedAgents)) throw new Error('The trainee records could not be verified.');
+  const needsSnapshot=a=>(a.trainingEval?.signedOff || !a.status || a.status==='trainee') && !a.trainingOutlineSnapshot?.length;
+  if(agents.some(needsSnapshot)||persistedAgents.some(needsSnapshot)) {
+    throw new Error('Existing trainee outlines are not pinned yet. Reopen DPS and verify the roster before archiving.');
+  }
+  const plan=planArchiveOutline(JSON.parse(priorVersions||'[]'),name,outline,date,versionId,dayId,[...agents,...persistedAgents]);
+  const archived=JSON.stringify(plan.versions), fresh=JSON.stringify(plan.outline);
+  storage.setItem(versionKey,archived);
+  if(storage.getItem(versionKey)!==archived || !(await flush()) || storage.getItem(versionKey)!==archived) {
+    throw new Error('Archive save could not be verified. The current outline was not replaced. Check folder status.');
+  }
+  if(storage.getItem(outlineKey)!==prior) throw new Error('Archive saved, but the current outline changed. Reopen the Outline tab before continuing.');
+  storage.setItem(outlineKey,fresh);
+  if(storage.getItem(outlineKey)!==fresh || !(await flush()) || storage.getItem(outlineKey)!==fresh) {
+    // If no intervening edit occurred, queue the original current definition again. The durable
+    // archive stays available even if the data folder is offline or a conflict pauses the rollback.
+    if(storage.getItem(outlineKey)===fresh) {
+      if(prior===null) storage.removeItem(outlineKey); else storage.setItem(outlineKey,prior);
+    }
+    throw new Error('Archive saved, but the new outline could not be verified. The original outline is retained in the archive. Resolve folder status and reopen the Outline tab before continuing.');
+  }
+  return plan;
+}
+function reuseOutlineDay(current, saved, dayId) {
+  const day = saved.outline.find(d=>d.id===dayId);
+  if (!day) throw new Error('Choose a saved day.');
+  if (current.some(d=>d.id===dayId)) throw new Error('This day is already in the current outline. Edit or move the existing day.');
+  // Append a copy, retaining the stable identity for quiz records/materials. Its display number is recalculated.
+  const copy = JSON.parse(JSON.stringify(day));
+  delete copy.dayNo;
+  return normalizeOutline([...current, copy]);
 }
 const countCompletedDays = (hire, outline) => {
   const ol = trainingOutlineFor(hire, outline);
@@ -6671,8 +6769,8 @@ const defaultStepOrder = function (d) {
  * @returns {Object} Agent object with all required fields present.
  */
 const sanitizeAgent = (h) => ({
-  ...h,
-  ...(h.trainingEval?.signedOff && !h.trainingOutlineSnapshot?.length ? { trainingOutlineSnapshot: loadOutline(), trainingOutlineCapturedAt: localISO(), trainingOutlineCaptureSource: 'legacy-current-outline' } : {}),
+  ...((h.trainingEval?.signedOff || !h.status || h.status === 'trainee')
+    ? pinTrainingOutline(h, 'legacy-current-outline') : h),
   supervisor: h.supervisor || '',
   discProfile: h.discProfile || '',
   status: h.status || 'trainee',
@@ -6871,7 +6969,9 @@ const sanitizeAgent = (h) => ({
     return Object.fromEntries(
       ids.concat(extra).map((k) => {
         const n = k,
-          d = src[k] || {};
+          d = src[k] || {},
+          od = ol.find(day=>day.id===k),
+          fresh = !Object.hasOwn(src,k);
         return [
           n,
           {
@@ -6888,11 +6988,11 @@ const sanitizeAgent = (h) => ({
             quizTotal: d.quizTotal != null ? d.quizTotal : null,
             reviewQuizComplete: d.reviewQuizComplete || false,
             reviewQuizDate: d.reviewQuizDate || null,
-            customSteps: Array.isArray(d.customSteps) ? d.customSteps : [],
-            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : false,
-            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : true,
-            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : false,
-            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : defaultStepOrder(d),
+            customSteps: Array.isArray(d.customSteps) ? d.customSteps : fresh ? (od?.customSteps || []).map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null})) : [],
+            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : fresh ? !!od?.showHwToggle : false,
+            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : fresh ? od?.showQuizToggle !== false : true,
+            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : fresh ? !!od?.hasReviewQuiz : false,
+            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : fresh && od ? od.stepOrder || defaultStepOrder(od) : defaultStepOrder(d),
             notes: d.notes || '',
           },
         ];
@@ -6901,6 +7001,34 @@ const sanitizeAgent = (h) => ({
   })(),
   agentHistory: Array.isArray(h.agentHistory) ? h.agentHistory : [],
 });
+/** Pin on every transition into trainee status, including prehire promotion and new hire creation. */
+function pinTrainingStarts(previous, incoming, outline, date) {
+  const prior = new Map(previous.map(a=>[a.id,a]));
+  return incoming.map(agent=>{
+    const old = prior.get(agent.id);
+    if ((!Array.isArray(agent.trainingOutlineSnapshot) || !agent.trainingOutlineSnapshot.length) && old?.trainingOutlineSnapshot?.length) {
+      return { ...agent, trainingOutlineSnapshot: old.trainingOutlineSnapshot,
+        trainingOutlineCaptureSource: old.trainingOutlineCaptureSource, trainingOutlineCapturedAt: old.trainingOutlineCapturedAt };
+    }
+    if (agent.status !== 'trainee' || agent.trainingOutlineSnapshot?.length) return agent;
+    const pinned=pinTrainingOutline(agent, old?.status === 'trainee' ? 'legacy-current-outline' : 'training-start',outline,date);
+    // Prehire records may already have checklist entries. Seed new template steps, but keep all
+    // entered scores, dates, per-hire overrides, and previous steps (including off-outline records).
+    if (old?.status === 'prehire') {
+      const days={...(pinned.days||{})};
+      for (const od of pinned.trainingOutlineSnapshot) {
+        const day=days[od.id]; if (!day) continue;
+        const existing=day.customSteps||[];
+        const added=(od.customSteps||[]).filter(s=>!existing.some(x=>x.id===s.id))
+          .map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null}));
+        if (added.length) days[od.id]={...day,customSteps:[...existing,...added],
+          stepOrder:[...(day.stepOrder||defaultStepOrder(day)),...added.map(s=>s.id).filter(id=>!(day.stepOrder||[]).includes(id))]};
+      }
+      return sanitizeAgent({...pinned,days});
+    }
+    return sanitizeAgent(pinned);
+  });
+}
 /**
  * initAgent — create a new agent object with full initial training state.
  * Initializes one day record per outline day (keyed by permanent day id) using the current outline and defaultStepOrder.
@@ -7047,6 +7175,83 @@ function trainingQuizScore(correct, total) {
   const c = Number(correct), t = Number(total);
   return Number.isFinite(c) && Number.isFinite(t) && c >= 0 && t > 0 && c <= t ? Math.round(c / t * 100) : null;
 }
+/** Stable quiz identities never depend on display day numbers or editable titles. */
+function trainingQuizKey(day, step) {
+  const supplied = step ? step.quizHistoryKey : day.quizHistoryKey;
+  return typeof supplied === 'string' && /^(day|step):.+/.test(supplied) ? supplied :
+    step ? 'step:'+String(day.id)+':'+String(step.id) : 'day:'+String(day.id);
+}
+function trainingOutlineQuizzes(outline) {
+  return (outline||[]).flatMap(day=>{
+    const rows=[];
+    if (day.showQuizToggle!==false && !day.isFinalQuiz) rows.push({key:trainingQuizKey(day),dayId:day.id,stepId:null,label:'Day '+day.day+' · '+day.title+' · regular quiz'});
+    for (const step of Array.isArray(day.customSteps)?day.customSteps:[]) if(step?.isQuiz) rows.push({key:trainingQuizKey(day,step),dayId:day.id,stepId:step.id,label:'Day '+day.day+' · '+day.title+' · '+step.label});
+    return rows;
+  });
+}
+/** Read scored records (including off-outline days) without interpreting an old record using a new draft. */
+function trainingQuizEntries(agent) {
+  const snapshot=Array.isArray(agent.trainingOutlineSnapshot)?agent.trainingOutlineSnapshot:[];
+  const rows=[];
+  const add=(key,correct,total,label,assigned)=>{
+    const pct=trainingQuizScore(correct,total); if(pct!==null) rows.push({key,correct,total,pct,label,assigned});
+  };
+  for(const [id,rec] of Object.entries(agent.days||{})) {
+    if(!rec||typeof rec!=='object') continue;
+    const od=snapshot.find(d=>d.id===id);
+    const day=od||{id,quizHistoryKey:rec.quizHistoryKey};
+    const label=od?'Day '+od.day+' · '+od.title:'Historical day '+id;
+    add(trainingQuizKey(day),rec.quizCorrect,rec.quizTotal,label+' · regular quiz',!!od&&!od.isFinalQuiz&&od.showQuizToggle!==false);
+    for(const step of Array.isArray(rec.customSteps)?rec.customSteps:[]) {
+      if(!step||typeof step!=='object'||!step.id)continue;
+      const def=(Array.isArray(od?.customSteps)?od.customSteps:[]).find(s=>s?.id===step.id);
+      if(!step.isQuiz&&!def?.isQuiz&&step.quizCorrect==null)continue;
+      add(trainingQuizKey(day,def||step),step.quizCorrect,step.quizTotal,label+' · '+(def?.label||step.label||'quiz'),!!def?.isQuiz);
+    }
+  }
+  add('final',agent.finalQuizCorrect,agent.finalQuizTotal,'Final Quiz',true);
+  return rows;
+}
+/** One score per trainee per identity; ambiguous duplicate historical records are not silently guessed. */
+function trainingQuizEntry(agent,key) {
+  const rows=trainingQuizEntries(agent).filter(r=>r.key===key);
+  if(rows.length<=1)return rows[0]||null;
+  const assigned=rows.filter(r=>r.assigned);
+  return assigned.length===1?assigned[0]:null;
+}
+function trainingQuizRecency(agent) {
+  return [agent.startDate,agent.schedStart,agent.trainingEval?.signedOffDate].find(isPlannerDate)||null;
+}
+/** Recent earlier scored trainees for this quiz. Same-start cohorts, future trainees, missing scores and duplicates are excluded. */
+function recentTrainingQuizBenchmark(agents, subject, key, limit, scoreFor) {
+  const size=limit===6?6:10;
+  const cutoff=subject?trainingQuizRecency(subject):null;
+  if(subject&&!cutoff)return {avg:null,count:0,size};
+  const rows=(agents||[]).filter(a=>a&&(!subject||a.id!==subject.id))
+    .map(a=>({agent:a,date:trainingQuizRecency(a)}))
+    .filter(r=>r.date&&(!cutoff||r.date<cutoff))
+    .sort((a,b)=>b.date.localeCompare(a.date)||String(a.agent.id).localeCompare(String(b.agent.id)));
+  const seen=new Set(), scores=[];
+  for(const row of rows){
+    if(seen.has(row.agent.id))continue;seen.add(row.agent.id);
+    const score=scoreFor?scoreFor(row.agent):trainingQuizEntry(row.agent,key)?.pct;
+    if(score!=null&&Number.isFinite(score)&&score>=0&&score<=100)scores.push(score);
+    if(scores.length===size)break;
+  }
+  return {avg:scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null,count:scores.length,size};
+}
+function loadQuizBenchmarkLimit() {
+  return store.getItem('dps-quiz-benchmark-limit')==='6'?6:10;
+}
+function trainingQuizHistoryCatalog(agents,saved,current) {
+  const catalog=new Map();
+  const append=rows=>rows.forEach(r=>{if(r.key!=='final'&&!catalog.has(r.key))catalog.set(r.key,r.label);});
+  // Prefer saved/historical context to an edited draft when displaying a historical identity.
+  for(const v of saved||[])append(trainingOutlineQuizzes(v.outline));
+  for(const a of agents||[]) {append(trainingOutlineQuizzes(a.trainingOutlineSnapshot));append(trainingQuizEntries(a));}
+  append(trainingOutlineQuizzes(current));
+  return [...catalog].map(([key,label])=>({key,label}));
+}
 function trainingGraduationMissing(hire, outline) {
   const ol = trainingOutlineFor(hire, outline);
   const missing = [];
@@ -7094,6 +7299,21 @@ const mockCallIsGraded = (c) =>
  * @returns {Array} Graded mock call objects.
  */
 const mockCallsGraded = (hire) => (hire.mockCalls || []).filter(mockCallIsGraded);
+/** Count only observed resolution outcomes among graded mock calls. */
+function mockResolutionStats(calls) {
+  const graded = calls.filter(mockCallIsGraded);
+  const known = graded.filter(c => c.resolved === true || c.resolved === false);
+  const resolved = known.filter(c => c.resolved === true).length;
+  return { resolved, observed: known.length, unobserved: graded.length - known.length,
+    pct: known.length ? Math.round(resolved / known.length * 100) : null };
+}
+function mockResolutionRateText(stats) {
+  if (stats.pct === null) return 'not recorded';
+  return stats.pct + '%' + (stats.unobserved ? ' (' + stats.observed + ' observed; ' + stats.unobserved + ' unrecorded)' : '');
+}
+function mockResolvedLabel(call) {
+  return call.resolved === true ? 'Yes' : call.resolved === false ? 'No' : 'Not recorded';
+}
 /**
  * phaseLabel — return the current training phase label for an agent.
  * Phases: "Pre-Training", "In Training", "Mock Calls", "Buddy Calls", "Complete".
@@ -7152,21 +7372,28 @@ function parseMockCallEmail(txt) {
     whatToImprove: '',
     loggedWintouch: '',
     wintouchCaseNum: '',
-    wintouchQuality: 'good',
+    wintouchQuality: null,
     wintouchNotesFeedback: '',
     totalCallTime: '',
-    resolved: true,
-    overallPerformance: 'good',
+    resolved: null,
+    overallPerformance: null,
     feedbackFromCall: '',
     details: '',
-    duration: '15-20',
+    duration: null,
   };
   const lines = txt.split('\n');
   let i = 0,
     lastAnchor = '';
-  const ratingMap = (r) =>
-    r.toLowerCase().includes('great') ? 'great' : r.toLowerCase().includes('needs') ? 'needs-work' : 'good';
-  const boolStr = (v) => v.trim().toLowerCase() === 'yes';
+  // A missing or unfamiliar answer is unobserved, never an implied passing grade.
+  const ratingMap = (r) => {
+    const value = r.trim().replace(/^[-–—]\s*/, '').trim();
+    const match = value.match(/^(great(?:\s+(?:work|job))?|good(?:\s+(?:work|job))?|needs[-\s]+(?:work|improvement))\s*(?:[.!]*$|[:–—(]|-\s)/i);
+    return match ? (match[1].toLowerCase().startsWith('great') ? 'great' : match[1].toLowerCase().startsWith('good') ? 'good' : 'needs-work') : null;
+  };
+  const boolStr = (v) => {
+    const answer = v.trim().toLowerCase();
+    return answer === 'yes' ? true : answer === 'no' ? false : null;
+  };
   const parseD = (s) => {
     try {
       const d = new Date(s);
@@ -7307,15 +7534,21 @@ function parseMockCallEmail(txt) {
           .trim()
           .replace(/hubspot/ig, 'Wintouch'),
         value = raw.slice(ti + 1).trim();
-      if (label && tabMap[label]) tabMap[label](value);
+      if (label && tabMap[label]) {
+        lastAnchor = '';
+        tabMap[label](value);
+      }
       else if (!label && value.startsWith('-')) {
         if (lastAnchor === 'wtcase') out.wintouchQuality = ratingMap(value);
         else if (lastAnchor === 'resolved') out.overallPerformance = ratingMap(value);
+        lastAnchor = '';
       }
+      else if (label) lastAnchor = '';
       i++;
       continue;
     }
     if (secMap[tr]) {
+      lastAnchor = '';
       const key = secMap[tr];
       i++;
       const bl = [];
@@ -7333,6 +7566,7 @@ function parseMockCallEmail(txt) {
       else if (lastAnchor === 'resolved') out.overallPerformance = ratingMap(tr);
       lastAnchor = '';
     }
+    else if (tr) lastAnchor = '';
     i++;
   }
   return out;
@@ -15101,7 +15335,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
                   { style: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' } },
                   pw.callIds.map(function (cid, idx) {
                     var s = byNum[cid];
-                    var isWO = s ? s.isWriteOff : cid === 28 || cid === 29 || cid === 30;
+                    var isWO = cid === 29 || cid === 30 || (cid !== 28 && !!(s && s.isWriteOff));
                     var dc =
                       s && s.difficultyBand ? DIFFICULTY_COLORS[s.difficultyBand] || '#8b90a8' : '#8b90a8';
                     return /*#__PURE__*/ React.createElement(
@@ -28787,6 +29021,13 @@ function AgentDetail({
       t
     ] || t;
   const totalDays = outlineDays.length;
+  const [,refreshQuizBenchmark] = useState(0);
+  const quizBenchmarkLimit=loadQuizBenchmarkLimit();
+  const chooseQuizBenchmarkLimit = value => {
+    const next=Number(value)===6?6:10;
+    store.setItem('dps-quiz-benchmark-limit',String(next));
+    refreshQuizBenchmark(n=>n+1);
+  };
   const daysComp = countCompletedDays(hire, outlineDays);
   const daysPct = Math.round((daysComp / Math.max(totalDays, 1)) * 100);
   const mockGoal = hire.mockCallsGoal || 15;
@@ -28795,13 +29036,17 @@ function AgentDetail({
   const buddyGoal = hire.buddyCallsGoal || 25;
   const buddyPct = Math.min(100, Math.round((buddyCalls.length / buddyGoal) * 100));
   const dayQuizPct = (d) => {
-    const c = parseFloat((d || {}).quizCorrect),
-      t = parseFloat((d || {}).quizTotal);
-    return (!c && c !== 0) || !t || t === 0 ? null : Math.round((c / t) * 100);
+    return trainingQuizScore(d?.quizCorrect,d?.quizTotal);
   };
+  const quizDayDef = id=>outlineDays.find(d=>d.id===id)||{id};
+  const quizStepDef = (dayId,stepId)=>{
+    const od=quizDayDef(dayId);
+    return (od.customSteps||[]).find(s=>s.id===stepId)||((hire.days||{})[dayId]?.customSteps||[]).find(s=>s.id===stepId)||{id:stepId};
+  };
+  const quizKeyForStep=(dayId,stepId)=>trainingQuizKey(quizDayDef(dayId),quizStepDef(dayId,stepId));
+  const peerBenchmark=(key,scoreFor)=>recentTrainingQuizBenchmark(peerHires,hire,key,quizBenchmarkLimit,scoreFor);
   const avgDayQuizPct = (n) => {
-    const scores = peerHires.map((h) => dayQuizPct((h.days || {})[n])).filter((s) => s != null);
-    return scores.length === 0 ? null : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    return peerBenchmark(trainingQuizKey(quizDayDef(n))).avg;
   }; // A day counts as 'no quiz' when its quiz is switched off (and it has no score, final quiz or scored review quiz).
   const isNoQuizDay = (td, d, qpct) =>
     qpct == null &&
@@ -28819,17 +29064,8 @@ function AgentDetail({
     return { label: '= Avg', color: C.yl };
   };
   const customStepQuizBadge = (stepId, pct, dayNum) => {
-    const scores = peerHires
-      .map((h) => {
-        const s = ((h.days || {})[dayNum] || {}).customSteps || [];
-        const cs = s.find((x) => x.id === stepId);
-        if (!cs || cs.quizTotal == null || cs.quizCorrect == null || parseFloat(cs.quizTotal) === 0)
-          return null;
-        return Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100);
-      })
-      .filter((s) => s != null);
-    if (!scores.length || pct == null) return null;
-    const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    const avg=peerBenchmark(quizKeyForStep(dayNum,stepId)).avg;
+    if (avg==null || pct == null) return null;
     const diff = pct - avg;
     if (diff > 3) return { label: '▲ Above Avg', color: C.gr };
     if (diff < -3) return { label: '▼ Below Avg', color: C.rd };
@@ -28837,14 +29073,7 @@ function AgentDetail({
   }; // Final Quiz is a dedicated hire-level field (finalQuizCorrect/finalQuizTotal), not a per-day quiz —
   // it needs its own peer average rather than reusing avgDayQuizPct(15), which reads the (always-empty) Day 15 regular quiz fields.
   const avgFinalQuizPct = () => {
-    const scores = peerHires
-      .map((h) => {
-        const c = parseFloat(h.finalQuizCorrect),
-          t = parseFloat(h.finalQuizTotal);
-        return (!c && c !== 0) || !t || t === 0 ? null : Math.round((c / t) * 100);
-      })
-      .filter((s) => s != null);
-    return scores.length === 0 ? null : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    return peerBenchmark('final').avg;
   };
   const finalQuizBadge = (pct) => {
     const avg = avgFinalQuizPct();
@@ -28857,12 +29086,9 @@ function AgentDetail({
   // combine Day 15's Review Quiz steps into one score per trainee, for both this hire and the peer comparison pool.
   const avgReviewStepsPct = (h, dayNum, stepIds) => {
     const pcts = stepIds
-      .map((id) => {
-        const s = ((h.days || {})[dayNum] || {}).customSteps || [];
-        const cs = s.find((x) => x.id === id);
-        if (!cs || cs.quizTotal == null || cs.quizCorrect == null || parseFloat(cs.quizTotal) === 0)
-          return null;
-        return Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100);
+      .map(id=>{
+        if(h.id===hire.id){const actual=(h.days?.[dayNum]?.customSteps||[]).find(s=>s.id===id);return trainingQuizScore(actual?.quizCorrect,actual?.quizTotal);}
+        return trainingQuizEntry(h,quizKeyForStep(dayNum,id))?.pct??null;
       })
       .filter((s) => s != null);
     return pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
@@ -28872,7 +29098,7 @@ function AgentDetail({
     if (avg == null) return label + ': ' + scoreStr + ' — no historical data yet to compare against';
     const diff = pct - avg;
     const cmp = diff > 3 ? 'above' : diff < -3 ? 'below' : 'about average compared to';
-    return label + ': ' + scoreStr + ' — ' + cmp + ' average (' + avg + '% avg across previous trainees)';
+    return label + ': ' + scoreStr + ' — ' + cmp + ' average (' + avg + '% avg among up to the last '+quizBenchmarkLimit+' earlier scored trainees)';
   };
   const allDayPcts = Object.values(hire.days)
     .map((d) => dayQuizPct(d))
@@ -28883,10 +29109,7 @@ function AgentDetail({
   const quizLow = allDayPcts.length > 0 ? Math.min(...allDayPcts) : null;
   const hwEnabledDays = outlineDays.filter((td) => !td.review && (hire.days[td.id] || {}).hasHw !== false);
   const hwDoneCount = hwEnabledDays.filter((td) => (hire.days[td.id] || {}).hwComplete).length;
-  const finalQuizPct =
-    hire.finalQuizCorrect != null && hire.finalQuizTotal != null
-      ? Math.round((hire.finalQuizCorrect / hire.finalQuizTotal) * 100)
-      : null; // Day handlers
+  const finalQuizPct = trainingQuizScore(hire.finalQuizCorrect,hire.finalQuizTotal); // Day handlers
   // Check-off stamps today's LOCAL date and clears any manual date (the completed date becomes the anchor);
   // un-checking clears both, so the day falls back to its computed expected date.
   const toggleDay = (n) => {
@@ -29182,10 +29405,10 @@ function AgentDetail({
         scenarioNum: '',
         callTitle: '',
         details: '',
-        duration: '5-10',
-        resolved: true,
-        wintouchQuality: 'good',
-        overallPerformance: 'good',
+        duration: null,
+        resolved: null,
+        wintouchQuality: null,
+        overallPerformance: null,
         holdTimestamps: [],
       });
     }
@@ -29257,10 +29480,10 @@ function AgentDetail({
       callTitle: p.callTitle || '',
       time: p.time || '',
       details: p.details || '',
-      duration: p.duration || '15-20',
+      duration: p.duration || null,
       resolved: p.resolved,
-      wintouchQuality: p.wintouchQuality || 'good',
-      overallPerformance: p.overallPerformance || 'good',
+      wintouchQuality: p.wintouchQuality,
+      overallPerformance: p.overallPerformance,
       trainerName: p.trainerName,
       agentName: p.agentName,
       agentEmail: p.agentEmail,
@@ -29286,7 +29509,7 @@ function AgentDetail({
     // duplicate — same end result as manually clicking that slot and filling the New Call
     // Log form, just fed from a pasted MachForm email instead of typed by hand.
     const pendingSlot = p.scenarioNum
-      ? hire.mockCalls.find((c) => !mockCallIsGraded(c) && String(c.scenarioNum) === String(p.scenarioNum))
+      ? hire.mockCalls.find((c) => c.status === 'pending' && String(c.scenarioNum) === String(p.scenarioNum))
       : null;
     if (pendingSlot) {
       onUpdate({
@@ -30107,14 +30330,15 @@ function AgentDetail({
       rows.push(dv('color:' + mu2 + ';font-size:13px;margin-bottom:12px;', 'No mock calls logged yet.'));
       return rows.join('');
     } // Resolution rate
-    const resolved = calls.filter((c) => c.resolved).length;
-    const resPct = Math.round((resolved / calls.length) * 100); // Checklist compliance
+    const resolution = mockResolutionStats(calls);
+    const resPct = resolution.pct; // Checklist compliance
+    const ticketSystems = [...new Set(calls.map(ticketName))];
     const ckKeys = [
       ['askedCompanyName', 'Asked company name'],
       ['askedMyName', 'Asked caller name'],
       ['askedPanelType', 'Asked panel type'],
       ['pulledPanelProgramming', 'Pulled panel programming'],
-      ['loggedWintouch', 'Logged HubSpot ticket'],
+      ['loggedWintouch', 'Logged ' + (ticketSystems.length === 1 ? ticketSystems[0] + ' ticket' : 'ticket (WinTouch / HubSpot)')],
     ];
     const ckStats = ckKeys
       .map(([k, l]) => {
@@ -30134,8 +30358,8 @@ function AgentDetail({
             'font-size:13px;color:' + mu2 + ';',
             'Resolution rate: ' +
               sp2(
-                'font-weight:bold;color:' + (resPct >= 80 ? gr2 : resPct >= 60 ? yl2 : rd2) + ';',
-                resPct + '%'
+                'font-weight:bold;color:' + (resPct === null ? mu2 : resPct >= 80 ? gr2 : resPct >= 60 ? yl2 : rd2) + ';',
+                mockResolutionRateText(resolution)
               )
           ) + dv('font-size:13px;color:' + mu2 + ';', 'Performance trend: ' + dots)
         ) +
@@ -30229,7 +30453,7 @@ function AgentDetail({
               perfDot(c.overallPerformance) +
               sp2(
                 'font-weight:normal;font-size:12px;color:' + mu2 + ';margin-left:8px;',
-                (c.resolved ? '✅ Resolved' : '❌ Not Resolved') +
+                (c.resolved === true ? '✅ Resolved' : c.resolved === false ? '❌ Not Resolved' : 'Resolution not recorded') +
                   (c.wintouchCaseNum ? ' · Case# ' + c.wintouchCaseNum : '')
               )
           ) +
@@ -30923,18 +31147,18 @@ function AgentDetail({
           'Call ' +
           (i + 1) +
           (wtEx
-            ? ' [HubSpot ticket was optional on this call and none was logged - do not count or mention a missing ticket as a miss]'
+            ? ' [' + ticketName(c) + ' ticket was optional on this call and none was logged - do not count or mention a missing ticket as a miss]'
             : '') +
           ':';
         if (c.whatWentWell && c.whatWentWell.trim()) lines += '\n  Went Well: ' + c.whatWentWell.trim();
         if (c.whatToImprove && c.whatToImprove.trim()) lines += '\n  To Improve: ' + c.whatToImprove.trim();
         if (c.wintouchNotesFeedback && c.wintouchNotesFeedback.trim())
-          lines += '\n  HubSpot Feedback: ' + c.wintouchNotesFeedback.trim();
+          lines += '\n  ' + ticketName(c) + ' Feedback: ' + c.wintouchNotesFeedback.trim();
         if (!c.whatWentWell && !c.whatToImprove && !c.wintouchNotesFeedback) {
           lines +=
             '\n  Ratings only - ' +
-            (wtEx ? '' : ticketName(c) + ': ' + qualLabel(c.wintouchQuality || 'good') + ' - ') +
-            (c.resolved !== false ? 'Resolved' : 'Not Resolved') +
+            (wtEx ? '' : ticketName(c) + ': ' + (qualLabel(c.wintouchQuality) || 'Not graded') + ' - ') +
+            'Resolution: ' + mockResolvedLabel(c) +
             ' - Overall: ' +
             qualLabel(c.overallPerformance || 'good');
         }
@@ -30965,7 +31189,7 @@ function AgentDetail({
       (calls.length !== 1 ? 's' : '') +
       ' with ' +
       agentName +
-      '. Each call has up to three note types: what went well, what to improve, and HubSpot documentation feedback.' +
+      '. Each call has up to three note types: what went well, what to improve, and ticket documentation feedback.' +
       '\n\n' +
       'CRITICAL RULES - follow these exactly:' +
       '\n' +
@@ -30973,7 +31197,7 @@ function AgentDetail({
       '\n' +
       '2. CONFLICT RESOLUTION: If a topic appears in both Went Well and To Improve notes across different calls, use the most recent calls as the definitive signal. Consistent recent improvement = Strength. Inconsistency or recent regression = Development Area. Make a clear judgment call - do not hedge by listing it in both.' +
       '\n' +
-      '3. HUBSPOT NOTES: Parse these yourself. Fold positive HubSpot observations into Strengths. Fold improvement observations into Areas of Development. Apply the same mutual exclusivity rule.' +
+      '3. TICKET NOTES: Parse these yourself. Fold positive ticket documentation observations into Strengths. Fold improvement observations into Areas of Development. Apply the same mutual exclusivity rule. Do not infer any unrecorded rating or outcome.' +
       '\n' +
       '4. SPECIFICITY: Be specific about what the agent did or did not do. Avoid generic statements like "showed improvement" or "needs to work on communication." Name the behavior.' +
       '\n\n' +
@@ -31347,26 +31571,7 @@ function AgentDetail({
             ? Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100)
             : null;
         var scoreStr = pct != null ? pct + '% (' + cs.quizCorrect + '/' + cs.quizTotal + ')' : '';
-        var peerScores = peerHires
-          .map(function (h) {
-            var s = ((h.days || {})[td.id] || {}).customSteps || [];
-            var m = s.find(function (x) {
-              return x.id === cs.id;
-            });
-            if (!m || m.quizTotal == null || m.quizCorrect == null || parseFloat(m.quizTotal) === 0)
-              return null;
-            return Math.round((parseFloat(m.quizCorrect) / parseFloat(m.quizTotal)) * 100);
-          })
-          .filter(function (s) {
-            return s != null;
-          });
-        var pAvg = peerScores.length
-          ? Math.round(
-              peerScores.reduce(function (a, b) {
-                return a + b;
-              }, 0) / peerScores.length
-            )
-          : null;
+        var pAvg = peerBenchmark(quizKeyForStep(td.id,cs.id)).avg;
         lines.push(cmpLine(cs.label, pct, scoreStr, pAvg));
       });
       var stepIds = reviewSteps.map(function (cs) {
@@ -31374,20 +31579,7 @@ function AgentDetail({
       });
       var ownAvg = avgReviewStepsPct(hire, td.id, stepIds);
       if (ownAvg != null) {
-        var peerAvgs = peerHires
-          .map(function (h) {
-            return avgReviewStepsPct(h, td.id, stepIds);
-          })
-          .filter(function (v) {
-            return v != null;
-          });
-        var poolAvg = peerAvgs.length
-          ? Math.round(
-              peerAvgs.reduce(function (a, b) {
-                return a + b;
-              }, 0) / peerAvgs.length
-            )
-          : null;
+        var poolAvg = peerBenchmark(null,h=>avgReviewStepsPct(h,td.id,stepIds)).avg;
         lines.push(cmpLine('Combined Review Quiz Average', ownAvg, ownAvg + '%', poolAvg));
       }
     }
@@ -31403,6 +31595,10 @@ function AgentDetail({
       lines.push(cmpLine('Quiz', qpct, scoreStr, avgDayQuizPct(td.id)));
     }
     lines.push('Notes: ' + (d.notes && d.notes.trim() ? d.notes.trim() : 'No notes entered'));
+    if(!td.finalQuiz)for(const step of d.customSteps||[])if(step.isQuiz){
+      const pct=trainingQuizScore(step.quizCorrect,step.quizTotal);
+      lines.push(cmpLine(step.label||'Quiz',pct,pct==null?'':pct+'% ('+step.quizCorrect+'/'+step.quizTotal+')',peerBenchmark(quizKeyForStep(td.id,step.id)).avg));
+    }
     if (td.finalQuiz) lines = lines.concat(buildFinalDayExtraLines(d, td));
     return (
       lines[0] +
@@ -31771,8 +31967,7 @@ function AgentDetail({
     const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, false)
       : '[buddy call start date]';
@@ -31797,7 +31992,7 @@ function AgentDetail({
             ' has completed their mock calls phase. They completed ' +
             h('b', '', mCnt) +
             ' mock calls with a resolution rate of ' +
-            h('b', '', resPct + '%') +
+            h('b', '', resolution) +
             '.'
         ) +
         p(
@@ -31846,8 +32041,7 @@ function AgentDetail({
     const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, true)
       : '[buddy call start date]';
@@ -31871,8 +32065,8 @@ function AgentDetail({
         ' mock call' +
         (mCnt !== 1 ? 's' : '') +
         ' with a resolution rate of ' +
-        resPct +
-        '%. That is solid progress and a good foundation going into the next phase.',
+        resolution +
+        '. That is a foundation going into the next phase.',
       '',
       'Overall, I am pleased with your effort and approach during this phase.' +
         (wellWrap ? ' ' + wellWrap : ''),
@@ -31964,7 +32158,7 @@ function AgentDetail({
             ['Trainer', yn(call.trainerName)],
             ['Duration', yn(call.duration)],
             ['Total Call Time', yn(call.totalCallTime)],
-            ['Resolved', call.resolved !== false ? 'Yes' : 'No'],
+            ['Resolved', mockResolvedLabel(call)],
             ['Asked Company Name', yn(call.askedCompanyName)],
             ['Asked My Name', yn(call.askedMyName)],
             ['Asked Panel Type', yn(call.askedPanelType)],
@@ -32039,7 +32233,7 @@ function AgentDetail({
         ' | Total Call Time: ' +
         yn(call.totalCallTime) +
         ' | Resolved: ' +
-        (call.resolved !== false ? 'Yes' : 'No'),
+        mockResolvedLabel(call),
       ticketName(call) +
         ' Notes Quality: ' +
         (qualLabel(call.wintouchQuality) || '\u2014') +
@@ -34569,6 +34763,13 @@ function AgentDetail({
         /*#__PURE__*/ React.createElement(
           'div',
           null,
+          hire.trainingOutlineSnapshot?.length && React.createElement('div',{style:{fontSize:11,color:C.mu,marginBottom:8}},
+            'Assigned outline · '+hire.trainingOutlineSnapshot.length+' days · '+(hire.trainingOutlineCapturedAt||'date unavailable')+
+              (hire.trainingOutlineCaptureSource==='legacy-current-outline'?' (captured from the existing outline)':' (pinned)')),
+          React.createElement('label',{style:{display:'flex',alignItems:'center',gap:8,color:C.mu,fontSize:11,marginBottom:10}},
+            'Quiz benchmark: ',React.createElement('select',{value:quizBenchmarkLimit,onChange:e=>chooseQuizBenchmarkLimit(e.target.value),style:{...inpS,width:'auto'},'aria-label':'Quiz benchmark size'},
+              React.createElement('option',{value:10},'Last 10 scored trainees'),React.createElement('option',{value:6},'Last 6 scored trainees')),
+            'Earlier cohorts · each quiz separately'),
           (() => {
             const missingGate = [];
             if (daysComp < totalDays)
@@ -34579,11 +34780,11 @@ function AgentDetail({
                 !td.finalQuiz &&
                 d.showQuizToggle !== false &&
                 d.hasQuiz !== false &&
-                (d.quizCorrect == null || d.quizTotal == null)
+                trainingQuizScore(d.quizCorrect,d.quizTotal) === null
               )
                 missingGate.push('Day ' + td.day + ' quiz score missing');
             });
-            if (hire.finalQuizCorrect == null || hire.finalQuizTotal == null)
+            if (outlineDays.some(td=>td.finalQuiz) && trainingQuizScore(hire.finalQuizCorrect,hire.finalQuizTotal) === null)
               missingGate.push('Final quiz score missing');
             const gateOk = missingGate.length === 0;
             return /*#__PURE__*/ React.createElement(
@@ -48746,7 +48947,8 @@ const STEP_PRESETS = [
  */
 function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChanged }) {
   const allActive = agents
-    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole)
+    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole &&
+      !a.trainingEval?.signedOff && (!a.trainingOutlineSnapshot?.length || (a.status === 'trainee' && !a.trainingDaysComplete)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const [outline, setOutline] = useState(loadOutline);
   const [undoStack, setUndoStack] = useState([]);
@@ -48759,6 +48961,19 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
   const [dragOver, setDragOver] = useState(null);
   const [targetAgentId, setTargetAgentId] = useState('');
   const [pushMsg, setPushMsg] = useState({});
+  const [versionState, setVersionState] = useState(()=>{
+    try { return { versions: loadOutlineVersions(), message: '', error: false }; }
+    catch(e) { return { versions: [], message: 'Saved outlines could not be read: '+e.message, error: true }; }
+  });
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const archiveLock = React.useRef(false);
+  const [versionName, setVersionName] = useState('');
+  const [versionKind, setVersionKind] = useState('version');
+  const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [selectedSavedDay, setSelectedSavedDay] = useState('');
+  const [quizLinkMessage,setQuizLinkMessage]=useState({});
+  const selectedVersion = versionState.versions.find(v=>v.id===selectedVersionId);
+  const historyCatalog=React.useMemo(()=>trainingQuizHistoryCatalog(agents,versionState.versions,outline),[agents,versionState.versions,outline]);
   const inpS = {
     fontFamily: MO,
     fontSize: 11,
@@ -48839,20 +49054,84 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setTrainDocs((prev) => ({ ...prev, [dayId]: next }));
   };
   const applyChange = (newOutline) => {
+    if (archiveLock.current) return false;
+    newOutline = normalizeOutline(newOutline);
+    const quizKeys=trainingOutlineQuizzes(newOutline).map(q=>q.key);
+    if(new Set(quizKeys).size!==quizKeys.length){showVersionMessage('Two quizzes would share a history. Keep each quiz linked independently.',true);return false;}
     setUndoStack((prev) => [...prev.slice(-19), outline]);
     setOutline(newOutline);
     saveOutline(newOutline);
+    return true;
   };
   const undo = () => {
-    if (!undoStack.length) return;
+    if (archiveLock.current || !undoStack.length) return;
     const prev = undoStack[undoStack.length - 1];
     setUndoStack((s) => s.slice(0, -1));
     setOutline(prev);
     saveOutline(prev);
   };
+  const showVersionMessage = (message,error=false) => setVersionState(v=>({...v,message,error}));
+  const saveVersion = () => {
+    if (archiveLock.current) return;
+    try {
+      const next = addOutlineVersion(loadOutlineVersions(),versionName,versionKind,outline,localISO(),nid());
+      const raw = JSON.stringify(next);
+      store.setItem('dps-training-outline-versions',raw);
+      if (store.getItem('dps-training-outline-versions') !== raw) throw new Error('The saved copy could not be verified.');
+      setVersionState({versions:next,message:'Saved immutable '+versionKind+'.',error:false});
+      setSelectedVersionId(next[next.length-1].id);
+      setSelectedSavedDay('');
+      setVersionName('');
+    } catch(e) { showVersionMessage(e.message,true); }
+  };
+  const archiveCurrent = async () => {
+    if (archiveLock.current || !versionName.trim()) return;
+    if (!window.confirm('Archive the current outline as "'+versionName.trim()+'" and start with one blank Day 1? Existing assigned trainee outlines and scores stay unchanged. The blank outline becomes the current curriculum for future trainees; complete it before starting a new trainee.')) return;
+    archiveLock.current=true;setArchiveBusy(true);
+    showVersionMessage('Saving the archive before starting a new outline…');
+    try {
+      const plan=await archiveAndStartOutline(store,()=>sampleSession?Promise.resolve(true):FolderIO.flushNow(),
+        outline,versionName,localISO(),nid(),'d_'+nid(),agents);
+      setUndoStack(prev=>[...prev.slice(-19),outline]);
+      setOutline(plan.outline);setExpanded(plan.outline[0].id);
+      setNewStep({});setNewStepType({});setDayNoDraft({});setNewDayNo('');setQuizLinkMessage({});
+      setVersionState({versions:plan.versions,message:'Archived current outline. Started a blank Day 1.',error:false});
+      setSelectedVersionId(plan.versions[plan.versions.length-1].id);
+      setSelectedSavedDay('');setVersionName('');setVersionKind('version');
+    } catch(e) {
+      let versions;
+      try { versions=loadOutlineVersions(); } catch (_) {}
+      setVersionState(v=>({versions:versions||v.versions,message:e.message,error:true}));
+    } finally {archiveLock.current=false;setArchiveBusy(false);}
+  };
+  const loadVersion = () => {
+    if (!selectedVersion) return;
+    if (!window.confirm('Load "'+selectedVersion.name+'" as the current outline? Save your current draft as a named copy first if needed. Assigned trainee outlines and saved versions remain unchanged.')) return;
+    if(!applyChange(JSON.parse(JSON.stringify(selectedVersion.outline))))return;
+    setExpanded(null);
+    showVersionMessage('Loaded as an editable current outline.');
+  };
+  const reuseDay = () => {
+    if (!selectedVersion || !selectedSavedDay) return;
+    try {
+      const next=reuseOutlineDay(outline,selectedVersion,selectedSavedDay);
+      if(!applyChange(next))return;setExpanded(selectedSavedDay);
+      showVersionMessage('Reused the saved day; assigned trainee outlines are unchanged.');
+    } catch(e) { showVersionMessage(e.message,true); }
+  };
   const updateDay = (id, patch) => {
     applyChange(outline.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   }; // renumber — recompute display numbers (override, else previous row + 1) after any move/add/remove.
+  const linkQuizHistory=(day,stepId,value)=>{
+    const ownKey=stepId==null?'day:'+day.id:'step:'+day.id+':'+stepId;
+    const key=value==='__own__'?ownKey:value;
+    const conflict=trainingOutlineQuizzes(outline).some(q=>q.key===key&&(q.dayId!==day.id||q.stepId!==stepId));
+    if(conflict){setQuizLinkMessage(p=>({...p,[day.id]:'That history is already assigned to another quiz in the current outline. Keep each quiz separate.'}));return;}
+    const def=key===ownKey?undefined:key;
+    if(stepId==null)updateDay(day.id,{quizHistoryKey:def});
+    else updateDay(day.id,{customSteps:(day.customSteps||[]).map(s=>s.id===stepId?{...s,quizHistoryKey:def}:s)});
+    setQuizLinkMessage(p=>({...p,[day.id]:'Quiz history linked for future assignments. Historical scores stay unchanged.'}));
+  };
   const renumber = (arr) => normalizeOutline(arr); // Add Step (any preset) — always a custom step, appended to the end of the day's step order.
   const addStep = (id) => {
     const d = outline.find((o) => o.id === id);
@@ -48982,7 +49261,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           d.day +
           ' ("' +
           d.title +
-          '") from the outline?\n\nOnly the outline changes. No trainee record is edited: anything already saved for this day stays in their record, but the day no longer shows or counts toward progress. Attached training materials stay in storage. Undo is available until you leave this screen.' +
+        '") from the current outline?\n\nAssigned outlines and saved trainee records are unchanged. Future trainees will not have this day. Attached training materials stay in storage. Undo is available until you leave this screen.' +
           fqNote
       )
     )
@@ -49010,16 +49289,26 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setDragOver(null);
   };
   const executePushTo = (daysToProcess, msgKey) => {
+    if (archiveLock.current) return;
     var agent = allActive.find(function (a) {
       return String(a.id) === String(targetAgentId);
     });
     if (!agent) return;
+    const pinned = !!agent.trainingOutlineSnapshot?.length;
+    if (pinned && (agent.status !== 'trainee' || agent.trainingDaysComplete || agent.trainingEval?.signedOff)) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'Assigned curriculum is protected after classroom completion.'}));
+      return;
+    }
+    if (pinned && msgKey !== 'all' && !agent.trainingOutlineSnapshot.some(d=>d.id===daysToProcess[0])) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'This day is not in the assigned outline. Use Push All to deliberately assign the current outline.'}));
+      return;
+    }
     if (
-      msgKey === 'all' &&
+      (msgKey === 'all' || pinned) &&
       !window.confirm(
-        'Push full outline to ' +
-          agent.name +
-          '? Adds missing steps, and updates labels/Q-D-P flags on steps that already exist. Entered data — checkmarks, dates, quiz scores, and who they sat with — is never touched.'
+        (msgKey === 'all' ? 'Push full outline to ' : 'Push this day to ') + agent.name +
+          '? Adds missing steps and updates definition fields. Entered checkmarks, dates, quiz scores and partners are retained.' +
+          (pinned ? '\n\nThis explicitly changes the assigned outline for this trainee only. '+(msgKey==='all'?'Days removed from the current outline will no longer count, but their records remain.':'Other assigned days stay unchanged.') : '')
       )
     )
       return;
@@ -49061,6 +49350,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           isQuiz: f.isQuiz,
           isPersonPick: f.isPersonPick,
           plannedDate: f.plannedDate,
+          quizHistoryKey: f.quizHistoryKey,
         };
       });
       var existSet = {};
@@ -49076,6 +49366,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         showHwToggle: od.showHwToggle,
         showQuizToggle: od.showQuizToggle,
         hasReviewQuiz: od.hasReviewQuiz,
+        quizHistoryKey: od.quizHistoryKey,
         stepOrder: od.stepOrder || defaultStepOrder(od),
         customSteps: syncedExisting.concat(
           fresh.map(function (s) {
@@ -49091,7 +49382,13 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         ),
       };
     });
-    onUpdateAgent({ ...agent, days: updatedDays });
+    const assigned = pinned ? (msgKey === 'all' ? freshOutline : agent.trainingOutlineSnapshot.map(old=>{
+      const replacement = freshOutline.find(d=>d.id===old.id && daysToProcess.includes(d.id));
+      return replacement ? {...replacement,day:old.day,...(Object.hasOwn(old,'dayNo')?{dayNo:old.dayNo}:{dayNo:undefined})} : old;
+    })) : null;
+    onUpdateAgent(sanitizeAgent({ ...agent, days: updatedDays, ...(assigned?{
+      trainingOutlineSnapshot:JSON.parse(JSON.stringify(assigned)),trainingOutlineCapturedAt:localISO(),trainingOutlineCaptureSource:'explicit-outline-push'
+    }:{}) }));
     var parts = [];
     if (addedCount > 0) parts.push(addedCount + ' new step' + (addedCount !== 1 ? 's' : '') + ' added');
     if (updatedCount > 0) parts.push(updatedCount + ' step' + (updatedCount !== 1 ? 's' : '') + ' updated');
@@ -49123,8 +49420,8 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
   };
   const toggleField = (id, field) => updateDay(id, { [field]: !outline.find((d) => d.id === id)[field] });
   return /*#__PURE__*/ React.createElement(
-    'div',
-    null,
+    'fieldset',
+    {disabled:archiveBusy,'aria-busy':archiveBusy,style:{border:0,padding:0,margin:0,minWidth:0}},
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -49148,7 +49445,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 12, color: C.mu } },
-          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless you override it (Day 0, shared numbers). Changes auto-save. Future new hires use this outline."
+          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless overridden. Changes auto-save for future trainees; assigned outlines stay pinned."
         )
       ),
       /*#__PURE__*/ React.createElement(
@@ -49213,6 +49510,23 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         )
       )
     ),
+    React.createElement('div',{style:{padding:'10px 12px',border:'1px solid '+C.bo,borderRadius:7,background:C.ca,marginBottom:12}},
+      React.createElement('div',{style:{color:C.tx,fontSize:13,fontWeight:600,marginBottom:6}},'Saved outlines & templates'),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
+        React.createElement('input',{value:versionName,maxLength:80,placeholder:'Name this outline', 'aria-label':'Saved outline name',onChange:e=>setVersionName(e.target.value),style:{...inpS,width:220}}),
+        React.createElement('select',{value:versionKind,'aria-label':'Saved outline type',onChange:e=>setVersionKind(e.target.value),style:{...inpS,width:'auto'}},
+          React.createElement('option',{value:'version'},'Historical version'),React.createElement('option',{value:'template'},'Reusable template')),
+        React.createElement('button',{onClick:saveVersion,disabled:!versionName.trim(),style:{...inpS,width:'auto',cursor:'pointer',color:C.gr}},'Save copy'),
+        React.createElement('button',{onClick:archiveCurrent,disabled:archiveBusy||!versionName.trim(),style:{...inpS,width:'auto',cursor:'pointer',color:C.yl,borderColor:C.yl}},'Archive & Start New')),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+        React.createElement('select',{value:selectedVersionId,'aria-label':'Saved outline',onChange:e=>{setSelectedVersionId(e.target.value);setSelectedSavedDay('');},style:{...inpS,width:285}},
+          React.createElement('option',{value:''},'Select saved outline'),...versionState.versions.map(v=>React.createElement('option',{key:v.id,value:v.id},v.name+' · '+v.kind+' · '+v.savedDate))),
+        React.createElement('button',{onClick:loadVersion,disabled:!selectedVersion,style:{...inpS,width:'auto',cursor:'pointer'}},'Load as current'),
+        selectedVersion && React.createElement('select',{value:selectedSavedDay,'aria-label':'Saved outline day',onChange:e=>setSelectedSavedDay(e.target.value),style:{...inpS,width:245}},
+          React.createElement('option',{value:''},'Select a day to reuse'),...selectedVersion.outline.map(d=>React.createElement('option',{key:d.id,value:d.id,disabled:outline.some(x=>x.id===d.id)},'Day '+d.day+' · '+d.title))),
+        selectedVersion && React.createElement('button',{onClick:reuseDay,disabled:!selectedSavedDay,style:{...inpS,width:'auto',cursor:'pointer'}},'Reuse day')),
+      React.createElement('div',{style:{fontSize:10,color:C.mu,marginTop:6}},'Archive & Start New saves a historical copy, then begins a blank current outline. Saved definitions are immutable; files remain shared by stable day ID.'),
+      versionState.message && React.createElement('div',{role:versionState.error?'alert':'status',style:{fontSize:11,color:versionState.error?C.rd:C.gr,marginTop:5}},versionState.message)),
     (syncStatus || lastSyncAt) &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -49512,6 +49826,22 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { padding: '10px 14px', background: C.su } },
+            (()=>{
+              const quizzes=trainingOutlineQuizzes([d]);
+              if(!quizzes.length)return null;
+              return React.createElement('div',{style:{border:'1px solid '+C.bo,borderRadius:6,marginBottom:10,padding:'8px 10px'}},
+                React.createElement('div',{style:{fontSize:11,fontWeight:600,color:C.tx,marginBottom:5}},'Quiz history links'),
+                quizzes.map(q=>{
+                  const natural=q.stepId==null?'day:'+d.id:'step:'+d.id+':'+q.stepId;
+                  const ownLabel=q.stepId==null?'Regular quiz':(d.customSteps||[]).find(s=>s.id===q.stepId)?.label||'Custom quiz';
+                  return React.createElement('label',{key:q.stepId||'regular',style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',fontSize:11,color:C.mu,marginBottom:4}},
+                    React.createElement('span',{style:{minWidth:115}},ownLabel),
+                    React.createElement('select',{value:q.key===natural?'__own__':q.key,onChange:e=>linkQuizHistory(d,q.stepId,e.target.value),style:{...inpS,width:'auto',maxWidth:'100%',flex:'1'},'aria-label':'Quiz history for '+ownLabel},
+                      React.createElement('option',{value:'__own__'},'Independent history ('+natural+')'),
+                      ...historyCatalog.filter(h=>h.key!==natural).map(h=>React.createElement('option',{key:h.key,value:h.key},h.label+' ['+h.key+']'))));
+                }),React.createElement('div',{style:{fontSize:10,color:C.mu}},'Link only the same quiz content. Relocated quizzes can use different historical identities; no scores are copied or renamed.'),
+                quizLinkMessage[d.id]&&React.createElement('div',{style:{fontSize:11,color:C.te,marginTop:4},role:'status'},quizLinkMessage[d.id]));
+            })(),
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -50257,11 +50587,12 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
  */
 function QuizScoresPanel({ agents, onClose }) {
   const [filter, setFilter] = useState('all');
+  const [limit,setLimit]=useState(loadQuizBenchmarkLimit);
+  const chooseLimit=value=>{const next=Number(value)===6?6:10;setLimit(next);store.setItem('dps-quiz-benchmark-limit',String(next));};
   const outline = loadOutline();
-  const pctOf = trainingQuizScore;
   const people = (agents || []).filter((a) => a && (filter === 'all' || a.status === 'trainee'));
   const flagOf = (pct, avg, n) => {
-    if (n < 2 || avg == null) return null;
+    if (n < 1 || avg == null) return null;
     const d = pct - avg;
     if (d > 3) return { t: '▲ Above Avg', c: C.gr };
     if (d < -3) return { t: '▼ Below Avg', c: C.rd };
@@ -50269,7 +50600,8 @@ function QuizScoresPanel({ agents, onClose }) {
   };
   const renderBlock = (key, title, sub, rows, indent) => {
     const sorted = rows.slice().sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
-    const avg = Math.round(sorted.reduce((x, r) => x + r.pct, 0) / sorted.length);
+    const benchmark=recentTrainingQuizBenchmark(agents,null,key,limit);
+    const avg=benchmark.avg;
     return /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -50311,23 +50643,22 @@ function QuizScoresPanel({ agents, onClose }) {
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
-          'Avg ',
+          'Recent avg ',
           /*#__PURE__*/ React.createElement(
             'span',
             { style: { color: C.tx, fontWeight: 'bold' } },
-            avg,
-            '%'
+            avg==null?'—':avg+'%'
           ),
           ' ',
           '·',
           ' ',
-          sorted.length,
-          ' agent',
-          sorted.length === 1 ? '' : 's'
+          benchmark.count,
+          ' scored · ',sorted.length,' history record',sorted.length===1?'':'s'
         )
       ),
       sorted.map((r, i) => {
-        const f = flagOf(r.pct, avg, sorted.length);
+        const peer=recentTrainingQuizBenchmark(agents,r.agent,key,limit);
+        const f = flagOf(r.pct, peer.avg, peer.count);
         return /*#__PURE__*/ React.createElement(
           'div',
           {
@@ -50363,7 +50694,7 @@ function QuizScoresPanel({ agents, onClose }) {
           ),
           /*#__PURE__*/ React.createElement(
             'span',
-            { style: { color: f ? f.c : C.mu, fontSize: 9, minWidth: 78 } },
+            { style: { color: f ? f.c : C.mu, fontSize: 9, minWidth: 78 },title:peer.avg==null?'No earlier scored trainees':peer.avg+'% average of '+peer.count+' earlier scored trainees' },
             f ? f.t : ''
           )
         );
@@ -50372,71 +50703,17 @@ function QuizScoresPanel({ agents, onClose }) {
   };
   const blocks = [];
   const empty = [];
-  outline.forEach((td) => {
-    const dayRows = [];
-    const stepMap = {};
-    people.forEach((h) => {
-      const d = (h.days || {})[td.id];
-      if (!d) return;
-      const p = pctOf(d.quizCorrect, d.quizTotal);
-      if (p != null)
-        dayRows.push({
-          id: h.id,
-          name: h.name || '(unnamed)',
-          status: h.status,
-          pct: p,
-          c: d.quizCorrect,
-          t: d.quizTotal,
-        });
-      (d.customSteps || []).forEach((s) => {
-        if (!s.isQuiz) return;
-        const sp = pctOf(s.quizCorrect, s.quizTotal);
-        if (sp == null) return;
-        const k = s.id || s.label;
-        if (!stepMap[k]) stepMap[k] = { label: s.label || 'Review Quiz', rows: [] };
-        stepMap[k].rows.push({
-          id: h.id,
-          name: h.name || '(unnamed)',
-          status: h.status,
-          pct: sp,
-          c: s.quizCorrect,
-          t: s.quizTotal,
-        });
-      });
+  let saved=[];try{saved=loadOutlineVersions();}catch(e){}
+  const catalog=trainingQuizHistoryCatalog(agents,saved,outline);
+  const currentKeys=new Set(trainingOutlineQuizzes(outline).map(q=>q.key));
+  const keys=[...catalog,{key:'final',label:'🏁 Final Quiz'}];
+  for(const q of keys){
+    const rows=people.flatMap(agent=>{
+      const e=trainingQuizEntry(agent,q.key);return e?[{id:agent.id,agent,name:agent.name||'(unnamed)',status:agent.status,pct:e.pct,c:e.correct,t:e.total}]:[];
     });
-    const steps = Object.keys(stepMap);
-    if (dayRows.length === 0 && steps.length === 0) {
-      if (!td.isFinalQuiz) empty.push('Day ' + td.day);
-      return;
-    }
-    if (dayRows.length > 0)
-      blocks.push(renderBlock('d_' + td.id, 'Day ' + td.day, td.title, dayRows, false));
-    steps.forEach((k) =>
-      blocks.push(
-        renderBlock(
-          's_' + td.id + '_' + k,
-          'Day ' + td.day + ' — ' + stepMap[k].label,
-          null,
-          stepMap[k].rows,
-          true
-        )
-      )
-    );
-  });
-  const finalRows = [];
-  people.forEach((h) => {
-    const p = pctOf(h.finalQuizCorrect, h.finalQuizTotal);
-    if (p != null)
-      finalRows.push({
-        id: h.id,
-        name: h.name || '(unnamed)',
-        status: h.status,
-        pct: p,
-        c: h.finalQuizCorrect,
-        t: h.finalQuizTotal,
-      });
-  });
-  if (finalRows.length > 0) blocks.push(renderBlock('final', '🏁 Final Quiz', null, finalRows, false));
+    if(rows.length)blocks.push(renderBlock(q.key,q.label,q.key==='final'?null:q.key,rows,q.key.startsWith('step:')));
+    else if(currentKeys.has(q.key))empty.push(q.label);
+  }
   return /*#__PURE__*/ React.createElement(
     'div',
     {
@@ -50487,19 +50764,19 @@ function QuizScoresPanel({ agents, onClose }) {
             'div',
             { style: { fontFamily: MO, fontSize: 13, color: C.pu, fontWeight: 'bold' } },
             '📊',
-            ' Quiz Scores by Day'
+            ' Quiz Score History'
           ),
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
-            'Everyone with a score on record. Flags compare each score to that day',
-            '’',
-            's average (\xB13%).'
+            'Independent quiz histories. Flags compare to up to the selected number of earlier scored trainees (±3%).'
           )
         ),
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+          React.createElement('select',{value:limit,onChange:e=>chooseLimit(e.target.value),'aria-label':'Quiz history benchmark size',style:{fontSize:11,background:C.su,color:C.tx,border:'1px solid '+C.bo,padding:'4px'}},
+            React.createElement('option',{value:10},'Last 10'),React.createElement('option',{value:6},'Last 6')),
           [
             ['all', 'All'],
             ['trainee', 'Trainees only'],
@@ -50668,7 +50945,7 @@ function NewHireTraining({
           },
         },
         '📊',
-        ' Quiz Scores by Day'
+        ' Quiz Score History'
       )
     ),
     showQuizScores &&
@@ -65889,7 +66166,11 @@ function DailyPlanner({ onClearSampleSession }) {
   const [agents, setAgentsRaw] = useState(function () {
     return migrateAgents();
   });
-  const setAgents = update => setAgentsRaw(current=>recordCoverageHistory(current,typeof update==='function'?update(current):update,localISO()));
+  const setAgents = update => setAgentsRaw(current=>{
+    const next=typeof update==='function'?update(current):update;
+    const today=localISO();
+    return recordCoverageHistory(current,pinTrainingStarts(current,next,undefined,today),today);
+  });
   const [departmentConfig, setDepartmentConfig] = useState(() => {
     try {
       const saved = JSON.parse(store.getItem('dps-departments') || 'null');

@@ -12,11 +12,12 @@
  */
 function QuizScoresPanel({ agents, onClose }) {
   const [filter, setFilter] = useState('all');
+  const [limit,setLimit]=useState(loadQuizBenchmarkLimit);
+  const chooseLimit=value=>{const next=Number(value)===6?6:10;setLimit(next);store.setItem('dps-quiz-benchmark-limit',String(next));};
   const outline = loadOutline();
-  const pctOf = trainingQuizScore;
   const people = (agents || []).filter((a) => a && (filter === 'all' || a.status === 'trainee'));
   const flagOf = (pct, avg, n) => {
-    if (n < 2 || avg == null) return null;
+    if (n < 1 || avg == null) return null;
     const d = pct - avg;
     if (d > 3) return { t: '▲ Above Avg', c: C.gr };
     if (d < -3) return { t: '▼ Below Avg', c: C.rd };
@@ -24,7 +25,8 @@ function QuizScoresPanel({ agents, onClose }) {
   };
   const renderBlock = (key, title, sub, rows, indent) => {
     const sorted = rows.slice().sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
-    const avg = Math.round(sorted.reduce((x, r) => x + r.pct, 0) / sorted.length);
+    const benchmark=recentTrainingQuizBenchmark(agents,null,key,limit);
+    const avg=benchmark.avg;
     return /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -66,23 +68,22 @@ function QuizScoresPanel({ agents, onClose }) {
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
-          'Avg ',
+          'Recent avg ',
           /*#__PURE__*/ React.createElement(
             'span',
             { style: { color: C.tx, fontWeight: 'bold' } },
-            avg,
-            '%'
+            avg==null?'—':avg+'%'
           ),
           ' ',
           '·',
           ' ',
-          sorted.length,
-          ' agent',
-          sorted.length === 1 ? '' : 's'
+          benchmark.count,
+          ' scored · ',sorted.length,' history record',sorted.length===1?'':'s'
         )
       ),
       sorted.map((r, i) => {
-        const f = flagOf(r.pct, avg, sorted.length);
+        const peer=recentTrainingQuizBenchmark(agents,r.agent,key,limit);
+        const f = flagOf(r.pct, peer.avg, peer.count);
         return /*#__PURE__*/ React.createElement(
           'div',
           {
@@ -118,7 +119,7 @@ function QuizScoresPanel({ agents, onClose }) {
           ),
           /*#__PURE__*/ React.createElement(
             'span',
-            { style: { color: f ? f.c : C.mu, fontSize: 9, minWidth: 78 } },
+            { style: { color: f ? f.c : C.mu, fontSize: 9, minWidth: 78 },title:peer.avg==null?'No earlier scored trainees':peer.avg+'% average of '+peer.count+' earlier scored trainees' },
             f ? f.t : ''
           )
         );
@@ -127,71 +128,17 @@ function QuizScoresPanel({ agents, onClose }) {
   };
   const blocks = [];
   const empty = [];
-  outline.forEach((td) => {
-    const dayRows = [];
-    const stepMap = {};
-    people.forEach((h) => {
-      const d = (h.days || {})[td.id];
-      if (!d) return;
-      const p = pctOf(d.quizCorrect, d.quizTotal);
-      if (p != null)
-        dayRows.push({
-          id: h.id,
-          name: h.name || '(unnamed)',
-          status: h.status,
-          pct: p,
-          c: d.quizCorrect,
-          t: d.quizTotal,
-        });
-      (d.customSteps || []).forEach((s) => {
-        if (!s.isQuiz) return;
-        const sp = pctOf(s.quizCorrect, s.quizTotal);
-        if (sp == null) return;
-        const k = s.id || s.label;
-        if (!stepMap[k]) stepMap[k] = { label: s.label || 'Review Quiz', rows: [] };
-        stepMap[k].rows.push({
-          id: h.id,
-          name: h.name || '(unnamed)',
-          status: h.status,
-          pct: sp,
-          c: s.quizCorrect,
-          t: s.quizTotal,
-        });
-      });
+  let saved=[];try{saved=loadOutlineVersions();}catch(e){}
+  const catalog=trainingQuizHistoryCatalog(agents,saved,outline);
+  const currentKeys=new Set(trainingOutlineQuizzes(outline).map(q=>q.key));
+  const keys=[...catalog,{key:'final',label:'🏁 Final Quiz'}];
+  for(const q of keys){
+    const rows=people.flatMap(agent=>{
+      const e=trainingQuizEntry(agent,q.key);return e?[{id:agent.id,agent,name:agent.name||'(unnamed)',status:agent.status,pct:e.pct,c:e.correct,t:e.total}]:[];
     });
-    const steps = Object.keys(stepMap);
-    if (dayRows.length === 0 && steps.length === 0) {
-      if (!td.isFinalQuiz) empty.push('Day ' + td.day);
-      return;
-    }
-    if (dayRows.length > 0)
-      blocks.push(renderBlock('d_' + td.id, 'Day ' + td.day, td.title, dayRows, false));
-    steps.forEach((k) =>
-      blocks.push(
-        renderBlock(
-          's_' + td.id + '_' + k,
-          'Day ' + td.day + ' — ' + stepMap[k].label,
-          null,
-          stepMap[k].rows,
-          true
-        )
-      )
-    );
-  });
-  const finalRows = [];
-  people.forEach((h) => {
-    const p = pctOf(h.finalQuizCorrect, h.finalQuizTotal);
-    if (p != null)
-      finalRows.push({
-        id: h.id,
-        name: h.name || '(unnamed)',
-        status: h.status,
-        pct: p,
-        c: h.finalQuizCorrect,
-        t: h.finalQuizTotal,
-      });
-  });
-  if (finalRows.length > 0) blocks.push(renderBlock('final', '🏁 Final Quiz', null, finalRows, false));
+    if(rows.length)blocks.push(renderBlock(q.key,q.label,q.key==='final'?null:q.key,rows,q.key.startsWith('step:')));
+    else if(currentKeys.has(q.key))empty.push(q.label);
+  }
   return /*#__PURE__*/ React.createElement(
     'div',
     {
@@ -242,19 +189,19 @@ function QuizScoresPanel({ agents, onClose }) {
             'div',
             { style: { fontFamily: MO, fontSize: 13, color: C.pu, fontWeight: 'bold' } },
             '📊',
-            ' Quiz Scores by Day'
+            ' Quiz Score History'
           ),
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 2 } },
-            'Everyone with a score on record. Flags compare each score to that day',
-            '’',
-            's average (\xB13%).'
+            'Independent quiz histories. Flags compare to up to the selected number of earlier scored trainees (±3%).'
           )
         ),
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+          React.createElement('select',{value:limit,onChange:e=>chooseLimit(e.target.value),'aria-label':'Quiz history benchmark size',style:{fontSize:11,background:C.su,color:C.tx,border:'1px solid '+C.bo,padding:'4px'}},
+            React.createElement('option',{value:10},'Last 10'),React.createElement('option',{value:6},'Last 6')),
           [
             ['all', 'All'],
             ['trainee', 'Trainees only'],
@@ -423,7 +370,7 @@ function NewHireTraining({
           },
         },
         '📊',
-        ' Quiz Scores by Day'
+        ' Quiz Score History'
       )
     ),
     showQuizScores &&
