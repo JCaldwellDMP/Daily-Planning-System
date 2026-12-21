@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-5Uur2ChhekzCMHgrksrMsIVa01NnjKWqMwUoD6NGvdI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-vLdjypP5mApKXrfjOUMVHhRw/sO/uD1rnz8BAokJMfI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.24.2';
+const DPS_VERSION = 'v34.24.3';
 const DPS_CHANGELOG = [
+  {v:'34.24.3',d:'2026-12-20',items:[
+    'Stats shows weighted task completion, excludes taskless days from completion charts, distinguishes carry appearances from unique tasks, and breaks streaks on missing weekdays.',
+    'Stats tags use the same prefix parser as To-Do, including numeric tags.',
+    'Snapshot and digest retain distinct scheduled dates and due dates; memoize Snapshot calculation between unchanged renders.'
+  ]},
   {v:'34.24.2',d:'2026-12-20',items:[
     'Require recorded classroom completion, configured final quiz and all evaluation categories before graduation; retain trainer judgment without fixed score or call-count thresholds.',
     'Preserve graduated trainee outline snapshots and identify actual unfinished classroom days.',
@@ -21283,6 +21288,33 @@ function statsHistoryDays(idx, today, range, customFrom, customTo) {
   return past.filter((day) => day >= start);
 }
 
+/** Metrics are based on saved task appearances; no-task days have no completion percentage. */
+function statsTaskMetrics(days) {
+  const active = days.filter(d => d.total > 0);
+  const totalTasks = active.reduce((sum,d)=>sum+d.total,0);
+  const totalComp = active.reduce((sum,d)=>sum+d.comp,0);
+  const totalCarried = active.reduce((sum,d)=>sum+[...d._comp,...d._undo].filter(t=>t.carried).length,0);
+  let bestStreak=0, curStreak=0, prior=null;
+  for (const d of active) {
+    if (prior) {
+      const next = new Date(prior+'T12:00:00');
+      next.setDate(next.getDate()+1);
+      while (localISO(next)<d.d) {
+        const weekday=next.getDay();
+        if (weekday!==0 && weekday!==6) {curStreak=0;break;}
+        next.setDate(next.getDate()+1);
+      }
+    }
+    curStreak = d.comp * 100 >= 80 * d.total ? curStreak + 1 : 0;
+    bestStreak=Math.max(bestStreak,curStreak);
+    prior=d.d;
+  }
+  return { totalTasks,totalComp,totalCarried,bestStreak,curStreak,taskDays:active.length,
+    avgPct:totalTasks?Math.round(totalComp*100/totalTasks):null,
+    avgTasks:active.length?Math.round(totalTasks/active.length):null,
+    carryRate:totalTasks?Math.round(totalCarried*100/totalTasks):null };
+}
+
 /** Gives the timer chart and totals one list of current timers and retired timers with recorded time. */
 function statsTimerSeries(summaries, defs, today) {
   const builtins = [
@@ -21340,7 +21372,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
     const s = sums[d] || {};
     const { comp, undo } = getActiveTasks(s);
     const total = comp.length + undo.length;
-    const pct = total > 0 ? Math.round((comp.length / total) * 100) : 0;
+    const pct = total > 0 ? Math.round((comp.length / total) * 100) : null;
     const tt = s.timerTotals || {};
     const cu = tt.custom || {};
     const customMin = {};
@@ -21365,35 +21397,13 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
       ...customMin,
     };
   });
-  const avgPct = dayData.length ? Math.round(dayData.reduce((s, d) => s + d.pct, 0) / dayData.length) : 0;
+  const {avgPct,totalComp,totalTasks,avgTasks,bestStreak,curStreak,totalCarried,carryRate,taskDays}=statsTaskMetrics(dayData);
   const timerSeries = statsTimerSeries(filtered.map((day) => sums[day]?.timerTotals || {}), timerDefs, today);
   const visibleSoloTimer = timerSeries.some(({ key }) => key === soloTimer) ? soloTimer : null;
-  const totalComp = dayData.reduce((s, d) => s + d.comp, 0);
-  const totalTasks = dayData.reduce((s, d) => s + d.total, 0);
-  const avgTasks = dayData.length ? Math.round(totalTasks / dayData.length) : 0;
-  const bestStreak = (() => {
-    let b = 0,
-      c = 0;
-    dayData.forEach((d) => {
-      d.pct >= 80 ? (c++, (b = Math.max(b, c))) : (c = 0);
-    });
-    return b;
-  })();
-  const curStreak = (() => {
-    let c = 0;
-    for (let i = dayData.length - 1; i >= 0; i--) {
-      if (dayData[i].pct >= 80) c++;
-      else break;
-    }
-    return c;
-  })();
-  const totalCarried = dayData.reduce((s, d) => {
-    return s + [...d._comp, ...d._undo].filter((t) => t.carried).length;
-  }, 0);
-  const carryRate = totalTasks > 0 ? Math.round((totalCarried / totalTasks) * 100) : 0;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const dowMap = {};
   dayData.forEach((d) => {
+    if (d.pct == null) return;
     if (!dowMap[d.dow]) dowMap[d.dow] = [];
     dowMap[d.dow].push(d.pct);
   });
@@ -21424,13 +21434,12 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
       color: p === 'High' ? C.rd : p === 'Medium' ? C.yl : p === 'Low' ? C.gr : C.mu,
     }))
     .filter((p) => p.completed + p.undone > 0);
-  const tagRe = /^([A-Za-z]+(?:[- ][A-Za-z]+){0,2})\s*:/;
-  const tagMap = {};
+  const tagMap = Object.create(null);
   dayData.forEach((d) => {
     [...d._comp, ...d._undo].forEach((t) => {
-      const m = (t.text || '').match(tagRe);
-      if (m) {
-        const tag = m[1].trim();
+      const prefix = plannerTaskTag(t.text);
+      if (prefix) {
+        const tag = prefix.slice(0,-1).trim();
         tagMap[tag] = (tagMap[tag] || 0) + 1;
       }
     });
@@ -21666,33 +21675,33 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
       }),
       /*#__PURE__*/ React.createElement(StatCard, {
         label: 'AVG COMPLETE',
-        value: avgPct + '%',
-        color: avgPct >= 75 ? C.gr : avgPct >= 50 ? C.yl : C.rd,
-        sub: 'tasks finished',
+        value: avgPct == null ? '—' : avgPct + '%',
+        color: avgPct == null ? C.mu : avgPct >= 75 ? C.gr : avgPct >= 50 ? C.yl : C.rd,
+        sub: 'task appearances finished',
       }),
       /*#__PURE__*/ React.createElement(StatCard, {
         label: 'BEST STREAK',
         value: bestStreak,
-        color: C.pu,
-        sub: 'days >=80%',
+        color: C.bl,
+        sub: 'task days ≥80%; weekday gaps reset',
       }),
       /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'CUR STREAK',
+        label: 'LATEST STREAK',
         value: curStreak,
         color: curStreak >= 3 ? C.gr : C.or,
-        sub: 'days >=80%',
+        sub: 'through last task day in range',
       }),
       /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'AVG TASKS/DAY',
-        value: avgTasks,
+        label: 'AVG TASKS/ACTIVE DAY',
+        value: avgTasks == null ? '—' : avgTasks,
         color: C.bl,
-        sub: `${totalComp} completed · ${totalTasks - totalComp} left undone`,
+        sub: `${taskDays} task days · ${totalComp} completed · ${totalTasks - totalComp} undone`,
       }),
       /*#__PURE__*/ React.createElement(StatCard, {
         label: 'CARRY RATE',
-        value: carryRate + '%',
-        color: carryRate > 40 ? C.rd : carryRate > 20 ? C.yl : C.gr,
-        sub: 'carried fwd',
+        value: carryRate == null ? '—' : carryRate + '%',
+        color: carryRate == null ? C.mu : carryRate > 40 ? C.rd : carryRate > 20 ? C.yl : C.gr,
+        sub: `${totalCarried} carried task appearances (not unique tasks)`,
       })
     ),
     /*#__PURE__*/ React.createElement(
@@ -64845,6 +64854,19 @@ function snapshotNewHire(hire, outline) {
   return { hire, phase, remaining, next, ready: phase === 'Ready for sign-off' };
 }
 
+/** A task's scheduled appointment does not replace its separate deadline. */
+function snapshotLinkedSchedule(task, calendarEntry, addUpcoming) {
+  const {item,scheduled,returnDate}=task;
+  calendarEntry.task=task;
+  calendarEntry.text=item.text;
+  if (item.dueDate === calendarEntry.date) calendarEntry.kind='Scheduled · Due';
+  if ((returnDate || item.deferSrcDate) && scheduled!==calendarEntry.date)
+    addUpcoming(scheduled,{text:item.text,task,kind:scheduled===item.dueDate?'Deferred · Due':'Deferred',tab:'todo'});
+  if (isPlannerDate(item.dueDate) && item.dueDate!==calendarEntry.date &&
+      !((returnDate || item.deferSrcDate) && scheduled===item.dueDate))
+    addUpcoming(item.dueDate,{text:item.text,task,kind:'Due',tab:'todo'});
+}
+
 /** Builds Snapshot and Digest from live planner data and a read-only routine forecast. */
 function buildPlannerSnapshot(state, agents, routines, outline, today) {
   const anchor = new Date(today + 'T12:00:00');
@@ -64912,12 +64934,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
     // Combine only records linked by a task ID and date, so repeated titles stay independent.
     const calendarEntry = scheduledByTask.get(task.identity) || scheduledByTask.get(plannerTaskKey(scheduled, item.id));
     if (calendarEntry) {
-      calendarEntry.task = task;
-      calendarEntry.text = item.text;
-      if (isPlannerDate(item.dueDate)) calendarEntry.kind = 'Scheduled · Due';
-      if (deferred && scheduled !== calendarEntry.date) {
-        addUpcoming(scheduled, { text: item.text, task, kind: 'Deferred', tab: 'todo' });
-      }
+      snapshotLinkedSchedule(task,calendarEntry,addUpcoming);
       continue;
     }
     if (scheduled !== item.dueDate || deferred) {
@@ -66771,6 +66788,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const logPullMs =
     timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
     60000;
+  const snapshotData=React.useMemo(()=>storageReady && appMode==='schedule' && tab==='snapshot' ? buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY) : null,[storageReady,appMode,tab,sd,agents,routines,TODAY]);
   if (!storageReady)
     return /*#__PURE__*/ React.createElement(
       'div',
@@ -67488,7 +67506,7 @@ function DailyPlanner({ onClearSampleSession }) {
               'div',
               { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
               tab === 'snapshot' && (() => {
-                const data = buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
+                const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
                 return React.createElement(PlannerSnapshot, {
                   data, nowMin, isMobile,
                   onOpen: (target, date, showPastDue = false) => {
