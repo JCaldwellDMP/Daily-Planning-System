@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-EnpAi9tDdSLNDVMdtbr1kWSwToP1348ALNGhq8ki70Q='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-HjAK8pMQt5Jj0UExhVwCiUuaFoPHe+mBqKNR6rQvOus='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.23.5';
+const DPS_VERSION = 'v34.23.6';
 const DPS_CHANGELOG = [
+  { v: '34.23.6', d: '2026-12-20', items: ['Separate active, deferred and completed To-Do members into distinct sections; restore individual or grouped deferred tasks to the selected day while retaining task history.'] },
   {
     v: '34.23.5', d: '2026-12-18',
     items: [
@@ -17048,7 +17049,8 @@ function CollectTab({
   onEditMainTask,
   onDeleteMainTask,
   onDeferMainTask,
-  onRestoreDeferredSubtask,
+  onUndeferTask,
+  onUndeferGroup,
   onPinTask,
   onEditCompletedDate,
   onOpenTaskDay,
@@ -17171,24 +17173,23 @@ function CollectTab({
   const carryCopyCount = carryCopyGroups.reduce((count, group) => count + group.copies.length, 0);
   const today = localISO();
   const pastDueRows = plannerPastDueRows(openItems, taskGroups, ds, today);
-  const completedGroups = taskGroups.filter(({ completed, total }) => total > 0 && completed === total);
-  const completedGroupIds = new Set(completedGroups.map((group) => group.id));
-  const standalone = activeItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
-  const activeSubtasks = new Map(activeItems.filter((item) => item.subtaskId).map((item) => [item.subtaskId, item]));
+  const standalone = activeItems.filter(item => !visibleGroupIds.has(item.taskGroupId));
+  const activeSubtasks = new Map(activeItems.filter(item => item.subtaskId).map(item => [item.subtaskId, item]));
+  const memberView = member => todoGroupMemberView(member, activeSubtasks);
+  const groupsFor = view => taskGroups.filter(group =>
+    (view === 'active' && !group.members.length) || group.members.some(member => memberView(member) === view));
+  const activeGroups = groupsFor('active');
+  const deferredGroups = groupsFor('deferred');
+  const completedGroups = groupsFor('completed');
+  const standaloneDeferred = deferredItems.filter(item => !visibleGroupIds.has(item.taskGroupId));
   const groupDeferredDate = ({ item, day, deferredTo }) =>
     deferredTo || (day > ds && isPlannerDate(item.deferSrcDate) ? day : null);
-  const deferredGroups = taskGroups.filter(({ completed, total, members }) => completed < total &&
-    members.every((member) => member.completed ||
-      (!activeSubtasks.has(member.item.subtaskId) && groupDeferredDate(member) > ds)));
-  const deferredGroupIds = new Set(deferredGroups.map(({ id }) => id));
-  const standaloneDeferred = deferredItems.filter((item) => !deferredGroupIds.has(item.taskGroupId));
-  // Use the same current-day copy shown in the group. Other unfinished subtasks use their saved values.
   const groupNeedsPriority = ({ members, parent }) => members.length === 0
     ? !parent.priority
-    : members.some(({ item, completed }) => !completed && !(activeSubtasks.get(item.subtaskId) || item).priority);
+    : members.some(member => memberView(member) === 'active' && !activeSubtasks.get(member.item.subtaskId).priority);
   const openRows = [
     ...standalone.map((item) => ({ item, needsPriority: !item.priority, pinned: item.pinned === true })),
-    ...taskGroups.filter((group) => !completedGroupIds.has(group.id) && !deferredGroupIds.has(group.id))
+    ...activeGroups
       .map((group) => ({ item: group.parent, group, needsPriority: groupNeedsPriority(group),
         pinned: group.parent.pinned === true || group.members.some(({ item, completed }) =>
           !completed && activeSubtasks.get(item.subtaskId)?.pinned === true) })),
@@ -17480,9 +17481,9 @@ function CollectTab({
       initialDate: date, max: today, onSave: (value) => onEditCompletedDate(day, item.id, value),
     });
   };
-  const renderMainTask = (group) => {
+  const renderMainTask = (group, view = 'active') => {
     // Each row corresponds to one subtask in the group total, even across multiple saved days.
-    const members = group.members.map((member) => {
+    const members = group.members.filter(member => memberView(member) === view).map((member) => {
       const { item, day, completed, completion } = member;
       const active = activeSubtasks.get(item.subtaskId);
       if (active && !completed) return { item: active, active: true };
@@ -17494,7 +17495,6 @@ function CollectTab({
     }).sort((a, b) => compareTodoTasks(a.item, b.item));
     const unfinished = members.filter(({ completed }) => !completed).sort((a, b) =>
       Number(Boolean(b.active && b.item.pinned && b.item.priority)) - Number(Boolean(a.active && a.item.pinned && a.item.priority)) || compareTodoTasks(a.item, b.item));
-    const finished = members.filter(({ completed }) => completed);
     const renderMember = ({ item, day, active, completed, completion, deferred: moved, date }) => {
       if (active) return renderTask(item);
       const doneItem = completed && completedHere.get(item.subtaskId);
@@ -17502,7 +17502,6 @@ function CollectTab({
         key: item.subtaskId, item: doneItem, onToggle: toggle, onUpdateTaskDueDate, onUpdateTaskWebUrl,
         projectControl: renderProjectLink(doneItem), completionDateControl: renderCompletionDate(doneItem, ds),
       });
-      const pendingHere = moved && !completed && deferredGroupIds.has(group.id) && Object.hasOwn(deferred, item.id);
       const status = (completed ? 'Open task day ' : moved ? 'Deferred to ' : 'On ') + fmtShortDate(date);
       const statusStyle = { color: completed ? C.gr : C.bl, fontSize: 10, whiteSpace: 'nowrap' };
       return React.createElement(
@@ -17529,20 +17528,21 @@ function CollectTab({
                 border: 'none', padding: 0, cursor: 'pointer' },
             }, status)
           : React.createElement('span', { style: statusStyle }, status),
-        pendingHere && React.createElement('button', {
-          type: 'button', style: snapshotButtonStyle, 'aria-label': 'Un-defer ' + item.text,
-          onClick: () => {
-            const next = { ...deferred };
-            delete next[item.id];
-            onUpdateDeferred(next);
-          },
-        }, 'Un-defer'),
-        !batch && moved && !completed && date === ds && React.createElement('button', {
-          type: 'button', style: snapshotButtonStyle, 'aria-label': 'Restore ' + item.text + ' to this day',
-          onClick: () => onRestoreDeferredSubtask(group.id, item.subtaskId),
-        }, 'Restore to this day')
+        !batch && !completed && React.createElement('button', {
+          type: 'button', style: snapshotButtonStyle, 'aria-label': 'Un-defer ' + item.text + ' to this day',
+          onClick: () => onUndeferTask(day, item.id),
+        }, 'Un-defer')
       );
     };
+    if (view !== 'active') return React.createElement('section', {
+      key: group.id, style: { border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, marginBottom: 6 },
+    }, React.createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 } },
+      React.createElement('strong', { style: { flex: 1, fontSize: 12, color: C.tx } }, group.parent.text),
+      view === 'deferred' && !batch && React.createElement('button', {
+        type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
+        'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',
+      }, 'Un-defer all')
+    ), members.map(renderMember));
     return React.createElement(
       MainTaskCard,
       {
@@ -17567,7 +17567,7 @@ function CollectTab({
           initialDate: defaultBatchDate, min: minBatchDate,
           onSave: (value) => onDeferMainTask(group.id, value),
         }),
-        deferredCount: members.filter((member) => member.deferred).length,
+        deferredCount: group.members.filter(member => memberView(member) === 'deferred').length,
         onAdd: () => openSubtaskEditor('add', group.parent, group.parentDay),
         onEdit: () => openSubtaskEditor('edit', group.parent, group.parentDay),
         onDelete: () => {
@@ -17580,12 +17580,6 @@ function CollectTab({
         },
       },
       unfinished.map(renderMember),
-      finished.length > 0 && React.createElement('details', { style: { marginTop: unfinished.length ? 6 : 0 } },
-        React.createElement('summary', {
-          style: { cursor: 'pointer', color: C.mu, fontSize: 11, padding: '4px 0' },
-        }, 'Completed subtasks (' + finished.length + ')'),
-        React.createElement('div', { style: { marginTop: 4 } }, finished.map(renderMember))
-      ),
       members.length === 0 && React.createElement('div', { style: { color: C.mu, fontSize: 11 } }, 'No subtasks in this group.')
     );
   };
@@ -18190,12 +18184,13 @@ function CollectTab({
               ),
               (standaloneDeferred.length > 0 || deferredGroups.length > 0) &&
                 /*#__PURE__*/ React.createElement(
-                  'section',
-                  { 'aria-label': 'Deferred' },
+                  'details',
+                  { key: 'deferred-' + ds, 'aria-label': 'Deferred' },
                   /*#__PURE__*/ React.createElement(
-                    'div',
+                    'summary',
                     {
                       style: {
+                        cursor: 'pointer',
                         fontFamily: MO,
                         fontSize: 10,
                         color: C.bl,
@@ -18205,9 +18200,9 @@ function CollectTab({
                         borderTop: '1px solid ' + C.bo,
                       },
                     },
-                    'DEFERRED'
+                    'DEFERRED (' + (standaloneDeferred.length + deferredGroups.reduce((n,g)=>n+g.members.filter(m=>memberView(m)==='deferred').length,0)) + ')'
                   ),
-                  deferredGroups.map(renderMainTask),
+                  deferredGroups.map(group => renderMainTask(group, 'deferred')),
                   standaloneDeferred.map(function (item) {
                     return /*#__PURE__*/ React.createElement(
                       'div',
@@ -18254,14 +18249,10 @@ function CollectTab({
                         },
                         '-> ' + inputFmt(deferred[item.id] || item.subtaskMovedTo)
                       ),
-                      !item.subtaskMovedTo && /*#__PURE__*/ React.createElement(
+                      !batch && /*#__PURE__*/ React.createElement(
                         'button',
                         {
-                          onClick: function () {
-                            var nd = Object.assign({}, deferred);
-                            delete nd[item.id];
-                            onUpdateDeferred(nd);
-                          },
+                          onClick: () => onUndeferTask(ds, item.id),
                           style: {
                             background: 'none',
                             border: 'none',
@@ -18270,21 +18261,22 @@ function CollectTab({
                             fontSize: 11,
                             padding: '0 2px',
                           },
-                          title: 'Un-defer',
+                          title: 'Un-defer to this day',
                         },
-                        'x'
+                        'Un-defer'
                       )
                     );
                   })
                 ),
               (standaloneCompleted.length > 0 || completedGroups.length > 0) &&
                 /*#__PURE__*/ React.createElement(
-                  React.Fragment,
-                  null,
+                  'details',
+                  { key: 'completed-' + ds, 'aria-label': 'Completed' },
                   /*#__PURE__*/ React.createElement(
-                    'div',
+                    'summary',
                     {
                       style: {
+                        cursor: 'pointer',
                         fontFamily: MO,
                         fontSize: 10,
                         color: C.mu,
@@ -18294,9 +18286,9 @@ function CollectTab({
                         borderTop: '1px solid ' + C.bo,
                       },
                     },
-                    'COMPLETED'
+                    'COMPLETED (' + (standaloneCompleted.length + completedGroups.reduce((n,g)=>n+g.members.filter(m=>memberView(m)==='completed').length,0)) + ')'
                   ),
-                  completedGroups.map(renderMainTask),
+                  completedGroups.map(group => renderMainTask(group, 'completed')),
                   standaloneCompleted.map(function (item) {
                     return /*#__PURE__*/ React.createElement(CompletedTaskRow, {
                       key: item.id,
@@ -63738,7 +63730,7 @@ function repairMovedDeferrals(state) {
     if (!isPlannerDate(date)) continue;
     for (const task of tasks) {
       const sourceDate = task.deferSrcDate;
-      if (sourceDate === date || !isPlannerDate(sourceDate) || !isTaskId(task.deferSrcId)) continue;
+      if (sourceDate === date || task.subtaskMovedTo === sourceDate || !isPlannerDate(sourceDate) || !isTaskId(task.deferSrcId)) continue;
       const source = plannerTaskKey(sourceDate, task.deferSrcId);
       if (!movedTo.has(source) || date < movedTo.get(source)) movedTo.set(source, date);
     }
@@ -64087,6 +64079,57 @@ function restoreDeferredPlannerSubtask(state, date, groupId, subtaskId, today) {
     next[deferredKey] = deferred;
   }
   return next;
+}
+
+/** Restore one linked open task on the selected day, retaining historical rows. */
+function undeferPlannerTaskToDate(state, date, sourceDay, sourceId) {
+  if (!isPlannerDate(date) || !isPlannerDate(sourceDay)) return state;
+  const lists = Object.entries(state).filter(([key, tasks]) => key.startsWith('tasks-') && Array.isArray(tasks));
+  const source = (state['tasks-' + sourceDay] || []).find(task => String(task.id) === String(sourceId));
+  if (!source || source.isMainTask) return state;
+  const linked = plannerTaskLinkIndex(lists);
+  const identities = plannerIdentityKeys(linked, sourceDay, source);
+  const related = (day, task) => !task.isMainTask && hasPlannerIdentity(linked, day, task, identities);
+  const family = lists.flatMap(([key, tasks]) => tasks.filter(task => related(key.slice(6), task)).map(item => ({ day: key.slice(6), item })));
+  if (family.some(({ day, item }) => (state['done-' + day] || []).map(String).includes(String(item.id)))) return state;
+  const sameDay = family.filter(row => row.day === date);
+  const active = sameDay.find(({ item }) => !item.subtaskMovedTo && !Object.hasOwn(state['deferred-' + date] || {}, item.id));
+  const chosen = active || sameDay.find(({ item }) => item === source) || sameDay[0];
+  const { subtaskMovedTo, backlogArchived, ...restored } = active?.item || source;
+  let next = state;
+  const write = (key, value) => { if (next === state) next = { ...state }; next[key] = value; };
+  for (const [key, tasks] of lists) {
+    const day = key.slice(6), queueKey = 'deferred-' + day;
+    const queue = { ...(state[queueKey] || {}) };
+    let queueChanged = false, changed = false;
+    const updated = tasks.map(item => {
+      if (!related(day, item)) return item;
+      if (Object.hasOwn(queue, item.id)) { delete queue[item.id]; queueChanged = true; }
+      if (day === date && item === chosen?.item) {
+        if (active && !item.backlogArchived) return item;
+        changed = true;
+        const result = { ...restored, id: item.id };
+        for (const field of ['deferSrcId','deferSrcDate','carrySrcId','carrySrcDate']) {
+          if (Object.hasOwn(item, field)) result[field] = item[field];
+          else delete result[field];
+        }
+        return result;
+      }
+      if (item.subtaskMovedTo === date) return item;
+      changed = true;
+      return { ...item, subtaskMovedTo: date };
+    });
+    if (changed) write(key, updated);
+    if (queueChanged) write(queueKey, queue);
+  }
+  if (!chosen) write('tasks-' + date, [...(next['tasks-' + date] || []), {
+    ...restored, id: nid(), deferSrcId: String(source.id), deferSrcDate: sourceDay, carried: true, source: 'brain',
+  }]);
+  return next;
+}
+
+function todoGroupMemberView(member, activeSubtasks) {
+  return member.completed ? 'completed' : activeSubtasks.has(member.item.subtaskId) ? 'active' : 'deferred';
 }
 
 /** Uses the original planner day for completions saved before editable dates. */
@@ -67294,7 +67337,13 @@ function DailyPlanner({ onClearSampleSession }) {
                   onEditMainTask: (id, day, title, priority) => setSd((p) => editPlannerMainTask(p, day, id, title, priority)),
                   onDeleteMainTask: (groupId) => setSd((p) => deletePlannerMainTask(p, groupId)),
                   onDeferMainTask: (groupId, target) => setSd((p) => deferPlannerTaskGroup(p, ds, groupId, target, TODAY)),
-                  onRestoreDeferredSubtask: (groupId, subtaskId) => setSd((p) => restoreDeferredPlannerSubtask(p, ds, groupId, subtaskId, TODAY)),
+                  onUndeferTask: (day, id) => setSd(p => undeferPlannerTaskToDate(p, ds, day, id)),
+                  onUndeferGroup: (groupId) => setSd(p => {
+                    const group = plannerTaskGroupsForDate(p, ds, TODAY).find(g => g.id === groupId);
+                    const active = new Map((p['tasks-' + ds] || []).filter(t => t.subtaskId && !t.subtaskMovedTo && !Object.hasOwn(p['deferred-' + ds] || {}, t.id)).map(t => [t.subtaskId, t]));
+                    return (group?.members || []).filter(m => todoGroupMemberView(m, active) === 'deferred')
+                      .reduce((state,m) => undeferPlannerTaskToDate(state, ds, m.day, m.item.id), p);
+                  }),
                   onPinTask: (id, day, value) => setSd((p) => setLinkedPlannerTaskField(p, day, id, 'pinned', Boolean(value))),
                   onEditCompletedDate: (day, id, value) => setSd((p) => setPlannerCompletedDate(p, day, id, value, TODAY)),
                   onOpenTaskDay: (date) => handleDateInput(inputFmt(date)),
