@@ -504,7 +504,7 @@ export async function runDpsRegression(source, fixture = null) {
     'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
     'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','restorePlannerHistory','plannerDaySnapshot',
-    'plannerTasksForDate','scheduleBlockTaskOptions','meetingTodoImportOptions','importPlannerTaskToMeeting','plannerShiftCountdown','plannerTaskTag','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
+    'plannerTasksForDate','scheduleBlockTaskOptions','meetingTodoImportOptions','importPlannerTaskToMeeting','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
     'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed,todoGroupMemberView}=api;'+
@@ -545,6 +545,21 @@ export async function runDpsRegression(source, fixture = null) {
   });
   await test('Task tags include numeric, punctuation and long prefixes; URLs and times stay plain',()=>{
     for(const [title,tag] of [['1109: Call','1109:'],['TS Training / DA-VK: Prep','TS Training / DA-VK:'],['Many words in this label: Task','Many words in this label:'],['no tag',''],['https://example.com',''],['8:15 AM',''],[': No tag','']])equal(planning.plannerTaskTag(title),tag);
+  });
+  await test('Tagged tasks render sidebar counts and support batch selection without missing capture groups',()=>{
+    const tasks=[
+      {id:'a',text:'IT: Test connection'}, {id:'b',text:'IT : Review chart'},
+      {id:'c',text:'1109: Follow up'}, {id:'d',text:'https://example.com'},
+      {id:'e',text:'8:15 AM'}, {id:'f',text:'Plain task'}, {id:'g',text:'__proto__: Safe label'},
+      {id:'h'}, null, {id:'i',text:'mailto:info@example.com'}
+    ];
+    const before=JSON.stringify(tasks);
+    equal(planning.plannerTaskLabelEntries(tasks),[['IT',2],['1109',1],['__proto__',1]]);
+    equal(tasks.filter(x=>planning.plannerTaskLabel(x?.text)==='IT').map(x=>x.id),['a','b']);
+    equal(JSON.stringify(tasks),before);
+    assert(source.includes('const tagEntries = plannerTaskLabelEntries(activeItems);'));
+    assert(source.includes('plannerTaskLabel(item.text) === label'));
+    assert(!source.includes('item.text.match(TODO_TASK_LABEL)?.[1]'));
   });
   await test('Block editor includes active master, not inactive siblings or completed groups',()=>{
     const active=task('a','Active',{taskGroupId:'G',subtaskId:'A'}),def=task('b','Deferred',{taskGroupId:'G',subtaskId:'B'});

@@ -351,21 +351,11 @@ function CollectTab({
     } else
       groups.push({ items: b.items, startSlot: b.slot, endSlot: b.slot, startMin: b.min, endMin: b.min });
   }); // Sidebar: tag labels (from active tasks)
-  const tagCounts = {};
-  activeItems.forEach(function (item) {
-    var m = item.text.match(TODO_TASK_LABEL);
-    if (m) {
-      var tag = m[1].trim();
-      tagCounts[tag] = (tagCounts[tag] || 0) + 1;
-    }
-  });
-  const tagEntries = Object.entries(tagCounts).sort(function (a, b) {
-    return b[1] - a[1];
-  });
+  const tagEntries = plannerTaskLabelEntries(activeItems);
   const selectBatchLabel = (label) => setBatch((current) => {
     if (!current || !label) return current;
     const ids = activeItems
-      .filter((item) => canSelectForBatch(item) && item.text.match(TODO_TASK_LABEL)?.[1].trim() === label)
+      .filter((item) => canSelectForBatch(item) && plannerTaskLabel(item.text) === label)
       .map(({ id }) => String(id));
     return { ...current, selected: new Set([...current.selected, ...ids]) };
   });

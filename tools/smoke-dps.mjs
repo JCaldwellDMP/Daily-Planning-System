@@ -39,7 +39,19 @@ try{
     console.log('PASS navigation: '+label);
   }
   await nav('To-Do');await seen('Confirm morning coverage');
+  const entry=page.getByPlaceholder('Type a task… press Enter to add');
+  for (const title of ['Fictional IT: Check test connection','Fictional IT: Review test chart','https://example.com','8:15 AM']) {
+    await entry.fill(title); await entry.press('Enter'); await seen(title); clean();
+  }
+  const labels=page.getByRole('region',{name:'Task Labels'});
+  await labels.getByText('Fictional IT:',{exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Batch Defer',exact:true}).click();
+  await page.getByRole('combobox',{name:'Select tasks by label'}).selectOption('Fictional IT');
+  await page.getByRole('button',{name:'Defer 2 selected',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Cancel',exact:true}).first().click();
   await nav('Schedule');await seen('Confirm morning coverage');
+  await nav('To-Do');await seen('Fictional IT: Check test connection');clean();
+  console.log('PASS tagged task sidebar and batch selection; Schedule and To-Do remain usable');
   await nav('Training');
   await page.getByRole('button',{name:'👥 New Hire Training',exact:true}).click();
   await page.getByText('Sample Trainee',{exact:true}).first().click();

@@ -97,6 +97,20 @@ function plannerTaskTag(title) {
     !/^\s*\d{1,2}:\d{2}(?:\b|\s)/.test(title) ? prefix : '';
 }
 
+/** Label text shared by the task-count sidebar and batch selection. */
+function plannerTaskLabel(title) {
+  return plannerTaskTag(title).slice(0, -1).trim();
+}
+
+function plannerTaskLabelEntries(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const label = plannerTaskLabel(item?.text);
+    if (label) counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1]);
+}
+
 /** Uniform confirmation for deletion of saved content; cancel makes no changes. */
 function confirmPlannerDeletion(kind, title, detail='') {
   const name = typeof title === 'string' ? title.trim().slice(0,100) : '';

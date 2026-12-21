@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Hr1zg+eaIMZpeMfKZIYH9eq7ic6yyE3Pp8LKkR2U4Ck='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-BLXbVBAtTA5UGKiRjxnXIz7X7opZpBC14llbr01q00g='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,12 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.0.0';
+const DPS_VERSION = 'v35.0.2';
 const DPS_CHANGELOG = [
+  {v:'35.0.2',d:'2026-12-21',items:[
+    'Fix a To-Do/Schedule render error triggered by colon-prefixed task labels. Share the same safe label parser across highlighting, task counts and batch selection.',
+    'Add regression and browser tests for tagged tasks, multiple matching labels, ordinary URLs and clock times. No record format or stored task changes.'
+  ]},
   {v:'35.0.0',d:'2026-12-20',items:[
     'Organize application source into smaller ordered files with clear feature areas; generate the same standalone HTML and embedded libraries.',
     'Automate reproducible builds, CSP hash generation, source-to-output checks, regression tests, and isolated Chromium smoke tests.',
@@ -16026,6 +16030,20 @@ function plannerTaskTag(title) {
     !/^\s*\d{1,2}:\d{2}(?:\b|\s)/.test(title) ? prefix : '';
 }
 
+/** Label text shared by the task-count sidebar and batch selection. */
+function plannerTaskLabel(title) {
+  return plannerTaskTag(title).slice(0, -1).trim();
+}
+
+function plannerTaskLabelEntries(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const label = plannerTaskLabel(item?.text);
+    if (label) counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1]);
+}
+
 /** Uniform confirmation for deletion of saved content; cancel makes no changes. */
 function confirmPlannerDeletion(kind, title, detail='') {
   const name = typeof title === 'string' ? title.trim().slice(0,100) : '';
@@ -17491,21 +17509,11 @@ function CollectTab({
     } else
       groups.push({ items: b.items, startSlot: b.slot, endSlot: b.slot, startMin: b.min, endMin: b.min });
   }); // Sidebar: tag labels (from active tasks)
-  const tagCounts = {};
-  activeItems.forEach(function (item) {
-    var m = item.text.match(TODO_TASK_LABEL);
-    if (m) {
-      var tag = m[1].trim();
-      tagCounts[tag] = (tagCounts[tag] || 0) + 1;
-    }
-  });
-  const tagEntries = Object.entries(tagCounts).sort(function (a, b) {
-    return b[1] - a[1];
-  });
+  const tagEntries = plannerTaskLabelEntries(activeItems);
   const selectBatchLabel = (label) => setBatch((current) => {
     if (!current || !label) return current;
     const ids = activeItems
-      .filter((item) => canSelectForBatch(item) && item.text.match(TODO_TASK_LABEL)?.[1].trim() === label)
+      .filter((item) => canSelectForBatch(item) && plannerTaskLabel(item.text) === label)
       .map(({ id }) => String(id));
     return { ...current, selected: new Set([...current.selected, ...ids]) };
   });
