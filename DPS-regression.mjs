@@ -866,6 +866,46 @@ export async function runDpsRegression(source, fixture = null) {
     assert(fn.panel({agents:[ca,cb],date:cd,nowMin:750}));
     assert(fn.grid({agents:[ca,cb],date:cd}));
   });
+  const tr = new Function('loadOutline',extract('trainingOutlineFor')+'\n'+extract('trainingQuizScore')+'\n'+extract('trainingGraduationMissing')+'\n'+extract('mergeTrainingMaterialFiles')+'\nreturn {trainingOutlineFor,trainingQuizScore,trainingGraduationMissing,mergeTrainingMaterialFiles};')(()=>[{id:'d1',isFinalQuiz:true},{id:'d2'}]);
+  const validRatings = keys => Object.fromEntries(keys.split(' ').map(k=>[k,{rating:'good'}]));
+  const trained={days:{d1:{completed:true},d2:{completed:true}},trainingDaysComplete:true,finalQuizCorrect:0,finalQuizTotal:10,mockCallsComplete:true,buddyCallsComplete:true,trainingEval:{dmpValues:validRatings('honestyIntegrity innovationInitiative responsiveness kindness fun profit teamworkDmp generosity appearance'),tswp:validRatings('resolutionMindset phoneEtiquette attitude initiative documentingCalls responseToCoaching attendance teamworkTswp')}};
+  await test('Graduation requires actual completed classroom days, phase confirmations, configured final quiz and all ratings',()=>{
+    equal(tr.trainingGraduationMissing(trained),[]);
+    assert(tr.trainingGraduationMissing({...trained,days:{d2:{completed:true}}}).some(x=>x.includes('classroom day')));
+    assert(tr.trainingGraduationMissing({...trained,trainingDaysComplete:false}).some(x=>x.includes('mark classroom')));
+    assert(tr.trainingGraduationMissing({...trained,finalQuizTotal:0}).some(x=>x.includes('quiz')));
+    assert(tr.trainingGraduationMissing({...trained,trainingEval:{dmpValues:{},tswp:{}}}).some(x=>x.includes('17 remaining')));
+    assert(tr.trainingGraduationMissing({...trained,mockCallsComplete:false}).some(x=>x.includes('mock')));
+    assert(tr.trainingGraduationMissing({...trained,buddyCallsComplete:false}).some(x=>x.includes('buddy')));
+    equal(tr.trainingGraduationMissing({...trained,finalQuizTotal:null},[{id:'d1'},{id:'d2'}]),[]);
+  });
+  await test('Quiz scores reject blank, invalid, negative and impossible scores without rejecting zero',()=>{
+    equal(tr.trainingQuizScore(0,10),0); equal(tr.trainingQuizScore('8','10'),80);
+    for(const pair of [[null,10],['',10],[11,10],[-1,10],[1,0],['5x',10],[1,Infinity]]) equal(tr.trainingQuizScore(...pair),null);
+  });
+  await test('A graduated outline snapshot remains stable across current curriculum changes',()=>{
+    const prior=[{id:'old',day:1,title:'Prior curriculum'}];
+    equal(tr.trainingOutlineFor({trainingOutlineSnapshot:prior},[{id:'new'}]),prior);
+    equal(tr.trainingOutlineFor({},[{id:'new'}]),[{id:'new'}]);
+    assert(source.includes("trainingOutlineCaptureSource: 'legacy-current-outline'"));
+    assert(source.includes("trainingOutlineCaptureSource: hire.trainingOutlineCaptureSource || 'graduation'"));
+  });
+  await test('Training material merge preserves unselected attachments and updates matching full paths idempotently',()=>{
+    const old=[{id:'keep',path:'Day 1/notes.pdf',size:1},{id:'update',path:'Day 1/quiz.docx',size:1}];
+    const incoming=[{id:'new',path:'Day 1/quiz.docx',size:2},{id:'other',path:'Day 2/quiz.docx',size:3}];
+    const merged=tr.mergeTrainingMaterialFiles(old,incoming);
+    equal(merged.map(f=>[f.id,f.size]),[['keep',1],['update',2],['other',3]]);
+    equal(tr.mergeTrainingMaterialFiles(merged,incoming),merged);equal(old[1].size,1);
+  });
+  await test('Training folder scan distinguishes same file names across days and refuses ambiguous outline numbers',async()=>{
+    const start=source.indexOf('async function scanTrainingFolder('),end=source.indexOf('\n}',start)+2;
+    const scan=new Function('loadOutline',source.slice(start,end)+'\nreturn scanTrainingFolder;')(()=>[{day:1},{day:2},{day:3},{day:3}]);
+    const dir=children=>({kind:'directory',async *entries(){yield*children;}});
+    const leaf={kind:'file'};
+    const result=await scan(dir([['Day 1',dir([['quiz.pdf',leaf]])],['Day 2',dir([['quiz.pdf',leaf]])],['Day 3',dir([['quiz.pdf',leaf]])]]));
+    equal(result.matched[1][0].path,'Day 1/quiz.pdf');equal(result.matched[2][0].path,'Day 2/quiz.pdf');
+    assert(!result.matched[3]);assert(result.unmatched[0].includes('ambiguous'));
+  });
   return results;
 }
 
