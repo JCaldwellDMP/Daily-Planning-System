@@ -24,7 +24,7 @@ export async function runDpsRegression(source, fixture = null) {
   const names = ['isRecord','isPlannerDate','isTaskId','checkSafeData','validatePlannerSession','validateStoredValue',
     'plannerTaskSources','plannerTaskLinkIndex','linkedPlannerTaskKeys','plannerIdentityKeys','plannerTaskIdentitySet','hasPlannerIdentity',
     'latestTaskDayBefore','unfinishedCarrySources','carryOpenPlannerTasks','resolveTaskDeferrals','repairMovedDeferrals',
-    'plannerTaskGroupsForDate','restoreDeferredPlannerSubtask','removeCompletedCarryovers','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerRunningTimerDay','plannerTimerElapsed','adjustPlannerTimer','togglePlannerTimer'];
+    'plannerTaskGroupsForDate','restoreDeferredPlannerSubtask','undeferPlannerTaskToDate','todoGroupMemberView','removeCompletedCarryovers','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerRunningTimerDay','plannerTimerElapsed','adjustPlannerTimer','togglePlannerTimer'];
   const api = new Function(
     constBlock('const MAX_IMPORT_BYTES =', '/** Recognizes a non-array object') +
     constBlock('const localISO =', '/**\n * snapToWeekday') +
@@ -57,6 +57,47 @@ export async function runDpsRegression(source, fixture = null) {
   const parent=task('g','Master',{taskGroupId:'G',isMainTask:true});
   const child=task('c','Child',{taskGroupId:'G',subtaskId:'C',subtaskMovedTo:t,notes:'retain',dueDate:t,priority:'High',webUrl:'https://example.com'});
   const sibling=task('d','Done',{taskGroupId:'G',subtaskId:'D',notes:'historical'});
+  await test('Mixed master has separate active, deferred, and completed members', () => {
+    const active=task('a','Active',{taskGroupId:'G',subtaskId:'A'});
+    const future=task('b','Future',{taskGroupId:'G',subtaskId:'B'});
+    const s={['tasks-'+t]:[parent,active,future,sibling],['done-'+t]:['d'],['deferred-'+t]:{b:'2026-12-30'}};
+    const g=api.plannerTaskGroupsForDate(s,t,t)[0], map=new Map([['A',active]]);
+    equal(g.members.map(m=>api.todoGroupMemberView(m,map)),['active','deferred','completed']);
+    const other=api.plannerTaskGroupsForDate({...s,['tasks-2026-12-30']:[future]},'2026-12-30',t)[0];
+    equal(other.members.map(m=>api.todoGroupMemberView(m,new Map([['B',future]]))),['deferred','active','completed']);
+  });
+  await test('Un-defer same-day source cancels queued destination, preserves fields and is idempotent', () => {
+    const c={...child,subtaskMovedTo:'2026-12-30'}, s={['tasks-'+t]:[parent,c,sibling],['done-'+t]:['d'],['deferred-'+t]:{c:'2026-12-30'}};
+    const n=api.undeferPlannerTaskToDate(s,t,t,'c');
+    const {subtaskMovedTo,...expected}=c; equal(n['tasks-'+t][1],expected); equal(n['deferred-'+t],{});
+    assert(n['tasks-'+t][2]===sibling); assert(n['done-'+t]===s['done-'+t]);
+    assert(api.undeferPlannerTaskToDate(n,t,t,'c')===n);
+    assert(api.resolveTaskDeferrals(n,'2026-12-30',t)===n);
+  });
+  await test('Un-defer materialized future copy restores original ID and survives reload repair', () => {
+    const f='2026-12-30', c={...child,subtaskMovedTo:f};
+    const target={...child,subtaskMovedTo:undefined,id:'cc',deferSrcDate:t,deferSrcId:'c',notes:'latest edit'};
+    const s={['tasks-'+t]:[parent,c,sibling],['tasks-'+f]:[target],['done-'+t]:['d']};
+    const n=api.undeferPlannerTaskToDate(s,t,f,'cc');
+    equal(n['tasks-'+t][1].id,'c'); equal(n['tasks-'+t][1].notes,'latest edit');
+    equal(n['tasks-'+f][0].subtaskMovedTo,t); assert(n['tasks-'+t][2]===sibling);
+    assert(api.repairMovedDeferrals(n)===n); assert(api.undeferPlannerTaskToDate(n,t,f,'cc')===n);
+    assert(api.undeferPlannerTaskToDate(n,t,t,'d')===n);
+  });
+  await test('Un-defer standalone from other day creates one linked copy, preserves previous row', () => {
+    const s={['tasks-'+p]:[original],['deferred-'+p]:{a:'2026-12-30'}};
+    const n=api.undeferPlannerTaskToDate(s,t,p,'a');
+    equal(n['tasks-'+p][0],{...original,subtaskMovedTo:t});
+    equal(n['tasks-'+t].length,1); equal(n['tasks-'+t][0].notes,original.notes); equal(n['deferred-'+p],{});
+    assert(api.undeferPlannerTaskToDate(n,t,p,'a')===n); assert(api.repairMovedDeferrals(n)===n);
+  });
+  await test('To-Do sections use collapsed details and wire individual and group restore', () => {
+    const c=source.slice(source.indexOf('function CollectTab('),source.indexOf('function CollectTab(')+55000);
+    assert(c.includes("'details',\n                  { key: 'deferred-' + ds, 'aria-label': 'Deferred' }"));
+    assert(c.includes("'details',\n                  { key: 'completed-' + ds, 'aria-label': 'Completed' }"));
+    assert(c.includes("group.members.filter(member => memberView(member) === view)"));
+    assert(c.includes("onUndeferTask(day, item.id)")); assert(c.includes("onUndeferGroup(group.id)"));
+  });
   await test('Explicit stale grouped queue automatically restores a missing target copy', () => {
     const s={['tasks-'+p]:[parent,child,sibling],['done-'+p]:['d'],['deferred-'+p]:{c:t}};
     const n=api.resolveTaskDeferrals(s,t,t);
