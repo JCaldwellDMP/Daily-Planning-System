@@ -32,20 +32,20 @@ try{
   await seen(version);
   console.log('PASS sample startup and populated Snapshot: '+version);
   async function nav(label){
-    const button=page.getByRole('button',{name:label,exact:false}).first();
+    const button=page.getByRole('navigation',{name:'DPS views'}).getByRole('button',{name:label,exact:false});
     await button.click();
-    await page.waitForTimeout(400);
+    await button.and(page.locator('[aria-current="page"]')).waitFor({state:'visible',timeout:10000});
     clean();
     console.log('PASS navigation: '+label);
   }
   await nav('To-Do');await seen('Confirm morning coverage');
   await nav('Schedule');await seen('Confirm morning coverage');
   await nav('Training');
-  await page.getByRole('button',{name:/New Hire Training/}).first().click();
+  await page.getByRole('button',{name:'👥 New Hire Training',exact:true}).click();
   await page.getByText('Sample Trainee',{exact:true}).first().click();
   await page.getByRole('button',{name:/Days \d+\/\d+/}).first().waitFor({state:'visible',timeout:10000});
-  for(const label of [/Calls \d+\/\d+/,/Buddy \d+\/\d+/,/Eval/,/Notes/]){
-    await page.getByRole('button',{name:label}).first().click();
+  for(const label of [/^📞 Calls \d+\/\d+/,/^🤝 Buddy \d+\/\d+/,/^📊 Eval$/u,/^📌 Notes$/u]){
+    await page.getByRole('button',{name:label}).click();
     await page.waitForTimeout(300);clean();
     console.log('PASS trainee detail: '+label);
   }
