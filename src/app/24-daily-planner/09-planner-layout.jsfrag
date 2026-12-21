@@ -1,0 +1,1099 @@
+  return /*#__PURE__*/ React.createElement(
+    'div',
+    { className: 'dps-daily-layout',
+      style: { minHeight: '100vh', background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
+    /*#__PURE__*/ React.createElement(
+      'div',
+      {
+        ref: scheduleHeaderRef,
+        className: 'dps-planner-header',
+        style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '10px 14px',
+          ...(editBlockSlot && { position: 'sticky', top: 0, zIndex: 499 }) },
+      },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          className: 'dps-heading-row',
+          style: { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 6, flexWrap: 'wrap' },
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { className: 'dps-header-date', style: { flex: '1 1 180px', minWidth: 0 } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 9 : 11,
+                color: C.or,
+                letterSpacing: 2,
+                marginBottom: 2,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              },
+            },
+            'DMP TECHNICAL SUPPORT'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 14 : 16,
+                fontWeight: 'bold',
+                color: C.tx,
+                marginBottom: 2,
+              },
+            },
+            'Daily Planning System ',
+            /*#__PURE__*/ React.createElement(
+              'span',
+              { style: { fontSize: compactHeader ? 9 : 11, color: C.mu, fontWeight: 'normal' } },
+              DPS_VERSION
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: compactHeader ? 9 : 10, color: C.mu, marginBottom: 4 } },
+            'Technical Support Trainer'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => shiftWeekday(-1),
+                style: {
+                  width: 26,
+                  height: 26,
+                  background: C.ca,
+                  border: `1px solid ${C.bo}`,
+                  borderRadius: 4,
+                  color: C.tx,
+                  cursor: 'pointer',
+                  fontFamily: MO,
+                  fontSize: 12,
+                  flexShrink: 0,
+                },
+              },
+              '\u2039'
+            ),
+            /*#__PURE__*/ React.createElement('input', {
+              value: dateInp,
+              onChange: (e) => handleDateInput(e.target.value),
+              style: {
+                fontFamily: MO,
+                fontSize: 12,
+                color: C.tx,
+                background: C.ca,
+                border: `1px solid ${C.bo}`,
+                borderRadius: 4,
+                padding: '3px 8px',
+                width: 86,
+                textAlign: 'center',
+                outline: 'none',
+              },
+            }),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => shiftWeekday(1),
+                style: {
+                  width: 26,
+                  height: 26,
+                  background: C.ca,
+                  border: `1px solid ${C.bo}`,
+                  borderRadius: 4,
+                  color: C.tx,
+                  cursor: 'pointer',
+                  fontFamily: MO,
+                  fontSize: 12,
+                  flexShrink: 0,
+                },
+              },
+              '\u203A'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { position: 'relative', display: 'inline-flex', flexShrink: 0 } },
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: () => {
+                    if (calRef.current) {
+                      try {
+                        calRef.current.showPicker();
+                      } catch (e) {
+                        calRef.current.click();
+                      }
+                    }
+                  },
+                  title: 'Jump to any date',
+                  style: {
+                    width: 26,
+                    height: 26,
+                    background: C.ca,
+                    border: `1px solid ${C.bo}`,
+                    borderRadius: 4,
+                    color: C.mu,
+                    cursor: 'pointer',
+                    fontFamily: MO,
+                    fontSize: 13,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                },
+                '\uD83D\uDCC5'
+              ),
+              /*#__PURE__*/ React.createElement('input', {
+                ref: calRef,
+                type: 'date',
+                value: ds,
+                onChange: (e) => {
+                  const v = e.target.value;
+                  if (v) {
+                    setDs(v);
+                    setDateInp(inputFmt(v));
+                    setSd((p) => openPlannerDay(p, v));
+                  }
+                },
+                style: {
+                  position: 'absolute',
+                  opacity: 0,
+                  width: 0,
+                  height: 0,
+                  pointerEvents: 'none',
+                  top: 0,
+                  left: 0,
+                },
+              })
+            ),
+            ds !== TODAY &&
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: () => {
+                    setDs(TODAY);
+                    setDateInp(inputFmt(TODAY));
+                    setSd((p) => openPlannerDay(p, TODAY));
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '3px 10px',
+                    background: C.or + '22',
+                    border: `1px solid ${C.or}`,
+                    borderRadius: 4,
+                    color: C.or,
+                    cursor: 'pointer',
+                  },
+                },
+                'Today'
+              ),
+            !isMobile &&
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginLeft: 2 } },
+                fmtDate(ds)
+              )
+          ),
+          isMobile &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 4 } },
+              fmtDate(ds)
+            )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            role: 'group',
+            'aria-label': "Today's countdowns",
+            style: { display: 'flex', gap: 6, flex: '1 1 300px', flexWrap: 'wrap' },
+          },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { ...cdBoxStyle, position: 'relative', ...(meetingCountdownUrgent && { minWidth: isMobile ? 160 : 190 }) } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                  paddingRight: 18,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: compactHeader ? 9 : 11,
+                    color: C.tx,
+                    letterSpacing: 1,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  },
+                },
+                apptBoxTitle
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: apptCd === null ? 14 : cdValSize * (meetingCountdownUrgent ? 2 : 1),
+                    ...(meetingCountdownUrgent && { flexBasis: '100%' }),
+                    fontWeight: 'bold',
+                    lineHeight: 1.1,
+                    color: apptCd === null ? C.mu : C.or,
+                    whiteSpace: 'nowrap',
+                  },
+                },
+                apptCd !== null ? apptCd : '—'
+              )
+            ),
+            nextEvent &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { ...meetingNameStyle, marginTop: 2 } },
+                formatMeetingCountdownTitle(nextEvent), appointment.overlap > 1 ? ' · ' + appointment.overlap + ' overlapping' : ''
+              ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  borderTop: '1px solid ' + C.bo,
+                  marginTop: 6,
+                  paddingTop: 4,
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 9,
+                    color: C.mu,
+                    letterSpacing: 1,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  },
+                },
+                nextEvent2 ? (appointment.inMeeting ? 'NEXT · ' + nextEvent2.title : nextEvent2.title) : 'THEN'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    fontWeight: 'bold',
+                    lineHeight: 1.1,
+                    color: apptCd2 === null ? C.mu : C.or,
+                  },
+                },
+                apptCd2 !== null ? apptCd2 : '—'
+              ),
+              nextEvent2 &&
+                React.createElement(
+                  'span',
+                  { style: { ...meetingNameStyle, minWidth: 0 } },
+                  formatMeetingCountdownTitle(nextEvent2)
+                )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => setShowKwEditor(true),
+                title: 'Edit keywords',
+                style: {
+                  position: 'absolute',
+                  top: 4,
+                  right: 4,
+                  fontFamily: MO,
+                  fontSize: 9,
+                  padding: '1px 5px',
+                  borderRadius: 3,
+                  border: '1px solid ' + C.bo,
+                  background: C.ca,
+                  color: C.mu,
+                  cursor: 'pointer',
+                  lineHeight: 1,
+                },
+              },
+              '\u270E'
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: cdBoxStyle },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 9 : 11,
+                  color: C.tx,
+                  letterSpacing: 1,
+                  marginBottom: 2,
+                },
+              },
+              '\uD83E\uDD57 LUNCH IN'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: lunchCd === null || lunchDiff === 0 ? 14 : cdValSize,
+                  fontWeight: 'bold',
+                  lineHeight: 1.1,
+                  color: lunchCd === null || lunchDiff === 0 ? C.mu : C.gr,
+                  whiteSpace: 'nowrap',
+                },
+              },
+              lunchCd !== null ? lunchCd : '—'
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: cdBoxStyle },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 9 : 11,
+                  color: C.tx,
+                  letterSpacing: 1,
+                  marginBottom: 2,
+                },
+              },
+              '\uD83C\uDFC1 ' + (shiftCountdown.overtime ? 'SHIFT OVERTIME' : 'SHIFT ENDS IN')
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: shiftCountdown.urgent ? cdValSize * 2 : cdValSize,
+                  fontWeight: 'bold',
+                  lineHeight: 1.1,
+                  color: shiftCountdown.overtime ? C.rd : C.bl,
+                  whiteSpace: 'nowrap',
+                },
+              },
+              endCd
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' } },
+              [['16:00', '4 PM'], ['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM']].map(([time, label]) =>
+                React.createElement(
+                  'button',
+                  {
+                    key: time,
+                    type: 'button',
+                    onClick: () => setEndTime(time),
+                    'aria-pressed': endTime === time,
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 9,
+                      padding: '2px 6px',
+                      borderRadius: 4,
+                      cursor: 'pointer',
+                      border: '1px solid ' + (endTime === time ? C.bl : C.bo),
+                      background: endTime === time ? C.bl + '22' : C.ca,
+                      color: endTime === time ? C.bl : C.mu,
+                      whiteSpace: 'nowrap',
+                    },
+                  },
+                  label
+                )
+              ),
+              /*#__PURE__*/ React.createElement('input', {
+                type: 'time',
+                value: endTime,
+                onChange: (e) => setEndTime(e.target.value),
+                style: {
+                  fontFamily: MO,
+                  fontSize: 10,
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 4,
+                  padding: '2px 4px',
+                  color: C.tx,
+                  outline: 'none',
+                  width: 75,
+                  colorScheme: 'dark',
+                },
+              })
+            )
+          )
+        )
+      ),
+      /*#__PURE__*/ React.createElement(
+        'div',
+        { className: 'dps-header-controls', style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+        React.createElement('div', { className: 'dps-header-timers' }, features.timers &&
+          /*#__PURE__*/ React.createElement(
+            DailyLayoutDisclosure,
+            { label: hasRunningTimer ? 'Timers · Running' : 'Timers', className: 'dps-layout-timers' },
+            headerTimerDefs.map((d) =>
+              /*#__PURE__*/ React.createElement(TimerCtrl, {
+                key: d.id,
+                type: d.id,
+                label: d.barLabel || d.label,
+                ms: plannerTimerElapsed(sd,timerControlDay(d),d.key,timerNow)+(sd['timerLogs-'+timerControlDay(d)]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(parseInt(row.duration)||0),0)*60000,
+                running: timerRun(d), runningDay: timerRunningDay(d),
+                color: timerDefColor(d),
+                timerToggle: timerToggle,
+                timerAdj: timerAdj,
+                flash: flash,
+                isCompact: compactHeader,
+                fmtMs: fmtMs,
+              })
+            )
+          )),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
+          React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 0, alignItems: 'center' } },
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => adjFont(-0.1),
+                title: 'Smaller text',
+                style: {
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 10 : 11,
+                  padding: '4px 7px',
+                  background: C.ca,
+                  border: `1px solid ${C.bo}`,
+                  borderRadius: '6px 0 0 6px',
+                  color: C.mu,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                },
+              },
+              'A\u2212'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => adjFont(0.1),
+                title: 'Larger text',
+                style: {
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 10 : 11,
+                  padding: '4px 7px',
+                  background: C.ca,
+                  border: `1px solid ${C.bo}`,
+                  borderLeft: 'none',
+                  borderRadius: '0 6px 6px 0',
+                  color: C.tx,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  fontWeight: 'bold',
+                },
+              },
+              'A+'
+            )
+          ),
+          features.timers &&
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => setShowTL(true),
+                style: {
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 10 : 11,
+                  padding: '4px 8px',
+                  background: C.ca,
+                  border: `1px solid ${C.bo}`,
+                  borderRadius: 6,
+                  color: C.tx,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                },
+              },
+              '\u23F1 ',
+              compactHeader ? '' : 'TIMER LOG'
+            ),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowHist(true),
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
+                background: C.ca,
+                border: `1px solid ${C.bo}`,
+                borderRadius: 6,
+                color: C.tx,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              },
+            },
+            '\u25A0 ',
+              compactHeader ? 'HIST' : 'HISTORY'
+            )),
+          features.observationLog && /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowObsLog(true),
+              'aria-label': 'Log Observation',
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
+                background: '#0d0d1a',
+                border: `1px solid ${C.pu}`,
+                borderRadius: 6,
+                color: C.pu,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              },
+            },
+            '\uD83D\uDCDD ',
+            compactHeader ? 'LOG' : 'LOG OBSERVATION'
+          ),
+          React.createElement('button', {
+            type: 'button', onClick: quickSave, disabled: quickSavePending,
+            'aria-label': 'Save backup and export planner day',
+            title: 'Save backup and export planner day',
+            style: {
+              ...snapshotButtonStyle, width: 34, minHeight: 32, padding: 0, fontSize: 16,
+              color: C.gr, borderColor: C.gr + '66', opacity: quickSavePending ? 0.6 : 1,
+            },
+          }, React.createElement('span', { 'aria-hidden': true }, '💾')),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowSettings(true),
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
+                background: '#0d0d1a',
+                border: `1px solid ${C.bl}`,
+                borderRadius: 6,
+                color: C.bl,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+              },
+            },
+            '\u2699 ',
+            compactHeader ? '' : 'SETTINGS'
+          )
+        )
+      )
+    ),
+    React.createElement('div', {
+      role: 'status', style: {
+        padding: quickSaveStatus ? '5px 12px' : 0,
+        fontFamily: MO, fontSize: 11, color: C.tx, textAlign: 'right',
+      },
+    }, quickSaveStatus),
+    React.createElement('nav', {
+      className: 'dps-daily-nav', 'aria-label': 'DPS views',
+      style: { background: C.su, borderBottom: '1px solid ' + C.bo,
+        padding: '6px 12px' },
+    },
+      React.createElement('div', { className: 'dps-nav-wide' },
+        React.createElement('div', null,
+          ['snapshot', 'todo', 'schedule', ...secondaryPlanningTabs.filter((target) =>
+            target === 'projects' || target === 'meetings')].map(renderPlanningTab)),
+        React.createElement('div', null, ['training', 'department'].map(renderPlanningTab)),
+        React.createElement('div', { className: 'dps-nav-right' },
+          secondaryPlanningTabs.filter((target) => target !== 'projects' && target !== 'meetings').map(renderPlanningTab))
+      ),
+      React.createElement('div', { className: 'dps-nav-compact' },
+        ['snapshot', 'todo', 'schedule', 'training', 'department', ...secondaryPlanningTabs].map(renderPlanningTab)
+      )
+    ),
+    appMode === 'training'
+      ? /*#__PURE__*/ React.createElement(TrainingMode, {
+          onOutlineChanged: resanitizeAgents,
+          agents: agents,
+          departments: departmentConfig.departments,
+          departmentView: trainingDepartmentView,
+          setDepartmentView: setTrainingDepartmentView,
+          onUpdateAgent: updateAgent,
+          onAddAgent: addAgent,
+          onGraduateAgent: graduateAgent,
+          onDeleteAgent: deleteAgent,
+          onCreateTask: createTaskForDate,
+          onUpdateTask: updateTaskText,
+          onMoveTask: rescheduleTrainingTask,
+          onViewTask: viewTrainingTask,
+          sd: sd,
+          onUpsertTimerLog: upsertDeptTimerLog,
+          onRemoveTimerLog: removeDeptTimerLog,
+        })
+      : appMode === 'department'
+        ? /*#__PURE__*/ React.createElement(DepartmentWorkspace, {
+            agents: agents,
+            config: departmentConfig,
+            setConfig: setDepartmentConfig,
+            selectedId: selectedDepartmentId,
+            selectedView: departmentView,
+            setView: setDepartmentView,
+            onSelect: selectDepartment,
+            onSaveAssignments: saveDepartmentAssignments,
+            onUpdateDepartmentAssignment: editDepartmentAssignment,
+            onAssignDepartmentSeats: setDepartmentSeats,
+            onDeleteDepartment: deleteDepartment,
+            onUpdateAgent: updateAgent,
+            onAddAgent: addAgent,
+            onDeactivateAgent: deactivateAgent,
+            onReactivateAgent: reactivateAgent,
+            onDeleteAgent: deleteAgent,
+            date: ds,
+          })
+        : /*#__PURE__*/ React.createElement(
+            React.Fragment,
+            null,
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
+              tab === 'snapshot' && (() => {
+                const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
+                return React.createElement(PlannerSnapshot, {
+                  data, nowMin, isMobile,
+                  onOpen: (target, date, showPastDue = false) => {
+                    if (target === 'todo' || target === 'schedule') {
+                      handleDateInput(inputFmt(date));
+                      setPastDueFilterDate(showPastDue ? date : null);
+                      setTab(target);
+                    } else {
+                      store.setItem('dps-training-subtab', target);
+                      if (target === 'dept-training') setTrainingDepartmentView('training');
+                      setAppMode('training');
+                    }
+                  },
+                  onDigest: () => {
+                    const projectOutlook = features.projects ? buildProjectOutlook(sd, projects, deptProjects, TODAY) : null;
+                    const digestData = { ...data, projectOutlook };
+                    setDigest({
+                      withAliases: formatTodayDigest(digestData, sd, agents, endTime),
+                      withShortNames: formatTodayDigest(digestData, sd, agents, endTime, true),
+                    });
+                  },
+                });
+              })(),
+              tab === 'todo' &&
+                /*#__PURE__*/ React.createElement(CollectTab, {
+                  tasks: dayTasks,
+                  focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : null,
+                  onTaskFocused: () => setTodoJump(null),
+                  personalProjects: projects,
+                  onOpenProject: features.projects ? (id) => {
+                    setProjectToOpen(id);
+                    setTab('projects');
+                  } : undefined,
+                  collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
+                  taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
+                  getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
+                  pastDueOnly: pastDueFilterDate === ds,
+                  onTogglePastDue: () => setPastDueFilterDate((current) => current === ds ? null : ds),
+                  onAssignSubtask: (parentDay, parentId, childId, title) => {
+                    const newChild = title ? { id: nid(), text: title, priority: null, source: 'dump' } : null;
+                    const groupId = nid(), subtaskId = nid();
+                    const requests = [{ childId, newChild, subtaskId }];
+                    setSd((p) => assignPlannerSubtasks(p, ds, parentDay, parentId, requests, groupId));
+                  },
+                  onGroupTasks: (parentDay, parentId, ids) => {
+                    const groupId = nid();
+                    const requests = ids.map((childId) => ({ childId, subtaskId: nid() }));
+                    setSd((p) => assignPlannerSubtasks(p, ds, parentDay, parentId, requests, groupId));
+                  },
+                  onDetachSubtask: (id) => setSd((p) => detachPlannerSubtask(p, ds, id)),
+                  onEditMainTask: (id, day, title, priority) => setSd((p) => editPlannerMainTask(p, day, id, title, priority)),
+                  onDeleteMainTask: (groupId) => setSd((p) => deletePlannerMainTask(p, groupId)),
+                  onDeferMainTask: (groupId, target) => setSd((p) => deferPlannerTaskGroup(p, ds, groupId, target, TODAY)),
+                  onUndeferTask: (day, id) => setSd(p => undeferPlannerTaskToDate(p, ds, day, id)),
+                  onUndeferGroup: (groupId) => setSd(p => {
+                    const group = plannerTaskGroupsForDate(p, ds, TODAY).find(g => g.id === groupId);
+                    const active = new Map((p['tasks-' + ds] || []).filter(t => t.subtaskId && !t.subtaskMovedTo && !Object.hasOwn(p['deferred-' + ds] || {}, t.id)).map(t => [t.subtaskId, t]));
+                    return (group?.members || []).filter(m => todoGroupMemberView(m, active) === 'deferred')
+                      .reduce((state,m) => undeferPlannerTaskToDate(state, ds, m.day, m.item.id), p);
+                  }),
+                  onPinTask: (id, day, value) => setSd((p) => setLinkedPlannerTaskField(p, day, id, 'pinned', Boolean(value))),
+                  onEditCompletedDate: (day, id, value) => setSd((p) => setPlannerCompletedDate(p, day, id, value, TODAY)),
+                  onOpenTaskDay: (date) => handleDateInput(inputFmt(date)),
+                  done: done,
+                  dismissed: dismissed,
+                  lastSum: lastSum,
+                  deferred: deferred,
+                  onUpdateTasks: (v) => upd('tasks', v),
+                  onRenameTask: (id, title) => updateTaskText(id, ds, title),
+                  onUpdateTaskDueDate: (id, value, day = ds) => setSd((p) => setPlannerTaskDueDate(p, day, id, value)),
+                  onUpdateTaskWebUrl: (id, value, day = ds) => setSd((p) => setPlannerTaskWebUrl(p, day, id, value)),
+                  onUpdateDone: (v) => upd('done', v),
+                  onUpdateDismissed: (v) => upd('dismissed', v),
+                  onUpdateDeferred: (v) => upd('deferred', v),
+                  onBatchDefer: (ids, target) => setSd((p) => deferOpenTasks(p, ds, ids, target, TODAY)),
+                  onRejectCarry: (srcId, srcDate) =>
+                    setSd((p) => {
+                      var next = {
+                        ...p,
+                        [`rejectedCarries-${TODAY}`]: [...(p[`rejectedCarries-${TODAY}`] || []), srcId],
+                      };
+                      if (srcDate) {
+                        next = { ...next, [`done-${srcDate}`]: [...(p[`done-${srcDate}`] || []), srcId] };
+                      }
+                      return removeCompletedCarryovers(next);
+                    }),
+                  onResetCarry: resetAndRepull,
+                  backlog, onRestoreBacklog:(day,id)=>setSd(current=>restorePlannerBacklogTask(current,TODAY,day,id)),
+                  onArchiveBacklog:(day,id,archived)=>setSd(current=>setBacklogArchived(current,day,id,archived)),
+                  tours: tours,
+                  onUpdateTours: setTours,
+                  onSaveOneTimeTour: saveOneTimeTour,
+                  onArchiveOneTimeTour: archiveOneTimeTour,
+                  onDeleteOneTimeTour: deleteOneTimeTour,
+                  onUpdateTime: (v) => upd('time', v),
+                  onAddTimeBlock: addTimeBlockForDate,
+                  onRemoveTimeBlockIds: removeTimeBlockIds,
+                  timeBlocks: timeBlocks,
+                  ds: ds,
+                  routines: routines,
+                  onSaveRoutineEdit: saveRoutineEdit,
+                  onDeleteRoutine: deleteRoutineById,
+                  onArchiveRoutine: archiveRoutine,
+                  onSkipRoutine: skipRoutineFn,
+
+                  features: features,
+                }),
+              tab === 'schedule' &&
+                /*#__PURE__*/ React.createElement(ScheduleTab, {
+                  timeBlocks: timeBlocks,
+                  tasks: tasks,
+                  blockTaskOptions: scheduleBlockTaskOptions(sd, ds, TODAY),
+                  getScheduledTaskState: (id) => {
+                    const taskDate = scheduledTaskDate(sd, ds, id) || ds;
+                    const sourceTasks = taskDate === ds ? dayTasks : plannerTasksForDate(sd, taskDate);
+                    const sourceTask = sourceTasks.find(task => String(task.id) === String(id));
+                    const group = sourceTask?.isMainTask ? plannerTaskGroupsForDate(sd, taskDate, TODAY).find(g=>g.id===sourceTask.taskGroupId) : null;
+                    return {
+                      priority: sourceTasks.find((task) => String(task.id) === String(id))?.priority,
+                      done: group ? group.total > 0 && group.completed === group.total : (sd['done-' + taskDate] || []).some((doneId) => String(doneId) === String(id)),
+                    };
+                  },
+                  done: done,
+                  dismissed: dismissed,
+                  timerLogs: timerLogs,
+                  timerDefs: timerDefs,
+                  deferred: deferred,
+                  agents: coverageRosterForDepartment(agents,ds,TECH_SUPPORT_ID,departmentConfig.departments),
+                  blockDefaults: blockDefaults,
+                  onSaveDefaults: function (arr) {
+                    setBlockDefaults(arr);
+                    saveBlockDefaults(arr);
+                  },
+                  onUpdateTime: updateSchedule,
+                  isCompact: isCompact,
+                  date: ds,
+                  features: features,
+                  editSlot: editBlockSlot,
+                  setEditSlot: setEditBlockSlot,
+                  headerRef: scheduleHeaderRef,
+                }),
+              tab === 'notes' &&
+                /*#__PURE__*/ React.createElement(NotesTab, {
+                  notes: allNotes,
+                  onUpdateNotes: handleUpdateAllNotes,
+                }),
+              tab === 'wrapup' &&
+                /*#__PURE__*/ React.createElement(WrapUpTab, {
+                  tasks: tasks,
+                  dayTasks: dayTasks,
+                  done: done,
+                  timeBlocks: timeBlocks,
+                  timerDefs: timerDefs,
+                  timerMsMap: timerMsMap,
+                  awayMs: awayMs,
+                  trainMs: trainMs,
+                  watchMs: watchMs,
+                  pullMs: pullMs,
+                  timerLogs: timerLogs,
+                  ds: ds,
+                  sums: sums,
+                  onSaveSummary: saveSummary,
+                  isMobile: isMobile,
+                  deferred: deferred,
+                }),
+              tab === 'stats' &&
+                /*#__PURE__*/ React.createElement(StatsTab, {
+                  sums: sums,
+                  idx: idx,
+                  today: TODAY,
+                  fontScale: fontScale,
+                  isMobile: isMobile,
+                  timerDefs: timerDefs,
+                }),
+              inProjects && features.projects && features.deptProjects &&
+                React.createElement('div', {
+                  role: 'group', 'aria-label': 'Project views',
+                  style: { display: 'flex', gap: 6, marginBottom: 12 },
+                }, [['projects', 'Personal'], ['dept-projects', 'Department']].map(([target, label]) =>
+                  React.createElement('button', {
+                    key: target, type: 'button', 'aria-pressed': tab === target, onClick: () => setTab(target),
+                    style: {
+                      ...snapshotButtonStyle,
+                      ...(tab === target && { color: C.te, borderColor: C.te + '80', background: C.te + '18' }),
+                    },
+                  }, label))),
+              tab === 'projects' &&
+                features.projects &&
+                /*#__PURE__*/ React.createElement(ProjectsTab, {
+                  projects: projects,
+                  state: sd,
+                  initialProjectId: projectToOpen,
+                  setProjects: setProjects,
+                  setSd: setSd,
+                  isCompact: isCompact,
+                }),
+              tab === 'meetings' &&
+                features.meetings &&
+                /*#__PURE__*/ React.createElement(MeetingsTab, {
+                  plannerState: sd,
+                  plannerDate: ds,
+                  meetings: meetings,
+                  setMeetings: setMeetings,
+                  meetingTeams, setMeetingTeams, meetingRoster,
+                  upcomingStandups: upcomingRoutineStandups(routines, sd, meetingTeams, meetingRoster, TODAY),
+                  meetingTypes: meetingTypes,
+                  setMeetingTypes: setMeetingTypes,
+                  agents: agents,
+                  setSd: setSd,
+                  isCompact: isCompact,
+                }),
+              tab === 'dept-projects' && features.deptProjects &&
+                /*#__PURE__*/ React.createElement(DeptProjectsIndexTab, {
+                  allBuckets: deptProjects,
+                  setAllBuckets: setDeptProjects,
+                  deptLog: deptLog,
+                  setDeptLog: setDeptLog,
+                  setSd: setSd,
+                  isCompact: isCompact,
+                })
+            )
+          ),
+    digest && React.createElement(TodayDigestModal, { previews: digest, onClose: () => setDigest(null) }),
+    attachableTrainingEntry && React.createElement(LogTrainingSessionModal, {
+      agents,
+      allAgents: agents,
+      target: { date: trainingTimerTarget.date, timerEntry: attachableTrainingEntry },
+      onUpdateAgent: updateAgent,
+      onLinkTimer: (date, id) => {
+        if (!recordedTrainingTimer(sd, date, id)) return false;
+        setSd((current) => linkRecordedTrainingTimer(current, date, id));
+        return true;
+      },
+      onClose: () => setTrainingTimerTarget(null),
+    }),
+    showHist &&
+      /*#__PURE__*/ React.createElement(HistoryModal, {
+        sums: sums,
+        idx: idx,
+        timerDefs: timerDefs,
+        onClose: () => setShowHist(false),
+        onLoad: loadHistory,
+        onDelete: deleteHistory,
+        onImport: importHistory,
+      }),
+    features.observationLog && showObsLog &&
+      /*#__PURE__*/ React.createElement(ObservationLogModal, {
+        agents: agents,
+        onUpdateAgent: updateAgent,
+        onClose: () => setShowObsLog(false),
+      }),
+    showTL &&
+      /*#__PURE__*/ React.createElement(TimerLogModal, {
+        logs: timerLogs,
+        timerDefs: timerDefs,
+        visibleDefs: visibleTimerDefs,
+        timerMsMap: Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)])),
+        todayStr: TODAY,
+        logDate: ds,
+        onSaveDefs: updateTimerDefs,
+        onSave: function (rows) {
+          setSd(function (p) {
+            var key = 'timerLogs-' + ds;
+            var deptEntries = (p[key] || []).filter(function (e) {
+              return e.source === 'dept';
+            });
+            var manualRows = rows.filter(function (r) {
+              return r.source !== 'dept';
+            });
+            var t2m = function (t) {
+              var pts = (t || '').split(':').map(Number);
+              return pts[0] * 60 + (pts[1] || 0);
+            };
+            return Object.assign({}, p, {
+              [key]: [...manualRows, ...deptEntries].sort(function (a, b) {
+                return t2m(a.startTime) - t2m(b.startTime);
+              }),
+            });
+          });
+        },
+        onClose: () => setShowTL(false),
+        onReset: timerReset,
+      }),
+    showRest &&
+      /*#__PURE__*/ React.createElement(RestoreModal, {
+        onRestore: restoreSession,
+        onClose: () => setShowRest(false),
+      }),
+    showFullBackup &&
+      /*#__PURE__*/ React.createElement(FullBackupRestoreModal, {
+        onRestore: restoreFullBackup,
+        onClose: () => setShowFullBackup(false),
+      }),
+    showSettings &&
+      /*#__PURE__*/ React.createElement(SettingsModal, {
+        onClose: () => setShowSettings(false),
+        plannerState: sd,
+        today: TODAY,
+        onClearSampleSession: onClearSampleSession,
+        onDedup: dedupeAllDays,
+        onStripUndone: stripUndoneByRange,
+        onExportSession: exportPlannerDay,
+        onRestoreSession: () => setShowRest(true),
+        onExportFullBackup: exportFullBackup,
+        onOpenFullRestore: function () {
+          setShowSettings(false);
+          setShowFullBackup(true);
+        },
+        onClearData: clearTaskData,
+        onSave: saveSession,
+        savedFlash: savedFlash,
+        features: features,
+        onUpdateFeature: updateFeature,
+      }),
+    showKwEditor &&
+      /*#__PURE__*/ React.createElement(KeywordEditorModal, {
+        current: apptKeywords,
+        onSave: (kws) => {
+          setApptKeywords(kws);
+          saveApptKeywords(kws);
+          setShowKwEditor(false);
+        },
+        onClose: () => setShowKwEditor(false),
+      }),
+    agents.length === 0 &&
+      !localReady &&
+      !showFullBackup &&
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          style: {
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0,0,0,0.85)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              background: C.ca,
+              border: '1px solid ' + C.te,
+              borderRadius: 10,
+              padding: 28,
+              maxWidth: 380,
+              width: '100%',
+              fontFamily: MO,
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontSize: 13, color: C.te, letterSpacing: 2, marginBottom: 4 } },
+            'DPS'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 12, letterSpacing: 1 } },
+            DPS_VERSION,
+            ' \u2014 local only'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontSize: 11, color: C.mu, marginBottom: 18, lineHeight: 1.6 } },
+            'No data found in this browser. Restore from a Full Backup file, or start fresh.'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: function () {
+                setShowFullBackup(true);
+              },
+              style: {
+                width: '100%',
+                background: C.te,
+                color: '#111318',
+                border: 'none',
+                padding: '10px 0',
+                fontFamily: MO,
+                fontSize: 13,
+                fontWeight: 'bold',
+                borderRadius: 5,
+                cursor: 'pointer',
+                marginBottom: 8,
+              },
+            },
+            'Restore from Full Backup'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: startFresh,
+              style: {
+                width: '100%',
+                background: 'none',
+                color: C.tx,
+                border: '1px solid ' + C.bo,
+                padding: '10px 0',
+                fontFamily: MO,
+                fontSize: 12,
+                borderRadius: 5,
+                cursor: 'pointer',
+              },
+            },
+            'Start fresh'
+          )
+        )
+      )
+  );
+}
+
+// ── Error Boundary ────────────────────────────────────────────────────────────

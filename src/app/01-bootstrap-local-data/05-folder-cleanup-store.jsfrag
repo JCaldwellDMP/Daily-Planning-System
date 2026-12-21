@@ -1,0 +1,191 @@
+  // ── clean-up helpers for the old browser copy ──
+  /**
+   * Compares legacy browser records with their current folder copies. Settings uses the list of exact
+   * matches to offer selective removal.
+   */
+  async function verifyBrowserCopy() {
+    const keys = browserFolderKeys();
+    const verified = [];
+    const bundles = new Map();
+    const dir = await dataDirHandle(false);
+    for (const key of keys) {
+      const base = folderFileFor(key);
+      if (!bundles.has(base)) {
+        try {
+          bundles.set(base, (await readBundle(dir, base + '.json')).items);
+        } catch (error) {
+          bundles.set(base, {});
+        }
+      }
+      const value = _baseStore.getItem(key);
+      const items = bundles.get(base);
+      if (value !== null && Object.prototype.hasOwnProperty.call(items, key) && items[key] === value) {
+        verified.push({ key, value });
+      }
+    }
+    return { verified, remaining: keys.length - verified.length };
+  }
+
+  /**
+   * Removes each approved legacy browser record after rechecking its value. Settings performs a fresh
+   * comparison with the folder before calling this function.
+   */
+  function removeBrowserCopy(entries) {
+    let removed = 0;
+    for (const { key, value } of entries) {
+      if (_baseStore.getItem(key) !== value) continue;
+      _baseStore.removeItem(key);
+      removed++;
+    }
+    return removed;
+  }
+
+  /**
+   * Finishes pending writes, forgets the remembered folder, and reloads into the picker. Settings
+   * uses this when the user changes data folders.
+   */
+  async function forgetFolder() {
+    await flushNow();
+    if (st.state !== 'ok' || pendingCount() > 0) {
+      alert(
+        'Unsaved changes are still waiting for the data folder. Fix the folder status first, then try again.'
+      );
+      return false;
+    }
+    try {
+      await withTimeout(clearSavedHandle(), 4000);
+    } catch (e) {}
+    suppressUnload = true;
+    window.location.reload();
+    return true;
+  }
+
+  /** Returns storage key names, size estimates, and storage location for Settings diagnostics. */
+  function describeKeys() {
+    var rows = [];
+    Object.keys(cache).forEach(function (k) {
+      rows.push({ key: k, size: (cache[k].length / 1024).toFixed(1) + ' KB', where: 'folder' });
+    });
+    baseKeys()
+      .filter(function (k) {
+        return k.indexOf('dps') === 0 && !isFolderKey(k);
+      })
+      .forEach(function (k) {
+        rows.push({
+          key: k,
+          size: ((_baseStore.getItem(k) || '').length / 1024).toFixed(1) + ' KB',
+          where: 'browser',
+        });
+      });
+    return rows;
+  }
+
+  // ── safety nets ──
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', function (e) {
+      if (suppressUnload || !active) return;
+      if (pendingCount() > 0 || flushing || restoring || st.state === 'recovery') {
+        e.preventDefault();
+        e.returnValue = 'Changes are still being saved to the data folder.';
+        return e.returnValue;
+      }
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden' && active && pendingCount() > 0) flushNow();
+      if (document.visibilityState === 'visible' && active && !restoring) autoDailyBackup();
+    });
+  }
+  return {
+    supported: supported,
+    isActive: function () {
+      return active;
+    },
+    subscribe: subscribe,
+    getStatus: getStatus,
+    get: get,
+    set: set,
+    remove: remove,
+    flushNow: flushNow,
+    reloadNow: reloadNow,
+    resolveConflict: resolveConflict,
+    reconnect: reconnect,
+    loadSavedHandle: loadSavedHandle,
+    resetHandleDB: resetHandleDB,
+    permissionState: permissionState,
+    requestPermission: requestPermission,
+    pickFolder: pickFolder,
+    inspectFolder: inspectFolder,
+    browserFolderKeys: browserFolderKeys,
+    migrateFromBrowser: migrateFromBrowser,
+    activate: activate,
+    writeBackup: writeBackup,
+    writeCompleteBackup: writeCompleteBackup,
+    restoreAttachmentPackage: restoreAttachmentPackage,
+    autoDailyBackup: autoDailyBackup,
+    listBackups: listBackups,
+    readBackup: readBackup,
+    readFloorPlan: readFloorPlan,
+    saveFloorPlan: saveFloorPlan,
+    readSeatingReference: readSeatingReference,
+    saveSeatingReference: saveSeatingReference,
+    normalizeBackup: normalizeBackup,
+    previewRestore: function (map) {
+      const privateKeys = Object.keys(map).filter(isFolderKey);
+      return { supplied: privateKeys.length, omitted: Object.keys(cache).filter(key => !Object.hasOwn(map, key) && !NEVER_BACKUP_KEYS.includes(key)), preferences: Object.keys(map).length - privateKeys.length };
+    },
+    applySnapshot: applySnapshot,
+    reopenForRecovery: async function () {
+      try {
+        const permission = await requestPermission(dirHandle);
+        if (permission !== 'granted') throw new Error('Reconnect permission was not granted.');
+        const name = await writeBackup('prerestore');
+        alert('Current in-memory records saved in backups/' + name + '. DPS will now reopen for recovery.');
+        suppressUnload = true;
+        window.location.reload();
+      } catch (error) { alert('Reopening cancelled. Current records were retained: ' + errMsg(error)); }
+    },
+    verifyBrowserCopy: verifyBrowserCopy,
+    removeBrowserCopy: removeBrowserCopy,
+    forgetFolder: forgetFolder,
+    describeKeys: describeKeys,
+  };
+})();
+
+/**
+ * Provides the storage API used by planner, training, and department features. Routes preview data to
+ * memory, private records to FolderIO, and browser preferences to the browser store.
+ */
+const store = {
+  getItem: function (k) {
+    if (sampleSession) return sampleSession.get(k) ?? null;
+    if (isFolderKey(k)) {
+      if (!FolderIO.isActive()) return null;
+      var fv = FolderIO.get(k);
+      return fv;
+    }
+    return _baseStore.getItem(k);
+  },
+  setItem: function (k, v) {
+    if (sampleSession) {
+      sampleSession.set(k, String(v));
+      return;
+    }
+    if (isFolderKey(k)) {
+      FolderIO.set(k, v);
+      return;
+    }
+    _baseStore.setItem(k, v);
+  },
+  removeItem: function (k) {
+    if (sampleSession) {
+      sampleSession.delete(k);
+      return;
+    }
+    if (isFolderKey(k)) {
+      FolderIO.remove(k);
+      return;
+    }
+    _baseStore.removeItem(k);
+  },
+};
+

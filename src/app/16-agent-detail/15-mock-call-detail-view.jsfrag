@@ -1,0 +1,712 @@
+                      !isEditing &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          null,
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                display: 'grid',
+                                gridTemplateColumns: '80px 1fr 90px 70px',
+                                gap: 8,
+                                marginBottom: 10,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'SCENARIO #'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.scenarioNum || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'CALL TITLE'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.callTitle || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'DATE'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                fmtShortDate(call.date) || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'TIME'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.time || '\u2014'
+                              )
+                            )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr 1fr',
+                                gap: 8,
+                                marginBottom: 10,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                ticketUp(call),
+                                ' QUALITY'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: qualColor(call.wintouchQuality),
+                                  },
+                                },
+                                qualLabel(call.wintouchQuality) || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'RESOLVED'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color:
+                                      call.resolved === true ? C.gr : call.resolved === false ? C.rd : C.mu,
+                                  },
+                                },
+                                call.resolved === true
+                                  ? '\u2713 Resolved'
+                                  : call.resolved === false
+                                    ? '\u2717 Not Resolved'
+                                    : '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'OVERALL GRADE'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: qualColor(call.overallPerformance),
+                                  },
+                                },
+                                qualLabel(call.overallPerformance) || '\u2014'
+                              )
+                            )
+                          ),
+                          call.details &&
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { marginBottom: 10 } },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'CALL DETAILS'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 10,
+                                    color: C.tx,
+                                    lineHeight: 1.6,
+                                    whiteSpace: 'pre-wrap',
+                                  },
+                                },
+                                call.details
+                              )
+                            ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr 1fr',
+                                gap: 6,
+                                marginBottom: 10,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'AGENT'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.agentName || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'TRAINER'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.trainerName || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'TOTAL TIME'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.totalCallTime || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'CASE #'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.wintouchCaseNum || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'HOLD COUNT'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx } },
+                                call.holdTimestamps && call.holdTimestamps.length
+                                  ? call.holdTimestamps.length
+                                  : call.onHoldCount || '\u2014'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'DURATION'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.te } },
+                                call.duration || '\u2014'
+                              )
+                            )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr 1fr 1fr',
+                                gap: 6,
+                                marginBottom: 10,
+                              },
+                            },
+                            [
+                              ['askedCompanyName', 'ASKED COMPANY'],
+                              ['askedMyName', 'ASKED NAME'],
+                              ['askedPanelType', 'ASKED PANEL'],
+                              ['loggedWintouch', ticketUp(call) + ' TICKET'],
+                              ['callDropped', 'CALL DROPPED'],
+                              ['askedBeforeHold', 'ASKED B/4 HOLD'],
+                              ['thankedForHolding', 'THANKED FOR HOLD'],
+                              ['pulledPanelProgramming', 'PULLED PROG.'],
+                            ].map(function (pair) {
+                              var val = call[pair[0]] || '';
+                              var col = val === 'Yes' ? C.gr : val === 'No' ? C.rd : C.mu;
+                              return /*#__PURE__*/ React.createElement(
+                                'div',
+                                { key: pair[0] },
+                                /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  {
+                                    style: {
+                                      fontFamily: MO,
+                                      fontSize: 9,
+                                      color: C.mu,
+                                      letterSpacing: 1,
+                                      marginBottom: 3,
+                                    },
+                                  },
+                                  pair[1]
+                                ),
+                                /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  { style: { fontFamily: MO, fontSize: 11, color: col } },
+                                  val || '\u2014'
+                                )
+                              );
+                            })
+                          ),
+                          call.holdTimestamps &&
+                            call.holdTimestamps.length > 0 &&
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { marginBottom: 8 } },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 3,
+                                  },
+                                },
+                                'HOLD TIMESTAMPS'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { fontFamily: MO, fontSize: 11, color: C.tx, lineHeight: 1.6 } },
+                                call.holdTimestamps.map((ht, i) =>
+                                  /*#__PURE__*/ React.createElement(
+                                    'div',
+                                    { key: i },
+                                    i + 1,
+                                    '. ',
+                                    ht.holdTime || '\u2014',
+                                    ' \u2192 ',
+                                    ht.backTime || '\u2014'
+                                  )
+                                )
+                              )
+                            ),
+                          call.whatWentWell &&
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { marginBottom: 8 } },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.gr,
+                                    letterSpacing: 1,
+                                    marginBottom: 2,
+                                  },
+                                },
+                                'DOING WELL'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: C.tx,
+                                    lineHeight: 1.5,
+                                    whiteSpace: 'pre-wrap',
+                                  },
+                                },
+                                call.whatWentWell
+                              )
+                            ),
+                          call.whatToImprove &&
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { marginBottom: 8 } },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.yl,
+                                    letterSpacing: 1,
+                                    marginBottom: 2,
+                                  },
+                                },
+                                'AREAS TO DEVELOP'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: C.tx,
+                                    lineHeight: 1.5,
+                                    whiteSpace: 'pre-wrap',
+                                  },
+                                },
+                                call.whatToImprove
+                              )
+                            ),
+                          call.wintouchNotesFeedback &&
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { marginBottom: 8 } },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.bl,
+                                    letterSpacing: 1,
+                                    marginBottom: 2,
+                                  },
+                                },
+                                ticketUp(call),
+                                ' NOTES FEEDBACK'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: C.tx,
+                                    lineHeight: 1.5,
+                                    whiteSpace: 'pre-wrap',
+                                  },
+                                },
+                                call.wintouchNotesFeedback
+                              )
+                            ),
+                          call.feedbackFromCall &&
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { marginBottom: 10 } },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.or,
+                                    letterSpacing: 1,
+                                    marginBottom: 2,
+                                  },
+                                },
+                                'FEEDBACK FROM CALL'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: C.tx,
+                                    lineHeight: 1.5,
+                                    whiteSpace: 'pre-wrap',
+                                  },
+                                },
+                                call.feedbackFromCall
+                              )
+                            ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            { style: { borderTop: '1px solid ' + C.bo, paddingTop: 10, marginTop: 4 } },
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+                              /*#__PURE__*/ React.createElement(
+                                'button',
+                                {
+                                  onClick: (e) => {
+                                    e.stopPropagation();
+                                    copyCallFeedbackSup(call);
+                                  },
+                                  title: supervisorEmailLookup() || 'No supervisor email on file',
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 10,
+                                    padding: '5px 10px',
+                                    background:
+                                      copiedCallFeedback === call.id + '-sup' ? C.gr + '22' : C.ca,
+                                    border:
+                                      '1px solid ' +
+                                      (copiedCallFeedback === call.id + '-sup' ? C.gr : C.bl),
+                                    borderRadius: 5,
+                                    color: copiedCallFeedback === call.id + '-sup' ? C.gr : C.bl,
+                                    cursor: 'pointer',
+                                  },
+                                },
+                                copiedCallFeedback === call.id + '-sup'
+                                  ? '✓ COPIED'
+                                  : '📧 Send Feedback — Supervisor'
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'button',
+                                {
+                                  onClick: (e) => {
+                                    e.stopPropagation();
+                                    copyCallFeedbackAgent(call);
+                                  },
+                                  title: hire.email || 'No agent email on file',
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 10,
+                                    padding: '5px 10px',
+                                    background:
+                                      copiedCallFeedback === call.id + '-agent' ? C.gr + '22' : C.ca,
+                                    border:
+                                      '1px solid ' +
+                                      (copiedCallFeedback === call.id + '-agent' ? C.gr : C.te),
+                                    borderRadius: 5,
+                                    color: copiedCallFeedback === call.id + '-agent' ? C.gr : C.te,
+                                    cursor: 'pointer',
+                                  },
+                                },
+                                copiedCallFeedback === call.id + '-agent'
+                                  ? '✓ COPIED'
+                                  : '📧 Send Feedback — Agent'
+                              )
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { display: 'flex', gap: 16, flexWrap: 'wrap' } },
+                              /*#__PURE__*/ React.createElement(
+                                'label',
+                                {
+                                  style: {
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    cursor: 'pointer',
+                                  },
+                                  onClick: (e) => e.stopPropagation(),
+                                },
+                                /*#__PURE__*/ React.createElement('input', {
+                                  type: 'checkbox',
+                                  checked: !!call.sentSupEmail,
+                                  onChange: (e) =>
+                                    upd({
+                                      sentSupEmail: e.target.checked,
+                                      sentSupEmailDate: e.target.checked ? TODAY_T : null,
+                                    }),
+                                  style: { accentColor: C.gr, cursor: 'pointer', width: 13, height: 13 },
+                                }),
+                                /*#__PURE__*/ React.createElement(
+                                  'span',
+                                  { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                                  'Sup email sent',
+                                  call.sentSupEmailDate ? ' ' + fmtShortDate(call.sentSupEmailDate) : ''
+                                )
+                              ),
+                              /*#__PURE__*/ React.createElement(
+                                'label',
+                                {
+                                  style: {
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    cursor: 'pointer',
+                                  },
+                                  onClick: (e) => e.stopPropagation(),
+                                },
+                                /*#__PURE__*/ React.createElement('input', {
+                                  type: 'checkbox',
+                                  checked: !!call.sentAgentEmail,
+                                  onChange: (e) =>
+                                    upd({
+                                      sentAgentEmail: e.target.checked,
+                                      sentAgentEmailDate: e.target.checked ? TODAY_T : null,
+                                    }),
+                                  style: { accentColor: C.gr, cursor: 'pointer', width: 13, height: 13 },
+                                }),
+                                /*#__PURE__*/ React.createElement(
+                                  'span',
+                                  { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                                  'Agent email sent',
+                                  call.sentAgentEmailDate ? ' ' + fmtShortDate(call.sentAgentEmailDate) : ''
+                                )
+                              )
+                            )
+                          )
+                        )
+                    )
+                ),
+                insertDivider(idx + 1)
+              );
+            })
+        ),

@@ -1,0 +1,886 @@
+/**
+ * DeptTrainingTab — department-level training management tab.
+ * Contains the full training roster, AgentDetail view, CT overview,
+ * timer log management, and campaign/template controls.
+ * @param {Object[]} agents - Full agent roster array.
+ * @param {Function} onUpdateAgent - Persist updates to a single agent.
+ * @param {Function} onCreateTask - Inject a task into a day's Collect tab.
+ * @param {Object} sd - Full DPS state object (for day context).
+ * @param {Function} onUpsertTimerLog - Add or update a timer log entry.
+ */
+function DeptTrainingTab({
+  agents,
+  allAgents = agents,
+  departmentFiltered = false,
+  onUpdateAgent,
+  onCreateTask,
+  onUpdateTask,
+  onMoveTask,
+  onViewTask,
+  sd,
+  onUpsertTimerLog,
+  onRemoveTimerLog,
+}) {
+  const [selectedId, setSelectedId] = useState(null);
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [showCompletedFor, setShowCompletedFor] = useState({});
+  const [editingCompleted, setEditingCompleted] = useState({});
+  const [copiedDeptEmail, setCopiedDeptEmail] = useState({});
+  const [editingRec, setEditingRec] = useState(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editType, setEditType] = useState('queue');
+  const [editSubject, setEditSubject] = useState('');
+  const [copiedReport, setCopiedReport] = useState(false);
+  const [mSubject, setMSubject] = useState('');
+  const [mOtherText, setMOtherText] = useState('');
+  const [mTemplate, setMTemplate] = useState('single-track');
+  const [mStartDate, setMStartDate] = useState('');
+  const [signOffRec, setSignOffRec] = useState(null);
+  const [signOffAgent, setSignOffAgent] = useState(null);
+  const [signOffDate, setSignOffDate] = useState('');
+  const [signOffStamp, setSignOffStamp] = useState(''); // Template management
+  const [templates, setTemplates] = useState(loadTemplates);
+  const [showTmplMgr, setShowTmplMgr] = useState(false);
+  const [tmplFilter, setTmplFilter] = useState('');
+  const [tmplEdit, setTmplEdit] = useState(null);
+  const [tmplLabelDraft, setTmplLabelDraft] = useState('');
+  const [tmplStepDraft, setTmplStepDraft] = useState([]);
+  const STEP_TYPES = [
+    { id: 'session', label: 'Session' },
+    { id: 'homework', label: 'Homework' },
+    { id: 'practice', label: 'Practice' },
+    { id: 'quiz', label: 'Quiz' },
+  ];
+  const updateTemplates = (t) => {
+    setTemplates(t);
+    saveTemplates(t);
+  }; // Campaign state
+  const [campaigns, setCampaigns] = useState(loadCampaigns);
+  const agentIdsInView = new Set(agents.map((agent) => String(agent.id)));
+  const campaignParticipants = (campaign) => (campaign.agentIds || []).filter((id) =>
+    !departmentFiltered || agentIdsInView.has(String(id)));
+  const visibleCampaigns = departmentFiltered
+    ? campaigns.filter((campaign) => campaignParticipants(campaign).length > 0)
+    : campaigns;
+  const [showCampaigns, setShowCampaigns] = useState(false);
+  const [showCT, setShowCT] = useState(false);
+  const [sessionTarget, setSessionTarget] = useState(null);
+  const [selCampaignId, setSelCampaignId] = useState(null);
+  const [showNewCampaign, setShowNewCampaign] = useState(false);
+  const [cName, setCName] = useState('');
+  const [cTemplate, setCTemplate] = useState('single-track');
+  const [cLabel, setCLabel] = useState('');
+  const [cType, setCType] = useState('other');
+  const [cSubject, setCSubject] = useState('');
+  const [cDueDate, setCDueDate] = useState('');
+  const [cChecked, setCChecked] = useState({});
+  const [showAddAgents, setShowAddAgents] = useState(false);
+  const [addChecked, setAddChecked] = useState({});
+  const TODAY = localISO();
+  const [filterSup, setFilterSup] = useState('');
+  const [filterQueue, setFilterQueue] = useState('');
+  const [filterShift, setFilterShift] = useState('');
+  const activeTrainingFilterKey = 'dps-dept-training-active-only';
+  const [filterActive, setFilterActive] = useState(() => store.getItem(activeTrainingFilterKey) === 'true');
+  const changeActiveTrainingFilter = (event) => {
+    const checked = event.target.checked;
+    setFilterActive(checked);
+    store.setItem(activeTrainingFilterKey, String(checked));
+  };
+  const supervisors = [
+    ...new Set(
+      agents
+        .filter((a) => a.status === 'active' && !a.specializedRole && a.supervisor)
+        .map((a) => a.supervisor)
+    ),
+  ].sort();
+  const activeAgents = agents
+    .filter(isDeptTrainingAgent)
+    .filter((a) => !filterSup || a.supervisor === filterSup)
+    .filter((a) => !filterQueue || (a.queues && a.queues[filterQueue] && a.queues[filterQueue].active))
+    .filter((a) => !filterShift || a.shiftStart === filterShift)
+    .filter((a) => !filterActive || (a.extTraining || []).some((r) => !r.signedOff))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const selectedAgent = activeAgents.find((a) => a.id === selectedId) || null;
+  const trainingCount = (a) => (a.extTraining || []).filter((r) => !r.signedOff).length;
+  const stepTypeColor = (type) =>
+    ({ session: C.or, homework: C.yl, practice: C.bl, quiz: C.pu })[type] || C.mu;
+  const updateStep = (recId, stepId, patch) => {
+    const updated = {
+      ...selectedAgent,
+      extTraining: (selectedAgent.extTraining || []).map((r) =>
+        r.id !== recId ? r : { ...r, steps: r.steps.map((s) => (s.id !== stepId ? s : { ...s, ...patch })) }
+      ),
+    };
+    onUpdateAgent(updated);
+  };
+  const updateRec = (recId, patch) => {
+    onUpdateAgent({
+      ...selectedAgent,
+      extTraining: (selectedAgent.extTraining || []).map((r) => (r.id !== recId ? r : { ...r, ...patch })),
+    });
+  };
+  const trainingTaskTitle = (label) => `Dept. Training: ${label} — ${selectedAgent.name}`;
+  const renderTrainingTaskControl = (rec) => {
+    const linked = findDeptTrainingTask(sd, rec.deferredTaskId);
+    if (linked?.conflict) return React.createElement('span', { style: { color: C.yl, fontSize: 10 } },
+      'More than one task uses this link. Review it in To-Do.');
+    const view = linked && React.createElement('button', {
+      type: 'button', style: snapshotButtonStyle, 'aria-label': 'View To-Do Task for ' + rec.subjectLabel,
+      onClick: () => onViewTask(rec.deferredTaskId),
+    }, 'View To-Do Task');
+    if (linked?.completed || linked?.task.isMainTask) return React.createElement('span', {
+      style: { color: C.mu, fontSize: 10 },
+    }, linked.completed ? 'To-Do completed ' + fmtShortDate(plannerCompletedDate(linked.task, linked.day))
+      : 'Move the linked task group from To-Do.', ' ', view);
+
+    const label = linked ? 'Move To-Do Task' : 'Create To-Do Task';
+    return React.createElement(React.Fragment, null,
+      linked && React.createElement('span', { style: { color: C.mu, fontSize: 10 } },
+        'To-Do · ' + fmtShortDate(linked.date)),
+      view,
+      React.createElement(PlannerDateControl, {
+        key: selectedAgent.id + ':' + rec.id, buttonText: label, fieldLabel: label, context: rec.subjectLabel,
+        initialDate: linked?.date || (isPlannerDate(rec.plannedStartDate) ? rec.plannedStartDate : TODAY),
+        onSave: (date) => {
+          if (linked) {
+            onMoveTask(rec.deferredTaskId, date);
+            return;
+          }
+          const taskId = onCreateTask(trainingTaskTitle(rec.subjectLabel), date);
+          if (isTaskId(taskId)) updateRec(rec.id, { deferredTaskId: taskId });
+        },
+      })
+    );
+  };
+  const fmtMinutes = (mins) => {
+    var h = Math.floor(mins / 60);
+    var m = mins % 60;
+    if (h > 0 && m > 0) return h + ' hr ' + m + ' min';
+    if (h > 0) return h + ' hr';
+    return m + ' min';
+  };
+  const totalSessionMins = (sessions) => {
+    return (sessions || []).reduce(function (acc, s) {
+      return acc + trainingSessionMinutes(s);
+    }, 0);
+  };
+  const removeSessionLogs = (record, removedSessions) => {
+    const removedIds = new Set(removedSessions.map(({ id }) => id));
+    for (const session of removedSessions) {
+      if (!isTaskId(session.timerLogId)) continue;
+      const shared = session.groupId && allAgents.some((agent) => (agent.extTraining || []).some((rec) =>
+        (rec.timeSessions || []).some((other) => other.groupId === session.groupId &&
+          !(agent.id === selectedAgent.id && rec.id === record.id && removedIds.has(other.id)))));
+      if (!shared) onRemoveTimerLog?.(session.timerLogId, session.date);
+    }
+  };
+  const editTraining = (rec) => {
+    if (!selectedAgent) return;
+    const newLabel = editLabel.trim();
+    if (!newLabel || (editDate && !isPlannerDate(editDate))) return;
+    const newDate = editDate || null;
+    const linked = findDeptTrainingTask(sd, rec.deferredTaskId);
+    let taskId = rec.deferredTaskId;
+    if (linked && !linked.conflict && !linked.completed && !linked.task.isMainTask) {
+      const original = trainingTaskTitle(rec.subjectLabel);
+      const oldTitle = `Dept. Training: ${rec.subjectLabel} - ${selectedAgent.name}`;
+      if (newLabel !== rec.subjectLabel && [original, oldTitle].includes(linked.task.text)) {
+        onUpdateTask(linked.task.id, linked.day, trainingTaskTitle(newLabel));
+      }
+      if (newDate && newDate !== rec.plannedStartDate) onMoveTask(taskId, newDate);
+    } else if (!linked && newDate && newDate !== rec.plannedStartDate) {
+      taskId = onCreateTask(trainingTaskTitle(newLabel), newDate);
+    }
+    updateRec(rec.id, {
+      type: editType,
+      subject: editSubject || rec.subject,
+      subjectLabel: newLabel,
+      plannedStartDate: newDate,
+      deferredTaskId: taskId ?? null,
+    });
+    setEditingRec(null);
+    setEditLabel('');
+    setEditDate('');
+    setEditType('queue');
+    setEditSubject('');
+  };
+  const copyDeptTrainingEmail = function (rec) {
+    var agent = selectedAgent;
+    var supFirst = agent.supervisor ? agent.supervisor.split(' ')[0] : '[Supervisor]';
+    var agFirst = agent.name ? agent.name.split(' ')[0] : agent.name;
+    var subject = agent.name + ' - New Queue Training ' + (rec.subjectLabel || '') + ' - Complete';
+    var signOffFmt = rec.signedOffDate
+      ? new Date(rec.signedOffDate + 'T12:00:00').toLocaleDateString('en-US', {
+          month: '2-digit',
+          day: '2-digit',
+          year: 'numeric',
+        })
+      : '[date]';
+    var quizStep = (rec.steps || []).find(function (s) {
+      return s.type === 'quiz' && s.completed && s.quizCorrect != null && s.quizTotal;
+    });
+    var bodyText = quizStep
+      ? agFirst +
+        ' passed their training and quiz with a passing score of ' +
+        Math.round((parseFloat(quizStep.quizCorrect) / parseFloat(quizStep.quizTotal)) * 100) +
+        '%. ' +
+        agFirst +
+        ' is ready to start taking calls in the ' +
+        (rec.subjectLabel || '') +
+        ' queue as of ' +
+        signOffFmt +
+        '. Please let me know if you have any questions or concerns.'
+      : agFirst +
+        ' has completed their ' +
+        (rec.subjectLabel || '') +
+        ' training and is ready to start taking calls in the ' +
+        (rec.subjectLabel || '') +
+        ' queue as of ' +
+        signOffFmt +
+        '. Please let me know if you have any questions or concerns.';
+    var fmtD = function (iso) {
+      if (!iso) return '';
+      return new Date(iso + 'T12:00:00').toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    };
+    var fmtM = function (m) {
+      var h = Math.floor(m / 60),
+        r = m % 60;
+      return h > 0 && r > 0 ? h + ' hr ' + r + ' min' : h > 0 ? h + ' hr' : r + ' min';
+    };
+    var sTypeLbl = function (t) {
+      return { session: 'Session', homework: 'Homework', practice: 'Practice', quiz: 'Quiz' }[t] || t;
+    };
+    var sessions = rec.timeSessions || [];
+    var totalMins = sessions.reduce(function (acc, s) {
+      return acc + trainingSessionMinutes(s);
+    }, 0);
+    var activeQueues = Object.keys(agent.queues || {})
+      .filter(function (k) {
+        return agent.queues[k] && agent.queues[k].active;
+      })
+      .map(function (k) {
+        var q = QUEUES.find(function (x) {
+          return x.id === k;
+        });
+        return q ? q.label : k;
+      });
+    var cardHtml =
+      '<div style="margin-bottom:12px;border:1px solid #cccccc;border-radius:6px;padding:10px;background:#f9fafb">';
+    cardHtml +=
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">';
+    cardHtml +=
+      '<span style="font-weight:bold;font-size:14px;color:#333333">' + (rec.subjectLabel || '') + '</span>';
+    cardHtml += '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0">';
+    if (rec.signedOffDate)
+      cardHtml +=
+        '<span style="font-size:12px;color:#15803d;border:1px solid #15803d;padding:1px 8px;border-radius:3px;font-weight:bold">&#10003; ' +
+        fmtD(rec.signedOffDate) +
+        '</span>';
+    if (totalMins > 0)
+      cardHtml +=
+        '<span style="font-size:12px;color:#0f766e;font-weight:bold">&#9201; ' +
+        fmtM(totalMins) +
+        '</span>';
+    cardHtml += '</div></div>';
+    if (rec.queueActiveDate)
+      cardHtml +=
+        '<div style="font-size:12px;color:#1d4ed8;margin-bottom:8px">Queue active: ' +
+        fmtD(rec.queueActiveDate) +
+        '</div>';
+    (rec.steps || []).forEach(function (step) {
+      cardHtml +=
+        '<div style="padding:4px 0;border-top:1px solid #eeeeee"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0">';
+      cardHtml += '<span style="font-size:13px;color:#16a34a;flex-shrink:0;font-weight:bold">[x]</span>';
+      cardHtml +=
+        '<span style="font-size:13px;color:#555555;text-decoration:line-through">' + step.label + '</span>';
+      if (step.type === 'quiz' && step.quizCorrect != null && step.quizTotal) {
+        var pct = Math.round((parseFloat(step.quizCorrect) / parseFloat(step.quizTotal)) * 100);
+        cardHtml +=
+          '<span style="font-size:12px;color:#92400e;font-weight:bold;flex-shrink:0">Score: ' +
+          step.quizCorrect +
+          '/' +
+          step.quizTotal +
+          ' (' +
+          pct +
+          '%)</span>';
+      }
+      cardHtml +=
+        '</div><span style="font-size:12px;color:#555555;flex-shrink:0;margin-left:8px">' +
+        sTypeLbl(step.type) +
+        '</span></div>';
+      if (step.notes && step.notes.trim())
+        cardHtml +=
+          '<div style="font-size:12px;color:#555555;margin-top:2px;padding-left:22px;font-style:italic">' +
+          step.notes.trim() +
+          '</div>';
+      cardHtml += '</div>';
+    });
+    if (sessions.length > 0 && totalMins > 0) {
+      cardHtml += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eeeeee">';
+      sessions.forEach(function (s) {
+        var m = trainingSessionMinutes(s);
+        cardHtml +=
+          '<div style="font-size:12px;color:#555555;padding-left:10px">- ' +
+          (s.date || '') +
+          ' ' +
+          (s.start || '') +
+          ' to ' +
+          (s.end || '') +
+          (m > 0 ? ' (' + m + ' min)' : '') +
+          '</div>';
+      });
+      cardHtml += '</div>';
+    }
+    cardHtml += '</div>';
+    var html =
+      '<div style="font-family:Courier New,monospace;font-size:12px;color:#111;font-weight:bold;margin-bottom:14px;padding:7px 12px;background:#f0fdf4;border-radius:5px;border:1px solid #86efac;">' +
+      subject +
+      '</div>' +
+      '<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#111;max-width:700px;">' +
+      '<p style="margin:0 0 12px;">' +
+      supFirst +
+      ',</p>' +
+      '<p style="margin:0 0 16px;">' +
+      bodyText +
+      '</p>' +
+      '<div style="font-size:20px;font-weight:bold;color:#111;margin-bottom:2px;">' +
+      agent.name +
+      '</div>' +
+      '<div style="font-size:13px;color:#555;margin-bottom:2px;">Supervisor: ' +
+      (agent.supervisor || '') +
+      '</div>' +
+      (activeQueues.length > 0
+        ? '<div style="font-size:13px;color:#555;margin-bottom:16px;">Active Queues: ' +
+          activeQueues.join(', ') +
+          '</div>'
+        : '') +
+      '<div style="font-size:12px;font-weight:bold;color:#15803d;letter-spacing:2px;margin:12px 0 10px;">COMPLETED TRAINING</div>' +
+      cardHtml +
+      '</div>';
+    copyClipboardReport(html)
+      .then(function () {
+        setCopiedDeptEmail(function (p) {
+          return Object.assign({}, p, { [rec.id]: true });
+        });
+        setTimeout(function () {
+          setCopiedDeptEmail(function (p) {
+            return Object.assign({}, p, { [rec.id]: false });
+          });
+        }, 2500);
+      })
+      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+  };
+  const generateDeptReport = (agent) => {
+    var records = agent.extTraining || [];
+    var active = records.filter(function (r) {
+      return !r.signedOff;
+    });
+    var completed = records.filter(function (r) {
+      return r.signedOff;
+    });
+    var activeQueues = Object.keys(agent.queues || {})
+      .filter(function (k) {
+        return agent.queues[k] && agent.queues[k].active;
+      })
+      .map(function (k) {
+        var q = QUEUES.find(function (x) {
+          return x.id === k;
+        });
+        return q ? q.label : k;
+      });
+    var stepTypeLbl = function (type) {
+      return { session: 'Session', homework: 'Homework', practice: 'Practice', quiz: 'Quiz' }[type] || type;
+    };
+    var fmtReportDate = function (iso) {
+      if (!iso) return '';
+      var d = new Date(iso + 'T12:00:00');
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+    var fmtMins = function (mins) {
+      var h = Math.floor(mins / 60);
+      var m = mins % 60;
+      if (h > 0 && m > 0) return h + ' hr ' + m + ' min';
+      if (h > 0) return h + ' hr';
+      return m + ' min';
+    };
+    var html =
+      '<div style="font-family:Courier New,monospace;font-size:15px;color:#111111;background:#ffffff;padding:24px;border-radius:8px;max-width:720px">'; // Header
+    html += '<div style="margin-bottom:18px;border-bottom:2px solid #cccccc;padding-bottom:14px">';
+    html += '<div style="font-size:22px;font-weight:bold;color:#111111">' + agent.name + '</div>';
+    if (agent.supervisor)
+      html +=
+        '<div style="font-size:13px;color:#555555;margin-top:4px">Supervisor: ' +
+        agent.supervisor +
+        '</div>';
+    if (activeQueues.length > 0) {
+      html +=
+        '<div style="font-size:13px;color:#555555;margin-top:2px">Active Queues: ' +
+        activeQueues.join(', ') +
+        '</div>';
+    }
+    html += '</div>'; // Section 1 — Open Training
+    html +=
+      '<div style="font-size:12px;font-weight:bold;color:#c2410c;letter-spacing:2px;margin-bottom:10px">OPEN TRAINING</div>';
+    if (active.length > 0) {
+      active.forEach(function (rec) {
+        var typeColor = rec.type === 'queue' ? '#1d4ed8' : '#7e22ce';
+        var typeLabel = rec.type === 'queue' ? 'Queue' : 'Other';
+        html += '<div style="margin-bottom:16px;border:1px solid #cccccc;border-radius:6px;padding:12px">';
+        html +=
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">';
+        html += '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">';
+        html +=
+          '<span style="font-weight:bold;font-size:15px;color:#111111">' +
+          (rec.subjectLabel || '') +
+          '</span>';
+        if (rec.plannedStartDate) {
+          html +=
+            '<span style="font-size:12px;color:#1d4ed8;padding-left:10px;border-left:1px solid #cccccc">' +
+            fmtReportDate(rec.plannedStartDate) +
+            '</span>';
+        }
+        html += '</div>';
+        html +=
+          '<span style="font-size:11px;padding:2px 8px;border-radius:3px;border:1px solid ' +
+          typeColor +
+          ';color:' +
+          typeColor +
+          ';white-space:nowrap;flex-shrink:0;font-weight:bold">' +
+          typeLabel +
+          '</span>';
+        html += '</div>';
+        rec.steps.forEach(function (step) {
+          var done = step.completed;
+          html += '<div style="padding:6px 0;border-top:1px solid #eeeeee">';
+          html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">';
+          html += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:0">';
+          html +=
+            '<span style="font-size:14px;color:' +
+            (done ? '#16a34a' : '#888888') +
+            ';flex-shrink:0;font-weight:bold">' +
+            (done ? '[x]' : '[ ]') +
+            '</span>';
+          html +=
+            '<span style="font-size:14px;color:' +
+            (done ? '#555555' : '#111111') +
+            ';text-decoration:' +
+            (done ? 'line-through' : 'none') +
+            '">' +
+            step.label +
+            '</span>';
+          if (done && step.completedDate)
+            html +=
+              '<span style="font-size:12px;color:#16a34a;flex-shrink:0">' +
+              fmtReportDate(step.completedDate) +
+              '</span>';
+          if (step.type === 'quiz' && done && step.quizCorrect != null && step.quizTotal) {
+            var pct = Math.round((step.quizCorrect / step.quizTotal) * 100);
+            html +=
+              '<span style="font-size:12px;color:#92400e;font-weight:bold;flex-shrink:0">Score: ' +
+              step.quizCorrect +
+              '/' +
+              step.quizTotal +
+              ' (' +
+              pct +
+              '%)</span>';
+          }
+          html += '</div>';
+          html +=
+            '<span style="font-size:12px;color:#555555;flex-shrink:0;margin-left:8px">' +
+            stepTypeLbl(step.type) +
+            '</span>';
+          html += '</div>';
+          if (step.notes && step.notes.trim()) {
+            html +=
+              '<div style="font-size:13px;color:#555555;margin-top:4px;padding-left:24px;font-style:italic">' +
+              step.notes.trim() +
+              '</div>';
+          }
+          html += '</div>';
+        });
+        var sessions = rec.timeSessions || [];
+        var totalMins = sessions.reduce(function (acc, s) {
+          return acc + trainingSessionMinutes(s);
+        }, 0);
+        if (sessions.length > 0 && totalMins > 0) {
+          html += '<div style="margin-top:10px;padding-top:10px;border-top:1px solid #eeeeee">';
+          html +=
+            '<div style="font-size:13px;color:#0f766e;font-weight:bold;margin-bottom:4px">Training Time: ' +
+            fmtMins(totalMins) +
+            ' across ' +
+            sessions.length +
+            ' session' +
+            (sessions.length === 1 ? '' : 's') +
+            '</div>';
+          sessions.forEach(function (s) {
+            var m = trainingSessionMinutes(s);
+            html +=
+              '<div style="font-size:12px;color:#555555;padding-left:10px">- ' +
+              (s.date || '') +
+              '  ' +
+              (s.start || '') +
+              ' to ' +
+              (s.end || '') +
+              (m > 0 ? ' (' + m + ' min)' : '') +
+              '</div>';
+          });
+          html += '</div>';
+        }
+        html += '</div>';
+      });
+    } else {
+      html +=
+        '<div style="font-size:13px;color:#555555;font-style:italic;margin-bottom:14px">No open training records.</div>';
+    } // Section 2 — Completed Training
+    if (completed.length > 0) {
+      html +=
+        '<div style="font-size:12px;font-weight:bold;color:#15803d;letter-spacing:2px;margin-top:12px;margin-bottom:10px">COMPLETED TRAINING</div>';
+      completed.forEach(function (rec) {
+        html +=
+          '<div style="margin-bottom:12px;border:1px solid #cccccc;border-radius:6px;padding:10px;background:#f9fafb">';
+        var cSessions = rec.timeSessions || [];
+        var cTotal = cSessions.reduce(function (acc, s) {
+          return acc + trainingSessionMinutes(s);
+        }, 0);
+        html +=
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">';
+        html +=
+          '<span style="font-weight:bold;font-size:14px;color:#333333">' +
+          (rec.subjectLabel || '') +
+          '</span>';
+        html += '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap">';
+        if (rec.signedOffDate)
+          html +=
+            '<span style="font-size:12px;color:#15803d;border:1px solid #15803d;padding:1px 8px;border-radius:3px;font-weight:bold">&#10003; ' +
+            fmtReportDate(rec.signedOffDate) +
+            '</span>';
+        if (cTotal > 0)
+          html +=
+            '<span style="font-size:12px;color:#0f766e;font-weight:bold">&#9201; ' +
+            fmtMins(cTotal) +
+            '</span>';
+        html += '</div>';
+        html += '</div>';
+        if (rec.queueActiveDate)
+          html +=
+            '<div style="font-size:12px;color:#1d4ed8;margin-bottom:8px">Queue active: ' +
+            fmtReportDate(rec.queueActiveDate) +
+            '</div>';
+        rec.steps.forEach(function (step) {
+          html += '<div style="padding:4px 0;border-top:1px solid #eeeeee">';
+          html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">';
+          html += '<div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0">';
+          html += '<span style="font-size:13px;color:#16a34a;flex-shrink:0;font-weight:bold">[x]</span>';
+          html +=
+            '<span style="font-size:13px;color:#555555;text-decoration:line-through">' +
+            step.label +
+            '</span>';
+          if (step.type === 'quiz' && step.quizCorrect != null && step.quizTotal) {
+            var pct2 = Math.round((step.quizCorrect / step.quizTotal) * 100);
+            html +=
+              '<span style="font-size:12px;color:#92400e;font-weight:bold;flex-shrink:0">Score: ' +
+              step.quizCorrect +
+              '/' +
+              step.quizTotal +
+              ' (' +
+              pct2 +
+              '%)</span>';
+          }
+          html += '</div>';
+          html +=
+            '<span style="font-size:12px;color:#555555;flex-shrink:0;margin-left:8px">' +
+            stepTypeLbl(step.type) +
+            '</span>';
+          html += '</div>';
+          if (step.notes && step.notes.trim()) {
+            html +=
+              '<div style="font-size:12px;color:#555555;margin-top:2px;padding-left:22px;font-style:italic">' +
+              step.notes.trim() +
+              '</div>';
+          }
+          html += '</div>';
+        });
+        if (cSessions.length > 0 && cTotal > 0) {
+          html += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eeeeee">';
+          cSessions.forEach(function (s) {
+            var m = trainingSessionMinutes(s);
+            html +=
+              '<div style="font-size:12px;color:#555555;padding-left:10px">- ' +
+              (s.date || '') +
+              '  ' +
+              (s.start || '') +
+              ' to ' +
+              (s.end || '') +
+              (m > 0 ? ' (' + m + ' min)' : '') +
+              '</div>';
+          });
+          html += '</div>';
+        }
+        html += '</div>';
+      });
+    }
+    html += '</div>';
+    return html;
+  };
+  const copyDeptReport = (agent) => {
+    var html = generateDeptReport(agent);
+    copyClipboardReport(html)
+      .then(() => {
+        setCopiedReport(true);
+        setTimeout(() => setCopiedReport(false), 2500);
+      })
+      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+  };
+  const saveNewTraining = () => {
+    if (!mSubject || (mSubject === 'other' && !mOtherText.trim())) return;
+    const isOther = mSubject === 'other';
+    const subject = isOther ? 'other' : mSubject;
+    const subjectLabel = isOther
+      ? mOtherText.trim()
+      : (QUEUES.find((q) => q.id === mSubject) || {}).label || mSubject;
+    const type = isOther ? 'product' : 'queue';
+    const tmpl = templates.find((t) => t.id === mTemplate);
+    if (!tmpl) return;
+    let deferredTaskId = null;
+    if (mStartDate && onCreateTask)
+      deferredTaskId = onCreateTask(`Dept. Training: ${subjectLabel} — ${selectedAgent.name}`, mStartDate);
+    const record = {
+      id: nid(),
+      type,
+      subject,
+      subjectLabel,
+      templateId: mTemplate,
+      steps: tmpl.steps.map((s) => ({
+        id: nid(),
+        label: s.label,
+        type: s.type,
+        completed: false,
+        completedDate: null,
+        notes: '',
+        quizCorrect: null,
+        quizTotal: null,
+      })),
+      plannedStartDate: mStartDate || null,
+      deferredTaskId,
+      signedOff: false,
+      signedOffDate: null,
+      queueActiveDate: null,
+      createdDate: TODAY,
+      timeLogEnabled: false,
+      timeSessions: [],
+    };
+    onUpdateAgent({ ...selectedAgent, extTraining: [...(selectedAgent.extTraining || []), record] });
+    setShowNewModal(false);
+    setMSubject('');
+    setMOtherText('');
+    setMTemplate('single-track');
+    setMStartDate('');
+  };
+  const confirmSignOff = () => {
+    // A trainee's New Q is held: real sign-off date is kept, the queue posts at graduation.
+    const held = signOffAgent.status === 'trainee' && signOffRec.type === 'queue';
+    const stamp = signOffStamp || TODAY;
+    const updatedRecords = (signOffAgent.extTraining || []).map((r) =>
+      r.id !== signOffRec.id
+        ? r
+        : {
+            ...r,
+            signedOff: true,
+            signedOffDate: stamp,
+            queueActiveDate: !held && signOffRec.type === 'queue' ? signOffDate : null,
+            queueHeld: held,
+          }
+    );
+    let updatedQueues = { ...signOffAgent.queues };
+    if (!held && signOffRec.type === 'queue' && signOffRec.subject !== 'other') {
+      updatedQueues = {
+        ...updatedQueues,
+        [signOffRec.subject]: { ...updatedQueues[signOffRec.subject], active: true, date: signOffDate },
+      };
+    }
+    onUpdateAgent({ ...signOffAgent, extTraining: updatedRecords, queues: updatedQueues });
+    setSignOffRec(null);
+    setSignOffAgent(null);
+    setSignOffDate('');
+    setSignOffStamp('');
+  };
+  const undoSignOff = (rec) => {
+    if (
+      !window.confirm(
+        'Undo sign-off for "' + rec.subjectLabel + '"? This will move it back to active training.'
+      )
+    )
+      return;
+    const updatedRecords = (selectedAgent.extTraining || []).map((r) =>
+      r.id !== rec.id
+        ? r
+        : {
+            ...r,
+            signedOff: false,
+            signedOffDate: null,
+            queueActiveDate: null,
+            queueHeld: false,
+            queueGradLinked: false,
+          }
+    );
+    let updatedQueues = { ...selectedAgent.queues };
+    if (rec.type === 'queue' && rec.subject !== 'other' && !rec.queueHeld) {
+      updatedQueues = {
+        ...updatedQueues,
+        [rec.subject]: { ...updatedQueues[rec.subject], active: false, date: null },
+      };
+    }
+    onUpdateAgent({ ...selectedAgent, extTraining: updatedRecords, queues: updatedQueues });
+    setEditingCompleted((p) => {
+      const n = { ...p };
+      delete n[rec.id];
+      return n;
+    });
+  };
+  const allRosterAgents = agents
+    .filter((a) => a.status === 'active' && !a.specializedRole)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const updateCampaigns = (c) => {
+    setCampaigns(c);
+    saveCampaigns(c);
+  };
+  const buildRecord = (tmpl, camp, campId, agentName, dueDate) => ({
+    id: nid(),
+    type: camp.type || 'other',
+    subject: camp.subject || '',
+    subjectLabel: camp.label || '',
+    templateId: camp.templateId || 'single-track',
+    campaignId: campId,
+    steps: (tmpl.steps || []).map((s) => ({
+      id: nid(),
+      label: s.label,
+      type: s.type,
+      completed: false,
+      completedDate: null,
+      notes: '',
+      quizCorrect: null,
+      quizTotal: null,
+    })),
+    plannedStartDate: dueDate || null,
+    deferredTaskId: null,
+    signedOff: false,
+    signedOffDate: null,
+    queueActiveDate: null,
+    createdDate: TODAY,
+    timeLogEnabled: false,
+    timeSessions: [],
+  });
+  const createCampaign = () => {
+    if (!cName.trim()) return;
+    var tmpl = templates.find((t) => t.id === cTemplate) || templates[0];
+    if (!tmpl) return;
+    var selectedIds = Object.keys(cChecked).filter((id) => cChecked[id]);
+    if (selectedIds.length === 0) {
+      alert('Select at least one agent.');
+      return;
+    }
+    var campId = nid();
+    var subLbl = cLabel.trim() || tmpl.label;
+    var campObj = {
+      id: campId,
+      name: cName.trim(),
+      templateId: cTemplate,
+      label: subLbl,
+      type: cType,
+      subject: cSubject,
+      dueDate: cDueDate || null,
+      createdDate: TODAY,
+      agentIds: selectedIds,
+    };
+    selectedIds.forEach(function (agentId) {
+      var agent = agents.find(function (a) {
+        return String(a.id) === String(agentId);
+      });
+      if (!agent) return;
+      onUpdateAgent({
+        ...agent,
+        extTraining: [
+          ...(agent.extTraining || []),
+          buildRecord(tmpl, campObj, campId, agent.name, cDueDate),
+        ],
+      });
+    });
+    updateCampaigns([...campaigns, campObj]);
+    setSelCampaignId(campId);
+    setShowNewCampaign(false);
+    setCName('');
+    setCTemplate('single-track');
+    setCLabel('');
+    setCType('other');
+    setCSubject('');
+    setCDueDate('');
+    setCChecked({});
+  };
+  const pushToCampaign = (camp) => {
+    var newIds = Object.keys(addChecked).filter((id) => addChecked[id]);
+    if (newIds.length === 0) return;
+    var tmpl = templates.find((t) => t.id === camp.templateId) || templates[0];
+    if (!tmpl) return;
+    newIds.forEach(function (agentId) {
+      var agent = agents.find(function (a) {
+        return String(a.id) === String(agentId);
+      });
+      if (!agent) return;
+      onUpdateAgent({
+        ...agent,
+        extTraining: [
+          ...(agent.extTraining || []),
+          buildRecord(tmpl, camp, camp.id, agent.name, camp.dueDate),
+        ],
+      });
+    });
+    var updated = { ...camp, agentIds: [...(camp.agentIds || []), ...newIds] };
+    updateCampaigns(campaigns.map((c) => (c.id === camp.id ? updated : c)));
+    setShowAddAgents(false);
+    setAddChecked({});
+  };
+  const getCampStatus = (camp) => {
+    return campaignParticipants(camp).map(function (agentId) {
+      var a = agents.find(function (x) {
+        return String(x.id) === String(agentId);
+      });
+      if (!a)
+        return { agentId, name: 'Removed Agent', supervisor: '', done: 0, total: 0, signedOff: false };
+      var rec = (a.extTraining || []).find((r) => r.campaignId === camp.id);
+      if (!rec)
+        return {
+          agentId,
+          name: a.name,
+          supervisor: a.supervisor || '',
+          done: 0,
+          total: 0,
+          signedOff: false,
+          noRecord: true,
+        };
+      var done = (rec.steps || []).filter((s) => s.completed).length;
+      return {
+        agentId,
+        name: a.name,
+        supervisor: a.supervisor || '',
+        done,
+        total: (rec.steps || []).length,
+        signedOff: rec.signedOff,
+      };
+    });
+  };
+  const inpS = {
+    fontFamily: MO,
+    fontSize: 12,
+    background: C.ca,
+    border: '1px solid ' + C.bo,
+    borderRadius: 5,
+    padding: '6px 8px',
+    color: C.tx,
+    outline: 'none',
+  };

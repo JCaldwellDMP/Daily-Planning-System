@@ -1,0 +1,431 @@
+  // ── reads / writes used by the store wrapper ──
+  /**
+   * Reads the cached string for a private record key. Called by the store wrapper after folder
+   * activation.
+   */
+  function get(k) {
+    return Object.prototype.hasOwnProperty.call(cache, k) ? cache[k] : null;
+  }
+
+  /**
+   * Updates a private record in the cache and queues its bundle for saving. The store routes sample
+   * and preference writes separately.
+   */
+  function set(k, v) {
+    if (!active) {
+      try {
+        console.warn('[DPS] write to "' + k + '" ignored: no data folder connected');
+      } catch (e) {}
+      return;
+    }
+    var s = String(v);
+    if (restoring) { if (cache[k] !== s) restoreWrites.set(k, s); return; }
+    if (cache[k] === s) return; // unchanged: no write
+    cache[k] = s;
+    dirty[folderFileFor(k)] = true;
+    emit();
+    schedule();
+  }
+
+  /**
+   * Removes a private key from the cache and queues its bundle so the deletion reaches disk on the
+   * next successful save.
+   */
+  function remove(k) {
+    if (!active || !Object.prototype.hasOwnProperty.call(cache, k)) return;
+    if (restoring) { restoreWrites.set(k, null); return; }
+    delete cache[k];
+    dirty[folderFileFor(k)] = true;
+    emit();
+    schedule();
+  }
+
+  /** Coalesces changes for a bounded window; continuous edits cannot postpone the first write. */
+  function schedule() {
+    if (!active || timer !== null || flushing || restoring || st.state === 'recovery') return;
+    if (st.state === 'conflict' || st.state === 'needs-permission') return;
+    timer = setTimeout(function () {
+      timer = null;
+      flushNow();
+    }, DEBOUNCE_MS);
+  }
+  /**
+   * Checks whether a data file appeared, disappeared, or changed since FolderIO last saw it. A
+   * positive result pauses writes for conflict resolution.
+   */
+  async function staleCheck(dir, base) {
+    var exists = true,
+      f = null;
+    try {
+      var fh = await dir.getFileHandle(base + '.json');
+      f = await fh.getFile();
+    } catch (e) {
+      if (e && e.name === 'NotFoundError') exists = false;
+      else throw e;
+    }
+    var known = knownMod[base];
+    if (known === undefined) return exists;
+    if (!exists) return true;
+    if (f.lastModified !== known) return true;
+    return await f.text() !== knownRaw[base];
+  }
+
+  /**
+   * Writes pending bundles after checking each file for outside changes. Stops on conflict or error
+   * and leaves the affected work pending.
+   */
+  function runFlush() { return withWriterLock(runFlushUnlocked); }
+  async function runFlushUnlocked() {
+    if (st.state === 'conflict' || st.state === 'needs-permission' || st.state === 'recovery' || restoring) return false;
+    var dir = await dataDirHandle(true);
+    if (await journalFile(dir)) {
+      st.state = 'recovery';
+      st.error = 'An interrupted restore needs recovery. Reopen DPS before making more changes.';
+      emit();
+      return false;
+    }
+    var guard = 0;
+    while (pendingCount() && guard++ < 100) {
+      var bases = Object.keys(dirty);
+      for (var i = 0; i < bases.length; i++) {
+        var base = bases[i];
+        delete dirty[base]; // anything changed while writing re-marks it dirty
+        try {
+          if (await staleCheck(dir, base)) {
+            dirty[base] = true;
+            if (st.conflicts.indexOf(base) === -1) st.conflicts.push(base);
+            st.state = 'conflict';
+            emit();
+            return false;
+          }
+          const text = bundleText(base, itemsFor(base));
+          knownMod[base] = await writeDataFile(dir, base + '.json', text);
+          knownRaw[base] = text;
+        } catch (e) {
+          dirty[base] = true;
+          throw e;
+        }
+      }
+    }
+    st.state = 'ok';
+    st.error = '';
+    if (guard > 0 && !pendingCount()) st.lastSavedAt = new Date();
+    return pendingCount() === 0;
+  }
+
+  /**
+   * Records a save failure for the status bar. Permission errors wait for reconnect; other errors
+   * schedule another attempt.
+   */
+  function handleFlushError(e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) {
+      st.state = 'needs-permission';
+      st.error = 'Access to the data folder was paused by the browser.';
+    } else {
+      st.state = 'error';
+      st.error = errMsg(e);
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(function () {
+        retryTimer = null;
+        if (st.state === 'error') flushNow();
+      }, 5000);
+    }
+    emit();
+    return false;
+  }
+
+  /**
+   * Cancels the save timer and starts or joins the current flush. Used by background saves, explicit
+   * saves, and restore or folder-change workflows.
+   */
+  function flushNow() {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (!active || restoring || st.state === 'recovery') return Promise.resolve(false);
+    if (!flushing) {
+      flushing = runFlush()
+        .catch(handleFlushError)
+        .then(function (r) {
+          flushing = null;
+          emit();
+          if (pendingCount() && st.state === 'ok') schedule();
+          return r;
+        });
+      emit(); // an in-flight write is not the same as a durable save
+    }
+    return flushing;
+  }
+  /**
+   * Flushes pending edits and reloads the app after successful saves. Preserves the page and shows an
+   * error while saves remain pending.
+   */
+  async function reloadNow() {
+    await flushNow();
+    if (flushing) await flushing;
+    if (st.state !== 'ok' || pendingCount() > 0) {
+      alert(
+        'Some changes could not be saved to the data folder yet, so the page was NOT reloaded (nothing was lost). See the folder status at the bottom-left, fix it, and try again.'
+      );
+      return false;
+    }
+    suppressUnload = true;
+    window.location.reload();
+    return true;
+  }
+
+  /**
+   * Handles the status bar’s explicit choice between reloading the folder and overwriting the changed
+   * files. Overwrite refreshes the file timestamps before retrying pending saves.
+   */
+  async function resolveConflict(choice) {
+    try {
+      if (flushing) await flushing;
+      if (restoring) return false;
+      if (choice === 'reload') {
+        // The checkpoint captures all pending bundles, not just conflicting ones.
+        const name = await writeBackup('prerestore');
+        alert('Unsaved edits were preserved in backups/' + name + '. Reopening the folder.');
+        dirty = {};
+        suppressUnload = true;
+        window.location.reload();
+        return true;
+      }
+      return await withWriterLock(async function () {
+        const dir = await dataDirHandle(true);
+        await requireNoJournal(dir);
+        const onDisk = buildSnapshot();
+        for (const key of Object.keys(onDisk.data)) if (isFolderKey(key)) delete onDisk.data[key];
+        const baseMods = {}, baseRaw = {};
+        for (const name of (await listNames(dir, /\.json$/)).filter(isDataBundleName)) {
+          const bundle = await readBundle(dir, name);
+          Object.assign(onDisk.data, bundle.items);
+          baseMods[name.slice(0, -5)] = bundle.mod;
+          baseRaw[name.slice(0, -5)] = bundle.raw;
+        }
+        // Existing folder data receives its own verified checkpoint before an explicit overwrite.
+        if (Object.keys(onDisk.data).length) validateBackupItems(onDisk.data);
+        await writeSnapshotRecord(backupName('prerestore'), onDisk);
+        for (const base of st.conflicts) {
+          if (Object.hasOwn(baseMods, base)) { knownMod[base] = baseMods[base]; knownRaw[base] = baseRaw[base]; }
+          else { delete knownMod[base]; delete knownRaw[base]; }
+        }
+        st.conflicts = [];
+        st.state = 'ok';
+        emit();
+        const ok = await runFlushUnlocked();
+        emit();
+        return ok;
+      });
+    } catch (error) {
+      alert('Conflict resolution stopped. Pending edits were retained: ' + errMsg(error));
+      return false;
+    }
+  }
+
+  /**
+   * Requests folder permission again and retries writes that were paused while permission was
+   * unavailable.
+   */
+  async function reconnect() {
+    var p = await requestPermission(dirHandle);
+    if (p !== 'granted') return false;
+    st.state = 'ok';
+    st.error = '';
+    emit();
+    return flushNow();
+  }
+
+  // ── backups (folder/backups/) ──
+  /**
+   * Creates a full-backup-2 object from the active folder cache and allowed browser preferences.
+   * FolderIO writes this snapshot for daily, manual, and pre-restore copies.
+   */
+  function buildSnapshot() {
+    var data = {};
+    Object.keys(cache).forEach(function (k) {
+      data[k] = cache[k];
+    });
+    baseKeys().forEach(function (k) {
+      if (isBackupKey(k) && !isFolderKey(k) && !NEVER_BACKUP_KEYS.includes(k)) {
+        var v = _baseStore.getItem(k);
+        if (v != null) data[k] = v;
+      }
+    });
+    return {
+      version: 'full-backup-2',
+      exportedAt: new Date().toISOString(),
+      appVersion: typeof DPS_VERSION !== 'undefined' ? DPS_VERSION : '',
+      data: data,
+    };
+  }
+
+  /** Opens or creates the backups directory for the supplied folder or the active folder. */
+  async function backupsDir(h) {
+    return (h || dirHandle).getDirectoryHandle('backups', { create: true });
+  }
+
+  /**
+   * Applies rolling retention to recognized dated backup and pre-restore files. Called after a
+   * successful backup write.
+   */
+  async function pruneBackups(dir) {
+    var cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - KEEP_DAYS);
+    var cutDay = localDay(cutoff),
+      names = await listNames(dir, /^dps-backup-\d{4}-\d{2}-\d{2}\.json$/),
+      del = [];
+    names.forEach(function (n) {
+      var m = /^dps-backup-(\d{4}-\d{2}-\d{2})\.json$/.exec(n);
+      if (m && m[1] < cutDay) del.push(n);
+    });
+    for (var i = 0; i < del.length; i++) {
+      try {
+        await dir.removeEntry(del[i]);
+      } catch (e) {}
+    }
+  }
+  /**
+   * Writes a daily, manual, or pre-restore snapshot and returns its filename. The repair workflow can
+   * supply the exact planner snapshot it is about to change.
+   */
+  function backupName(kind, now = new Date()) {
+    if (kind === 'auto') return 'dps-backup-' + localDay(now) + '.json';
+    const prefix = kind === 'prerestore' ? 'dps-prerestore-' : 'dps-backup-';
+    return prefix + localDay(now) + '-' + localTime(now) + '-' + now.getMilliseconds().toString().padStart(3, '0') + '-' + Math.random().toString(36).slice(2, 9) + '.json';
+  }
+  async function writeSnapshotRecord(name, backup) {
+    const dir = await backupsDir();
+    await verifiedText(dir, name, JSON.stringify(backup));
+    return name;
+  }
+  async function writeBackup(kind, plannerSnapshot) {
+    if (!active) throw new Error('No data folder is connected.');
+    if (restoring) throw new Error('Wait for the restore to finish.');
+    return withWriterLock(async function () {
+      const name = backupName(kind);
+      const backup = buildSnapshot();
+      if (plannerSnapshot !== undefined) backup.data['dps-v2'] = plannerSnapshot;
+      if (Object.keys(backup.data).length) validateBackupItems(backup.data);
+      await writeSnapshotRecord(name, backup);
+      // Never prune manual, pre-restore or attachment backups.
+      if (kind === 'auto') { try { await pruneBackups(await backupsDir()); } catch (error) {} }
+      return name;
+    });
+  }
+
+  function scheduleDailyCheck() {
+    if (dailyTimer !== null || !active) return;
+    dailyTimer = setTimeout(function () {
+      dailyTimer = null;
+      autoDailyBackup();
+    }, 60000);
+  }
+  async function autoDailyBackup() {
+    scheduleDailyCheck();
+    if (!active || restoring || !Object.keys(cache).length) return null;
+    const day = localDay(new Date());
+    if (lastDailyCheck === day || Date.now() < dailyRetryAt) return null;
+    if (dailyJob) return dailyJob;
+    dailyJob = (async function () {
+      try {
+        if (!(await flushNow()) || st.state !== 'ok' || pendingCount()) throw new Error('Current folder changes are not yet saved.');
+        const name = await withWriterLock(async function () {
+          const dir = await backupsDir();
+          await requireNoJournal(await dataDirHandle(true));
+          const filename = 'dps-backup-' + day + '.json';
+          const existing = await optionalFile(dir, filename);
+          if (existing) {
+            const backup = await readDpsJson(existing);
+            if (!normalizeBackup(backup)) throw new Error('Today’s existing automatic backup is invalid.');
+            st.lastBackupAt = new Date(existing.lastModified);
+            return null;
+          }
+          const backup = buildSnapshot();
+          // Verify it can be restored before writing it.
+          normalizeBackup(backup);
+          await writeSnapshotRecord(filename, backup);
+          st.lastBackupAt = new Date();
+          try { await pruneBackups(dir); } catch (error) {}
+          return filename;
+        });
+        lastDailyCheck = day;
+        dailyRetryAt = 0;
+        st.backupError = '';
+        emit();
+        return name;
+      } catch (error) {
+        st.backupError = errMsg(error);
+        dailyRetryAt = Date.now() + 5 * 60000;
+        emit();
+        return null;
+      } finally { dailyJob = null; }
+    })();
+    return dailyJob;
+  }
+
+  /**
+   * Returns saved backup metadata, newest first. The folder gate and restore dialog use it to display
+   * available recovery copies.
+   */
+  async function listBackups(h) {
+    var dir;
+    try {
+      dir = await (h || dirHandle).getDirectoryHandle('backups');
+    } catch (e) {
+      return [];
+    }
+    var names = await listNames(dir, /^dps-(backup|prerestore)-.*\.json$/),
+      out = [];
+    for (var i = 0; i < names.length; i++) {
+      var f = await (await dir.getFileHandle(names[i])).getFile();
+      out.push({
+        name: names[i],
+        size: f.size,
+        modified: f.lastModified,
+        kind:
+          names[i].indexOf('prerestore') !== -1
+            ? 'Safety copy (before a restore)'
+            : /^dps-backup-\d{4}-\d{2}-\d{2}\.json$/.test(names[i])
+              ? 'Daily (records only; automatic)'
+              : 'Manual (protected records)',
+      });
+    }
+    out.sort(function (a, b) {
+      return b.modified - a.modified;
+    });
+    return out;
+  }
+
+  /**
+   * Checks the requested backup filename and reads its JSON from the backups directory. Restore
+   * normalizes and validates the content separately.
+   */
+  async function readBackup(name) {
+    if (!/^dps-(?:backup|prerestore)-[^\\/]+\.json$/.test(name))
+      throw new Error('Choose a DPS backup file.');
+    const dir = await backupsDir();
+    return readDpsJson(await (await dir.getFileHandle(name)).getFile());
+  }
+
+  /**
+   * Recognizes the current nested backup format and the older flat format. Returns a validated record
+   * map or null for an unsupported format.
+   */
+  function normalizeBackup(obj) {
+    if (!isRecord(obj)) return null;
+    if (obj.version === 'full-backup-2') return validateBackupItems(obj.data);
+    if (obj.version !== 'full-backup-1') return null;
+    const { version, exportedAt, appVersion, ...items } = obj;
+    return validateBackupItems(items);
+  }
+
+  /**
+   * Validates the incoming records and makes a pre-restore copy for a populated folder. Saves
+   * supplied folder keys first, then applies supplied browser preferences after the folder flush
+   * succeeds.
+   */
+  // A durable safety checkpoint and a write-ahead journal make restore recoverable after reload
+  // or interruption. The journal is removed only after all target bundles and preferences verify.
+  // Every touched bundle must still be either the old or intended new value before rollback.

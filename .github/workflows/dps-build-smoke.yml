@@ -1,0 +1,35 @@
+name: DPS modular build and browser smoke
+on:
+  push:
+    branches: ['release/**', 'main']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source and regression
+        run: |
+          node tools/build-dps.mjs --check
+          node DPS-regression.mjs DPS.html dps-fake-test-data.json
+      - name: Verify architecture-only migration
+        if: github.ref == 'refs/heads/release/v35.0.0'
+        run: |
+          node tools/verify-v35-migration.mjs
+          git show 24a877df8ebb4e4818e76a238e6d521e9d2c6f39:DPS.html > DPS-baseline.html
+      - name: Install Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Smoke-test sample session in isolated browser
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/dps-http.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ -o /dev/null && break; sleep 1; done
+          node tools/smoke-dps.mjs

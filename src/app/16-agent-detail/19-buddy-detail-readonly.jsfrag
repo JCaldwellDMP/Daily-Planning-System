@@ -1,0 +1,569 @@
+                  !isEditing &&
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      null,
+                      call.newHireName &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 8 } },
+                          'New Hire: ',
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { color: C.pu, fontWeight: 'bold' } },
+                            call.newHireName
+                          ),
+                          call.observerName &&
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { marginLeft: 12 } },
+                              'Observer: ',
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { color: C.tx } },
+                                call.observerName
+                              )
+                            )
+                        ),
+                      !call.newHireName &&
+                        call.observerName &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 8 } },
+                          'Observer: ',
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { color: C.tx } },
+                            call.observerName
+                          )
+                        ),
+                      call.schemaVersion === 'v3'
+                        ? /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                background: C.su,
+                                border: '1px solid ' + C.bo,
+                                borderRadius: 6,
+                                padding: '6px 10px',
+                                marginBottom: 10,
+                              },
+                            },
+                            brLines(call).map(function (l) {
+                              return /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  key: l,
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 11,
+                                    color: C.tx,
+                                    marginBottom: 4,
+                                    whiteSpace: 'pre-wrap',
+                                  },
+                                },
+                                l
+                              );
+                            })
+                          )
+                        : call.schemaVersion === 'v2'
+                          ? /*#__PURE__*/ React.createElement(
+                              'div',
+                              {
+                                style: {
+                                  background: C.su,
+                                  border: '1px solid ' + C.bo,
+                                  borderRadius: 6,
+                                  padding: '6px 10px',
+                                  marginBottom: 10,
+                                },
+                              },
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: C.mu,
+                                    letterSpacing: 1,
+                                    marginBottom: 6,
+                                  },
+                                },
+                                'RATINGS'
+                              ),
+                              [
+                                ['Problem Navigation', call.problemNavigation],
+                                ['Call Etiquette', call.callEtiquette],
+                                ['Confidence in Delivery', call.confidenceInDelivery],
+                              ].map(function (pair) {
+                                var lbl = pair[0];
+                                var val = pair[1];
+                                var col = val === 3 ? C.gr : val === 2 ? C.yl : val === 1 ? C.rd : C.mu;
+                                var txt =
+                                  val === 3
+                                    ? 'Great Work'
+                                    : val === 2
+                                      ? 'Good Work'
+                                      : val === 1
+                                        ? 'Needs Work'
+                                        : 'Not scored';
+                                return /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  {
+                                    key: lbl,
+                                    style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 4 },
+                                  },
+                                  lbl + ': ',
+                                  /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    { style: { color: col, fontWeight: 'bold' } },
+                                    txt
+                                  )
+                                );
+                              }),
+                              call.situationalFlags &&
+                                call.situationalFlags.length > 0 &&
+                                /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  { style: { marginTop: 6 } },
+                                  /*#__PURE__*/ React.createElement(
+                                    'div',
+                                    {
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 9,
+                                        color: C.yl,
+                                        letterSpacing: 1,
+                                        marginBottom: 3,
+                                      },
+                                    },
+                                    'SITUATIONAL FLAGS'
+                                  ),
+                                  call.situationalFlags.map(function (f) {
+                                    var flagNames = {
+                                      disconnected: 'Call disconnected before completion',
+                                      hostile: 'Customer was hostile or escalated',
+                                      technical: 'Technical issue affected call',
+                                      calledAway: 'Observer was called away',
+                                      observerTookOver: 'Observer took over the call',
+                                    };
+                                    return /*#__PURE__*/ React.createElement(
+                                      'div',
+                                      {
+                                        key: f,
+                                        style: {
+                                          fontFamily: MO,
+                                          fontSize: 10,
+                                          color: C.yl,
+                                          marginBottom: 2,
+                                        },
+                                      },
+                                      '! ',
+                                      flagNames[f] || f
+                                    );
+                                  })
+                                )
+                            )
+                          : /*#__PURE__*/ React.createElement(
+                              'div',
+                              null,
+                              (call.independence || call.confidence) &&
+                                /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  {
+                                    style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 },
+                                  },
+                                  call.independence &&
+                                    /*#__PURE__*/ React.createElement(
+                                      'span',
+                                      { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                                      'Independence: ',
+                                      /*#__PURE__*/ React.createElement(
+                                        'span',
+                                        {
+                                          style: {
+                                            color:
+                                              call.independence === 'exceeding'
+                                                ? C.gr
+                                                : call.independence === 'independent'
+                                                  ? C.yl
+                                                  : C.rd,
+                                            fontWeight: 'bold',
+                                          },
+                                        },
+                                        call.independence === 'exceeding'
+                                          ? 'Exceeded Expectations'
+                                          : call.independence === 'independent'
+                                            ? 'Handled Independently'
+                                            : 'Needed Guidance'
+                                      )
+                                    ),
+                                  call.confidence &&
+                                    /*#__PURE__*/ React.createElement(
+                                      'span',
+                                      { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                                      'Confidence: ',
+                                      /*#__PURE__*/ React.createElement(
+                                        'span',
+                                        {
+                                          style: {
+                                            color:
+                                              call.confidence === 'confident'
+                                                ? C.gr
+                                                : call.confidence === 'developing'
+                                                  ? C.yl
+                                                  : C.rd,
+                                            fontWeight: 'bold',
+                                          },
+                                        },
+                                        call.confidence === 'confident'
+                                          ? 'Confident'
+                                          : call.confidence === 'developing'
+                                            ? 'Developing'
+                                            : 'Low'
+                                      )
+                                    )
+                                ),
+                              call.checklist &&
+                                Object.values(call.checklist).some(Boolean) &&
+                                /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  {
+                                    style: {
+                                      background: C.su,
+                                      border: '1px solid ' + C.bo,
+                                      borderRadius: 6,
+                                      padding: '6px 10px',
+                                      marginBottom: 10,
+                                    },
+                                  },
+                                  /*#__PURE__*/ React.createElement(
+                                    'div',
+                                    {
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 9,
+                                        color: C.mu,
+                                        letterSpacing: 1,
+                                        marginBottom: 4,
+                                      },
+                                    },
+                                    'CHECKLIST'
+                                  ),
+                                  CK_ITEMS.map(function (pair) {
+                                    var key = pair[0],
+                                      lbl =
+                                        key === 'loggedWintouch'
+                                          ? 'Logged ' + ticketName(call) + ' ticket'
+                                          : pair[1];
+                                    var val = call.checklist[key];
+                                    if (val === true)
+                                      return /*#__PURE__*/ React.createElement(
+                                        'div',
+                                        {
+                                          key: key,
+                                          style: {
+                                            fontFamily: MO,
+                                            fontSize: 10,
+                                            color: C.gr,
+                                            marginBottom: 2,
+                                          },
+                                        },
+                                        'checkmark' === key ? '' : '',
+                                        ' ',
+                                        '✓ ' + lbl,
+                                        key === 'loggedWintouch' && call.wintouchCaseNum
+                                          ? /*#__PURE__*/ React.createElement(
+                                              'span',
+                                              { style: { color: C.mu } },
+                                              ' - Case# ' + call.wintouchCaseNum
+                                            )
+                                          : null
+                                      );
+                                    if (val === 'na')
+                                      return /*#__PURE__*/ React.createElement(
+                                        'div',
+                                        {
+                                          key: key,
+                                          style: {
+                                            fontFamily: MO,
+                                            fontSize: 10,
+                                            color: C.mu,
+                                            marginBottom: 2,
+                                          },
+                                        },
+                                        '- ' + lbl + ' (N/A)'
+                                      );
+                                    return /*#__PURE__*/ React.createElement(
+                                      'div',
+                                      {
+                                        key: key + 'x',
+                                        style: {
+                                          fontFamily: MO,
+                                          fontSize: 10,
+                                          color: C.rd,
+                                          marginBottom: 2,
+                                        },
+                                      },
+                                      'x ' + lbl
+                                    );
+                                  })
+                                )
+                            ),
+                      call.agentNotes &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { marginBottom: call.traineeNotes ? 10 : 0 } },
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                color: C.gr,
+                                letterSpacing: 1,
+                                marginBottom: 4,
+                              },
+                            },
+                            'AGENT NOTES'
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 11,
+                                color: C.tx,
+                                lineHeight: 1.5,
+                                whiteSpace: 'pre-wrap',
+                              },
+                            },
+                            call.agentNotes
+                          )
+                        ),
+                      call.traineeNotes &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          null,
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                color: C.pu,
+                                letterSpacing: 1,
+                                marginBottom: 4,
+                              },
+                            },
+                            'TRAINEE NOTES'
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 11,
+                                color: C.tx,
+                                lineHeight: 1.5,
+                                whiteSpace: 'pre-wrap',
+                              },
+                            },
+                            call.traineeNotes
+                          )
+                        ),
+                      call.neededToPullProgramming !== null &&
+                        call.neededToPullProgramming !== undefined &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { marginTop: 6 } },
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
+                            'NEEDED TO PULL PROGRAMMING: '
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 11,
+                                fontWeight: 'bold',
+                                color:
+                                  call.neededToPullProgramming === true
+                                    ? C.mu
+                                    : call.neededToPullProgramming === false
+                                      ? C.gr
+                                      : C.mu,
+                              },
+                            },
+                            call.neededToPullProgramming === true
+                              ? 'Yes'
+                              : call.neededToPullProgramming === false
+                                ? 'No'
+                                : 'N/A'
+                          )
+                        ),
+                      call.wintouchCaseNum &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { marginTop: 6, display: 'flex', alignItems: 'center', gap: 6 } },
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
+                            'CASE #:'
+                          ),
+                          /*#__PURE__*/ React.createElement('input', {
+                            readOnly: true,
+                            value: call.wintouchCaseNum,
+                            onClick: function (e) {
+                              e.target.select();
+                            },
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 11,
+                              fontWeight: 'bold',
+                              color: C.te,
+                              background: C.su,
+                              border: '1px solid ' + C.bo,
+                              borderRadius: 4,
+                              outline: 'none',
+                              cursor: 'text',
+                              width: 90,
+                              padding: '2px 6px',
+                            },
+                          })
+                        ),
+                      !call.agentNotes &&
+                        !call.traineeNotes &&
+                        !call.independence &&
+                        !call.confidence &&
+                        call.schemaVersion !== 'v2' &&
+                        call.schemaVersion !== 'v3' &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+                          'No notes recorded.'
+                        ),
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        { style: { marginTop: 10 } },
+                        (function () {
+                          var dimLbl = function (n) {
+                            return n === 3
+                              ? 'Great Work'
+                              : n === 2
+                                ? 'Good Work'
+                                : n === 1
+                                  ? 'Needs Work'
+                                  : 'Not rated';
+                          };
+                          var pullLbl =
+                            call.neededToPullProgramming === true
+                              ? 'Yes'
+                              : call.neededToPullProgramming === false
+                                ? 'No'
+                                : 'N/A';
+                          var flagNames = {
+                            disconnected: 'Call disconnected before completion',
+                            hostile: 'Hostile customer',
+                            technical: 'Technical issue',
+                            calledAway: 'Observer called away',
+                            observerTookOver: 'Observer took over',
+                          };
+                          var exportTxt =
+                            call.schemaVersion === 'v3'
+                              ? 'Date: ' +
+                                fmtShortDate(call.date) +
+                                '\nObserver: ' +
+                                (call.observerName || '\u2014') +
+                                '\nNew Hire: ' +
+                                hire.name +
+                                '\nCase #: ' +
+                                (call.wintouchCaseNum || '\u2014') +
+                                '\n\n' +
+                                brLines(call).join('\n') +
+                                (call.agentNotes ? '\n\nObservation Notes:\n' + call.agentNotes : '') +
+                                (call.traineeNotes ? '\n\nTrainee Notes:\n' + call.traineeNotes : '')
+                              : call.schemaVersion === 'v2'
+                                ? 'Date: ' +
+                                  fmtShortDate(call.date) +
+                                  '\nObserver: ' +
+                                  (call.observerName || '—') +
+                                  '\nNew Hire: ' +
+                                  hire.name +
+                                  '\nCase #: ' +
+                                  (call.wintouchCaseNum || '—') +
+                                  '\n\nRATINGS\nProblem Navigation: ' +
+                                  dimLbl(call.problemNavigation) +
+                                  '\nCall Etiquette: ' +
+                                  dimLbl(call.callEtiquette) +
+                                  '\nConfidence in Delivery: ' +
+                                  dimLbl(call.confidenceInDelivery) +
+                                  '\n\nNeeded to pull programming: ' +
+                                  pullLbl +
+                                  (call.situationalFlags && call.situationalFlags.length
+                                    ? '\nSituational Flags: ' +
+                                      call.situationalFlags
+                                        .map(function (f) {
+                                          return flagNames[f] || f;
+                                        })
+                                        .join(', ')
+                                    : '') +
+                                  (call.agentNotes ? '\n\nObserver Notes:\n' + call.agentNotes : '') +
+                                  (call.traineeNotes ? '\n\nTrainee Notes:\n' + call.traineeNotes : '')
+                                : 'Date: ' +
+                                  fmtShortDate(call.date) +
+                                  '\nObserver: ' +
+                                  (call.observerName || '—') +
+                                  '\nNew Hire: ' +
+                                  hire.name +
+                                  '\n\nIndependence: ' +
+                                  (call.independence === 'exceeding'
+                                    ? 'Exceeded Expectations'
+                                    : call.independence === 'independent'
+                                      ? 'Handled Independently'
+                                      : 'Needed Guidance') +
+                                  '\nConfidence: ' +
+                                  (call.confidence === 'confident'
+                                    ? 'Confident'
+                                    : call.confidence === 'developing'
+                                      ? 'Developing'
+                                      : 'Low') +
+                                  '\nNeeded to pull programming: ' +
+                                  pullLbl +
+                                  (call.agentNotes ? '\n\nObserver Notes:\n' + call.agentNotes : '') +
+                                  (call.traineeNotes ? '\n\nTrainee Notes:\n' + call.traineeNotes : '');
+                          var doExport = function () {
+                            navigator.clipboard.writeText(exportTxt).catch(function () {
+                              var ta = document.createElement('textarea');
+                              ta.value = exportTxt;
+                              document.body.appendChild(ta);
+                              ta.select();
+                              document.execCommand('copy');
+                              document.body.removeChild(ta);
+                            });
+                          };
+                          return /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: doExport,
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '4px 12px',
+                                borderRadius: 5,
+                                border: '1px solid ' + C.te + '66',
+                                background: C.te + '11',
+                                color: C.te,
+                                cursor: 'pointer',
+                              },
+                            },
+                            '\uD83D\uDCCB Copy Call Summary'
+                          );
+                        })()
+                      )
+                    )
+                )
+            );
+          })
+        ),

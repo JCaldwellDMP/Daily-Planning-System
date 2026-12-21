@@ -1,0 +1,567 @@
+          showImport &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.pu,
+                  borderRadius: 8,
+                  padding: 14,
+                  marginBottom: 14,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 10, color: C.pu, letterSpacing: 2, marginBottom: 8 } },
+                '\uD83D\uDCE5 IMPORT FROM EMAIL'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginBottom: 8 } },
+                'Paste the full mock call email submission below. All available fields will be auto-filled. If a pathway slot for this scenario is still "Not Started," it fills that slot instead of adding a new call.'
+              ),
+              /*#__PURE__*/ React.createElement('textarea', {
+                value: importText,
+                onChange: (e) => {
+                  setImportText(e.target.value);
+                  setImportError('');
+                },
+                rows: 8,
+                placeholder: 'Paste email text here\u2026',
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  color: C.tx,
+                  background: C.su,
+                  border: `1px solid ${importError ? C.rd : C.bo}`,
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                  width: '100%',
+                  resize: 'vertical',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                  lineHeight: 1.5,
+                  marginBottom: 6,
+                },
+              }),
+              importError &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 11, color: C.rd, marginBottom: 6 } },
+                  importError
+                ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  OBtn,
+                  { onClick: importCall, style: { background: C.pu } },
+                  '\uD83D\uDCE5 Parse & Import'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  Btn,
+                  {
+                    onClick: () => {
+                      setShowImport(false);
+                      setImportText('');
+                      setImportError('');
+                    },
+                  },
+                  'Cancel'
+                )
+              )
+            ),
+          newCallOpen &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px solid ' + C.or,
+                  borderRadius: 8,
+                  padding: 14,
+                  marginBottom: 14,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: { fontFamily: MO, fontSize: 10, color: C.or, letterSpacing: 2, marginBottom: 10 },
+                },
+                insertAtIndex != null ? 'INSERT CALL' : 'NEW CALL LOG'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                  'SCENARIO'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'select',
+                  {
+                    value: callDraft.scenarioIsCustom
+                      ? '__custom__'
+                      : scenarioNumSet.has(String(callDraft.scenarioNum))
+                        ? String(callDraft.scenarioNum)
+                        : '',
+                    onChange: (e) => {
+                      const v = e.target.value;
+                      if (v === '__custom__') setCallDraft((p) => ({ ...p, scenarioIsCustom: true }));
+                      else if (v === '')
+                        setCallDraft((p) => ({
+                          ...p,
+                          scenarioNum: '',
+                          callTitle: '',
+                          scenarioIsCustom: false,
+                        }));
+                      else {
+                        const s = scenarioByNum[v];
+                        setCallDraft((p) => ({
+                          ...p,
+                          scenarioNum: v,
+                          callTitle: s ? s.callTitle : '',
+                          scenarioIsCustom: false,
+                        }));
+                      }
+                    },
+                    style: { ...inpS, width: '100%' },
+                  },
+                  /*#__PURE__*/ React.createElement('option', { value: '' }, '-- Select Scenario --'),
+                  [...scenarios]
+                    .sort((a, b) => a.num - b.num)
+                    .map((s) =>
+                      /*#__PURE__*/ React.createElement(
+                        'option',
+                        { key: s.num, value: s.num },
+                        '#',
+                        s.num,
+                        ' \u2014 ',
+                        s.callTitle
+                      )
+                    ),
+                  /*#__PURE__*/ React.createElement(
+                    'option',
+                    { value: '__custom__' },
+                    'Custom / Not in Library'
+                  )
+                ),
+                callDraft.scenarioIsCustom &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8, marginTop: 6 } },
+                    /*#__PURE__*/ React.createElement('input', {
+                      value: callDraft.scenarioNum || '',
+                      onChange: (e) => setCallDraft((p) => ({ ...p, scenarioNum: e.target.value })),
+                      placeholder: 'Scenario #',
+                      style: { ...inpS, width: '100%' },
+                    }),
+                    /*#__PURE__*/ React.createElement('input', {
+                      value: callDraft.callTitle || '',
+                      onChange: (e) => setCallDraft((p) => ({ ...p, callTitle: e.target.value })),
+                      placeholder: 'Call title',
+                      style: { ...inpS, width: '100%' },
+                    })
+                  )
+              ),
+              !callDraft.scenarioIsCustom &&
+                callDraft.scenarioNum &&
+                /*#__PURE__*/ React.createElement(CallerRefPanel, { scenarioNum: callDraft.scenarioNum }),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  null,
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                    'DATE'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'date',
+                    value: callDraft.date || '',
+                    onChange: (e) => setCallDraft((p) => ({ ...p, date: e.target.value })),
+                    style: { ...inpS, width: '100%', colorScheme: 'dark' },
+                  })
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  null,
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                    'TIME'
+                  ),
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'time',
+                    value: callDraft.time || '',
+                    onChange: (e) => setCallDraft((p) => ({ ...p, time: e.target.value })),
+                    style: { ...inpS, width: '100%', colorScheme: 'dark' },
+                  })
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 3 } },
+                  'CALL DETAILS / ',
+                  ticketUp(callDraft),
+                  ' NOTES'
+                ),
+                /*#__PURE__*/ React.createElement('textarea', {
+                  value: callDraft.details || '',
+                  onChange: (e) => setCallDraft((p) => ({ ...p, details: e.target.value })),
+                  rows: 3,
+                  placeholder: 'Paste ' + ticketName(callDraft) + ' notes or call details…',
+                  style: { ...inpS, width: '100%', resize: 'vertical', lineHeight: 1.5 },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 5,
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
+                    'HOLD TIMESTAMPS'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: () =>
+                        setCallDraft((p) => ({
+                          ...p,
+                          holdTimestamps: [...(p.holdTimestamps || []), { holdTime: '', backTime: '' }],
+                        })),
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        padding: '2px 8px',
+                        borderRadius: 4,
+                        border: '1px solid ' + C.bo,
+                        background: C.ca,
+                        color: C.mu,
+                        cursor: 'pointer',
+                      },
+                    },
+                    '+ Add Hold'
+                  )
+                ),
+                (callDraft.holdTimestamps || []).map((ht, i) =>
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { key: i, style: { display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 } },
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      { style: { fontFamily: MO, fontSize: 9, color: C.mu, width: 14 } },
+                      i + 1
+                    ),
+                    /*#__PURE__*/ React.createElement('input', {
+                      type: 'time',
+                      step: '1',
+                      value: ht.holdTime || '',
+                      onChange: (e) =>
+                        setCallDraft((p) => ({
+                          ...p,
+                          holdTimestamps: p.holdTimestamps.map((x, xi) =>
+                            xi === i ? { ...x, holdTime: e.target.value } : x
+                          ),
+                        })),
+                      style: { ...inpS, flex: 1, fontSize: 10, colorScheme: 'dark' },
+                    }),
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                      '\u2192'
+                    ),
+                    /*#__PURE__*/ React.createElement('input', {
+                      type: 'time',
+                      step: '1',
+                      value: ht.backTime || '',
+                      onChange: (e) =>
+                        setCallDraft((p) => ({
+                          ...p,
+                          holdTimestamps: p.holdTimestamps.map((x, xi) =>
+                            xi === i ? { ...x, backTime: e.target.value } : x
+                          ),
+                        })),
+                      style: { ...inpS, flex: 1, fontSize: 10, colorScheme: 'dark' },
+                    }),
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: () =>
+                          setCallDraft((p) => ({
+                            ...p,
+                            holdTimestamps: p.holdTimestamps.filter((_, xi) => xi !== i),
+                          })),
+                        style: {
+                          background: 'none',
+                          border: 'none',
+                          color: C.mu,
+                          cursor: 'pointer',
+                          fontSize: 11,
+                          width: 18,
+                        },
+                      },
+                      '\u2715'
+                    )
+                  )
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 5 } },
+                  'CALL DURATION'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                  ['0-5', '5-10', '10-15', '15-20', '20-25', '25-30', '30+'].map((v) =>
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        key: v,
+                        onClick: () => setCallDraft((p) => ({ ...p, duration: v })),
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 10,
+                          padding: '3px 8px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          border: `1px solid ${callDraft.duration === v ? C.bl : C.bo}`,
+                          background: callDraft.duration === v ? C.bl + '22' : C.ca,
+                          color: callDraft.duration === v ? C.bl : C.mu,
+                        },
+                      },
+                      v,
+                      ' min'
+                    )
+                  )
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 5 } },
+                  'DID THEY RESOLVE?'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 6 } },
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: () => setCallDraft((p) => ({ ...p, resolved: true })),
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        padding: '4px 12px',
+                        borderRadius: 4,
+                        cursor: 'pointer',
+                        border: `1px solid ${callDraft.resolved === true ? C.gr : C.bo}`,
+                        background: callDraft.resolved === true ? C.gr + '22' : C.ca,
+                        color: callDraft.resolved === true ? C.gr : C.mu,
+                      },
+                    },
+                    '\u2705 Yes'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: () => setCallDraft((p) => ({ ...p, resolved: false })),
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 11,
+                        padding: '4px 12px',
+                        borderRadius: 4,
+                        cursor: 'pointer',
+                        border: `1px solid ${callDraft.resolved === false ? C.rd : C.bo}`,
+                        background: callDraft.resolved === false ? C.rd + '22' : C.ca,
+                        color: callDraft.resolved === false ? C.rd : C.mu,
+                      },
+                    },
+                    '\u274C No'
+                  )
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 5 } },
+                  ticketUp(callDraft),
+                  ' NOTES QUALITY'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                  QUAL.map(([v, l, col]) =>
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        key: v,
+                        onClick: () => setCallDraft((p) => ({ ...p, wintouchQuality: v })),
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 10,
+                          padding: '3px 9px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          border: `1px solid ${callDraft.wintouchQuality === v ? col : C.bo}`,
+                          background: callDraft.wintouchQuality === v ? col + '22' : C.ca,
+                          color: callDraft.wintouchQuality === v ? col : C.mu,
+                        },
+                      },
+                      l
+                    )
+                  )
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 12 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 5 } },
+                  'OVERALL PERFORMANCE'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                  QUAL.map(([v, l, col]) =>
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        key: v,
+                        onClick: () => setCallDraft((p) => ({ ...p, overallPerformance: v })),
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 10,
+                          padding: '3px 9px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          border: `1px solid ${callDraft.overallPerformance === v ? col : C.bo}`,
+                          background: callDraft.overallPerformance === v ? col + '22' : C.ca,
+                          color: callDraft.overallPerformance === v ? col : C.mu,
+                        },
+                      },
+                      l
+                    )
+                  )
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.gr, letterSpacing: 1, marginBottom: 3 },
+                  },
+                  '\u2705 DOING WELL'
+                ),
+                /*#__PURE__*/ React.createElement('textarea', {
+                  value: callDraft.whatWentWell || '',
+                  onChange: (e) => setCallDraft((p) => ({ ...p, whatWentWell: e.target.value })),
+                  rows: 3,
+                  placeholder: 'What did they do well on this call\u2026',
+                  style: { ...inpS, width: '100%', resize: 'vertical', lineHeight: 1.5 },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.yl, letterSpacing: 1, marginBottom: 3 },
+                  },
+                  '\u26A0\uFE0F AREAS TO DEVELOP'
+                ),
+                /*#__PURE__*/ React.createElement('textarea', {
+                  value: callDraft.whatToImprove || '',
+                  onChange: (e) => setCallDraft((p) => ({ ...p, whatToImprove: e.target.value })),
+                  rows: 3,
+                  placeholder: 'Areas to develop from this call\u2026',
+                  style: { ...inpS, width: '100%', resize: 'vertical', lineHeight: 1.5 },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginBottom: 12 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: { fontFamily: MO, fontSize: 9, color: C.bl, letterSpacing: 1, marginBottom: 3 },
+                  },
+                  '\uD83D\uDCCB ',
+                  ticketUp(callDraft),
+                  ' NOTES FEEDBACK'
+                ),
+                /*#__PURE__*/ React.createElement('textarea', {
+                  value: callDraft.wintouchNotesFeedback || '',
+                  onChange: (e) => setCallDraft((p) => ({ ...p, wintouchNotesFeedback: e.target.value })),
+                  rows: 2,
+                  placeholder: 'Feedback on their ' + ticketName(callDraft) + ' documentation…',
+                  style: { ...inpS, width: '100%', resize: 'vertical', lineHeight: 1.5 },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                /*#__PURE__*/ React.createElement(
+                  OBtn,
+                  { onClick: saveCall, style: { flex: 1 } },
+                  '\uD83D\uDCBE Save Call'
+                ),
+                /*#__PURE__*/ React.createElement(
+                  Btn,
+                  {
+                    onClick: () => {
+                      setNewCallOpen(false);
+                      setEditingSlotId(null);
+                      setInsertAtIndex(null);
+                    },
+                  },
+                  'Cancel'
+                )
+              )
+            ),
+          hire.mockCalls.length === 0 &&
+            !newCallOpen &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  background: C.ca,
+                  border: '1px dashed ' + C.bo,
+                  borderRadius: 8,
+                  padding: '30px 16px',
+                  textAlign: 'center',
+                  fontFamily: MO,
+                  fontSize: 12,
+                  color: C.mu,
+                },
+              },
+              'No calls logged yet.'
+            ),

@@ -1,0 +1,789 @@
+      section === 'mocks' &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          null,
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 } },
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick:
+                  mockCallsDoneCount(hire) >= 1
+                    ? () =>
+                        onUpdate({
+                          ...hire,
+                          mockCallsComplete: !hire.mockCallsComplete,
+                          mockCallsCompleteDate: hire.mockCallsComplete ? null : localISO(),
+                        })
+                    : null,
+                style: {
+                  flexShrink: 0,
+                  width: 16,
+                  height: 16,
+                  borderRadius: 3,
+                  border: `2px solid ${hire.mockCallsComplete ? C.gr : mockCallsDoneCount(hire) >= 1 ? C.bo : C.mu + '44'}`,
+                  background: hire.mockCallsComplete ? C.gr + '22' : 'transparent',
+                  cursor: mockCallsDoneCount(hire) >= 1 ? 'pointer' : 'not-allowed',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: mockCallsDoneCount(hire) >= 1 ? 1 : 0.5,
+                },
+              },
+              hire.mockCallsComplete &&
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontSize: 9, color: C.gr, lineHeight: 1 } },
+                  '\u2713'
+                )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'span',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  color: hire.mockCallsComplete ? C.gr : mockCallsDoneCount(hire) >= 1 ? C.mu : C.mu + '88',
+                },
+              },
+              'Mark this step complete'
+            ),
+            hire.mockCallsComplete &&
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 10,
+                    fontWeight: 'bold',
+                    color: C.gr,
+                    background: C.gr + '11',
+                    border: '1px solid ' + C.gr + '44',
+                    borderRadius: 4,
+                    padding: '1px 8px',
+                  },
+                },
+                '\u2713 Complete',
+                hire.mockCallsCompleteDate ? ' ' + fmtShortDate(hire.mockCallsCompleteDate) : ''
+              ),
+            hire.mockCallsComplete &&
+              /*#__PURE__*/ React.createElement('input', {
+                type: 'date',
+                value: hire.mockCallsCompleteDate || '',
+                onChange: (e) => onUpdate({ ...hire, mockCallsCompleteDate: e.target.value || null }),
+                title: 'Mock calls completion date',
+                style: { ...inpS, fontSize: 10, padding: '1px 6px', width: 112, colorScheme: 'dark' },
+              }),
+            mockCallsDoneCount(hire) === 0 &&
+              !hire.mockCallsComplete &&
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 10, color: C.rd + 'cc', marginLeft: 4 } },
+                '\u2022 Log at least 1 call first'
+              ),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => setShowScenarios(true),
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  padding: '5px 14px',
+                  borderRadius: 6,
+                  border: '1px solid ' + C.pu + '66',
+                  background: C.pu + '11',
+                  color: C.pu,
+                  cursor: 'pointer',
+                  marginLeft: 'auto',
+                  flexShrink: 0,
+                },
+              },
+              '\uD83D\uDCD6 Scenarios'
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' },
+            },
+            /*#__PURE__*/ React.createElement(
+              'span',
+              { style: { fontFamily: MO, fontSize: 11, color: C.mu, flexShrink: 0 } },
+              'Mock Calls Start Date:'
+            ),
+            /*#__PURE__*/ React.createElement('input', {
+              type: 'date',
+              value: hire.mockCallStartDate || '',
+              onChange: (e) => onUpdate({ ...hire, mockCallStartDate: e.target.value || null }),
+              style: {
+                ...inpS,
+                fontSize: 11,
+                padding: '3px 8px',
+                width: 140,
+                colorScheme: 'dark',
+                flexShrink: 0,
+              },
+            }),
+            hire.mockCallStartDate &&
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 11, color: C.or } },
+                (() => {
+                  const d = new Date(hire.mockCallStartDate + 'T12:00:00');
+                  return d.toLocaleDateString('en-US', {
+                    weekday: 'short',
+                    month: 'numeric',
+                    day: 'numeric',
+                    year: '2-digit',
+                  });
+                })()
+              )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { flex: '1 1 200px' } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.gr, letterSpacing: 1, marginBottom: 4 } },
+                '\u2705 MOCK CALLS \u2014 DOING WELL'
+              ),
+              /*#__PURE__*/ React.createElement('textarea', {
+                value: hire.mockDoingWell || '',
+                onChange: (e) => onUpdate({ ...hire, mockDoingWell: e.target.value }),
+                placeholder: 'What are they doing well in mock calls...',
+                rows: Math.max(
+                  3,
+                  Math.ceil((hire.mockDoingWell || '').length / 60),
+                  (hire.mockDoingWell || '').split('\n').length,
+                  Math.ceil((hire.mockAreasOfImprovement || '').length / 60),
+                  (hire.mockAreasOfImprovement || '').split('\n').length
+                ),
+                style: {
+                  ...inpS,
+                  width: '100%',
+                  resize: 'none',
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  boxSizing: 'border-box',
+                },
+              })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { flex: '1 1 200px' } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.yl, letterSpacing: 1, marginBottom: 4 } },
+                '\u26A0\uFE0F MOCK CALLS \u2014 AREAS TO DEVELOP'
+              ),
+              /*#__PURE__*/ React.createElement('textarea', {
+                value: hire.mockAreasOfImprovement || '',
+                onChange: (e) => onUpdate({ ...hire, mockAreasOfImprovement: e.target.value }),
+                placeholder: 'Areas to develop through mock calls...',
+                rows: Math.max(
+                  3,
+                  Math.ceil((hire.mockDoingWell || '').length / 60),
+                  (hire.mockDoingWell || '').split('\n').length,
+                  Math.ceil((hire.mockAreasOfImprovement || '').length / 60),
+                  (hire.mockAreasOfImprovement || '').split('\n').length
+                ),
+                style: {
+                  ...inpS,
+                  width: '100%',
+                  resize: 'none',
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  boxSizing: 'border-box',
+                },
+              })
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                background: C.ca,
+                border: '1px solid ' + C.bo,
+                borderRadius: 8,
+                padding: 12,
+                marginBottom: 14,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  marginBottom: 10,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 12, fontWeight: 'bold', color: C.tx } },
+                'Mock Calls'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                '(Days 16\u201320)'
+              ),
+              !hire.mockCallsPathwayId &&
+                pathways.length > 0 &&
+                /*#__PURE__*/ React.createElement(
+                  'select',
+                  {
+                    onChange: (e) => {
+                      if (e.target.value) startPathway(e.target.value);
+                    },
+                    value: '',
+                    style: { ...inpS, fontSize: 10, padding: '3px 6px' },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'option',
+                    { value: '' },
+                    '\uD83D\uDDFA Select Pathway\u2026'
+                  ),
+                  pathways.map((p) =>
+                    /*#__PURE__*/ React.createElement(
+                      'option',
+                      { key: p.id, value: p.id },
+                      p.level,
+                      ' ',
+                      p.variant,
+                      ' \u2014 ',
+                      routeForPathway(p) || 'no route',
+                      ' (',
+                      p.callIds.length,
+                      ' calls)'
+                    )
+                  )
+                ),
+              pathways.length === 0 &&
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 10,
+                      padding: '3px 8px',
+                      borderRadius: 4,
+                      border: '1px solid ' + C.yl + '66',
+                      background: C.yl + '15',
+                      color: C.yl,
+                    },
+                  },
+                  '\u26A0 No pathways loaded \u2014 open Scenarios \u2192 \uD83D\uDDFA Pathways \u2192 \u21BB Apply New Standard'
+                ),
+              hire.mockCallsPathwayId &&
+                !activePathway &&
+                pathways.length > 0 &&
+                (() => {
+                  const suggested = pathways.find((p) => routeForPathway(p) === hire.mockCallsRoute);
+                  return /*#__PURE__*/ React.createElement(
+                    React.Fragment,
+                    null,
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 10,
+                          padding: '3px 8px',
+                          borderRadius: 4,
+                          border: '1px solid ' + C.yl + '66',
+                          background: C.yl + '15',
+                          color: C.yl,
+                        },
+                      },
+                      '\u26A0 Pathway link lost',
+                      hire.mockCallsRoute ? ' (' + hire.mockCallsRoute + ')' : ''
+                    ),
+                    suggested &&
+                      /*#__PURE__*/ React.createElement(
+                        'button',
+                        {
+                          onClick: () => relinkPathway(suggested.id),
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 10,
+                            padding: '3px 8px',
+                            borderRadius: 4,
+                            border: '1px solid ' + C.pu + '66',
+                            background: C.pu + '15',
+                            color: C.pu,
+                            cursor: 'pointer',
+                          },
+                        },
+                        '\uD83D\uDD17 Re-link to ',
+                        suggested.level,
+                        ' ',
+                        suggested.variant
+                      ),
+                    /*#__PURE__*/ React.createElement(
+                      'select',
+                      {
+                        onChange: (e) => {
+                          if (e.target.value) relinkPathway(e.target.value);
+                        },
+                        value: '',
+                        style: { ...inpS, fontSize: 10, padding: '3px 6px' },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'option',
+                        { value: '' },
+                        '\uD83D\uDD17 Re-link to\u2026'
+                      ),
+                      pathways.map((p) =>
+                        /*#__PURE__*/ React.createElement(
+                          'option',
+                          { key: p.id, value: p.id },
+                          p.level,
+                          ' ',
+                          p.variant,
+                          ' \u2014 ',
+                          routeForPathway(p) || 'no route',
+                          ' (',
+                          p.callIds.length,
+                          ' calls)'
+                        )
+                      )
+                    )
+                  );
+                })(),
+              activePathway &&
+                !showPathwaySwitch &&
+                /*#__PURE__*/ React.createElement(
+                  React.Fragment,
+                  null,
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      title: 'Click Change to switch pathways',
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        padding: '3px 8px',
+                        borderRadius: 4,
+                        border: '1px solid ' + C.pu + '66',
+                        background: C.pu + '15',
+                        color: C.pu,
+                      },
+                    },
+                    '\uD83D\uDDFA ',
+                    activePathway.level,
+                    ' ',
+                    activePathway.variant,
+                    ' \u2014 ',
+                    hire.mockCallsRoute || routeForPathway(activePathway) || 'no route'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: () => setShowPathwaySwitch(true),
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        padding: '3px 8px',
+                        borderRadius: 4,
+                        border: '1px solid ' + C.bo,
+                        background: C.ca,
+                        color: C.mu,
+                        cursor: 'pointer',
+                      },
+                    },
+                    '\uD83D\uDD04 Change'
+                  )
+                ),
+              activePathway &&
+                showPathwaySwitch &&
+                /*#__PURE__*/ React.createElement(
+                  React.Fragment,
+                  null,
+                  /*#__PURE__*/ React.createElement(
+                    'select',
+                    {
+                      onChange: (e) => {
+                        if (e.target.value) switchPathway(e.target.value);
+                      },
+                      value: '',
+                      style: { ...inpS, fontSize: 10, padding: '3px 6px' },
+                    },
+                    /*#__PURE__*/ React.createElement(
+                      'option',
+                      { value: '' },
+                      '\uD83D\uDDFA Switch to\u2026'
+                    ),
+                    pathways
+                      .filter((p) => p.id !== activePathway.id)
+                      .map((p) =>
+                        /*#__PURE__*/ React.createElement(
+                          'option',
+                          { key: p.id, value: p.id },
+                          p.level,
+                          ' ',
+                          p.variant,
+                          ' \u2014 ',
+                          routeForPathway(p) || 'no route',
+                          ' (',
+                          p.callIds.length,
+                          ' calls)'
+                        )
+                      )
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: () => setShowPathwaySwitch(false),
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        padding: '3px 8px',
+                        borderRadius: 4,
+                        border: '1px solid ' + C.bo,
+                        background: C.ca,
+                        color: C.mu,
+                        cursor: 'pointer',
+                      },
+                    },
+                    'Cancel'
+                  )
+                ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 4, alignItems: 'center', marginLeft: 'auto' } },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+                  'Goal:'
+                ),
+                editGoal
+                  ? /*#__PURE__*/ React.createElement(
+                      React.Fragment,
+                      null,
+                      /*#__PURE__*/ React.createElement('input', {
+                        autoFocus: true,
+                        type: 'number',
+                        min: 1,
+                        value: goalDraft,
+                        onChange: (e) => setGoalDraft(e.target.value),
+                        onKeyDown: (e) => {
+                          if (e.key === 'Enter') saveGoal();
+                          if (e.key === 'Escape') setEditGoal(false);
+                        },
+                        style: { ...inpS, width: 60, padding: '2px 6px', fontSize: 11 },
+                      }),
+                      /*#__PURE__*/ React.createElement(
+                        OBtn,
+                        { onClick: saveGoal, style: { fontSize: 10, padding: '2px 8px' } },
+                        '\u2713'
+                      )
+                    )
+                  : /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: () => {
+                          setGoalDraft(String(mockGoal));
+                          setEditGoal(true);
+                        },
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 11,
+                          padding: '2px 10px',
+                          background: C.su,
+                          border: '1px solid ' + C.bo,
+                          borderRadius: 4,
+                          color: C.or,
+                          cursor: 'pointer',
+                        },
+                      },
+                      mockGoal,
+                      ' \u270E'
+                    )
+              ),
+              /*#__PURE__*/ React.createElement(
+                OBtn,
+                { onClick: () => openCall(), style: { fontSize: 11, padding: '5px 12px', flexShrink: 0 } },
+                '+ Log Call'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: () => {
+                    setShowImport((p) => !p);
+                    setImportError('');
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    border: `1px solid ${showImport ? C.pu : C.bo}`,
+                    background: showImport ? C.pu + '22' : C.ca,
+                    color: showImport ? C.pu : C.mu,
+                    flexShrink: 0,
+                  },
+                },
+                '\uD83D\uDCE5 Import'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyMockReport();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedMock ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedMock ? C.gr : C.bo}`,
+                    borderRadius: 6,
+                    color: copiedMock ? C.gr : C.tx,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedMock ? '✓ COPIED' : '📤 Copy Report'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyMockFeedback();
+                  },
+                  title: 'Copy all feedback notes as a combined Perplexity prompt',
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedFeedback ? C.pu + '22' : C.ca,
+                    border: `1px solid ${copiedFeedback ? C.pu : C.pu + '66'}`,
+                    borderRadius: 6,
+                    color: copiedFeedback ? C.pu : C.pu,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedFeedback ? '✓ COPIED' : '📋 Feedback'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: () => {
+                    if (
+                      window.confirm(
+                        `Delete all ${hire.mockCalls.length} mock call(s) and reset this section? This clears the pathway, goal (back to 15), and all logged data. Cannot be undone.`
+                      )
+                    )
+                      onUpdate({
+                        ...hire,
+                        mockCalls: [],
+                        mockCallsPathwayId: null,
+                        mockCallsRoute: null,
+                        mockCallsGoal: 15,
+                        mockCallsComplete: false,
+                        mockCallsCompleteDate: null,
+                      });
+                  },
+                  title: 'Delete all mock calls and start fresh',
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    borderRadius: 6,
+                    border: '1px solid ' + C.rd + '66',
+                    background: C.rd + '11',
+                    color: C.rd,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  },
+                },
+                '\uD83D\uDDD1 Clear All'
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    color: mockPct >= 100 ? C.gr : C.or,
+                    flexShrink: 0,
+                  },
+                },
+                mockCallsDoneCount(hire),
+                '/',
+                mockGoal
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { flex: 1, height: 5, background: C.bo, borderRadius: 3 } },
+                /*#__PURE__*/ React.createElement('div', {
+                  style: {
+                    height: '100%',
+                    width: `${mockPct}%`,
+                    background: mockPct >= 100 ? C.gr : C.or,
+                    borderRadius: 3,
+                    transition: 'width .4s',
+                  },
+                })
+              ),
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 13,
+                    fontWeight: 'bold',
+                    color: mockPct >= 100 ? C.gr : C.or,
+                    flexShrink: 0,
+                  },
+                },
+                mockPct,
+                '%'
+              )
+            ),
+            activePathway &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 4,
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: '1px solid ' + C.bo,
+                  },
+                },
+                [...hire.mockCalls]
+                  .sort((a, b) => a.callNum - b.callNum)
+                  .map((call) => {
+                    const done = mockCallIsGraded(call);
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        key: call.id,
+                        title: `#${call.callNum} — ${call.callTitle || '(no title)'}${done ? ' — logged' : ' — not started'}${call.locked ? ' — locked' : ''}`,
+                        onClick: () => openCall(call),
+                        style: {
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          fontFamily: MO,
+                          fontSize: 9,
+                          padding: '3px 7px',
+                          borderRadius: 10,
+                          cursor: 'pointer',
+                          border: '1px solid ' + (done ? C.gr + '66' : C.bo),
+                          background: done ? C.gr + '15' : 'transparent',
+                          color: done ? C.gr : C.mu,
+                          whiteSpace: 'nowrap',
+                        },
+                      },
+                      done ? '✓' : '○',
+                      ' #',
+                      call.callNum,
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        {
+                          onClick: (e) => {
+                            e.stopPropagation();
+                            toggleCallLock(call.id);
+                          },
+                          title: call.locked ? 'Unlock' : 'Lock (protects from pathway switch)',
+                          style: { cursor: 'pointer', opacity: call.locked ? 1 : 0.35 },
+                        },
+                        call.locked ? '🔒' : '🔓'
+                      )
+                    );
+                  })
+              )
+          ),
+          hire.mockCallsComplete &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' } },
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyMockSupEmail();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedMockSupEmail ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedMockSupEmail ? C.gr : C.bl}`,
+                    borderRadius: 6,
+                    color: copiedMockSupEmail ? C.gr : C.bl,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedMockSupEmail ? '✓ COPIED' : '📧 Final Email — Supervisor'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copySubject('mock', subjectMock);
+                  },
+                  title: 'Copy just the subject line',
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 10px',
+                    background: copiedSubjectStage === 'mock' ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedSubjectStage === 'mock' ? C.gr : C.mu}`,
+                    borderRadius: 6,
+                    color: copiedSubjectStage === 'mock' ? C.gr : C.mu,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedSubjectStage === 'mock' ? '✓ COPIED' : '📋 Subject'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyMockAgentEmail();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedMockAgentEmail ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedMockAgentEmail ? C.gr : C.te}`,
+                    borderRadius: 6,
+                    color: copiedMockAgentEmail ? C.gr : C.te,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedMockAgentEmail ? '✓ COPIED' : '📧 Final Email — Agent'
+              )
+            ),

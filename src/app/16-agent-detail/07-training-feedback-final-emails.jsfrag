@@ -1,0 +1,924 @@
+  const getFeedbackCtx = function () {
+    var agentName = 'the trainee';
+    var supName = profileSupervisor || '';
+    var supFirst = 'the supervisor';
+    var supAgent = peerHires.find(function (a) {
+      return a.name === supName;
+    });
+    var supDiscFull = supAgent ? (supAgent.discProfile || '').trim().toUpperCase() : '';
+    var supDisc = supDiscFull ? supDiscFull.split('/')[0].trim() : '';
+    return { agentName: agentName, supFirst: supFirst, supDisc: supDisc };
+  };
+  const feedbackDiscToneMap = {
+    'D': 'Format as short, direct bullet points under each heading. No filler phrases. Lead with the behavior, follow with the impact. Keep each point to one sentence. High D readers want action signals, not narrative.',
+    'I': 'Write as warm, specific narrative under each heading. Acknowledge momentum and positive patterns. Be encouraging but precise - avoid generic praise. High I readers respond to recognition and forward energy.',
+    'S': 'Write as steady, supportive narrative under each heading. Frame development areas as natural next steps in their growth, not deficiencies. Avoid abrupt or blunt language. High S readers need psychological safety to hear critical feedback.',
+    'C': 'Write as detailed, analytical prose under each heading. Reference specific patterns across days, cite observable behaviors, and explain the reasoning behind each observation. High C readers want evidence and thoroughness, not summaries.',
+  };
+  const feedbackRecipientCtx = function (ctx) {
+    var s =
+      'Write this in first person from my perspective as the trainer — I am observing and reporting on ' +
+      ctx.agentName +
+      '. Use third person for ' +
+      ctx.agentName +
+      ' (e.g. "She demonstrated..." or "He struggled with..."). Do not write as if ' +
+      ctx.agentName +
+      ' is the author. I am reporting to';
+    if (ctx.supFirst) s += ' ' + ctx.supFirst;
+    s += '.';
+    return s;
+  }; // Final-quiz-day extras (the day flagged isFinalQuiz in the outline) shared by both the single-day and overall feedback prompts: Final Quiz (hire-level field, its own
+  // peer average), each Review Quiz custom step individually (existing customStepQuizBadge pattern), and a new
+  // combined Review Quiz average — this trainee's mean of whichever review steps they have, compared against the
+  // peer pool's mean of the same (each peer averaged first, then those averaged together).
+  const buildFinalDayExtraLines = function (d, td) {
+    var lines = [];
+    if (
+      hire.finalQuizCorrect != null &&
+      hire.finalQuizTotal != null &&
+      parseFloat(hire.finalQuizTotal) > 0
+    ) {
+      var fqPct = Math.round((parseFloat(hire.finalQuizCorrect) / parseFloat(hire.finalQuizTotal)) * 100);
+      lines.push(
+        cmpLine(
+          'Final Quiz',
+          fqPct,
+          fqPct + '% (' + hire.finalQuizCorrect + '/' + hire.finalQuizTotal + ')',
+          avgFinalQuizPct()
+        )
+      );
+    } else {
+      lines.push('Final Quiz: not yet entered');
+    }
+    var reviewSteps = (d.customSteps || []).filter(function (cs) {
+      return cs.isQuiz;
+    });
+    if (reviewSteps.length) {
+      reviewSteps.forEach(function (cs) {
+        var pct =
+          cs.quizCorrect != null && cs.quizTotal != null && parseFloat(cs.quizTotal) > 0
+            ? Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100)
+            : null;
+        var scoreStr = pct != null ? pct + '% (' + cs.quizCorrect + '/' + cs.quizTotal + ')' : '';
+        var peerScores = peerHires
+          .map(function (h) {
+            var s = ((h.days || {})[td.id] || {}).customSteps || [];
+            var m = s.find(function (x) {
+              return x.id === cs.id;
+            });
+            if (!m || m.quizTotal == null || m.quizCorrect == null || parseFloat(m.quizTotal) === 0)
+              return null;
+            return Math.round((parseFloat(m.quizCorrect) / parseFloat(m.quizTotal)) * 100);
+          })
+          .filter(function (s) {
+            return s != null;
+          });
+        var pAvg = peerScores.length
+          ? Math.round(
+              peerScores.reduce(function (a, b) {
+                return a + b;
+              }, 0) / peerScores.length
+            )
+          : null;
+        lines.push(cmpLine(cs.label, pct, scoreStr, pAvg));
+      });
+      var stepIds = reviewSteps.map(function (cs) {
+        return cs.id;
+      });
+      var ownAvg = avgReviewStepsPct(hire, td.id, stepIds);
+      if (ownAvg != null) {
+        var peerAvgs = peerHires
+          .map(function (h) {
+            return avgReviewStepsPct(h, td.id, stepIds);
+          })
+          .filter(function (v) {
+            return v != null;
+          });
+        var poolAvg = peerAvgs.length
+          ? Math.round(
+              peerAvgs.reduce(function (a, b) {
+                return a + b;
+              }, 0) / peerAvgs.length
+            )
+          : null;
+        lines.push(cmpLine('Combined Review Quiz Average', ownAvg, ownAvg + '%', poolAvg));
+      }
+    }
+    return lines;
+  };
+  const buildDayLines = function (td, d) {
+    var lines = ['Day ' + td.day + ' — Topics: ' + td.topics];
+    if (d.hasQuiz === false) {
+      lines.push('Quiz: no quiz on this day');
+    } else {
+      var qpct = dayQuizPct(d);
+      var scoreStr = qpct != null ? qpct + '% (' + d.quizCorrect + '/' + d.quizTotal + ')' : '';
+      lines.push(cmpLine('Quiz', qpct, scoreStr, avgDayQuizPct(td.id)));
+    }
+    lines.push('Notes: ' + (d.notes && d.notes.trim() ? d.notes.trim() : 'No notes entered'));
+    if (td.finalQuiz) lines = lines.concat(buildFinalDayExtraLines(d, td));
+    return (
+      lines[0] +
+      lines
+        .slice(1)
+        .map(function (l) {
+          return '\n  ' + l;
+        })
+        .join('')
+    );
+  }; // Per-day 💬 button — feedback on just this one day, including how its quiz compares to previous trainees.
+  const copyDayFeedback = function (dayId) {
+    var ctx = getFeedbackCtx();
+    var td = outlineDays.find(function (o) {
+      return o.id === dayId;
+    }) || { id: dayId, day: '?', topics: '' };
+    var d = hire.days[dayId] || {};
+    var dayBlock = buildDayLines(td, d);
+    var rangeLabel =
+      'Day ' + td.day + (td.finalQuiz ? (td.review ? ' (Review Day & Final Quiz)' : ' (Final Quiz)') : '');
+    var discTone =
+      ctx.supDisc && feedbackDiscToneMap[ctx.supDisc]
+        ? feedbackDiscToneMap[ctx.supDisc]
+        : feedbackDiscToneMap['I'];
+    var intro =
+      'The following is the raw training record for ' +
+      rangeLabel +
+      ' with ' +
+      ctx.agentName +
+      '. It includes the topic covered, quiz score (if applicable) with how it compares to previous trainees on this same day, and freeform trainer notes.' +
+      '\n\nCRITICAL RULES - follow these exactly:' +
+      '\n1. MUTUAL EXCLUSIVITY: Every skill, behavior, or topic must appear in ONE section only. Never repeat a concept in both sections, even with different wording.' +
+      '\n2. QUIZ COMPARISON: Treat the quiz score and its comparison to previous trainees as an objective performance signal. Above-average or below-average results are meaningful context — weigh them accordingly.' +
+      '\n3. SPECIFICITY: Be specific about what the agent did or did not do. Avoid generic statements like "showed improvement" or "needs to work on communication." Name the behavior.' +
+      '\n\nOutput format - use exactly these two labeled sections:' +
+      '\n  STRENGTHS' +
+      '\n  AREAS OF DEVELOPMENT' +
+      '\n\nTone and format instructions: ' +
+      discTone +
+      '\n\n' +
+      feedbackRecipientCtx(ctx) +
+      ' Do not format it as an email.';
+    var prompt = intro + '\n\n---\n\n' + dayBlock;
+    reviewFeedbackPrompt(prompt, () => {
+      setCopiedDaysProgress(true);
+      setTimeout(() => setCopiedDaysProgress(false), 2500);
+    });
+  }; // Top-level 📋 Feedback button — the whole training so far, automatically skipping any day not yet marked complete.
+  const copyOverallTrainingFeedback = function () {
+    var ctx = getFeedbackCtx();
+    var completedDays = outlineDays.filter(function (td) {
+      var d = hire.days[td.id];
+      return d && d.completed;
+    });
+    if (!completedDays.length) {
+      navigator.clipboard.writeText('No training days completed yet.').catch(function () {});
+      return;
+    }
+    var dayBlocks = completedDays
+      .map(function (td) {
+        return buildDayLines(td, hire.days[td.id] || {});
+      })
+      .join('\n\n');
+    var dayNums = completedDays.map(function (td) {
+      return td.day;
+    });
+    var isContiguous = dayNums.every(function (n, i) {
+      return i === 0 || n === dayNums[i - 1] + 1;
+    });
+    var rangeLabel = isContiguous ? 'Days 1–' + dayNums[dayNums.length - 1] : 'Days ' + dayNums.join(', ');
+    var discTone =
+      ctx.supDisc && feedbackDiscToneMap[ctx.supDisc]
+        ? feedbackDiscToneMap[ctx.supDisc]
+        : feedbackDiscToneMap['I'];
+    var intro =
+      'The following are raw training records for ' +
+      rangeLabel +
+      ' with ' +
+      ctx.agentName +
+      ' — only days marked complete are included. Each day includes the topics covered, quiz score (if applicable) with how it compares to previous trainees on that same day, and freeform trainer notes.' +
+      '\n\nCRITICAL RULES - follow these exactly:' +
+      '\n1. MUTUAL EXCLUSIVITY: Every skill, behavior, or topic must appear in ONE section only. Never repeat a concept in both sections, even with different wording.' +
+      '\n2. CONFLICT RESOLUTION: If a topic appears inconsistently across days, use the most recent days as the definitive signal. Consistent recent improvement = Strength. Inconsistency or recent regression = Development Area. Make a clear judgment call - do not hedge by listing it in both.' +
+      '\n3. QUIZ SCORES: Treat quiz scores and their comparison to previous trainees as objective performance signals. Persistently low or below-average scores belong in Areas of Development; consistently high or above-average scores can support Strengths.' +
+      '\n4. SPECIFICITY: Be specific about what the agent did or did not do. Avoid generic statements like "showed improvement" or "needs to work on communication." Name the behavior.' +
+      '\n\nOutput format - use exactly these two labeled sections:' +
+      '\n  STRENGTHS' +
+      '\n  AREAS OF DEVELOPMENT' +
+      '\n\nTone and format instructions: ' +
+      discTone +
+      '\n\n' +
+      feedbackRecipientCtx(ctx) +
+      ' Do not format it as an email.';
+    var prompt = intro + '\n\n---\n\n' + dayBlocks;
+    reviewFeedbackPrompt(prompt, () => {
+      setCopiedDaysProgress(true);
+      setTimeout(() => setCopiedDaysProgress(false), 2500);
+    });
+  };
+  const generateEvalSupEmailHtml = function () {
+    var supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
+    var todayFull = new Date().toLocaleDateString('en-US', {
+      month: 'numeric',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    var mu = '#444';
+    var tx = '#111';
+    var gr = '#166534';
+    var rd = '#991b1b';
+    var yl = '#713f12';
+    var bl = '#1e40af';
+    var h = function (tag, style, content) {
+      return '<' + tag + ' style="' + style + '">' + content + '</' + tag + '>';
+    };
+    var div = function (s, c) {
+      return h('div', s, c);
+    };
+    var sp = function (s, c) {
+      return h('span', s, c);
+    };
+    var p = function (s, c) {
+      return h('p', s, c);
+    };
+    var base = 'font-family:Calibri,Arial,sans-serif;font-size:14px;color:' + tx + ';';
+    var rows = [];
+    rows.push(div('font-size:12px;color:#888;margin-bottom:8px;', 'Subject: ' + subjectEval));
+    rows.push(p('margin-bottom:4px;', sp('font-weight:bold;', supFirst + ',')));
+    rows.push(
+      p(
+        'margin-bottom:8px;',
+        'Here is the final training evaluation for ' + sp('font-weight:bold;', hire.name) + '.'
+      )
+    );
+    rows.push(
+      p(
+        'margin-bottom:16px;',
+        'I am pleased to recommend ' +
+          sp('font-weight:bold;', hire.name) +
+          ' to begin taking solo calls. Below is a summary of my conclusions and their overall performance throughout training.'
+      )
+    );
+    var conclusionItems = [];
+    if (hire.evalDoingWell && hire.evalDoingWell.trim()) {
+      conclusionItems.push(
+        div(
+          'margin-bottom:10px;',
+          h('div', 'font-weight:bold;color:' + gr + ';margin-bottom:4px;', 'Strengths') +
+            div('font-size:13px;color:' + tx + ';white-space:pre-wrap;line-height:1.6;', hire.evalDoingWell)
+        )
+      );
+    }
+    if (hire.evalAreasOfImprovement && hire.evalAreasOfImprovement.trim()) {
+      conclusionItems.push(
+        div(
+          'margin-bottom:10px;',
+          h('div', 'font-weight:bold;color:' + yl + ';margin-bottom:4px;', 'Areas of Development') +
+            div(
+              'font-size:13px;color:' + tx + ';white-space:pre-wrap;line-height:1.6;',
+              hire.evalAreasOfImprovement
+            )
+        )
+      );
+    }
+    if (conclusionItems.length) {
+      rows.push(
+        div(
+          'background:#f8f9fa;border-left:4px solid #3b82f6;border-radius:0 6px 6px 0;padding:12px 16px;margin-bottom:16px;',
+          h(
+            'div',
+            'font-weight:bold;font-size:15px;color:' + tx + ';margin-bottom:10px;',
+            'My Conclusion'
+          ) + conclusionItems.join('')
+        )
+      );
+    }
+    var evalSummaryLines = [];
+    var allPctsE = Object.values(hire.days)
+      .map(function (d) {
+        return dayQuizPct(d);
+      })
+      .filter(function (s) {
+        return s != null;
+      });
+    var avgE = allPctsE.length
+      ? Math.round(
+          allPctsE.reduce(function (a, b) {
+            return a + b;
+          }, 0) / allPctsE.length
+        )
+      : null;
+    if (avgE != null)
+      evalSummaryLines.push(
+        sp('', 'Avg Quiz: ') +
+          sp('font-weight:bold;color:' + (avgE >= 90 ? gr : avgE >= 75 ? yl : rd) + ';', avgE + '%')
+      );
+    if (finalQuizPct != null)
+      evalSummaryLines.push(
+        sp('', 'Final Quiz: ') +
+          sp(
+            'font-weight:bold;color:' + (finalQuizPct >= 90 ? gr : finalQuizPct >= 75 ? yl : rd) + ';',
+            finalQuizPct + '%'
+          )
+      );
+    var evR = hire.trainingEval;
+    var secSt = function (group) {
+      var cats = Object.values((evR && evR[group]) || {});
+      var rated = cats.filter(function (c) {
+        return c.rating != null;
+      }).length;
+      if (!rated) return null;
+      var needs = cats.filter(function (c) {
+        return c.rating === 'needs-work';
+      }).length;
+      return needs === 0 ? 'On Track' : needs <= 2 ? 'Needs Attention' : 'At Risk';
+    };
+    var dmpStE = secSt('dmpValues');
+    var tswpStE = secSt('tswp');
+    if (dmpStE)
+      evalSummaryLines.push(
+        sp('', 'DMP Values: ') +
+          sp(
+            'font-weight:bold;color:' +
+              (dmpStE === 'On Track' ? gr : dmpStE === 'Needs Attention' ? yl : rd) +
+              ';',
+            dmpStE
+          )
+      );
+    if (tswpStE)
+      evalSummaryLines.push(
+        sp('', 'Tech Support Word Pictures: ') +
+          sp(
+            'font-weight:bold;color:' +
+              (tswpStE === 'On Track' ? gr : tswpStE === 'Needs Attention' ? yl : rd) +
+              ';',
+            tswpStE
+          )
+      );
+    if (evR && evR.signedOffDate)
+      evalSummaryLines.push(
+        sp('', 'Cleared for Solo: ') +
+          sp('font-weight:bold;color:' + gr + ';', fmtShortDate(evR.signedOffDate))
+      );
+    if (evalSummaryLines.length) {
+      rows.push(
+        div(
+          'margin-bottom:16px;',
+          h(
+            'div',
+            'font-weight:bold;font-size:14px;color:' + tx + ';margin-bottom:8px;',
+            'Evaluation Summary'
+          ) + div('font-size:13px;color:' + mu + ';line-height:2.2;', evalSummaryLines.join('<br/>'))
+        )
+      );
+    }
+    rows.push(
+      p('', 'I have included the full training report below, and please reach out with any questions.')
+    );
+    rows.push(
+      div(
+        'border-top:1px solid #ddd;margin-top:20px;padding-top:20px;',
+        generateReportHtml(false) +
+          evalSectionHtml() +
+          buddySectionHtml() +
+          mockSectionHtml() +
+          daysSectionHtml()
+      )
+    );
+    return rows.join('');
+  };
+  const generateEvalAgentEmailText = function () {
+    var agentFirst = hire.name ? hire.name.split(' ')[0] : 'there';
+    var todayFull = new Date().toLocaleDateString('en-US', {
+      month: 'numeric',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    var ev = hire.trainingEval;
+    var lines = [];
+    lines.push('Subject: ' + subjectEval);
+    lines.push('');
+    lines.push(agentFirst + ',');
+    lines.push('');
+    lines.push(
+      'Congratulations on completing your training! I am proud of the work you have put in and am excited to see you grow in this role. Here is my overview of your performance.'
+    );
+    lines.push('');
+    if (hire.evalDoingWell && hire.evalDoingWell.trim()) {
+      lines.push('What You Are Doing Well');
+      hire.evalDoingWell
+        .trim()
+        .split('\n')
+        .forEach(function (l) {
+          var t = l.trim();
+          if (t) lines.push('  • ' + t);
+        });
+      lines.push('');
+    }
+    if (hire.evalAreasOfImprovement && hire.evalAreasOfImprovement.trim()) {
+      lines.push('Areas to Continue Developing');
+      hire.evalAreasOfImprovement
+        .trim()
+        .split('\n')
+        .forEach(function (l) {
+          var t = l.trim();
+          if (t) lines.push('  • ' + t);
+        });
+      lines.push('');
+    }
+    var allPcts = Object.values(hire.days)
+      .map(function (d) {
+        return dayQuizPct(d);
+      })
+      .filter(function (s) {
+        return s != null;
+      });
+    var avg = allPcts.length
+      ? Math.round(
+          allPcts.reduce(function (a, b) {
+            return a + b;
+          }, 0) / allPcts.length
+        )
+      : null;
+    if (avg != null || finalQuizPct != null) {
+      lines.push('Your Quiz Performance');
+      if (avg != null) lines.push('  Average Quiz Score: ' + avg + '%');
+      if (finalQuizPct != null) lines.push('  Final Quiz Score: ' + finalQuizPct + '%');
+      lines.push('');
+    }
+    if (ev && ev.signedOffDate) {
+      lines.push('You have been cleared for solo calls as of ' + fmtShortDate(ev.signedOffDate) + '.');
+      lines.push('');
+    }
+    lines.push(
+      'Keep up the great work, and please do not hesitate to reach out if you ever have questions.'
+    );
+    return lines.join('\n');
+  };
+  const copyEvalSupEmail = function () {
+    doCopy(generateEvalSupEmailHtml(), setCopiedEvalSupEmail);
+  };
+  const copyEvalAgentEmail = function () {
+    var txt = generateEvalAgentEmailText();
+    navigator.clipboard
+      .writeText(txt)
+      .then(function () {
+        setCopiedEvalAgentEmail(true);
+        setTimeout(function () {
+          setCopiedEvalAgentEmail(false);
+        }, 2500);
+      })
+      .catch(function () {});
+  };
+  const copySupEmail = () => doCopy(generateSupEmailHtml(), setCopiedSupEmail);
+  const copyAgentEmail = () => {
+    const txt = generateAgentEmailText();
+    navigator.clipboard
+      .writeText(txt)
+      .then(() => {
+        setCopiedAgentEmail(true);
+        setTimeout(() => setCopiedAgentEmail(false), 2500);
+      })
+      .catch(() => {});
+  };
+  const generateMockSupEmailHtml = () => {
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
+    const gradedCalls = mockCallsGraded(hire);
+    const mCnt = gradedCalls.length;
+    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
+    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const bsd = hire.buddyCallStartDate
+      ? fmtMockStartDate(hire.buddyCallStartDate, false)
+      : '[buddy call start date]';
+    const todayFull = new Date().toLocaleDateString('en-US', {
+      month: '2-digit',
+      day: '2-digit',
+      year: 'numeric',
+    });
+    const tx2 = '#111';
+    const mu2 = '#555';
+    const gr2 = '#166534';
+    const h = (tag, st, c) => `<${tag} style="${st}">${c}</${tag}>`;
+    const dv = (s, c) => h('div', s, c);
+    const p = (s, c) => h('p', s, c);
+    return dv(
+      'font-family:Calibri,Arial,sans-serif;font-size:14px;color:' + tx2 + ';max-width:700px;',
+      dv('font-size:12px;color:#888;margin-bottom:8px;', 'Subject: ' + subjectMock) +
+        p('margin:0 0 12px;', supFirst + ',') +
+        p(
+          'margin:0 0 12px;',
+          h('b', '', hire.name) +
+            ' has completed their mock calls phase. They completed ' +
+            h('b', '', mCnt) +
+            ' mock calls with a resolution rate of ' +
+            h('b', '', resPct + '%') +
+            '.'
+        ) +
+        p(
+          'margin:0 0 12px;',
+          'At this point I believe ' +
+            h('b', '', hire.name) +
+            ' is ready to move into buddy calls with a seasoned agent. I would suggest they start on ' +
+            h('b', '', bsd) +
+            '.'
+        ) +
+        h(
+          'div',
+          'margin:0 0 8px;font-weight:bold;text-decoration:underline;',
+          'Next Steps - Pending your Approval'
+        ) +
+        h(
+          'ul',
+          'margin:0 0 12px;padding-left:20px;line-height:2;',
+          h('li', '', 'Plan to start Buddy Calls on ' + h('b', '', bsd) + '.') +
+            h(
+              'li',
+              '',
+              '' +
+                h('b', '', hire.name) +
+                ' will handle live calls with a seasoned agent listening in and taking notes to report back.'
+            ) +
+            h(
+              'li',
+              '',
+              'When they show consistency in etiquette, note taking, tool use, and call flow, they will be ready to pull calls on their own.'
+            )
+        ) +
+        p(
+          'margin:0 0 16px;',
+          'I will update you on ' +
+            h('b', '', hire.name) +
+            "'s progress through buddy calls. I have attached their mock call report below for your review."
+        ) +
+        h('hr', 'border:none;border-top:1px solid #ddd;margin:16px 0;', '') +
+        generateReportHtml(false) +
+        mockSectionHtml() +
+        daysSectionHtml()
+    );
+  };
+  const generateMockAgentEmailText = () => {
+    const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
+    const gradedCalls = mockCallsGraded(hire);
+    const mCnt = gradedCalls.length;
+    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
+    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const bsd = hire.buddyCallStartDate
+      ? fmtMockStartDate(hire.buddyCallStartDate, true)
+      : '[buddy call start date]';
+    const wellWrap = hire.mockDoingWell
+      ? 'You have shown several strong qualities during mock calls, including ' +
+        hire.mockDoingWell +
+        '. Those are important strengths — keep building on them as you move into buddy calls.'
+      : '';
+    const improvWrap = hire.mockAreasOfImprovement
+      ? 'One area I want you to keep developing is ' +
+        hire.mockAreasOfImprovement +
+        '. We will continue watching for growth in that area as you move into buddy calls with live customers.'
+      : '';
+    const lines = [
+      'Subject: ' + subjectMock,
+      '',
+      'Hi ' + agFirst + ',',
+      '',
+      'I wanted to take a moment to recognize the work you put in during your mock calls. You completed ' +
+        mCnt +
+        ' mock call' +
+        (mCnt !== 1 ? 's' : '') +
+        ' with a resolution rate of ' +
+        resPct +
+        '%. That is solid progress and a good foundation going into the next phase.',
+      '',
+      'Overall, I am pleased with your effort and approach during this phase.' +
+        (wellWrap ? ' ' + wellWrap : ''),
+      '',
+    ];
+    if (improvWrap) lines.push(improvWrap, '');
+    lines.push(
+      'Your next step will be buddy calls beginning ' +
+        bsd +
+        '. During this phase, you will be sitting with a seasoned agent and handling live calls with them listening in. This is your opportunity to put everything you have practiced into action with real customers.',
+      '',
+      'As you work through buddy calls, I will be watching for consistency in your call etiquette, note taking, tool use, and how you handle troubleshooting in a live setting. Once you are showing that consistency, you will be ready to pull calls on your own.',
+      '',
+      'If you have any questions before we start, please feel free to reach out.',
+      '',
+      'Thank you, have a wonderful and blessed day!',
+      ''
+    );
+    return lines.join('\n');
+  };
+  const copyMockSupEmail = () => doCopy(generateMockSupEmailHtml(), setCopiedMockSupEmail);
+  const copyMockAgentEmail = () => {
+    const txt = generateMockAgentEmailText();
+    navigator.clipboard
+      .writeText(txt)
+      .then(() => {
+        setCopiedMockAgentEmail(true);
+        setTimeout(() => setCopiedMockAgentEmail(false), 2500);
+      })
+      .catch(() => {});
+  }; // Per-call Mock Call feedback emails (Phase 3) — replaces MachForm's outgoing feedback
+  // email for mock calls. Supervisor version = rich HTML (paste into Outlook, mirrors
+  // doCopy pattern used elsewhere). Agent version = plain text with Subject as line 1.
+  // Recipients: agent = hire.email (the trainee taking the call), supervisor = looked up
+  // from supervisorAgents by profileSupervisor name match (same pattern as supervisorColor()).
+  const [copiedCallFeedback, setCopiedCallFeedback] = useState(null);
+  const supervisorEmailLookup = () => {
+    const s = supervisorAgents.find((a) => a.name === profileSupervisor);
+    return s ? s.email : '';
+  };
+  const callFeedbackSubject = (call) =>
+    hire.name +
+    ' \u2014 Mock Call #' +
+    call.callNum +
+    ' Feedback' +
+    (call.callTitle ? ': ' + call.callTitle : '');
+  const yn = (v) => v || '\u2014';
+  const generateCallFeedbackSupHtml = (call) => {
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
+    const tx2 = '#111';
+    const h = (tag, st, c) => `<${tag} style="${st}">${c}</${tag}>`;
+    const dv = (s, c) => h('div', s, c);
+    const p = (s, c) => h('p', s, c);
+    const holdList =
+      call.holdTimestamps && call.holdTimestamps.length
+        ? call.holdTimestamps
+            .map(
+              (ht, i) =>
+                i +
+                1 +
+                '. On Hold ' +
+                (ht.holdTime || '\u2014') +
+                ' \u2192 Back ' +
+                (ht.backTime || '\u2014')
+            )
+            .join('<br/>')
+        : 'Hold count: ' + yn(call.onHoldCount);
+    return dv(
+      'font-family:Calibri,Arial,sans-serif;font-size:14px;color:' + tx2 + ';max-width:700px;',
+      dv('font-size:12px;color:#888;margin-bottom:8px;', 'Subject: ' + callFeedbackSubject(call)) +
+        p('margin:0 0 12px;', supFirst + ',') +
+        p(
+          'margin:0 0 12px;',
+          'Mock call feedback for ' +
+            h('b', '', hire.name) +
+            ' \u2014 Call #' +
+            call.callNum +
+            (call.callTitle ? ' (' + call.callTitle + ')' : '') +
+            ', ' +
+            yn(fmtShortDate(call.date)) +
+            ' ' +
+            yn(call.time) +
+            '.'
+        ) +
+        h(
+          'table',
+          'width:100%;border-collapse:collapse;margin:0 0 12px;font-size:13px;',
+          [
+            ['Trainer', yn(call.trainerName)],
+            ['Duration', yn(call.duration)],
+            ['Total Call Time', yn(call.totalCallTime)],
+            ['Resolved', call.resolved !== false ? 'Yes' : 'No'],
+            ['Asked Company Name', yn(call.askedCompanyName)],
+            ['Asked My Name', yn(call.askedMyName)],
+            ['Asked Panel Type', yn(call.askedPanelType)],
+            ['Call Dropped', yn(call.callDropped)],
+            ['Tried Callback', yn(call.triedCallBack)],
+            ['Asked Before Hold', yn(call.askedBeforeHold)],
+            ['Thanked for Holding', yn(call.thankedForHolding)],
+            ['Pulled Panel Programming', yn(call.pulledPanelProgramming)],
+            ['Logged ' + ticketName(call), yn(call.loggedWintouch)],
+            [ticketName(call) + ' Case #', yn(call.wintouchCaseNum)],
+            [ticketName(call) + ' Notes Quality', qualLabel(call.wintouchQuality) || '\u2014'],
+            ['Overall Performance', qualLabel(call.overallPerformance) || '\u2014'],
+          ]
+            .map((row) =>
+              h(
+                'tr',
+                '',
+                h('td', 'padding:3px 8px 3px 0;color:#666;white-space:nowrap;', row[0]) +
+                  h('td', 'padding:3px 0;font-weight:bold;', row[1])
+              )
+            )
+            .join('')
+        ) +
+        dv('margin:0 0 8px;font-weight:bold;', 'Hold Timestamps') +
+        p('margin:0 0 12px;', holdList) +
+        (call.details
+          ? dv('margin:0 0 8px;font-weight:bold;', 'Call Details') +
+            p('margin:0 0 12px;white-space:pre-wrap;', call.details)
+          : '') +
+        (call.whatWentWell
+          ? dv('margin:0 0 8px;font-weight:bold;', 'Doing Well') + p('margin:0 0 12px;', call.whatWentWell)
+          : '') +
+        (call.whatToImprove
+          ? dv('margin:0 0 8px;font-weight:bold;', 'Areas to Develop') +
+            p('margin:0 0 12px;', call.whatToImprove)
+          : '') +
+        (call.wintouchNotesFeedback
+          ? dv('margin:0 0 8px;font-weight:bold;', ticketName(call) + ' Notes Feedback') +
+            p('margin:0 0 12px;', call.wintouchNotesFeedback)
+          : '') +
+        (call.feedbackFromCall
+          ? dv('margin:0 0 8px;font-weight:bold;', 'Feedback From Call') +
+            p('margin:0 0 12px;', call.feedbackFromCall)
+          : '')
+    );
+  };
+  const generateCallFeedbackAgentText = (call) => {
+    const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
+    const holdList =
+      call.holdTimestamps && call.holdTimestamps.length
+        ? call.holdTimestamps
+            .map(
+              (ht, i) =>
+                i + 1 + '. On Hold ' + (ht.holdTime || '\u2014') + ' -> Back ' + (ht.backTime || '\u2014')
+            )
+            .join('\n')
+        : 'Hold count: ' + yn(call.onHoldCount);
+    const lines = [
+      'Subject: ' + callFeedbackSubject(call),
+      '',
+      'Hi ' + agFirst + ',',
+      '',
+      'Here is feedback from Mock Call #' +
+        call.callNum +
+        (call.callTitle ? ' (' + call.callTitle + ')' : '') +
+        ' on ' +
+        yn(fmtShortDate(call.date)) +
+        '.',
+      '',
+      'Duration: ' +
+        yn(call.duration) +
+        ' | Total Call Time: ' +
+        yn(call.totalCallTime) +
+        ' | Resolved: ' +
+        (call.resolved !== false ? 'Yes' : 'No'),
+      ticketName(call) +
+        ' Notes Quality: ' +
+        (qualLabel(call.wintouchQuality) || '\u2014') +
+        ' | Overall Performance: ' +
+        (qualLabel(call.overallPerformance) || '\u2014'),
+      '',
+      'Hold Timestamps:',
+      holdList,
+      '',
+    ];
+    if (call.whatWentWell) lines.push('Doing Well:', call.whatWentWell, '');
+    if (call.whatToImprove) lines.push('Areas to Develop:', call.whatToImprove, '');
+    if (call.wintouchNotesFeedback)
+      lines.push(ticketName(call) + ' Notes Feedback:', call.wintouchNotesFeedback, '');
+    if (call.feedbackFromCall) lines.push('Additional Feedback:', call.feedbackFromCall, '');
+    lines.push('Thank you, have a wonderful and blessed day!', '');
+    return lines.join('\n');
+  };
+  const copyCallFeedbackSup = (call) => {
+    const base = 'font-family:Calibri,Arial,sans-serif;font-size:14px;color:#111;';
+    const full = `<div style="${base}">${generateCallFeedbackSupHtml(call)}</div>`;
+    const flag = call.id + '-sup';
+    const done = () => {
+      setCopiedCallFeedback(flag);
+      setTimeout(() => setCopiedCallFeedback(null), 2500);
+    };
+    copyClipboardReport(full)
+      .then(done)
+      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+  };
+  const copyCallFeedbackAgent = (call) => {
+    const flag = call.id + '-agent';
+    navigator.clipboard
+      .writeText(generateCallFeedbackAgentText(call))
+      .then(() => {
+        setCopiedCallFeedback(flag);
+        setTimeout(() => setCopiedCallFeedback(null), 2500);
+      })
+      .catch(() => {});
+  };
+  const generateBuddySupEmailHtml = () => {
+    const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
+    const bCnt = (hire.buddyCalls || []).length;
+    const bsm = summarizeBuddyObserver(hire.buddyCalls || []);
+    const tx2 = '#111';
+    const mu2 = '#555';
+    const gr2 = '#166534';
+    const h = (tag, st, c) => `<${tag} style="${st}">${c}</${tag}>`;
+    const dv = (s, c) => h('div', s, c);
+    const p = (s, c) => h('p', s, c); // Top ratings from both forms: V1 Exceeded Expectations / Confident, V2 Great Work on Problem Navigation / Confidence in Delivery.
+    const hiBits = [];
+    if (bsm.v1.ind.exceeding)
+      hiBits.push(
+        h('b', '', bsm.v1.ind.exceeding) +
+          ' call' +
+          (bsm.v1.ind.exceeding !== 1 ? 's' : '') +
+          ' rated Exceeded Expectations for independence'
+      );
+    if (bsm.v2.nav[3])
+      hiBits.push(
+        h('b', '', bsm.v2.nav[3]) +
+          ' call' +
+          (bsm.v2.nav[3] !== 1 ? 's' : '') +
+          ' rated Great Work for Problem Navigation'
+      );
+    if (bsm.v1.conf.confident)
+      hiBits.push(h('b', '', bsm.v1.conf.confident) + ' showing confident handling');
+    if (bsm.v2.del[3])
+      hiBits.push(h('b', '', bsm.v2.del[3]) + ' rated Great Work for Confidence in Delivery');
+    if (bsm.v3.pass) hiBits.push(h('b', '', bsm.v3.pass) + ' passing the buddy call rubric');
+    return dv(
+      'font-family:Calibri,Arial,sans-serif;font-size:14px;color:' + tx2 + ';max-width:700px;',
+      dv('font-size:12px;color:#888;margin-bottom:8px;', 'Subject: ' + subjectBuddy) +
+        p('margin:0 0 12px;', supFirst + ',') +
+        p(
+          'margin:0 0 12px;',
+          h('b', '', hire.name) +
+            ' has completed the buddy calls phase. They completed ' +
+            h('b', '', bCnt) +
+            ' buddy call' +
+            (bCnt !== 1 ? 's' : '') +
+            (hiBits.length ? ', with ' + hiBits.join(', and ') : '') +
+            '.'
+        ) +
+        p(
+          'margin:0 0 12px;',
+          'Based on their performance through training days, mock calls, and buddy calls, I believe ' +
+            h('b', '', hire.name) +
+            ' is ready for the final evaluation and sign-off for solo calls.'
+        ) +
+        h('div', 'margin:0 0 8px;font-weight:bold;', 'Next Steps') +
+        h(
+          'ul',
+          'margin:0 0 12px;padding-left:20px;line-height:2;',
+          h('li', '', 'Complete the final evaluation in the DPS training system.') +
+            h('li', '', 'Rate all DMP Values and Tech Support Word Pictures categories.') +
+            h('li', '', 'Issue the Clear for Solo sign-off when ready.')
+        ) +
+        p('margin:0 0 16px;', 'I have attached the full buddy calls report below for your records.') +
+        h('hr', 'border:none;border-top:1px solid #ddd;margin:16px 0;', '') +
+        generateReportHtml(false) +
+        buddySectionHtml() +
+        mockSectionHtml() +
+        daysSectionHtml()
+    );
+  };
+  const generateBuddyAgentEmailText = () => {
+    const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
+    const bCnt = (hire.buddyCalls || []).length;
+    const bsm = summarizeBuddyObserver(hire.buddyCalls || []);
+    const hiBits = [];
+    if (bsm.v1.ind.exceeding)
+      hiBits.push(
+        'rated Exceeded Expectations for independence on ' + bsm.v1.ind.exceeding + ' of those calls'
+      );
+    if (bsm.v2.nav[3])
+      hiBits.push('rated Great Work for Problem Navigation on ' + bsm.v2.nav[3] + ' of those calls');
+    if (bsm.v3.pass) hiBits.push('passed the buddy call rubric on ' + bsm.v3.pass + ' of those calls');
+    const wellWrap = hire.buddyDoingWell
+      ? 'Throughout buddy calls, you consistently showed: ' +
+        hire.buddyDoingWell +
+        '. Those qualities are exactly what we look for in a strong tech support agent — keep building on them.'
+      : '';
+    const improvWrap = hire.buddyAreasOfImprovement
+      ? 'One area I want you to keep developing going forward is ' +
+        hire.buddyAreasOfImprovement +
+        '. I will be noting that in your final evaluation and we will continue working on it.'
+      : '';
+    const lines = [
+      'Subject: ' + subjectBuddy,
+      '',
+      'Hi ' + agFirst + ',',
+      '',
+      'I want to take a moment to recognize the work you put in during buddy calls. You completed ' +
+        bCnt +
+        ' buddy call' +
+        (bCnt !== 1 ? 's' : '') +
+        (hiBits.length ? ' and ' + hiBits.join(', and ') : '') +
+        '. That is a great accomplishment and shows you are ready for the next step.',
+      '',
+      'Overall, I am proud of the progress you have made from day one of training through to pulling live calls.' +
+        (wellWrap ? ' ' + wellWrap : ''),
+      '',
+    ];
+    if (improvWrap) lines.push(improvWrap, '');
+    lines.push(
+      'The next step is your final evaluation. I will be reviewing your performance across DMP Values and Tech Support Word Pictures and issuing your Clear for Solo sign-off. Once that is complete, you will be pulling calls on your own as an active member of the team.',
+      '',
+      'You have put in the work and it shows. Keep the same effort and focus going forward.',
+      '',
+      'If you have any questions before we meet for the final eval, feel free to reach out.',
+      '',
+      'Thank you, have a wonderful and blessed day!',
+      ''
+    );
+    return lines.join('\n');
+  };
+  const copyBuddySupEmail = () => doCopy(generateBuddySupEmailHtml(), setCopiedBuddySupEmail);
+  const copyBuddyAgentEmail = () => {
+    const txt = generateBuddyAgentEmailText();
+    navigator.clipboard
+      .writeText(txt)
+      .then(() => {
+        setCopiedBuddyAgentEmail(true);
+        setTimeout(() => setCopiedBuddyAgentEmail(false), 2500);
+      })
+      .catch(() => {});
+  };
+

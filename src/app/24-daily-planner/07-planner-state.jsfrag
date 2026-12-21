@@ -1,0 +1,639 @@
+/**
+ * DailyPlanner — root application component for the Daily Planning System.
+ * Owns all top-level state (tasks, agents, projects, timers, settings),
+ * manages date navigation and routes the main tab bar:
+ * Collect → Schedule → WrapUp → Notes → Stats → Projects → Training → Department.
+ */
+function DailyPlanner({ onClearSampleSession }) {
+  const [clock, setClock] = useState(() => new Date());
+  const TODAY = localISO(clock);
+  const nowMin = clock.getHours() * 60 + clock.getMinutes();
+  const w = useWindowWidth();
+  const isMobile = w < 700;
+  const isCompact = w < 1050;
+  const [ds, setDs] = useState(TODAY);
+  const [collapsedGroups, setCollapsedGroups] = useState(new Set());
+  const [todoJump, setTodoJump] = useState(null);
+  const [tab, setTab] = useState('snapshot');
+  const [projectToOpen, setProjectToOpen] = useState(null);
+  const [lastProjectView, setLastProjectView] = useState('projects');
+  useEffect(() => {
+    if (tab === 'projects' && projectToOpen != null) setProjectToOpen(null);
+    if (tab === 'projects' || tab === 'dept-projects') setLastProjectView(tab);
+  }, [tab, projectToOpen]);
+  const [sd, setSd] = useState(() => initDay(TODAY));
+  const sdRef = useRef(sd);
+  useEffect(
+    function () {
+      sdRef.current = sd;
+    },
+    [sd]
+  );
+  const [sums, setSums] = useState({});
+  const [idx, setIdx] = useState([]); // Refs keep sums/idx current inside callbacks without needing them as deps
+  const sumsRef = useRef({});
+  const idxRef = useRef([]);
+  useEffect(() => {
+    sumsRef.current = sums;
+  }, [sums]);
+  useEffect(() => {
+    idxRef.current = idx;
+  }, [idx]);
+  const [fontScale, setFontScale] = useState(() => {
+    try {
+      return parseFloat(store.getItem('dps-fontscale') || '1');
+    } catch (e) {
+      return 1;
+    }
+  });
+  const adjFont = (delta) =>
+    setFontScale((p) => {
+      const n = Math.min(1.6, Math.max(0.8, parseFloat((p + delta).toFixed(1))));
+      try {
+        store.setItem('dps-fontscale', String(n));
+      } catch (e) {}
+      return n;
+    });
+  const [appMode, setAppMode] = useState('schedule');
+  const scheduleHeaderRef = useRef(null);
+  const [quickSavePending, setQuickSavePending] = useState(false);
+  const [quickSaveStatus, setQuickSaveStatus] = useState('');
+  const [trainingDepartmentView, setTrainingDepartmentView] = useState('training');
+  const [departmentView, setDepartmentView] = useState('roster');
+  const [editBlockSlot, setEditBlockSlot] = useState(null);
+  useLayoutEffect(() => {
+    setEditBlockSlot(null);
+  }, [appMode, tab, ds]);
+
+  // ── Feature visibility flags (render-only; persisted per-browser) ──────────
+  const [features, setFeatures] = useState(() => loadFeatures());
+  /** updateFeature — toggle one feature's visibility and persist to dps-features. */
+  const updateFeature =
+    (key, val) => {
+      setFeatures((p) => {
+        const n = { ...p, [key]: val };
+        saveFeatures(n);
+        return n;
+      });
+      if (!val && key === 'projects' && tab === 'projects') setTab(features.deptProjects ? 'dept-projects' : 'snapshot');
+      if (!val && key === 'deptProjects' && tab === 'dept-projects') setTab(features.projects ? 'projects' : 'snapshot');
+      if (!val && key === 'meetings' && tab === 'meetings') setTab('collect');
+      if (!val && key === 'observationLog') setShowObsLog(false);
+    };
+  const [tours, setTours] = useState(() => loadTours());
+  const [routines, setRoutines] = useState(() => loadRoutines());
+  const saveOneTimeTour = updated => {
+    const old = tours.find(tour => tour.id === updated.id);
+    const today = localISO();
+    let candidate = updated;
+    if (old) {
+      // If historical/edited artifacts need retention, preserve them and keep the old identity
+      // when the date is unchanged. An edited date is a new occurrence with a new stable ID.
+      if (old.date !== updated.date)
+        candidate = { ...updated, taskIds: [] };
+      else candidate = { ...updated, taskIds: old.taskIds || [] };
+    }
+    const nextTours = old ? tours.map(tour => tour.id === updated.id ? candidate : tour) : [...tours, candidate];
+    const preview = repairOneTimeTours(old ? cleanOneTimeTour(sdRef.current, old, today) : sdRef.current, nextTours, today);
+    setSd(current => repairOneTimeTours(old ? cleanOneTimeTour(current, old, today) : current, nextTours, today).state);
+    setTours(preview.tours); saveTours(preview.tours);
+  };
+  const archiveOneTimeTour = (tour, archived) => {
+    const today = localISO();
+    const next = tours.map(entry => entry.id === tour.id ? { ...entry, archived } : entry);
+    if (archived) {
+      setSd(current => cleanOneTimeTour(current, tour, today));
+      setTours(next); saveTours(next);
+    } else {
+      const preview = repairOneTimeTours(sdRef.current, next, today);
+      setSd(current => repairOneTimeTours(current, next, today).state);
+      setTours(preview.tours); saveTours(preview.tours);
+    }
+  };
+  const deleteOneTimeTour = tour => {
+    const next = tours.filter(entry => entry.id !== tour.id);
+    setSd(current => cleanOneTimeTour(current, tour, localISO()));
+    setTours(next); saveTours(next);
+  };
+  const generateRoutinesForDate = useCallback((date, entries) => {
+    const today = localISO();
+    const plan = planRoutineEntries(sdRef.current, entries, date, today);
+    if (!plan.length) return;
+    setSd((current) => applyRoutineEntries(current, plan));
+    const next = entries.map((routine) => {
+      const generated = { ...routine.generated };
+      const additions = plan.filter((occurrence) => occurrence.routine.id === routine.id);
+      if (!additions.length) return routine;
+      additions.forEach(({ date, entry }) => { generated[date] = entry; });
+      return { ...routine, generated };
+    });
+    setRoutines(next);
+    saveRoutines(next);
+  }, []);
+
+  const saveRoutineEdit = (updated, old, keepOccurrences) => {
+    const generated = keepOccurrences ? old.generated || {} : cleanPlannedRoutine(old, localISO(), sdRef.current, setSd);
+    const saved = { ...updated, title: updated.title.trim(), generated };
+    if (saved.kind === 'standup') saved.standupSince = old?.kind === 'standup' ? old.standupSince || old.startDate : localISO();
+    const next = old ? routines.map((entry) => entry.id === saved.id ? saved : entry) : [...routines, saved];
+    routinesGenDateRef.current = null;
+    setRoutines(next);
+    saveRoutines(next);
+  };
+  const archiveRoutine = (id, archived) => {
+    const next = routines.map((routine) => {
+      if (routine.id !== id) return routine;
+      const generated = archived
+        ? cleanPlannedRoutine(routine, localISO(), sdRef.current, setSd) : routine.generated;
+      return { ...routine, archived, generated };
+    });
+    if (!archived) routinesGenDateRef.current = null;
+    setRoutines(next);
+    saveRoutines(next);
+  };
+  const deleteRoutineById = (id) => {
+    cleanPlannedRoutine(routines.find((routine) => routine.id === id), localISO(), sdRef.current, setSd);
+    const next = routines.filter((routine) => routine.id !== id);
+    setRoutines(next);
+    saveRoutines(next);
+  };
+  const migrateAgents = () => {
+    try {
+      const existing = store.getItem('dps-agents');
+      if (existing) return JSON.parse(existing).map(sanitizeAgent); // Legacy key migration (dps-hires / dps-alumni)
+      const hires = JSON.parse(store.getItem('dps-hires') || '[]');
+      const alumni = JSON.parse(store.getItem('dps-alumni') || '[]');
+      if (hires.length > 0 || alumni.length > 0) {
+        const legacyMerged = [
+          ...hires.map(function (h) {
+            return sanitizeAgent({ ...h, status: 'trainee' });
+          }),
+          ...alumni.map(function (a) {
+            return sanitizeAgent({ ...a, status: 'active' });
+          }),
+        ];
+        store.setItem('dps-agents', JSON.stringify(legacyMerged));
+        store.removeItem('dps-hires');
+        store.removeItem('dps-alumni');
+        return legacyMerged;
+      } // No saved roster is available.
+      return [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const [agents, setAgentsRaw] = useState(function () {
+    return migrateAgents();
+  });
+  const setAgents = update => setAgentsRaw(current=>recordCoverageHistory(current,typeof update==='function'?update(current):update,localISO()));
+  const [departmentConfig, setDepartmentConfig] = useState(() => {
+    try {
+      const saved = JSON.parse(store.getItem('dps-departments') || 'null');
+      return isDepartmentConfig(saved) ? saved : DEFAULT_DEPARTMENT_CONFIG;
+    } catch (error) {
+      return DEFAULT_DEPARTMENT_CONFIG;
+    }
+  });
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState(() =>
+    store.getItem('dps-department-selection') || TECH_SUPPORT_ID);
+  React.useLayoutEffect(() => {
+    if (departmentConfig !== DEFAULT_DEPARTMENT_CONFIG) store.setItem('dps-departments', JSON.stringify(departmentConfig));
+  }, [departmentConfig]);
+  const selectDepartment = (id) => {
+    setSelectedDepartmentId(id);
+    try {
+      store.setItem('dps-department-selection', id);
+    } catch (error) {}
+  };
+  const saveDepartmentAssignments = (id, membership) => setAgents((current) =>
+    current.map((person) => person.id === id ? { ...person, ...membership } : person));
+  const editDepartmentAssignment = (departmentId, id, changes) => setAgents((current) =>
+    current.map((person) => String(person.id) === id && belongsToDepartment(person, departmentId, departmentConfig.departments)
+      ? updateDepartmentAssignment(person, departmentId, changes) : person));
+  const setDepartmentSeats = (departmentId, changes, removedSeatId) => setAgents((current) =>
+    assignDepartmentSeats(current, departmentId, departmentConfig.departments, changes, removedSeatId));
+  const deleteDepartment = async (id, replacementId) => {
+    const { departments } = departmentConfig;
+    if (id === TECH_SUPPORT_ID || id === replacementId ||
+      !departments.some((department) => department.id === id) ||
+      !departments.some((department) => department.id === replacementId)) {
+      throw new Error('Choose a custom department and a valid replacement home.');
+    }
+    if (!sampleSession && FolderIO.isActive()) {
+      try {
+        await FolderIO.writeBackup('manual');
+      } catch (error) {
+        throw new Error('DPS could not save a recovery backup. The department is still available.');
+      }
+    }
+    const coverageKey = 'dps-department-coverage';
+    const coverage = JSON.parse(store.getItem(coverageKey) || '{}');
+    if (Object.hasOwn(coverage, id)) {
+      const { [id]: removed, ...remaining } = coverage;
+      store.setItem(coverageKey, JSON.stringify(remaining));
+    }
+    setAgents((current) => current.map((person) => removeDepartmentFromPerson(person, id, replacementId)));
+    setDepartmentConfig((current) => ({
+      ...current, departments: current.departments.filter((department) => department.id !== id),
+    }));
+    if (selectedDepartmentId === id) selectDepartment(replacementId);
+  };
+  syncSupColors(agents); // supervisor-name -> team color registry (idempotent)
+  const activeAgents = agents.filter(function (a) {
+    return a.status === 'active';
+  });
+  const inactiveAgents = agents.filter(function (a) {
+    return a.status === 'inactive';
+  });
+  const [localReady, setLocalReady] = useState(function () {
+    return store.getItem('dps-local-ready') === '1';
+  });
+  const startFresh = function () {
+    try {
+      store.setItem('dps-local-ready', '1');
+    } catch (e) {}
+    setLocalReady(true);
+  }; // Auto-roll scheduled inactive dates and team transfers on page load
+  useEffect(
+    function () {
+      if (agents.length === 0) return;
+      var today = localISO();
+      var changed = false; // First pass: fire team transfers
+      var next = agents.map(function (a) {
+        if (a.transferTeamDate && a.transferTeamDate <= today && a.transferSupervisorTo && a.supervisor) {
+          // find agents on this supervisor's team and reassign
+          return a;
+        }
+        return a;
+      }); // Collect supervisors whose transfer date has arrived
+      var pendingTransfers = {};
+      next.forEach(function (a) {
+        if (a.transferTeamDate && a.transferTeamDate <= today && a.transferSupervisorTo) {
+          pendingTransfers[a.name] = a.transferSupervisorTo;
+        }
+      });
+      if (Object.keys(pendingTransfers).length > 0) {
+        changed = true;
+        next = next.map(function (a) {
+          if (a.supervisor && pendingTransfers[a.supervisor]) {
+            return { ...a, supervisor: pendingTransfers[a.supervisor] };
+          } // Clear transferTeamDate on the supervisor after firing
+          if (pendingTransfers[a.name] !== undefined) {
+            return { ...a, transferTeamDate: null, transferSupervisorTo: null };
+          }
+          return a;
+        });
+      } // Second pass: fire scheduled inactives
+      next = next.map(function (a) {
+        if (a.scheduledInactiveDate && a.scheduledInactiveDate <= today && a.status !== 'inactive') {
+          changed = true;
+          return { ...a, status: 'inactive', scheduledInactiveDate: null };
+        }
+        return a;
+      }); // Third pass: fire pending promotions (and apply the promoted supervisor's team assignments)
+      var promoAssign = [];
+      next = next.map(function (a) {
+        if (a.pendingPromotion && a.pendingPromotion.date && a.pendingPromotion.date <= today) {
+          changed = true;
+          var p = a.pendingPromotion;
+          if (p.role === 'supervisor' && p.assignedIds && p.assignedIds.length)
+            promoAssign.push({ sup: a.name, color: p.teamColor, ids: p.assignedIds });
+          return promoteAgentRecord(a, p);
+        }
+        return a;
+      });
+      promoAssign.forEach(function (pa) {
+        pa.ids.forEach(function (aid) {
+          var idx = next.findIndex(function (x) {
+            return String(x.id) === String(aid);
+          });
+          if (idx >= 0) {
+            next[idx] = { ...next[idx], supervisor: pa.sup, team: pa.color || next[idx].team };
+          }
+        });
+      }); // Fifth pass: fire prehire -> trainee auto-transition on start/hire date
+      next = next.map(function (a) {
+        if (a.status === 'prehire' && a.startDate && a.startDate <= today) {
+          changed = true;
+          return { ...a, status: 'trainee' };
+        }
+        return a;
+      });
+      if (changed) {
+        setAgents(next);
+      }
+    },
+    [agents.length]
+  );
+  const updateAgent = (updated, assignmentEdit) => {
+    setAgents((current) => current.map((person) => {
+      if (person.id !== updated.id) return person;
+      const next = { ...updated, homeDepartmentId: person.homeDepartmentId, departmentAssignments: person.departmentAssignments };
+      if (!assignmentEdit || !belongsToDepartment(person, assignmentEdit.departmentId, departmentConfig.departments)) return next;
+      return updateDepartmentAssignment(next, assignmentEdit.departmentId, assignmentEdit.changes);
+    }));
+  }; // Called by the Training Outline after a day is added: re-runs sanitizeAgent over every record (exactly what a page load does)
+  // so each hire gets its blank, unchecked record for the new day right away instead of after the next reload.
+  const resanitizeAgents = function () {
+    setAgents(function (prev) {
+      var next = prev.map(sanitizeAgent);
+      return next;
+    });
+  };
+  const addAgent = function (a) {
+    var entry = { id: nid(), date: localISO(), type: 'auto', text: 'Agent record created.' };
+    var withHistory = { ...a, homeDepartmentId: a.homeDepartmentId || TECH_SUPPORT_ID,
+      agentHistory: [...(a.agentHistory || []), entry] };
+    setAgents(function (prev) {
+      var next = [...prev, withHistory];
+      return next;
+    });
+  };
+  const deleteAgent = function (id) {
+    setAgents(function (prev) {
+      var next = prev.filter(function (a) {
+        return a.id !== id;
+      });
+      return next;
+    });
+  };
+  const graduateAgent = function (id) {
+    setAgents(function (prev) {
+      var entry = {
+        id: nid(),
+        date: localISO(),
+        type: 'auto',
+        text: 'Graduated from training to active status.',
+      };
+      var gradDay = localISO();
+      var next = prev.map(function (a) {
+        return a.id === id
+          ? activateHeldQueues(
+              {
+                ...a,
+                status: 'active',
+                queues: { ...a.queues, programming: { active: true, date: gradDay } },
+                agentHistory: [...(a.agentHistory || []), entry],
+              },
+              gradDay
+            )
+          : a;
+      });
+      return next;
+    });
+  };
+  const deactivateAgent = function (id) {
+    setAgents(function (prev) {
+      var entry = { id: nid(), date: localISO(), type: 'auto', text: 'Set to inactive.' };
+      var next = prev.map(function (a) {
+        return a.id === id
+          ? { ...a, status: 'inactive', agentHistory: [...(a.agentHistory || []), entry] }
+          : a;
+      });
+      return next;
+    });
+  };
+  const reactivateAgent = function (id) {
+    setAgents(function (prev) {
+      var next = prev.map(function (a) {
+        return a.id === id ? { ...a, status: 'active' } : a;
+      });
+      return next;
+    });
+  };
+  const [showHist, setShowHist] = useState(false);
+  const [digest, setDigest] = useState(null);
+  const [pastDueFilterDate, setPastDueFilterDate] = useState(null);
+  useEffect(() => {
+    if (pastDueFilterDate && (ds !== pastDueFilterDate || tab !== 'todo' || appMode !== 'schedule')) {
+      setPastDueFilterDate(null);
+    }
+  }, [ds, tab, appMode, pastDueFilterDate]);
+  const [showTL, setShowTL] = useState(false);
+  const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
+  const attachableTrainingEntry = trainingTimerTarget &&
+    recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
+  const [showRest, setShowRest] = useState(false);
+  const [showFullBackup, setShowFullBackup] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showObsLog, setShowObsLog] = useState(false);
+  const [showKwEditor, setShowKwEditor] = useState(false);
+  const [apptKeywords, setApptKeywords] = useState(loadApptKeywords);
+  const [blockDefaults, setBlockDefaults] = useState(loadBlockDefaults);
+  const [dateInp, setDateInp] = useState(inputFmt(TODAY));
+  const [storOk, setStorOk] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const [endTime, setEndTime] = useState('17:00');
+  const plannerPersistencePausedRef = useRef(false);
+  // Only the display refreshes each second; persisted timer state changes on explicit actions.
+  const [, setTimerDisplayTick] = useState(0);
+  const calRef = useRef(null);
+  const dk = (k) => `${k}-${ds}`;
+  const gd = (k) => sd[dk(k)];
+  const upd = useCallback((k, v) => {
+    setSd((current) => {
+      const key = `${k}-${ds}`;
+      const next = { ...current, [key]: v };
+      if (k !== 'done') return next;
+      const doneIds = new Set(v.map(String));
+      const reopened = new Set((current[key] || []).map(String).filter((id) => !doneIds.has(id)));
+      if (reopened.size) {
+        const tasks = plannerTasksForDate(current, ds);
+        if (tasks.some((task) => task.completedOn && reopened.has(String(task.id)))) {
+          next['tasks-' + ds] = tasks.map((task) => {
+            if (!task.completedOn || !reopened.has(String(task.id))) return task;
+            const { completedOn, ...openTask } = task;
+            return openTask;
+          });
+        }
+      }
+      return removeCompletedCarryovers(next);
+    });
+  }, [ds]);
+  const addTimeBlockForDate = useCallback(function (date, slot, blockItem) {
+    setSd(function (p) {
+      var key = 'time-' + date;
+      var cur = p[key] || {};
+      var existing = slotArr(cur[slot] || []);
+      return Object.assign({}, p, { [key]: Object.assign({}, cur, { [slot]: [...existing, blockItem] }) });
+    });
+  }, []);
+  const removeTimeBlockIds = useCallback(function (date, ids) {
+    setSd(function (p) {
+      var key = 'time-' + date;
+      var cur = p[key] || {};
+      var nb = {};
+      Object.keys(cur).forEach(function (slot) {
+        var filtered = slotArr(cur[slot]).filter(function (item) {
+          return ids.indexOf(String(item.itemId)) === -1;
+        });
+        if (filtered.length > 0) nb[slot] = filtered;
+      });
+      return Object.assign({}, p, { [key]: nb });
+    });
+  }, []);
+  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate) => {
+    setSd((current) => saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate));
+  }, []);
+  const removeDeptTimerLog = useCallback((id, savedDate) => {
+    setSd((current) => removeLinkedTrainingTimerLog(current, id, savedDate));
+  }, []);
+  const dayTasks = plannerTasksForDate(sd, ds);
+  const backlog = React.useMemo(()=>plannerOpenBacklog(sd, TODAY),[sd,TODAY]);
+  const tasks = plannerWorkItems(dayTasks);
+  const dismissed = gd('dismissed') || [];
+  const timeBlocks = Object.fromEntries(Object.entries(gd('time') || {}).filter(([, v]) => v != null));
+  const done = gd('done') || [];
+  const deferred = gd('deferred') || {};
+  const notes = gd('notes') || [];
+  const allNotes = Object.entries(sd)
+    .filter(([k]) => k.startsWith('notes-'))
+    .flatMap(([, v]) => (Array.isArray(v) ? v : []))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const handleUpdateAllNotes = (updated) => {
+    const byDay = {};
+    updated.forEach((n) => {
+      const d = n.createdAt ? n.createdAt.split('T')[0] : ds;
+      if (!byDay[d]) byDay[d] = [];
+      byDay[d].push(n);
+    });
+    setSd((p) => {
+      const u = { ...p };
+      Object.keys(p)
+        .filter((k) => k.startsWith('notes-'))
+        .forEach((k) => {
+          u[k] = byDay[k.replace('notes-', '')] || [];
+        });
+      Object.keys(byDay).forEach((d) => {
+        u[`notes-${d}`] = byDay[d];
+      });
+      return u;
+    });
+  };
+  const timerLogs = gd('timerLogs') || [];
+  const [timerDefs, setTimerDefsState] = useState(loadTimerDefs);
+  const updateTimerDefs = (defs) => {
+    setTimerDefsState(defs);
+    saveTimerDefs(defs);
+  };
+  const timerNow = Date.now();
+  const timerToday=localISO(new Date(timerNow));
+  const timerMs = (d) => plannerTimerElapsed(sd, ds, d.key, timerNow);
+  const timerRunningDay = d => plannerRunningTimerDay(sd, d.key, timerNow);
+  const timerRun = d => Boolean(timerRunningDay(d));
+  const timerControlDay = d => timerToday;
+  const hasRunningTimer = timerDefs.some(timerRun);
+  const awayMs = plannerTimerElapsed(sd, ds, 'away', timerNow);
+  const trainMs = plannerTimerElapsed(sd, ds, 'train', timerNow);
+  const watchMs = plannerTimerElapsed(sd, ds, 'watch', timerNow);
+  const pullMs = plannerTimerElapsed(sd, ds, 'pull', timerNow);
+  const awayRun = gd('awayRun') || false;
+  const trainRun = gd('trainRun') || false;
+  const watchRun = gd('watchRun') || false;
+  const pullRun = gd('pullRun') || false;
+  const timerLogMs = (d) =>
+    timerLogs.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    60000;
+  const timerActive = d => timerMs(d) > 0 || plannerTimerIsRunning(sd,ds,d.key,timerNow) || timerLogs.some(r=>r.type===d.logType);
+  const visibleTimerDefs = timerDefs.filter(d => timerVisibleOn(d, ds, timerActive(d)));
+  const headerTimerDefs = timerDefs.filter(d=>timerRun(d)||timerVisibleOn(d,timerToday,plannerTimerElapsed(sd,timerToday,d.key,timerNow)>0||(sd['timerLogs-'+timerToday]||[]).some(row=>row.type===d.logType)));
+  const timerMsMap = Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)]));
+  const timerMsSig = timerDefs.map((d) => timerMs(d)).join(',');
+  const lastSumDate = idx
+    .filter(Boolean)
+    .filter((d) => d < TODAY && sums[d])
+    .sort().slice(-1)[0]; // Most recent past day that actually has task data
+  const lastTaskDate = latestTaskDayBefore(sd, TODAY);
+  // Only show triage panel if summary date matches the most recent task date.
+  // If there's a more recent day with tasks but no WrapUp summary, auto-carry
+  // already handled it — showing the older summary would display stale tasks.
+  const lastDate = lastSumDate && lastSumDate === lastTaskDate ? lastSumDate : null;
+  const lastSum = lastDate ? sums[lastDate] : null;
+  const plannerExportJson = () => JSON.stringify(
+    { version: 2, savedAt: new Date().toISOString(), sd, sums, summaryIndex: idx },
+    null, 2
+  );
+  useEffect(() => {
+    const tick = () => setClock(new Date());
+    const ms = 60000 - (Date.now() % 60000);
+    let iv;
+    const to = setTimeout(() => {
+      tick();
+      iv = setInterval(tick, 60000);
+    }, ms);
+    return () => {
+      clearTimeout(to);
+      clearInterval(iv);
+    };
+  }, []);
+  useEffect(() => {
+    setEndTime('17:00');
+  }, [TODAY]); // Ref guard: prevents re-running routine generation for the same date after setRoutines
+  // triggers a re-render (avoids the infinite-loop that would result from routines in deps).
+  const routinesGenDateRef = useRef(null);
+  useEffect(
+    function () {
+      if (!storageReady) return;
+      if (routinesGenDateRef.current === ds) return;
+      routinesGenDateRef.current = ds;
+      generateRoutinesForDate(ds, routines);
+    },
+    [ds, storageReady, routines, generateRoutinesForDate]
+  ); // Startup repair: rebuild missing tour artifacts for upcoming tours
+  // Handles previously incomplete tour records saved by older releases
+  const tourRepairRef = useRef(false);
+  useEffect(() => {
+    if (!storageReady || tourRepairRef.current) return;
+    tourRepairRef.current = true;
+    const result = repairOneTimeTours(sdRef.current, tours, localISO());
+    setSd(current => repairOneTimeTours(current, tours, localISO()).state);
+    if (result.tours !== tours) { setTours(result.tours); saveTours(result.tours); }
+  }, [storageReady, tours]);
+  useEffect(() => {
+    if (!storageReady) return;
+    setSd((state) => restoreSameDayTourTasks(state, tours, TODAY));
+  }, [storageReady, tours, TODAY]);
+  useEffect(() => {
+    if (!storageReady) return;
+    setSd((state) => resolveTaskDeferrals(state, ds, TODAY));
+  }, [ds, TODAY, storageReady]);
+
+  // ── Carry-forward: carry incomplete tasks from most recent past day only ──────
+  const carryTasks = sd['tasks-' + lastTaskDate];
+  const carryDone = sd['done-' + lastTaskDate];
+  const carryDeferred = sd['deferred-' + lastTaskDate];
+  useEffect(() => {
+    if (!storageReady) return;
+    setSd((state) => carryOpenPlannerTasks(state, TODAY));
+  }, [storageReady, TODAY, lastTaskDate, carryTasks, carryDone, carryDeferred]);
+  // Header countdowns use today's schedule even when the planner is showing a different date.
+  const todayBlocks = sd[`time-${TODAY}`] || {};
+  const getItemText = (i) => (typeof i === 'string' ? i : (i || {}).text || '').trim().toLowerCase();
+  const lunchSlot = ALL_TIME_SLOTS.find((s) =>
+    slotArr(todayBlocks[s]).some((i) => getItemText(i).startsWith('lunch'))
+  );
+  const lunchMin = lunchSlot ? slotToMin(lunchSlot) : null;
+  const lunchDiff = lunchMin !== null ? Math.max(0, lunchMin - nowMin) : null;
+  const lunchCd =
+    lunchDiff !== null
+      ? String(Math.floor(lunchDiff / 60)).padStart(2, '0') + ':' + String(lunchDiff % 60).padStart(2, '0')
+      : null;
+  const apptEvents = buildAppointmentEvents(todayBlocks, apptKeywords);
+  const appointment = selectAppointmentCountdown(apptEvents, nowMin);
+  const nextEvent = appointment.main;
+  const nextEvent2 = appointment.next;
+  const apptDiff = appointment.difference;
+  const formatCountdown = minutes => minutes === null ? null : String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+  const apptCd = formatCountdown(apptDiff);
+  const apptCd2 = formatCountdown(appointment.nextDifference);
+  const defaultApptTitle = apptKeywords.length ? apptKeywords[0].icon + ' ' + apptKeywords[0].label : '📋 NEXT MEETING IN';
+  const apptBoxTitle = appointment.inMeeting ? '📋 IN MEETING · ENDS IN' : nextEvent ? nextEvent.title : defaultApptTitle;
+  const shiftCountdown = plannerShiftCountdown(endTime, nowMin);
+  const endCd = shiftCountdown.text;
+  useEffect(() => {
+    if (!hasRunningTimer) return;
+    const iv = setInterval(() => setTimerDisplayTick((tick) => tick + 1), 1000);
+    return () => clearInterval(iv);
+  }, [hasRunningTimer, ds]);
+

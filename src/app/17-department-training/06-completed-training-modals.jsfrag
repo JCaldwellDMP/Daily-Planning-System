@@ -1,0 +1,1006 @@
+            completed.length > 0 &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { marginTop: 16 } },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    onClick: () =>
+                      setShowCompletedFor((p) => ({ ...p, [selectedAgent.id]: !p[selectedAgent.id] })),
+                    style: {
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      cursor: 'pointer',
+                      marginBottom: 8,
+                      paddingTop: 8,
+                      borderTop: '1px solid ' + C.bo,
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2 } },
+                    'COMPLETED TRAINING (',
+                    completed.length,
+                    ')'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+                    showCompletedFor[selectedAgent.id] ? '▲' : '▼'
+                  )
+                ),
+                showCompletedFor[selectedAgent.id] &&
+                  completed.map((rec) => {
+                    const isEditing = !!editingCompleted[rec.id];
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        key: rec.id,
+                        style: {
+                          background: isEditing ? C.su : 'transparent',
+                          border: `1px solid ${isEditing ? C.bo : C.bo + '55'}`,
+                          borderRadius: 8,
+                          padding: 14,
+                          marginBottom: 8,
+                          opacity: isEditing ? 1 : 0.65,
+                          transition: 'all .2s',
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          style: {
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                            justifyContent: 'space-between',
+                          },
+                        },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 12,
+                                fontWeight: 'bold',
+                                color: isEditing ? C.tx : C.mu,
+                              },
+                            },
+                            rec.subjectLabel
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                color: C.gr,
+                                border: '1px solid ' + C.gr + '44',
+                                padding: '1px 6px',
+                                borderRadius: 3,
+                              },
+                            },
+                            '\u2713 Signed Off ',
+                            rec.signedOffDate
+                          ),
+                          rec.queueHeld &&
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              {
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 9,
+                                  color: C.pu,
+                                  border: '1px solid ' + C.pu + '44',
+                                  padding: '1px 6px',
+                                  borderRadius: 3,
+                                },
+                              },
+                              '⏳ Activates at graduation'
+                            ),
+                          rec.queueActiveDate &&
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 9, color: C.bl } },
+                              'Queue active: ',
+                              rec.queueActiveDate
+                            ),
+                          (() => {
+                            var tot = totalSessionMins(rec.timeSessions || []);
+                            return tot > 0
+                              ? /*#__PURE__*/ React.createElement(
+                                  'span',
+                                  { style: { fontFamily: MO, fontSize: 9, color: C.te } },
+                                  '\u23F1 ',
+                                  fmtMinutes(tot)
+                                )
+                              : null;
+                          })()
+                        ),
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { display: 'flex', gap: 6, flexShrink: 0 } },
+                          /*#__PURE__*/ React.createElement(
+                            Btn,
+                            {
+                              onClick: function () {
+                                copyDeptTrainingEmail(rec);
+                              },
+                              style: {
+                                fontSize: 10,
+                                padding: '2px 8px',
+                                color: copiedDeptEmail[rec.id] ? C.gr : C.bl,
+                                borderColor: copiedDeptEmail[rec.id] ? C.gr : C.bl,
+                                background: copiedDeptEmail[rec.id] ? C.gr + '11' : C.bl + '11',
+                              },
+                            },
+                            copiedDeptEmail[rec.id] ? 'Copied' : 'Email'
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            Btn,
+                            {
+                              onClick: () => setEditingCompleted((p) => ({ ...p, [rec.id]: !p[rec.id] })),
+                              style: { fontSize: 10, padding: '2px 8px', flexShrink: 0 },
+                            },
+                            isEditing ? 'Collapse' : 'Edit'
+                          )
+                        )
+                      ),
+                      isEditing &&
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { marginTop: 12 } },
+                          rec.steps.map((step, si) =>
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              {
+                                key: step.id,
+                                style: {
+                                  display: 'flex',
+                                  gap: 8,
+                                  alignItems: 'flex-start',
+                                  padding: '7px 0',
+                                  borderBottom: si < rec.steps.length - 1 ? '1px solid ' + C.bo : 'none',
+                                },
+                              },
+                              /*#__PURE__*/ React.createElement('input', {
+                                type: 'checkbox',
+                                checked: step.completed,
+                                onChange: (e) =>
+                                  updateStep(rec.id, step.id, {
+                                    completed: e.target.checked,
+                                    completedDate: e.target.checked ? TODAY : null,
+                                  }),
+                                style: { marginTop: 3, flexShrink: 0, accentColor: C.pu },
+                              }),
+                              /*#__PURE__*/ React.createElement(
+                                'div',
+                                { style: { flex: 1, minWidth: 0 } },
+                                /*#__PURE__*/ React.createElement(
+                                  'div',
+                                  {
+                                    style: {
+                                      display: 'flex',
+                                      gap: 6,
+                                      alignItems: 'center',
+                                      flexWrap: 'wrap',
+                                    },
+                                  },
+                                  /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    {
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 12,
+                                        color: step.completed ? C.mu : C.tx,
+                                        textDecoration: step.completed ? 'line-through' : 'none',
+                                      },
+                                    },
+                                    step.label
+                                  ),
+                                  /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    {
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 8,
+                                        padding: '1px 5px',
+                                        borderRadius: 3,
+                                        color: stepTypeColor(step.type),
+                                        border: `1px solid ${stepTypeColor(step.type)}44`,
+                                      },
+                                    },
+                                    step.type
+                                  ),
+                                  step.completed &&
+                                    /*#__PURE__*/ React.createElement('input', {
+                                      type: 'date',
+                                      value: step.completedDate || '',
+                                      onChange: (e) =>
+                                        updateStep(rec.id, step.id, { completedDate: e.target.value }),
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 10,
+                                        background: C.ca,
+                                        border: '1px solid ' + C.bo,
+                                        borderRadius: 4,
+                                        padding: '1px 5px',
+                                        color: C.mu,
+                                        outline: 'none',
+                                        colorScheme: 'dark',
+                                      },
+                                    })
+                                ),
+                                step.type === 'quiz' &&
+                                  step.completed &&
+                                  /*#__PURE__*/ React.createElement(
+                                    'div',
+                                    {
+                                      style: {
+                                        display: 'flex',
+                                        gap: 6,
+                                        alignItems: 'center',
+                                        marginTop: 4,
+                                      },
+                                    },
+                                    /*#__PURE__*/ React.createElement(
+                                      'span',
+                                      { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                                      'Score:'
+                                    ),
+                                    /*#__PURE__*/ React.createElement('input', {
+                                      type: 'number',
+                                      min: 0,
+                                      step: '0.5',
+                                      value: step.quizCorrect != null ? step.quizCorrect : '',
+                                      onChange: (e) =>
+                                        updateStep(rec.id, step.id, {
+                                          quizCorrect:
+                                            e.target.value === '' ? null : parseFloat(e.target.value),
+                                        }),
+                                      placeholder: 'correct',
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 10,
+                                        background: C.ca,
+                                        border: '1px solid ' + C.bo,
+                                        borderRadius: 4,
+                                        padding: '2px 5px',
+                                        color: C.tx,
+                                        outline: 'none',
+                                        width: 60,
+                                      },
+                                    }),
+                                    /*#__PURE__*/ React.createElement(
+                                      'span',
+                                      { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                                      '/'
+                                    ),
+                                    /*#__PURE__*/ React.createElement('input', {
+                                      type: 'number',
+                                      min: 0,
+                                      step: '0.5',
+                                      value: step.quizTotal != null ? step.quizTotal : '',
+                                      onChange: (e) =>
+                                        updateStep(rec.id, step.id, {
+                                          quizTotal:
+                                            e.target.value === '' ? null : parseFloat(e.target.value),
+                                        }),
+                                      placeholder: 'total',
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 10,
+                                        background: C.ca,
+                                        border: '1px solid ' + C.bo,
+                                        borderRadius: 4,
+                                        padding: '2px 5px',
+                                        color: C.tx,
+                                        outline: 'none',
+                                        width: 60,
+                                      },
+                                    }),
+                                    step.quizCorrect != null &&
+                                      step.quizTotal != null &&
+                                      parseFloat(step.quizTotal) > 0 &&
+                                      /*#__PURE__*/ React.createElement(
+                                        'span',
+                                        {
+                                          style: {
+                                            fontFamily: MO,
+                                            fontSize: 10,
+                                            color: C.te,
+                                            flexShrink: 0,
+                                          },
+                                        },
+                                        Math.round(
+                                          (parseFloat(step.quizCorrect) / parseFloat(step.quizTotal)) * 100
+                                        ),
+                                        '%'
+                                      )
+                                  ),
+                                /*#__PURE__*/ React.createElement('textarea', {
+                                  value: step.notes,
+                                  rows: 3,
+                                  onChange: (e) => updateStep(rec.id, step.id, { notes: e.target.value }),
+                                  placeholder: 'Notes\u2026',
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 10,
+                                    background: C.ca,
+                                    border: '1px solid ' + C.bo + '88',
+                                    borderRadius: 4,
+                                    color: C.mu,
+                                    outline: 'none',
+                                    width: '100%',
+                                    resize: 'vertical',
+                                    marginTop: 4,
+                                    padding: '4px 6px',
+                                    boxSizing: 'border-box',
+                                  },
+                                })
+                              )
+                            )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                marginTop: 10,
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'div',
+                              { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
+                                'SIGN-OFF DATE'
+                              ),
+                              /*#__PURE__*/ React.createElement('input', {
+                                type: 'date',
+                                value: rec.signedOffDate || '',
+                                onChange: (e) =>
+                                  onUpdateAgent({
+                                    ...selectedAgent,
+                                    extTraining: (selectedAgent.extTraining || []).map((r) =>
+                                      r.id !== rec.id ? r : { ...r, signedOffDate: e.target.value }
+                                    ),
+                                  }),
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 10,
+                                  background: C.ca,
+                                  border: '1px solid ' + C.bo,
+                                  borderRadius: 4,
+                                  padding: '2px 6px',
+                                  color: C.tx,
+                                  outline: 'none',
+                                  colorScheme: 'dark',
+                                },
+                              })
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              Btn,
+                              {
+                                onClick: () => undoSignOff(rec),
+                                style: { fontSize: 10, padding: '3px 10px', color: C.rd },
+                              },
+                              '\u21A9 Undo Sign-Off'
+                            )
+                          )
+                        )
+                    );
+                  })
+              )
+          );
+        })()
+    ),
+    showNewModal &&
+      /*#__PURE__*/ React.createElement(
+        Modal,
+        { onClose: () => setShowNewModal(false), width: 480 },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              padding: '16px 20px',
+              borderBottom: '1px solid ' + C.bo,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
+            '+ New Training'
+          ),
+          /*#__PURE__*/ React.createElement(
+            Btn,
+            { onClick: () => setShowNewModal(false), style: { padding: '4px 10px' } },
+            '\u2715'
+          )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { padding: 20 } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { marginBottom: 12 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 5 } },
+              'SUBJECT'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'select',
+              {
+                value: mSubject,
+                onChange: (e) => setMSubject(e.target.value),
+                style: { ...inpS, width: '100%' },
+              },
+              QUEUES.map((q) =>
+                /*#__PURE__*/ React.createElement('option', { key: q.id, value: q.id }, q.label)
+              ),
+              /*#__PURE__*/ React.createElement('option', { value: 'other' }, 'Other (Product / Topic)')
+            )
+          ),
+          mSubject === 'other' &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { marginBottom: 12 } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 5 } },
+                'TOPIC NAME'
+              ),
+              /*#__PURE__*/ React.createElement('input', {
+                value: mOtherText,
+                onChange: (e) => setMOtherText(e.target.value),
+                placeholder: 'e.g. 860 Module, After-Hours Protocol\u2026',
+                style: { ...inpS, width: '100%', boxSizing: 'border-box' },
+              })
+            ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { marginBottom: 12 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 5 } },
+              'TEMPLATE'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'select',
+              {
+                value: mTemplate,
+                onChange: (e) => setMTemplate(e.target.value),
+                style: { ...inpS, width: '100%' },
+              },
+              templates.map((t) =>
+                /*#__PURE__*/ React.createElement('option', { key: t.id, value: t.id }, t.label)
+              )
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { marginTop: 6, display: 'flex', gap: 4, flexWrap: 'wrap' } },
+              ((templates.find((t) => t.id === mTemplate) || {}).steps || []).map((s, i) =>
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    key: i,
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 9,
+                      padding: '2px 6px',
+                      borderRadius: 3,
+                      color: stepTypeColor(s.type),
+                      border: `1px solid ${stepTypeColor(s.type)}44`,
+                    },
+                  },
+                  s.label
+                )
+              )
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { marginBottom: 20 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 5 } },
+              'PLANNED START DATE ',
+              /*#__PURE__*/ React.createElement('span', { style: { color: C.mu + '88' } }, '(OPTIONAL)')
+            ),
+            /*#__PURE__*/ React.createElement('input', {
+              type: 'date',
+              value: mStartDate,
+              onChange: (e) => setMStartDate(e.target.value),
+              style: { ...inpS, colorScheme: 'dark' },
+            }),
+            mStartDate &&
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 4 } },
+                'Creates a task on the Schedule tab for ',
+                mStartDate,
+                '.'
+              )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
+            /*#__PURE__*/ React.createElement(Btn, { onClick: () => setShowNewModal(false) }, 'Cancel'),
+            /*#__PURE__*/ React.createElement(
+              OBtn,
+              {
+                onClick: saveNewTraining,
+                disabled: !mSubject || (mSubject === 'other' && !mOtherText.trim()),
+              },
+              'Create'
+            )
+          )
+        )
+      ),
+    signOffRec &&
+      /*#__PURE__*/ React.createElement(
+        Modal,
+        {
+          onClose: () => {
+            setSignOffRec(null);
+            setSignOffAgent(null);
+          },
+          width: 420,
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              padding: '16px 20px',
+              borderBottom: '1px solid ' + C.bo,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
+            '\u2713 Sign Off'
+          ),
+          /*#__PURE__*/ React.createElement(
+            Btn,
+            {
+              onClick: () => {
+                setSignOffRec(null);
+                setSignOffAgent(null);
+              },
+              style: { padding: '4px 10px' },
+            },
+            '\u2715'
+          )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { padding: 20 } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 13, color: C.tx, marginBottom: 16 } },
+            'Sign off ',
+            /*#__PURE__*/ React.createElement('strong', null, (signOffAgent || {}).name),
+            ' on ',
+            /*#__PURE__*/ React.createElement('strong', null, signOffRec.subjectLabel),
+            '?'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { marginBottom: 16 } },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 5 } },
+              'SIGN-OFF DATE'
+            ),
+            /*#__PURE__*/ React.createElement('input', {
+              type: 'date',
+              value: signOffStamp,
+              onChange: (e) => {
+                var v = e.target.value;
+                if (signOffDate === signOffStamp) setSignOffDate(v);
+                setSignOffStamp(v);
+              },
+              style: {
+                fontFamily: MO,
+                fontSize: 12,
+                background: C.ca,
+                border: '1px solid ' + C.bo,
+                borderRadius: 5,
+                padding: '6px 8px',
+                color: C.tx,
+                outline: 'none',
+                colorScheme: 'dark',
+              },
+            }),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 4 } },
+              'The date this was actually signed off. Change it if you are finishing this a day or two late.'
+            )
+          ),
+          signOffRec.type === 'queue' &&
+            (signOffAgent || {}).status === 'trainee' &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                style: {
+                  marginBottom: 20,
+                  fontFamily: MO,
+                  fontSize: 11,
+                  color: C.pu,
+                  background: C.pu + '11',
+                  border: '1px solid ' + C.pu + '44',
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                },
+              },
+              '🎓 New Hire: this queue is held. It posts on the graduation date, the same day as Programming / Installation.'
+            ),
+          signOffRec.type === 'queue' &&
+            (signOffAgent || {}).status !== 'trainee' &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { marginBottom: 20 } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 5 } },
+                'QUEUE ACTIVE DATE'
+              ),
+              /*#__PURE__*/ React.createElement('input', {
+                type: 'date',
+                value: signOffDate,
+                onChange: (e) => setSignOffDate(e.target.value),
+                style: {
+                  fontFamily: MO,
+                  fontSize: 12,
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 5,
+                  padding: '6px 8px',
+                  color: C.tx,
+                  outline: 'none',
+                  colorScheme: 'dark',
+                },
+              }),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 4 } },
+                'The queue will be activated on this date on the agent record.'
+              )
+            ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
+            /*#__PURE__*/ React.createElement(
+              Btn,
+              {
+                onClick: () => {
+                  setSignOffRec(null);
+                  setSignOffAgent(null);
+                },
+              },
+              'Cancel'
+            ),
+            /*#__PURE__*/ React.createElement(
+              OBtn,
+              { onClick: confirmSignOff, style: { background: C.gr } },
+              '\u2713 Confirm Sign Off'
+            )
+          )
+        )
+      ),
+    showTmplMgr &&
+      /*#__PURE__*/ React.createElement(
+        Modal,
+        {
+          onClose: () => {
+            setShowTmplMgr(false);
+            setTmplEdit(null);
+          },
+          width: 500,
+        },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            style: {
+              padding: '16px 20px',
+              borderBottom: '1px solid ' + C.bo,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
+            '\u2699 Manage Templates'
+          ),
+          /*#__PURE__*/ React.createElement(
+            Btn,
+            {
+              onClick: () => {
+                setShowTmplMgr(false);
+                setTmplEdit(null);
+              },
+              style: { padding: '4px 10px' },
+            },
+            '\u2715'
+          )
+        ),
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { padding: 20, maxHeight: '70vh', overflowY: 'auto' } },
+          !tmplEdit &&
+            /*#__PURE__*/ React.createElement(
+              React.Fragment,
+              null,
+              templates.map((t, i) =>
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    key: t.id,
+                    style: {
+                      background: C.ca,
+                      border: '1px solid ' + C.bo,
+                      borderRadius: 6,
+                      padding: '10px 12px',
+                      marginBottom: 8,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { flex: 1, minWidth: 0 } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 12,
+                          fontWeight: 'bold',
+                          color: C.tx,
+                          marginBottom: 4,
+                        },
+                      },
+                      t.label
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                      t.steps.map((s, j) =>
+                        /*#__PURE__*/ React.createElement(
+                          'span',
+                          {
+                            key: j,
+                            style: {
+                              fontFamily: MO,
+                              fontSize: 9,
+                              padding: '1px 5px',
+                              borderRadius: 3,
+                              color: stepTypeColor(s.type),
+                              border: `1px solid ${stepTypeColor(s.type)}44`,
+                            },
+                          },
+                          s.label
+                        )
+                      )
+                    )
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', gap: 4, flexShrink: 0 } },
+                    /*#__PURE__*/ React.createElement(
+                      Btn,
+                      {
+                        onClick: () => {
+                          if (i > 0) {
+                            const a = [...templates];
+                            [a[i - 1], a[i]] = [a[i], a[i - 1]];
+                            updateTemplates(a);
+                          }
+                        },
+                        disabled: i === 0,
+                        style: { fontSize: 10, padding: '2px 7px' },
+                      },
+                      '\u25B2'
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      Btn,
+                      {
+                        onClick: () => {
+                          if (i < templates.length - 1) {
+                            const a = [...templates];
+                            [a[i], a[i + 1]] = [a[i + 1], a[i]];
+                            updateTemplates(a);
+                          }
+                        },
+                        disabled: i === templates.length - 1,
+                        style: { fontSize: 10, padding: '2px 7px' },
+                      },
+                      '\u25BC'
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      Btn,
+                      {
+                        onClick: () => {
+                          setTmplEdit(t);
+                          setTmplLabelDraft(t.label);
+                          setTmplStepDraft(t.steps.map((s) => ({ ...s })));
+                        },
+                        style: { fontSize: 10, padding: '2px 8px' },
+                      },
+                      'Edit'
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      Btn,
+                      {
+                        onClick: () => {
+                          if (window.confirm('Delete "' + t.label + '"?'))
+                            updateTemplates(templates.filter((x) => x.id !== t.id));
+                        },
+                        style: { fontSize: 10, padding: '2px 8px', color: C.rd },
+                      },
+                      '\u2715'
+                    )
+                  )
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                OBtn,
+                {
+                  onClick: () => {
+                    setTmplEdit({ id: nid(), label: '', steps: [] });
+                    setTmplLabelDraft('');
+                    setTmplStepDraft([]);
+                  },
+                  style: { fontSize: 11, marginTop: 4 },
+                },
+                '+ New Template'
+              )
+            ),
+          tmplEdit &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              null,
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 5 } },
+                'TEMPLATE NAME'
+              ),
+              /*#__PURE__*/ React.createElement('input', {
+                value: tmplLabelDraft,
+                onChange: (e) => setTmplLabelDraft(e.target.value),
+                placeholder: 'e.g. Two-Session Track',
+                style: {
+                  fontFamily: MO,
+                  fontSize: 12,
+                  background: C.ca,
+                  border: '1px solid ' + C.bo,
+                  borderRadius: 5,
+                  padding: '6px 8px',
+                  color: C.tx,
+                  outline: 'none',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  marginBottom: 14,
+                },
+              }),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 6 } },
+                'STEPS'
+              ),
+              tmplStepDraft.map((s, i) =>
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { key: i, style: { display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' } },
+                  /*#__PURE__*/ React.createElement('input', {
+                    value: s.label,
+                    onChange: (e) => {
+                      const a = [...tmplStepDraft];
+                      a[i] = { ...a[i], label: e.target.value };
+                      setTmplStepDraft(a);
+                    },
+                    placeholder: 'Step name',
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      background: C.ca,
+                      border: '1px solid ' + C.bo,
+                      borderRadius: 5,
+                      padding: '4px 6px',
+                      color: C.tx,
+                      outline: 'none',
+                      flex: 1,
+                    },
+                  }),
+                  /*#__PURE__*/ React.createElement(
+                    'select',
+                    {
+                      value: s.type,
+                      onChange: (e) => {
+                        const a = [...tmplStepDraft];
+                        a[i] = { ...a[i], type: e.target.value };
+                        setTmplStepDraft(a);
+                      },
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        background: C.ca,
+                        border: '1px solid ' + C.bo,
+                        borderRadius: 5,
+                        padding: '4px 6px',
+                        color: C.tx,
+                        outline: 'none',
+                      },
+                    },
+                    STEP_TYPES.map((t) =>
+                      /*#__PURE__*/ React.createElement('option', { key: t.id, value: t.id }, t.label)
+                    )
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    Btn,
+                    {
+                      onClick: () => setTmplStepDraft(tmplStepDraft.filter((_, j) => j !== i)),
+                      style: { fontSize: 10, padding: '2px 7px', color: C.rd },
+                    },
+                    '\u2715'
+                  )
+                )
+              ),
+              /*#__PURE__*/ React.createElement(
+                Btn,
+                {
+                  onClick: () => setTmplStepDraft([...tmplStepDraft, { label: '', type: 'session' }]),
+                  style: { fontSize: 10, marginBottom: 16 },
+                },
+                '+ Add Step'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
+                /*#__PURE__*/ React.createElement(Btn, { onClick: () => setTmplEdit(null) }, '\u2190 Back'),
+                /*#__PURE__*/ React.createElement(
+                  OBtn,
+                  {
+                    disabled:
+                      !tmplLabelDraft.trim() ||
+                      tmplStepDraft.length === 0 ||
+                      tmplStepDraft.some((s) => !s.label.trim()),
+                    onClick: () => {
+                      const saved = { ...tmplEdit, label: tmplLabelDraft.trim(), steps: tmplStepDraft };
+                      const exists = templates.find((x) => x.id === saved.id);
+                      updateTemplates(
+                        exists
+                          ? templates.map((x) => (x.id === saved.id ? saved : x))
+                          : [...templates, saved]
+                      );
+                      setTmplEdit(null);
+                    },
+                  },
+                  'Save Template'
+                )
+              )
+            )
+        )
+      )
+  );
+}
+

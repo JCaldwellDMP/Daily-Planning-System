@@ -1,0 +1,713 @@
+    queueTools && /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { marginTop: 12, border: '1px solid ' + C.bo, borderRadius: 8, overflow: 'hidden' } },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          onClick: () => setShowQueues((v) => !v),
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '8px 12px',
+            background: C.ca,
+            cursor: 'pointer',
+            borderBottom: showQueues ? '1px solid ' + C.bo : 'none',
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 10, color: C.bl, letterSpacing: 2 } },
+          'QUEUE COVERAGE'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+          showQueues ? '▲' : '▼'
+        )
+      ),
+      showQueues &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { overflowX: 'auto' } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                display: 'grid',
+                gridTemplateColumns: `200px repeat(${NUM_SLOTS},${COL_SLOT}px)`,
+                background: C.ca,
+                borderBottom: '1px solid ' + C.bo,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { ...hdrTxt, textAlign: 'left', padding: '5px 10px', color: C.mu } },
+              'QUEUE'
+            ),
+            slots.map((sl) => {
+              const isHour = sl % 60 === 0;
+              return /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  key: sl,
+                  style: {
+                    ...hdrTxt,
+                    padding: '4px 1px',
+                    borderLeft: cellBorder,
+                    fontWeight: isHour ? 'bold' : 'normal',
+                    color: isHour ? C.tx : C.mu,
+                    fontSize: isHour ? 9 : 7,
+                  },
+                },
+                fmtSlot(sl)
+              );
+            })
+          ),
+          queueMeta.map(({ q, counts }, ri) =>
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                key: q.id,
+                style: {
+                  display: 'grid',
+                  gridTemplateColumns: `200px repeat(${NUM_SLOTS},${COL_SLOT}px)`,
+                  borderBottom: cellBorder,
+                  background: ri % 2 === 0 ? C.su + '44' : 'transparent',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { padding: '0 10px', display: 'flex', alignItems: 'center' } },
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 10,
+                      color: C.tx,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    },
+                  },
+                  q.label
+                )
+              ),
+              counts.map((n, i) =>
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    key: i,
+                    style: {
+                      borderLeft: cellBorder,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      height: 24,
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 10, color: n > 0 ? C.gr : C.bo } },
+                    n || ''
+                  )
+                )
+              )
+            )
+          )
+        )
+    ),
+    /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { marginTop: 12, border: '1px solid ' + C.bo, borderRadius: 8, overflow: 'hidden' } },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          onClick: () => setShowTeams((v) => !v),
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '8px 12px',
+            background: C.ca,
+            cursor: 'pointer',
+            borderBottom: showTeams ? '1px solid ' + C.bo : 'none',
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 10, color: C.pu, letterSpacing: 2 } },
+          'TEAM BREAKDOWN'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+          showTeams ? '▲' : '▼'
+        )
+      ),
+      showTeams &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { overflowX: 'auto' } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                display: 'grid',
+                gridTemplateColumns: `200px repeat(${NUM_SLOTS},${COL_SLOT}px)`,
+                background: C.ca,
+                borderBottom: '1px solid ' + C.bo,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { ...hdrTxt, textAlign: 'left', padding: '5px 10px', color: C.mu } },
+              'TEAM'
+            ),
+            slots.map((sl) => {
+              const isHour = sl % 60 === 0;
+              return /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  key: sl,
+                  style: {
+                    ...hdrTxt,
+                    padding: '4px 1px',
+                    borderLeft: cellBorder,
+                    fontWeight: isHour ? 'bold' : 'normal',
+                    color: isHour ? C.tx : C.mu,
+                    fontSize: isHour ? 9 : 7,
+                  },
+                },
+                fmtSlot(sl)
+              );
+            })
+          ),
+          teamMeta.map(({ tk, color, label, counts }, ri) =>
+            /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                key: tk,
+                style: {
+                  display: 'grid',
+                  gridTemplateColumns: `200px repeat(${NUM_SLOTS},${COL_SLOT}px)`,
+                  borderBottom: cellBorder,
+                  background: ri % 2 === 0 ? C.su + '44' : 'transparent',
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { padding: '0 10px', display: 'flex', alignItems: 'center', gap: 6 } },
+                /*#__PURE__*/ React.createElement('div', {
+                  style: { width: 3, height: 14, borderRadius: 2, background: color, flexShrink: 0 },
+                }),
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  { style: { fontFamily: MO, fontSize: 10, color: C.tx } },
+                  label
+                )
+              ),
+              counts.map((n, i) =>
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    key: i,
+                    style: {
+                      borderLeft: cellBorder,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      height: 24,
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 10, color: n > 0 ? color : C.bo } },
+                    n || ''
+                  )
+                )
+              )
+            )
+          )
+        )
+    ),
+    queueTools && /*#__PURE__*/ React.createElement(
+      'div',
+      { style: { marginTop: 12, border: '1px solid ' + C.bo, borderRadius: 8, overflow: 'hidden' } },
+      /*#__PURE__*/ React.createElement(
+        'div',
+        {
+          onClick: () => setShowMins((v) => !v),
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '8px 12px',
+            background: C.ca,
+            cursor: 'pointer',
+            borderBottom: showMins ? '1px solid ' + C.bo : 'none',
+          },
+        },
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 10, color: C.gr, letterSpacing: 2 } },
+          '\u2699 QUEUE MINIMUMS'
+        ),
+        /*#__PURE__*/ React.createElement(
+          'span',
+          { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+          showMins ? '▲' : '▼'
+        )
+      ),
+      showMins &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          { style: { padding: '10px 12px', background: C.su } },
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginBottom: 10 } },
+            'Set the minimum viable headcount per queue. Below this = \uD83D\uDD34 DANGER regardless of %.'
+          ),
+          QUEUES.map((q) => {
+            const base = agents.filter(a=>coverageQueueOn(a,q.id,gridDate)).length;
+            const cur = Object.hasOwn(queueMins,q.id)?queueMins[q.id]:Math.floor(base*.75);
+            return /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                key: q.id,
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  marginBottom: 7,
+                  padding: '6px 10px',
+                  background: C.ca,
+                  borderRadius: 6,
+                  border: '1px solid ' + C.bo,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 11, color: C.tx, flex: 1 } },
+                q.label.split('/')[0].trim()
+              ),
+              /*#__PURE__*/ React.createElement(
+                'span',
+                { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                'baseline ',
+                base
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: () => saveMins({ ...queueMins, [q.id]: Math.max(0, cur - 1) }),
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 13,
+                    width: 24,
+                    height: 24,
+                    borderRadius: 4,
+                    border: '1px solid ' + C.bo,
+                    background: C.ca,
+                    color: C.tx,
+                    cursor: 'pointer',
+                    padding: 0,
+                  },
+                },
+                '\u2212'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 13,
+                    fontWeight: 'bold',
+                    color: cur > 0 ? C.or : C.mu,
+                    width: 20,
+                    textAlign: 'center',
+                  },
+                },
+                cur
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: () => saveMins({ ...queueMins, [q.id]: Math.min(base, cur + 1) }),
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 13,
+                    width: 24,
+                    height: 24,
+                    borderRadius: 4,
+                    border: '1px solid ' + C.bo,
+                    background: C.ca,
+                    color: C.tx,
+                    cursor: 'pointer',
+                    padding: 0,
+                  },
+                },
+                '+'
+              )
+            );
+          }),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => saveMins({}),
+              style: {
+                fontFamily: MO,
+                fontSize: 10,
+                padding: '4px 12px',
+                borderRadius: 5,
+                border: '1px solid ' + C.bo,
+                background: C.ca,
+                color: C.mu,
+                cursor: 'pointer',
+                marginTop: 4,
+              },
+            },
+            '\u21BA Reset to Auto (75% of scheduled)'
+          )
+        )
+    ),
+    (() => {
+      const rosterOn=day=>(rosterForDate?rosterForDate(day):allAgentsIn||[]).filter(a=>onScheduleOn(a,day));
+      const weekdays = [];
+      const d = new Date(gridDate + 'T12:00:00');
+      d.setDate(d.getDate() + 1);
+      while (weekdays.length < 7) {
+        const dow = d.getDay();
+        if (dow !== 0 && dow !== 6) {
+          weekdays.push(d.toISOString().split('T')[0]);
+        }
+        d.setDate(d.getDate() + 1);
+      }
+      const fmtDay = (iso) => {
+        const dt = new Date(iso + 'T12:00:00');
+        return {
+          dow: dt.toLocaleDateString('en-US', { weekday: 'short' }),
+          date: dt.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }),
+        };
+      };
+      const worstQueue=(rows,iso)=>{
+        let worst=null;
+        for(const minute of slots)for(const stat of coverageQueueStats(rows,QUEUES,iso,minute,queueMins)) {
+          if(!rows.some(m=>coverageAt(m,minute).scheduled))continue;
+          const score=stat.available===0?-2:stat.available<stat.min?-1:stat.pct;
+          if(!worst||score<worst.score)worst={...stat,score,present:stat.available,label:stat.q.label.split('/')[0].trim()};
+        }
+        return worst;
+      };
+      const badgeFor = (pct, present, min) => {
+        if (pct === null) return null;
+        if (pct === 0) return { text: '⛔ ZERO', color: C.rd };
+        if (present < min) return { text: '🔴 DANGER', color: C.rd };
+        if (pct < 90) return { text: '🟡 THIN', color: C.yl };
+        return { text: '✓ OK', color: C.gr };
+      };
+      return /*#__PURE__*/ React.createElement(
+        'div',
+        { style: { marginTop: 12, border: '1px solid ' + C.bo, borderRadius: 8, overflow: 'hidden' } },
+        /*#__PURE__*/ React.createElement(
+          'div',
+          {
+            onClick: () => setShowLookahead((v) => !v),
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '8px 12px',
+              background: C.ca,
+              cursor: 'pointer',
+              borderBottom: showLookahead ? '1px solid ' + C.bo : 'none',
+            },
+          },
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 10, color: C.or, letterSpacing: 2 } },
+            '\uD83D\uDCC5 7-DAY COVERAGE LOOKAHEAD'
+          ),
+          /*#__PURE__*/ React.createElement(
+            'span',
+            { style: { fontFamily: MO, fontSize: 11, color: C.mu } },
+            showLookahead ? '▲' : '▼'
+          )
+        ),
+        showLookahead &&
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { padding: '10px 12px' } },
+            weekdays.map((iso) => {
+              const activeOnly=rosterOn(iso);
+              let omit={};try{omit=readCoverage(lunchOmitKey(iso));}catch(e){}
+              const rows=activeOnly.map(a=>coverageAgentDay(a,iso,activeOnly,allAbsences,omit));
+              const trueAbsentCount=rows.filter(m=>m.absent).length;
+              const {missingOpeners:openers,missingClosers:closers}=coverageBoundaryGaps(rows);
+              const wq=worstQueue(rows,iso);
+              const badge = badgeFor(
+                nz((wq || {}).pct, null),
+                nz((wq || {}).present, 0),
+                nz((wq || {}).min, 0)
+              );
+              const { dow, date } = fmtDay(iso);
+              const isExp = expandedDay === iso;
+              return /*#__PURE__*/ React.createElement(
+                'div',
+                {
+                  key: iso,
+                  style: {
+                    marginBottom: 6,
+                    border: '1px solid ' + (badge && badge.color !== C.gr ? badge.color + '44' : C.bo),
+                    borderRadius: 7,
+                    overflow: 'hidden',
+                  },
+                },
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    onClick: () => setExpandedDay(isExp ? null : iso),
+                    style: {
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '7px 10px',
+                      background: C.ca,
+                      cursor: 'pointer',
+                      flexWrap: 'wrap',
+                    },
+                  },
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 12,
+                        color: C.tx,
+                        fontWeight: 'bold',
+                        minWidth: 32,
+                      },
+                    },
+                    dow
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 11, color: C.mu, minWidth: 40 } },
+                    date
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        color: trueAbsentCount > 0 ? C.rd : C.mu,
+                        background: trueAbsentCount > 0 ? C.rd + '18' : 'transparent',
+                        border: trueAbsentCount > 0 ? '1px solid ' + C.rd + '44' : '1px solid transparent',
+                        borderRadius: 4,
+                        padding: '1px 7px',
+                      },
+                    },
+                    trueAbsentCount > 0 ? trueAbsentCount + ' absent' : 'Full'
+                  ),
+                  badge &&
+                    badge.color !== C.gr &&
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: badge.color,
+                          border: '1px solid ' + badge.color + '55',
+                          borderRadius: 4,
+                          padding: '1px 7px',
+                        },
+                      },
+                      badge.text,
+                      ' \u2014 ',
+                      wq.label+' @ '+fmtSlot(wq.minute)
+                    ),
+                  openers.length > 0 &&
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: C.rd,
+                          border: '1px solid ' + C.rd + '44',
+                          borderRadius: 4,
+                          padding: '1px 7px',
+                        },
+                      },
+                      '\uD83D\uDD34 Opener out'
+                    ),
+                  closers.length > 0 &&
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: C.yl,
+                          border: '1px solid ' + C.yl + '44',
+                          borderRadius: 4,
+                          padding: '1px 7px',
+                        },
+                      },
+                      '\uD83D\uDFE1 Closer out'
+                    ),
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginLeft: 'auto' } },
+                    isExp ? '▲' : '▼'
+                  )
+                ),
+                isExp &&
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { padding: '10px 12px', background: C.su } },
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill,minmax(145px,1fr))',
+                          gap: 6,
+                          marginBottom: 10,
+                        },
+                      },
+                      QUEUES.map((q) => {
+                        const stat=coverageQueueStats(rows,[q],iso,wq?.minute??720,queueMins)[0];
+                        const base={length:stat.base},present={length:stat.available},pct=stat.pct,min=stat.min;
+                        const col = pct === 0 ? C.rd : present.length < min ? C.rd : pct < 90 ? C.yl : C.gr;
+                        const flagged = pct < 90 || present.length < min;
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            key: q.id,
+                            style: {
+                              background: C.ca,
+                              border: '1px solid ' + (flagged ? col + '55' : C.bo),
+                              borderRadius: 6,
+                              padding: '7px 9px',
+                            },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'baseline',
+                                marginBottom: 2,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                              q.label.split('/')[0].trim().toUpperCase()
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 9, color: col, fontWeight: 'bold' } },
+                              present.length < min ? '🔴 DANGER' : pct < 90 ? '🟡 THIN' : '✓'
+                            )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            { style: { display: 'flex', alignItems: 'baseline', gap: 4 } },
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              {
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 18,
+                                  fontWeight: 'bold',
+                                  color: col,
+                                  lineHeight: 1,
+                                },
+                              },
+                              present.length
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                              '/ ',
+                              base.length
+                            ),
+                            min > 0 &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontFamily: MO, fontSize: 9, color: C.mu, marginLeft: 'auto' } },
+                                'min ',
+                                min
+                              )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            { style: { height: 3, background: C.bo, borderRadius: 2, marginTop: 4 } },
+                            /*#__PURE__*/ React.createElement('div', {
+                              style: { height: '100%', width: Math.min(100,pct) + '%', background: col, borderRadius: 2 },
+                            })
+                          )
+                        );
+                      })
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          color: C.mu,
+                          letterSpacing: 1,
+                          marginBottom: 5,
+                        },
+                      },
+                      'CLICK AGENT TO ADD OR EDIT ABSENCE'
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { display: 'flex', flexWrap: 'wrap', gap: 5 } },
+                      activeOnly
+                        .sort((a, b) => a.name.localeCompare(b.name))
+                        .map((a) => {
+                          const chipRecs=getAbsenceRecords(allAbsences,iso,a.id);
+                          var absent=chipRecs.some(r=>r.kind==='full');
+                          var isSwap=chipRecs.some(r=>r.kind==='swap');
+                          const partial=chipRecs.length&&!absent&&!isSwap;
+                          return /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              key: a.id,
+                              title:chipRecs.length?'Edit existing absence records':'Add full-day absence',
+                              onClick: () => chipRecs.length?setAbsenceModal({agent:a,date:iso}):toggleAbsentForDate(a.id,iso),
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '3px 9px',
+                                borderRadius: 4,
+                                cursor: 'pointer',
+                                border: '1px solid ' + (absent ? C.rd + '66' : isSwap ? C.te + '55' : partial?C.yl+'66':C.bo),
+                                background: absent ? C.rd + '22' : isSwap ? C.te + '18' : C.ca,
+                                color: absent ? C.rd : isSwap ? C.te : partial?C.yl:C.tx,
+                                transition: 'all .15s',
+                                textDecoration: absent ? 'line-through' : 'none',
+                              },
+                            },
+                            a.name
+                          );
+                        })
+                    )
+                  )
+              );
+            })
+          )
+      );
+    })()
+  );
+}
+

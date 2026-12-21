@@ -1,0 +1,347 @@
+  const saveBuddyGoal = () => {
+    const n = parseInt(buddyGoalDraft);
+    if (!isNaN(n) && n > 0) onUpdate({ ...hire, buddyCallsGoal: n });
+    setEditBuddyGoal(false);
+  };
+  const openBuddy = () => {
+    setBuddyDraft({
+      date: TODAY_T,
+      agentNotes: '',
+      traineeNotes: '',
+      observerName: '',
+      wintouchCaseNum: '',
+      neededToPullProgramming: null,
+      schemaVersion: 'v2',
+      problemNavigation: null,
+      callEtiquette: null,
+      confidenceInDelivery: null,
+      situationalFlags: [],
+      independence: null,
+      confidence: null,
+      checklist: {
+        greetedCorrectly: false,
+        confirmedIssue: false,
+        identifiedIssue: false,
+        pulledProgramming: false,
+        loggedWintouch: false,
+        askedForHelpApprop: false,
+      },
+    });
+    setNewBuddyOpen(true);
+  };
+  const saveBuddy = () => {
+    const d = buddyDraft;
+    const base = {
+      id: nid(),
+      date: d.date,
+      observerName: d.observerName || '',
+      wintouchCaseNum: d.wintouchCaseNum || '',
+      agentNotes: d.agentNotes || '',
+      traineeNotes: d.traineeNotes || '',
+    };
+    const rec =
+      String(d.date || '') >= BR_FORM_DATE
+        ? {
+            ...base,
+            schemaVersion: 'v3',
+            newHireName: hire.name,
+            rubric: d.rubric || {},
+            callOutcome: d.callOutcome || null,
+            delivery: d.delivery || null,
+            helpLevel: d.helpLevel || null,
+            askedHelp: d.askedHelp || null,
+            rubricFlags: d.rubricFlags || [],
+            keepBehavior: d.keepBehavior || '',
+            coachNext: d.coachNext || '',
+          }
+        : { id: base.id, ...d };
+    onUpdate({ ...hire, buddyCalls: [...buddyCalls, rec] });
+    setNewBuddyOpen(false);
+  };
+  const deleteBuddy = (id) => onUpdate({ ...hire, buddyCalls: buddyCalls.filter((c) => c.id !== id) });
+  const importBuddyCall = () => {
+    if (!buddyImportText.trim()) {
+      setBuddyImportError('Paste the email text first.');
+      return;
+    }
+    if (isBuddyRubricEmail(buddyImportText)) {
+      const r = parseBuddyRubricEmail(buddyImportText);
+      if (!r.date && !r.observerName) {
+        setBuddyImportError('Could not parse \u2014 make sure you pasted the full email text.');
+        return;
+      }
+      onUpdate({ ...hire, buddyCalls: [...buddyCalls, { id: nid(), ...r, date: r.date || TODAY_T }] });
+      setBuddyImportText('');
+      setBuddyImportError('');
+      setShowBuddyImport(false);
+      return;
+    }
+    const p = parseBuddyCallEmail(buddyImportText);
+    if (!p.date && !p.observerName && !p.agentNotes) {
+      setBuddyImportError('Could not parse — make sure you pasted the full email text.');
+      return;
+    }
+    const ntpp = p.neededToPullProgramming !== undefined ? p.neededToPullProgramming : null;
+    const ck = p.checklist || {};
+    if (ntpp === false || ntpp === null) ck.pulledProgramming = 'na';
+    const newCall = {
+      id: nid(),
+      date: p.date || TODAY_T,
+      agentNotes: p.agentNotes || '',
+      traineeNotes: p.traineeNotes || '',
+      observerName: p.observerName || '',
+      newHireName: p.newHireName || '',
+      independence: p.independence,
+      confidence: p.confidence,
+      wintouchCaseNum: p.wintouchCaseNum || '',
+      neededToPullProgramming: ntpp,
+      checklist: ck,
+      schemaVersion: p.schemaVersion || 'v1',
+      problemNavigation: p.problemNavigation || null,
+      callEtiquette: p.callEtiquette || null,
+      confidenceInDelivery: p.confidenceInDelivery || null,
+      situationalFlags: p.situationalFlags || [],
+    };
+    onUpdate({ ...hire, buddyCalls: [...buddyCalls, newCall] });
+    setBuddyImportText('');
+    setBuddyImportError('');
+    setShowBuddyImport(false);
+  }; // Eval
+  const setEvalRating = (group, key, val) => {
+    const ev = hire.trainingEval;
+    const cur = ev[group][key];
+    const newRating = cur.rating === val ? null : val;
+    onUpdate({
+      ...hire,
+      trainingEval: { ...ev, [group]: { ...ev[group], [key]: { ...cur, rating: newRating } } },
+    });
+  };
+  const setEvalNotes = (group, key, val) => {
+    const ev = hire.trainingEval;
+    onUpdate({
+      ...hire,
+      trainingEval: { ...ev, [group]: { ...ev[group], [key]: { ...ev[group][key], notes: val } } },
+    });
+  };
+  const evalAllRated = () => evalAllRatedGlobal(hire);
+  const signOff = () => {
+    if (!evalAllRated()) return;
+    const today = localISO();
+    const entry = {
+      id: nid(),
+      date: today,
+      type: 'auto',
+      text: 'Signed off and graduated from training to active status. Programming / Installation queue Day 1.',
+    }; // Sign-off = graduation: remove Training tag (status -> active) and start Programming / Installation Day 1.
+    const updated = {
+      ...hire,
+      status: 'active',
+      trainingEval: { ...hire.trainingEval, signedOff: true, signedOffDate: today },
+      trainingOutlineSnapshot: trainingOutlineFor(hire),
+      trainingOutlineCapturedAt: hire.trainingOutlineCapturedAt || today,
+      trainingOutlineCaptureSource: hire.trainingOutlineCaptureSource || 'graduation',
+      queues: { ...hire.queues, programming: { active: true, date: today } },
+      agentHistory: [...(hire.agentHistory || []), entry],
+    };
+    onUpdate(activateHeldQueues(updated, today));
+  }; // Edit the sign-off date after the fact; Programming / Installation Day 1 (and any held New Q) follows it.
+  const changeSignOffDate = (d) => {
+    if (!d) return;
+    onUpdate(
+      moveGradQueues(
+        {
+          ...hire,
+          trainingEval: { ...hire.trainingEval, signedOffDate: d },
+          queues: {
+            ...hire.queues,
+            programming: { ...((hire.queues || {}).programming || {}), active: true, date: d },
+          },
+        },
+        d
+      )
+    );
+  };
+  const undoSignOff = () => {
+    if (
+      !window.confirm(
+        'Remove the sign-off for ' +
+          hire.name +
+          '? They will return to Trainee status, Programming / Installation will be cleared, and any New Q that posted at graduation goes back on hold.'
+      )
+    )
+      return;
+    var ev = hire.trainingEval;
+    var today = localISO();
+    var entry = {
+      id: nid(),
+      date: today,
+      type: 'auto',
+      text: 'Sign-off removed; returned to trainee status.',
+    };
+    onUpdate(
+      reholdGradQueues({
+        ...hire,
+        status: 'trainee',
+        trainingEval: { ...ev, signedOff: false, signedOffDate: null },
+        queues: { ...hire.queues, programming: { active: false, date: null } },
+        agentHistory: [...(hire.agentHistory || []), entry],
+      })
+    );
+  }; // Notes
+  const addNote = () => {
+    if (!noteBody.trim()) return;
+    onUpdate({
+      ...hire,
+      notes: [
+        ...hire.notes,
+        {
+          id: nid(),
+          date: noteDate || TODAY_T,
+          time: noteTime || null,
+          tag: noteTag,
+          body: noteBody.trim(),
+          parentId: noteReplyTo,
+        },
+      ],
+    });
+    setNoteBody('');
+    setNoteReplyTo(null);
+    setNoteDate(localISO());
+    setNoteTime(new Date().toTimeString().slice(0, 5));
+  };
+  const [shiftStartDraft, setShiftStartDraft] = useState(hire.shiftStart || '');
+  const [shiftEndDraft, setShiftEndDraft] = useState(hire.shiftEnd || '');
+  const [shiftHistoryDraft, setShiftHistoryDraft] = useState(hire.shiftHistory || []);
+  const [employmentDraft, setEmploymentDraft] = useState(hire.employmentType === 'part' ? 'part' : 'full');
+  const [ptPatternDraft, setPtPatternDraft] = useState(hire.ptPattern || {});
+  const [ptDaysDraft, setPtDaysDraft] = useState(hire.ptDays || {});
+  const [ptNewDate, setPtNewDate] = useState('');
+  const [ptNewStart, setPtNewStart] = useState('');
+  const [ptNewEnd, setPtNewEnd] = useState('');
+  const [ptNewOff, setPtNewOff] = useState(false);
+  const setPtPat = (d, k, v) =>
+    setPtPatternDraft(function (p) {
+      var cur = p[d] || {};
+      var n = { ...cur, [k]: v };
+      var o = { ...p };
+      if (!n.start && !n.end) delete o[d];
+      else o[d] = n;
+      return o;
+    });
+  const [newShiftEff, setNewShiftEff] = useState('');
+  const [newShiftS, setNewShiftS] = useState('');
+  const [newShiftE, setNewShiftE] = useState('');
+  const [teamDraft, setTeamDraft] = useState(hire.team || 'none');
+  const [queuesDraft, setQueuesDraft] = useState(hire.queues || {});
+  const [smeDraft, setSmeDraft] = useState(hire.smeQueues || []);
+  const [addRolesDraft, setAddRolesDraft] = useState(hire.additionalRoles || {});
+  const [currentIssuesDraft, setCurrentIssuesDraft] = useState(hire.currentIssues || '');
+  const [trainingNeedsDraft, setTrainingNeedsDraft] = useState(hire.trainingNeeds || '');
+  const [trainingDraft, setTrainingDraft] = useState(hire.status === 'trainee');
+  const [inactiveDraft, setInactiveDraft] = useState(hire.status === 'inactive'); // Re-seed every profile draft from the CURRENT agent each time the editor opens, so edits made elsewhere
+  // (training toggle, eval sign-off, held-queue activation) are never overwritten by stale mount-time drafts.
+  const openProfileEditor = () => {
+    setNameDraft(hire.name);
+    setDiscDraft(hire.discProfile || '');
+    setSupDraft(profileSupervisor);
+    setRoleDraft(departmentProfile?.role || '');
+    setEmailDraft(hire.email || deriveDmpEmail(hire.name) || '');
+    setStartDraft(hire.startDate);
+    setPenmacHireDateDraft(hire.penmacHireDate || '');
+    setDmpHireDateDraft(hire.dmpHireDate || '');
+    setPenmacEligHoursDraft(String(hire.penmacEligibleHours || 480));
+    setWellDraft(hire.doingWell || '');
+    setImproveDraft(hire.areasOfImprovement || '');
+    setShiftStartDraft(hire.shiftStart || '');
+    setShiftEndDraft(hire.shiftEnd || '');
+    setShiftHistoryDraft(hire.shiftHistory || []);
+    setEmploymentDraft(hire.employmentType === 'part' ? 'part' : 'full');
+    setPtPatternDraft(hire.ptPattern || {});
+    setPtDaysDraft(hire.ptDays || {});
+    setTeamDraft(hire.team || 'none');
+    setQueuesDraft(hire.queues || {});
+    setSmeDraft(hire.smeQueues || []);
+    setAddRolesDraft(hire.additionalRoles || {});
+    setCurrentIssuesDraft(hire.currentIssues || '');
+    setTrainingNeedsDraft(hire.trainingNeeds || '');
+    setTrainingDraft(hire.status === 'trainee');
+    setInactiveDraft(hire.status === 'inactive');
+    setEditProfile(true);
+  };
+  const commitProfile = () => {
+    const base = {
+      name: nameDraft.trim() || hire.name,
+      discProfile: discDraft.trim(),
+      ...(!departmentProfile && { supervisor: supDraft.trim() }),
+      email: emailDraft.trim(),
+      startDate: startDraft,
+      doingWell: wellDraft.trim(),
+      areasOfImprovement: improveDraft.trim(),
+      penmacHireDate: penmacHireDateDraft || null,
+      dmpHireDate: dmpHireDateDraft || null,
+      penmacEligibleHours: parseInt(penmacEligHoursDraft) || 480,
+    };
+    const newStatus = inactiveDraft
+      ? 'inactive'
+      : hire.status === 'prehire'
+        ? 'prehire'
+        : trainingDraft
+          ? 'trainee'
+          : 'active';
+    const dept =
+      hire.status !== 'inactive' && !departmentProfile
+        ? {
+            employmentType: employmentDraft,
+            ptPattern: ptPatternDraft,
+            ptDays: ptDaysDraft,
+            shiftStart: shiftStartDraft || null,
+            shiftEnd: shiftEndDraft || null,
+            shiftHistory: shiftHistoryDraft,
+            team: supervisorColor(supDraft.trim()),
+            queues: queuesDraft,
+            smeQueues: smeDraft,
+            additionalRoles: addRolesDraft,
+            currentIssues: currentIssuesDraft.trim(),
+            trainingNeeds: trainingNeedsDraft.trim(),
+          }
+        : departmentProfile ? {
+            currentIssues: currentIssuesDraft.trim(),
+            trainingNeeds: trainingNeedsDraft.trim(),
+          } : {}; // diff-based auto history
+    var today = localISO();
+    var diffs = [];
+    if (supDraft.trim() !== profileSupervisor)
+      diffs.push('Supervisor' + (departmentProfile ? ' in ' + departmentProfile.name : '') +
+        ' changed to ' + (supDraft.trim() || '(none)'));
+    if (
+      (shiftStartDraft || null) !== (hire.shiftStart || null) ||
+      (shiftEndDraft || null) !== (hire.shiftEnd || null)
+    )
+      diffs.push('Shift updated to ' + (shiftStartDraft || '?') + '–' + (shiftEndDraft || '?'));
+    if (employmentDraft !== (hire.employmentType === 'part' ? 'part' : 'full'))
+      diffs.push('Employment type changed to ' + (employmentDraft === 'part' ? 'Part Time' : 'Full Time'));
+    var oldQ = hire.queues || {};
+    var newQ = queuesDraft || {};
+    var allQKeys = [...new Set([...Object.keys(oldQ), ...Object.keys(newQ)])];
+    allQKeys.forEach(function (q) {
+      var wasActive = oldQ[q] && oldQ[q].active;
+      var nowActive = newQ[q] && newQ[q].active;
+      if (!wasActive && nowActive) diffs.push('Queue added: ' + q);
+      else if (wasActive && !nowActive) diffs.push('Queue removed: ' + q);
+    });
+    if (!departmentProfile && (hire.seatId || '') !== (base.seatId || '')) diffs.push('Seat ID updated');
+    var autoEntries = diffs.map(function (text) {
+      return { id: nid(), date: today, type: 'auto', text: text };
+    });
+    var updatedHistory = [...(hire.agentHistory || []), ...autoEntries];
+    var merged = { ...hire, ...base, ...dept, status: newStatus, agentHistory: updatedHistory };
+    if (!departmentProfile && hire.status === 'trainee' && newStatus === 'active') merged = activateHeldQueues(merged, today);
+    onUpdate(merged, departmentProfile ? { supervisor: supDraft.trim(), role: roleDraft.trim() } : undefined);
+    setEditProfile(false);
+  };
+  const saveFinalQuiz = () => {
+    const c = parseFloat(fqCorrect),
+      t = parseFloat(fqTotal);
+    if (!isNaN(c) && !isNaN(t) && t > 0 && c >= 0)
+      onUpdate({ ...hire, finalQuizCorrect: c, finalQuizTotal: t });
+  };

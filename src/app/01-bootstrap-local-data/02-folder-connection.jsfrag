@@ -1,0 +1,620 @@
+/**
+ * Owns the active folder handle, the validated in-memory cache, pending bundle writes, and backup
+ * files. The store wrapper reads the cache. FolderGate and the status UI manage connection,
+ * permission, and conflict states.
+ */
+const FolderIO = (function () {
+  var DEBOUNCE_MS = 1200; // bounded delay from first dirty write, not from the last edit
+  var KEEP_DAYS = 30; // Only automatic dated backups are eligible for pruning.
+  var RESTORE_JOURNAL = 'dps-restore-journal.json';
+  var restoring = false, dailyTimer = null, dailyJob = null, lastDailyCheck = '', dailyRetryAt = 0;
+  var restoreWrites = new Map();
+  var dirHandle = null;
+  var active = false;
+  var cache = {}; // folder-backed key -> string value (the live copy)
+  var knownMod = {}, knownRaw = {}; // modification time and exact content last read/written
+  var dirty = {}; // file base names waiting to be written
+  var timer = null,
+    flushing = null,
+    retryTimer = null,
+    suppressUnload = false;
+  var st = { state: 'off', folderName: '', lastSavedAt: null, lastBackupAt: null, backupError: '', error: '', pending: 0, conflicts: [] };
+  var listeners = [];
+
+  /** Counts bundle files waiting to be saved. Multiple changed keys can share one bundle. */
+  function pendingCount() {
+    return Object.keys(dirty).length;
+  }
+
+  /** Publishes a snapshot of folder state to the status UI and other subscribers. */
+  function emit() {
+    st.pending = pendingCount();
+    var snap = Object.assign({}, st, { saving: Boolean(flushing), restoring: restoring, conflicts: st.conflicts.slice() });
+    listeners.slice().forEach(function (fn) {
+      try {
+        fn(snap);
+      } catch (e) {}
+    });
+  }
+
+  /** Registers a folder status listener and returns the cleanup callback used when the UI unmounts. */
+  function subscribe(fn) {
+    listeners.push(fn);
+    return function () {
+      listeners = listeners.filter(function (x) {
+        return x !== fn;
+      });
+    };
+  }
+
+  /** Returns the folder status and a separate conflict list for the status bar and Settings. */
+  function getStatus() {
+    return Object.assign({}, st, { pending: pendingCount(), saving: Boolean(flushing), restoring: restoring, conflicts: st.conflicts.slice() });
+  }
+
+  /** Formats a two-digit date or time component for backup filenames. */
+  function pad2(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+
+  /** Formats a Date as the local calendar day used for backup filenames and retention. */
+  function localDay(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  /** Formats a local time for manual backup and pre-restore filenames. */
+  function localTime(d) {
+    return pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+
+  /** Converts a folder or file error into status text for the caller. */
+  function errMsg(e) {
+    return e && e.message ? e.message : String(e);
+  }
+
+  /**
+   * Checks whether the browser exposes the folder picker. FolderGate uses this to choose the
+   * available startup options.
+   */
+  function supported() {
+    return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+  }
+  /**
+   * Bounds operations that can stall in browser storage. Callers decide whether to show a recovery
+   * option or continue without a remembered handle.
+   */
+  function withTimeout(p, ms) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () {
+        reject(new Error('timeout'));
+      }, ms);
+      p.then(
+        function (v) {
+          clearTimeout(t);
+          resolve(v);
+        },
+        function (e) {
+          clearTimeout(t);
+          reject(e);
+        }
+      );
+    });
+  }
+  /**
+   * Deletes the dedicated IndexedDB database that stores the remembered folder handle. FolderGate
+   * uses the result to decide whether it can offer a fresh folder choice.
+   */
+  function resetHandleDB() {
+    return new Promise(function (resolve) {
+      var done = false;
+      function fin(v) {
+        if (!done) {
+          done = true;
+          resolve(v);
+        }
+      }
+      try {
+        var rq = indexedDB.deleteDatabase('dps-folder-handle');
+        rq.onsuccess = function () {
+          fin(true);
+        };
+        rq.onerror = function () {
+          fin(false);
+        };
+      } catch (e) {
+        fin(false);
+      }
+      setTimeout(function () {
+        fin(false);
+      }, 4000);
+    });
+  }
+
+  // ── remembered folder handle (separate IndexedDB; device-specific, never part of a backup) ──
+  /**
+   * Opens the IndexedDB database for the browser-specific folder handle. Folder bundles and backup
+   * contents are stored on disk.
+   */
+  function openHandleDB() {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open('dps-folder-handle', 1);
+      req.onupgradeneeded = function () {
+        req.result.createObjectStore('h');
+      };
+      req.onsuccess = function () {
+        resolve(req.result);
+      };
+      req.onerror = function () {
+        reject(req.error);
+      };
+      req.onblocked = function () {
+        reject(new Error('blocked'));
+      };
+    });
+  }
+
+  /**
+   * Persists the selected handle for later startup checks. Folder activation treats a failure here as
+   * a preference issue after the folder has loaded.
+   */
+  async function saveHandle(h) {
+    var db = await openHandleDB();
+    await new Promise(function (res, rej) {
+      var tx = db.transaction('h', 'readwrite');
+      tx.objectStore('h').put(h, 'dir');
+      tx.oncomplete = res;
+      tx.onerror = function () {
+        rej(tx.error);
+      };
+    });
+    db.close();
+  }
+
+  /**
+   * Returns the remembered handle, null when unavailable, or a timeout marker when startup should
+   * offer recovery.
+   */
+  async function loadSavedHandle() {
+    try {
+      return await withTimeout(loadSavedHandleRaw(), 6000);
+    } catch (e) {
+      return e && e.message === 'timeout' ? 'timeout' : null;
+    }
+  }
+
+  /** Reads the saved directory handle from IndexedDB for the bounded startup lookup. */
+  async function loadSavedHandleRaw() {
+    try {
+      var db = await openHandleDB();
+      var h = await new Promise(function (res, rej) {
+        var rq = db.transaction('h', 'readonly').objectStore('h').get('dir');
+        rq.onsuccess = function () {
+          res(rq.result || null);
+        };
+        rq.onerror = function () {
+          rej(rq.error);
+        };
+      });
+      db.close();
+      return h;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * Removes the remembered handle when the user chooses a different folder. FolderIO flushes pending
+   * writes before calling it.
+   */
+  async function clearSavedHandle() {
+    try {
+      var db = await openHandleDB();
+      await new Promise(function (res, rej) {
+        var tx = db.transaction('h', 'readwrite');
+        tx.objectStore('h').delete('dir');
+        tx.oncomplete = res;
+        tx.onerror = function () {
+          rej(tx.error);
+        };
+      });
+      db.close();
+    } catch (e) {}
+  }
+
+  /** Checks current read/write permission for a previously selected folder during startup. */
+  async function permissionState(h) {
+    try {
+      if (h && h.queryPermission) return await h.queryPermission({ mode: 'readwrite' });
+      return 'granted';
+    } catch (e) {
+      return 'prompt';
+    }
+  }
+
+  /**
+   * Requests read/write permission after the user chooses to reconnect. The folder gate and save
+   * status bar use the result.
+   */
+  async function requestPermission(h) {
+    try {
+      if (h && h.requestPermission) return await h.requestPermission({ mode: 'readwrite' });
+      return 'granted';
+    } catch (e) {
+      return 'denied';
+    }
+  }
+
+  /** Opens the browser directory picker for a user-initiated read/write folder selection. */
+  async function pickFolder() {
+    return window.showDirectoryPicker({ id: 'dps-data', mode: 'readwrite' });
+  }
+
+  // ── data files: data/<base>.json = { schema, file, appVersion, savedAt, items: { storageKey: "exact string" } } ──
+  /** Returns the connected folder’s data subdirectory. Load and write paths can request creation. */
+  async function dataDirHandle(create) {
+    return dirHandle.getDirectoryHandle('data', { create: !!create });
+  }
+  // Serialize writers in tabs of the same browser origin. Timestamp checks still protect against
+  // outside changes; different devices/browser profiles cannot share Web Locks.
+  function withWriterLock(fn) {
+    if (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request)
+      return navigator.locks.request('dps-private-folder-writer', { mode: 'exclusive' }, fn);
+    return Promise.resolve().then(fn);
+  }
+  async function optionalFile(dir, name) {
+    try { return await (await dir.getFileHandle(name)).getFile(); }
+    catch (error) { if (error?.name === 'NotFoundError') return null; throw error; }
+  }
+  async function verifiedText(dir, name, text) {
+    if (new Blob([text]).size > MAX_IMPORT_BYTES) throw new Error('DPS backup/journal exceeds 64 MB.');
+    await writeDataFile(dir, name, text);
+    const file = await optionalFile(dir, name);
+    if (!file || await file.text() !== text) throw new Error('Read-back verification failed for ' + name + '.');
+    return file.lastModified;
+  }
+  function canonicalItems(items) {
+    return JSON.stringify(Object.keys(items).sort().map(key => [key, items[key]]));
+  }
+  async function fingerprintText(text) {
+    if (typeof crypto === 'undefined' || !crypto.subtle) throw new Error('Secure checksum support is required for restore and attachments.');
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  function groupedItems(map, base) {
+    return Object.fromEntries(Object.entries(map).filter(([key]) => isFolderKey(key) && folderFileFor(key) === base));
+  }
+  async function journalFile(dir) {
+    return optionalFile(dir, RESTORE_JOURNAL);
+  }
+  async function requireNoJournal(dir) {
+    if (await journalFile(dir)) throw new Error('An interrupted restore needs recovery. Reopen DPS to recover the verified safety copy before editing.');
+  }
+
+  /**
+   * Enumerates matching files in a folder. Bundle discovery and backup retention supply their own
+   * filename patterns.
+   */
+  async function listNames(dir, re) {
+    var names = [],
+      it = dir.values();
+    while (true) {
+      var n = await it.next();
+      if (n.done) break;
+      if (n.value.kind === 'file' && re.test(n.value.name)) names.push(n.value.name);
+    }
+    return names;
+  }
+
+  /**
+   * Recognizes the supported JSON bundle filenames. Folder inspection and loading use the same file
+   * list.
+   */
+  function isDataBundleName(name) {
+    return name === 'dps-lunch.json' || FOLDER_KEYS.some((key) => name === key + '.json');
+  }
+
+  /**
+   * Validates a bundle header, checks that each key belongs in that file, and returns the validated
+   * records and modification time. Loading and legacy-copy verification use this reader.
+   */
+  async function readBundle(dir, name) {
+    const file = await (await dir.getFileHandle(name)).getFile();
+    if (file.size > MAX_IMPORT_BYTES) throw new Error('DPS JSON files must be 64 MB or smaller.');
+    const raw = await file.text();
+    let bundle;
+    try { bundle = JSON.parse(raw); } catch (error) { throw new Error('The DPS bundle could not be read as JSON.'); }
+    const base = name.slice(0, -5);
+    if (
+      !isDataBundleName(name) ||
+      !isRecord(bundle) ||
+      bundle.schema !== 1 ||
+      bundle.file !== base ||
+      !isRecord(bundle.items)
+    ) {
+      throw new Error('A DPS data file has an invalid header. No records were applied.');
+    }
+    const items = Object.create(null);
+    for (const [key, raw] of Object.entries(bundle.items)) {
+      if (!isFolderKey(key) || folderFileFor(key) !== base) {
+        throw new Error('A DPS data file contains records for another file. No records were applied.');
+      }
+      items[key] = validateStoredValue(key, raw);
+    }
+    return { items, mod: file.lastModified, raw };
+  }
+
+  /** Derives a private filename from a stable department ID, including the original Tech Support PNG. */
+  function seatingFilename(departmentId, base, extension) {
+    if (!isDepartmentId(departmentId)) throw new Error('Choose a valid department.');
+    const suffix = departmentId === TECH_SUPPORT_ID ? '' : '-' + departmentId;
+    return base + suffix + '.' + extension;
+  }
+
+  /** Reads a local seating file from the private folder, or from memory in the sample preview. */
+  async function readSeatingFile(filename) {
+    if (sampleSession) return sampleSession.get(filename) || null;
+    if (!active) throw new Error('Connect your private data folder to load seating files.');
+    try {
+      const dir = await dataDirHandle(false);
+      return await (await dir.getFileHandle(filename)).getFile();
+    } catch (error) {
+      if (error.name === 'NotFoundError') return null;
+      throw new Error('DPS could not read this seating file. Check folder permissions.');
+    }
+  }
+
+  /** Returns a PNG data URL for the active seating chart, or null when no image exists. */
+  async function readFloorPlan(departmentId = TECH_SUPPORT_ID) {
+    const file = await readSeatingFile(seatingFilename(departmentId, 'floorplan', 'png'));
+    return file ? floorPlanDataURL(file) : null;
+  }
+
+  async function floorPlanDataURL(file) {
+    if (file.size < 24 || file.size > MAX_FLOOR_PLAN_BYTES)
+      throw new Error('Use a valid PNG floor plan up to 10 MB.');
+    const header = new Uint8Array(await file.slice(0, 24).arrayBuffer());
+    const png = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82];
+    const dimensions = new DataView(header.buffer);
+    const width = dimensions.getUint32(16);
+    const height = dimensions.getUint32(20);
+    if (
+      !png.every((byte, index) => byte === header[index]) ||
+      !width ||
+      !height ||
+      width * height > 25000000
+    ) {
+      throw new Error('Use a valid PNG floor plan with no more than 25 million pixels.');
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('DPS could not read the private floor plan.'));
+      reader.readAsDataURL(new Blob([file], { type: 'image/png' }));
+    });
+  }
+
+  /** Imports a verified raster image into the active private folder for this department. */
+  async function saveFloorPlan(departmentId, file) {
+    const filename = seatingFilename(departmentId, 'floorplan', 'png');
+    const sample = sampleSession;
+    if (!sample && !active) throw new Error('Connect your private data folder to add a floor plan.');
+    const directory = sample ? null : await dataDirHandle(true);
+    const image = await floorPlanDataURL(file);
+    const preview = new Image();
+    preview.src = image;
+    try {
+      await preview.decode();
+    } catch (error) {
+      throw new Error('DPS could not open this PNG. Choose a different image.');
+    }
+    if (sample) sample.set(filename, file);
+    else await withWriterLock(async () => { await requireNoJournal(directory); await writeDataFile(directory, filename, file); });
+    return image;
+  }
+
+  async function validateSeatingReference(file) {
+    if (file.size < 8 || file.size > MAX_IMPORT_BYTES ||
+        !/^%PDF-[12]\.\d$/.test(await file.slice(0, 8).text())) {
+      throw new Error('Choose a PDF file up to 64 MB.');
+    }
+    return file;
+  }
+
+  /** Loads the optional original PDF for download from the department's Seating view. */
+  async function readSeatingReference(departmentId) {
+    const file = await readSeatingFile(seatingFilename(departmentId, 'seating-reference', 'pdf'));
+    return file ? validateSeatingReference(file) : null;
+  }
+
+  /** Stores the original reference document as a private file alongside the optional PNG. */
+  async function saveSeatingReference(departmentId, file) {
+    const filename = seatingFilename(departmentId, 'seating-reference', 'pdf');
+    const sample = sampleSession;
+    if (!sample && !active) throw new Error('Connect your private data folder to add a PDF reference.');
+    const directory = sample ? null : await dataDirHandle(true);
+    await validateSeatingReference(file);
+    if (sample) sample.set(filename, file);
+    else await withWriterLock(async () => { await requireNoJournal(directory); await writeDataFile(directory, filename, file); });
+    return file;
+  }
+
+  /**
+   * Writes a file through the browser’s writable handle, aborts the write on failure, and
+   * returns the saved file’s modification time for conflict tracking.
+   */
+  async function writeDataFile(dir, name, data) {
+    var fh = await dir.getFileHandle(name, { create: true });
+    var w = await fh.createWritable(); // written to a temp copy; the real file is replaced only on close()
+    try {
+      await w.write(data);
+      await w.close();
+    } catch (e) {
+      try {
+        await w.abort();
+      } catch (e2) {}
+      throw e;
+    }
+    var f = await fh.getFile();
+    return f.lastModified;
+  }
+
+  /**
+   * Serializes the schema, filename stem, release version, timestamp, and record strings used by
+   * folder data files.
+   */
+  function bundleText(base, items) {
+    return JSON.stringify({
+      schema: 1,
+      file: base,
+      appVersion: typeof DPS_VERSION !== 'undefined' ? DPS_VERSION : '',
+      savedAt: new Date().toISOString(),
+      items: items,
+    });
+  }
+
+  /** Collects the current cached records for one bundle so the save loop writes the complete file. */
+  function itemsFor(base) {
+    var out = {};
+    Object.keys(cache).forEach(function (k) {
+      if (folderFileFor(k) === base) out[k] = cache[k];
+    });
+    return out;
+  }
+
+  /**
+   * Loads and validates every recognized data bundle before replacing the active cache. Also records
+   * each file’s modification time for later stale-write checks.
+   */
+  async function loadAll() {
+    var dir = await dataDirHandle(true);
+    var names = (await listNames(dir, /\.json$/)).filter(isDataBundleName);
+    var next = {}, mods = {}, rawFiles = {};
+    for (var i = 0; i < names.length; i++) {
+      var b = await readBundle(dir, names[i]);
+      Object.keys(b.items).forEach(function (k) {
+        next[k] = String(b.items[k]);
+      });
+      mods[names[i].replace(/\.json$/, '')] = b.mod;
+      rawFiles[names[i].replace(/\.json$/, '')] = b.raw;
+    }
+    cache = next;
+    knownMod = mods;
+    knownRaw = rawFiles;
+    dirty = {};
+    return names.length;
+  }
+
+  // ── folder inspection / first-connect helpers ──
+  /**
+   * Counts recognized bundles and backups for the folder gate. The counts guide the existing-data,
+   * migration, restore, and start-fresh choices.
+   */
+  async function inspectFolder(h) {
+    var out = { hasData: false, fileCount: 0, backupCount: 0 };
+    try {
+      var d = await h.getDirectoryHandle('data');
+      var names = (await listNames(d, /\.json$/)).filter(isDataBundleName);
+      out.fileCount = names.length;
+      out.hasData = names.length > 0;
+    } catch (e) {
+      if (!e || e.name !== 'NotFoundError') throw e;
+    }
+    try {
+      var b = await h.getDirectoryHandle('backups');
+      out.backupCount = (await listNames(b, /^dps-(backup|prerestore)-.*\.json$/)).length;
+    } catch (e) {
+      if (!e || e.name !== 'NotFoundError') throw e;
+    }
+    return out;
+  }
+
+  /**
+   * Lists private records left in browser storage by earlier releases. The folder gate uses the list
+   * to offer migration.
+   */
+  function browserFolderKeys() {
+    return baseKeys().filter(function (k) {
+      return isFolderKey(k) && _baseStore.getItem(k) != null;
+    });
+  }
+  /**
+   * Copies legacy browser records into their folder bundles and verifies each saved value by reading
+   * it back. The browser copy is retained for separate verification and removal.
+   */
+  async function migrateFromBrowser(h) {
+    return withWriterLock(() => migrateFromBrowserUnlocked(h));
+  }
+  async function migrateFromBrowserUnlocked(h) {
+    var keys = browserFolderKeys();
+    if (!keys.length) return { keys: 0, files: 0 };
+    var groups = {};
+    keys.forEach(function (k) {
+      var b = folderFileFor(k);
+      if (!groups[b]) groups[b] = {};
+      groups[b][k] = validateStoredValue(k, String(_baseStore.getItem(k)));
+    });
+    var dir = await h.getDirectoryHandle('data', { create: true });
+    await requireNoJournal(dir);
+    var bases = Object.keys(groups), i;
+    // A retry can reuse identical bundles; never overwrite another folder's data.
+    for (i = 0; i < bases.length; i++) {
+      const base = bases[i];
+      const existing = await optionalFile(dir, base + '.json');
+      if (existing && canonicalItems((await readBundle(dir, base + '.json')).items) !== canonicalItems(groups[base]))
+        throw new Error('Migration paused: ' + base + ' already contains different records. Browser data was kept.');
+    }
+    for (i = 0; i < bases.length; i++)
+      await verifiedText(dir, bases[i] + '.json', bundleText(bases[i], groups[bases[i]]));
+    var bad = [];
+    for (i = 0; i < bases.length; i++) {
+      var back = await readBundle(dir, bases[i] + '.json');
+      Object.keys(groups[bases[i]]).forEach(function (k) {
+        if (back.items[k] !== groups[bases[i]][k]) bad.push(k);
+      });
+    }
+    if (bad.length)
+      throw new Error('Verification failed for: ' + bad.join(', ') + '. The browser data was not touched.');
+    return { keys: keys.length, files: bases.length };
+  }
+
+  /**
+   * Loads a folder before enabling the store’s private-record access and background saves. Remembers
+   * the folder handle for later sessions when browser storage allows it.
+   */
+  async function activate(h, seedFromBrowser = true) {
+    dirHandle = h;
+    st.folderName = h.name || 'data folder';
+    active = false;
+    await withWriterLock(async function () {
+      const dir = await dataDirHandle(true);
+      await recoverInterruptedRestore(dir);
+      await loadAll();
+      // Seed only genuinely absent bundles. An empty bundle is a deliberate removal, not a missing
+      // migration. Keep the browser copy unchanged until separately verified and removed.
+      const seeds = {};
+      for (const key of SEED_FROM_BROWSER_KEYS) {
+        if (Object.hasOwn(knownMod, folderFileFor(key))) continue;
+        const raw = seedFromBrowser ? _baseStore.getItem(key) : null;
+        if (raw !== null) seeds[key] = validateStoredValue(key, raw);
+        else if (!seedFromBrowser) seeds[key] = null; // explicit fresh/replace: record absence
+      }
+      for (const [key, raw] of Object.entries(seeds)) {
+        const base = folderFileFor(key);
+        if (await staleCheck(dir, base)) throw new Error('The folder changed during migration. Reopen and try again.');
+        const text = bundleText(base, raw === null ? {} : { [key]: raw });
+        knownMod[base] = await verifiedText(dir, base + '.json', text);
+        knownRaw[base] = text;
+        if (raw !== null) cache[key] = raw;
+      }
+    });
+    active = true;
+    st.state = 'ok';
+    st.error = '';
+    st.conflicts = [];
+    emit();
+    try {
+      await withTimeout(saveHandle(h), 4000);
+    } catch (e) {}
+    return true;
+  }
+

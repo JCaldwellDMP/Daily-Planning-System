@@ -1,0 +1,924 @@
+              (hasHw || hasQuiz || td.hasReviewQuiz || (d.customSteps || []).length > 0) &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      marginTop: 8,
+                      paddingTop: 8,
+                      borderTop: '1px solid ' + C.bo + '55',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 7,
+                    },
+                  },
+                  (function () {
+                    var slotOrder =
+                      d.stepOrder ||
+                      td.stepOrder ||
+                      ['hw', 'quizSent', 'quiz', 'reviewQuiz'].concat(
+                        (d.customSteps || []).map(function (s) {
+                          return s.id;
+                        })
+                      );
+                    return slotOrder.map(function (slotId) {
+                      if (slotId === 'hw') {
+                        if (!hasHw || isRev) return null;
+                        if (hwPrompt === td.id)
+                          return /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              key: 'hw',
+                              style: {
+                                display: 'flex',
+                                gap: 6,
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                paddingLeft: 4,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 10, color: C.gr, flexShrink: 0 } },
+                              '\uD83D\uDCCE HW Date:'
+                            ),
+                            /*#__PURE__*/ React.createElement('input', {
+                              autoFocus: true,
+                              type: 'date',
+                              value: hwDateDraft,
+                              onChange: (e) => setHwDateDraft(e.target.value),
+                              style: {
+                                ...inpS,
+                                padding: '3px 6px',
+                                fontSize: 11,
+                                width: 120,
+                                colorScheme: 'dark',
+                                flexShrink: 0,
+                              },
+                            }),
+                            /*#__PURE__*/ React.createElement(
+                              OBtn,
+                              {
+                                onClick: commitHw,
+                                style: { fontSize: 10, padding: '3px 10px', flexShrink: 0 },
+                              },
+                              '\u2713 Mark Done'
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              Btn,
+                              {
+                                onClick: () => setHwPrompt(null),
+                                style: { fontSize: 10, padding: '3px 8px', flexShrink: 0 },
+                              },
+                              '\u2715'
+                            )
+                          );
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            key: 'hw',
+                            style: {
+                              display: 'flex',
+                              gap: 8,
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              paddingLeft: 4,
+                            },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => toggleHw(td.id),
+                              style: {
+                                flexShrink: 0,
+                                width: 14,
+                                height: 14,
+                                borderRadius: 2,
+                                border: '2px solid ' + (d.hwComplete ? C.gr : C.bo),
+                                background: d.hwComplete ? C.gr + '22' : 'transparent',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              },
+                            },
+                            d.hwComplete &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontSize: 8, color: C.gr, lineHeight: 1 } },
+                                '\u2713'
+                              )
+                          ),
+                          d.hwComplete
+                            ? /*#__PURE__*/ React.createElement(
+                                React.Fragment,
+                                null,
+                                /*#__PURE__*/ React.createElement(
+                                  'span',
+                                  { style: { fontFamily: MO, fontSize: 10, color: C.gr, flex: 1 } },
+                                  '\uD83D\uDCCE Day ',
+                                  td.day,
+                                  ' HW \u2014 done'
+                                ),
+                                /*#__PURE__*/ React.createElement('input', {
+                                  type: 'date',
+                                  value: d.hwDate || '',
+                                  onChange: (e) => setHwDate(td.id, e.target.value),
+                                  title: 'HW completed date',
+                                  style: {
+                                    ...inpS,
+                                    padding: '2px 6px',
+                                    fontSize: 10,
+                                    width: 112,
+                                    colorScheme: 'dark',
+                                    flexShrink: 0,
+                                  },
+                                })
+                              )
+                            : /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                                'Day ',
+                                td.day,
+                                ' Homework'
+                              )
+                        );
+                      }
+                      if (slotId === 'quizSent') {
+                        if (!hasQuiz) return null;
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            key: 'quizSent',
+                            style: { display: 'flex', gap: 8, alignItems: 'center', paddingLeft: 4 },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => toggleQuizSent(td.id),
+                              style: {
+                                flexShrink: 0,
+                                width: 14,
+                                height: 14,
+                                borderRadius: 2,
+                                border: '2px solid ' + (d.quizSent ? C.yl : C.bo),
+                                background: d.quizSent ? C.yl + '22' : 'transparent',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              },
+                            },
+                            d.quizSent &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontSize: 8, color: C.yl, lineHeight: 1 } },
+                                '\u2713'
+                              )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 10, color: d.quizSent ? C.yl : C.mu } },
+                            'Day ',
+                            td.day,
+                            ' Quiz Sent'
+                          )
+                        );
+                      }
+                      if (slotId === 'quiz') {
+                        if (!hasQuiz) return null;
+                        if (td.finalQuiz)
+                          return /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              key: 'quiz',
+                              style: {
+                                display: 'flex',
+                                gap: 8,
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                paddingLeft: 4,
+                                paddingTop: 4,
+                                borderTop: '1px solid ' + C.bo,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 10, color: C.or, flexShrink: 0 } },
+                              '\uD83C\uDFC1 Final Quiz:'
+                            ),
+                            /*#__PURE__*/ React.createElement('input', {
+                              type: 'number',
+                              min: 0,
+                              step: 0.5,
+                              value: fqCorrect,
+                              onChange: (e) => setFqCorrect(e.target.value),
+                              placeholder: '?',
+                              title: 'Correct',
+                              style: { ...inpS, width: 52, padding: '3px 8px', fontSize: 11 },
+                            }),
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 10, color: C.mu, flexShrink: 0 } },
+                              '/'
+                            ),
+                            /*#__PURE__*/ React.createElement('input', {
+                              type: 'number',
+                              min: 1,
+                              step: 0.5,
+                              value: fqTotal,
+                              onChange: (e) => setFqTotal(e.target.value),
+                              placeholder: '?',
+                              title: 'Total',
+                              style: { ...inpS, width: 52, padding: '3px 8px', fontSize: 11 },
+                            }),
+                            /*#__PURE__*/ React.createElement(
+                              OBtn,
+                              { onClick: saveFinalQuiz, style: { fontSize: 10, padding: '3px 10px' } },
+                              'Save'
+                            ),
+                            hire.finalQuizCorrect != null &&
+                              hire.finalQuizTotal != null &&
+                              (() => {
+                                const fp = Math.round((hire.finalQuizCorrect / hire.finalQuizTotal) * 100);
+                                const b = finalQuizBadge(fp);
+                                return /*#__PURE__*/ React.createElement(
+                                  React.Fragment,
+                                  null,
+                                  /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    {
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 13,
+                                        fontWeight: 'bold',
+                                        color: fp >= 90 ? C.gr : fp >= 75 ? C.yl : C.rd,
+                                      },
+                                    },
+                                    fp,
+                                    '% (',
+                                    hire.finalQuizCorrect,
+                                    '/',
+                                    hire.finalQuizTotal,
+                                    ')'
+                                  ),
+                                  b &&
+                                    /*#__PURE__*/ React.createElement(
+                                      'span',
+                                      {
+                                        style: {
+                                          fontFamily: MO,
+                                          fontSize: 9,
+                                          fontWeight: 'bold',
+                                          color: b.color,
+                                          background: b.color + '22',
+                                          border: '1px solid ' + b.color + '55',
+                                          borderRadius: 4,
+                                          padding: '1px 5px',
+                                          flexShrink: 0,
+                                        },
+                                      },
+                                      b.label
+                                    )
+                                );
+                              })()
+                          );
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            key: 'quiz',
+                            style: {
+                              display: 'flex',
+                              gap: 8,
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              paddingLeft: 4,
+                            },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => toggleDayQuiz(td.id),
+                              style: {
+                                flexShrink: 0,
+                                width: 14,
+                                height: 14,
+                                borderRadius: 2,
+                                border: '2px solid ' + (d.quizComplete ? C.bl : C.bo),
+                                background: d.quizComplete ? C.bl + '22' : 'transparent',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              },
+                            },
+                            d.quizComplete &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontSize: 8, color: C.bl, lineHeight: 1 } },
+                                '\u2713'
+                              )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                color: d.quizComplete ? C.bl : C.mu,
+                                flexShrink: 0,
+                              },
+                            },
+                            'Day ',
+                            td.day,
+                            ' Quiz'
+                          ),
+                          /*#__PURE__*/ React.createElement('input', {
+                            type: 'number',
+                            min: 0,
+                            step: 0.5,
+                            value: d.quizCorrect != null ? String(d.quizCorrect) : '',
+                            onChange: (e) => setQuizField(td.id, 'quizCorrect', e.target.value),
+                            placeholder: '?',
+                            title: 'Correct',
+                            style: { ...inpS, width: 52, padding: '2px 6px', fontSize: 11, flexShrink: 0 },
+                          }),
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            { style: { fontFamily: MO, fontSize: 10, color: C.mu, flexShrink: 0 } },
+                            '/'
+                          ),
+                          /*#__PURE__*/ React.createElement('input', {
+                            type: 'number',
+                            min: 1,
+                            step: 0.5,
+                            value: d.quizTotal != null ? String(d.quizTotal) : '',
+                            onChange: (e) => setQuizField(td.id, 'quizTotal', e.target.value),
+                            placeholder: '?',
+                            title: 'Total',
+                            style: { ...inpS, width: 52, padding: '2px 6px', fontSize: 11, flexShrink: 0 },
+                          }),
+                          qpct != null &&
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              {
+                                style: {
+                                  fontFamily: MO,
+                                  fontSize: 12,
+                                  fontWeight: 'bold',
+                                  color: qpct >= 90 ? C.gr : qpct >= 70 ? C.yl : C.rd,
+                                  flexShrink: 0,
+                                },
+                              },
+                              '= ',
+                              qpct,
+                              '%'
+                            ),
+                          qpct != null &&
+                            (() => {
+                              const b = quizBadge(qpct, td.id);
+                              return b
+                                ? /*#__PURE__*/ React.createElement(
+                                    'span',
+                                    {
+                                      style: {
+                                        fontFamily: MO,
+                                        fontSize: 9,
+                                        fontWeight: 'bold',
+                                        color: b.color,
+                                        background: b.color + '22',
+                                        border: '1px solid ' + b.color + '55',
+                                        borderRadius: 4,
+                                        padding: '1px 5px',
+                                        flexShrink: 0,
+                                      },
+                                    },
+                                    b.label
+                                  )
+                                : null;
+                            })()
+                        );
+                      }
+                      if (slotId === 'reviewQuiz') {
+                        if (
+                          !td.hasReviewQuiz ||
+                          !prevTd ||
+                          !hire.days[prevTd.id] ||
+                          hire.days[prevTd.id].hasQuiz === false
+                        )
+                          return null;
+                        if (rqPrompt === td.id)
+                          return /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              key: 'reviewQuiz',
+                              style: {
+                                display: 'flex',
+                                gap: 6,
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                paddingLeft: 4,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 10, color: C.pu, flexShrink: 0 } },
+                              '\uD83D\uDCDD RQ Date:'
+                            ),
+                            /*#__PURE__*/ React.createElement('input', {
+                              autoFocus: true,
+                              type: 'date',
+                              value: rqDateDraft,
+                              onChange: (e) => setRqDateDraft(e.target.value),
+                              style: {
+                                ...inpS,
+                                padding: '3px 6px',
+                                fontSize: 11,
+                                width: 120,
+                                colorScheme: 'dark',
+                                flexShrink: 0,
+                              },
+                            }),
+                            /*#__PURE__*/ React.createElement(
+                              OBtn,
+                              {
+                                onClick: commitRq,
+                                style: { fontSize: 10, padding: '3px 10px', flexShrink: 0 },
+                              },
+                              '\u2713 Mark Done'
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              Btn,
+                              {
+                                onClick: () => setRqPrompt(null),
+                                style: { fontSize: 10, padding: '3px 8px', flexShrink: 0 },
+                              },
+                              '\u2715'
+                            )
+                          );
+                        return /*#__PURE__*/ React.createElement(
+                          'div',
+                          {
+                            key: 'reviewQuiz',
+                            style: {
+                              display: 'flex',
+                              gap: 8,
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              paddingLeft: 4,
+                            },
+                          },
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => toggleReviewQuiz(td.id),
+                              style: {
+                                flexShrink: 0,
+                                width: 14,
+                                height: 14,
+                                borderRadius: 2,
+                                border: '2px solid ' + (d.reviewQuizComplete ? C.pu : C.bo),
+                                background: d.reviewQuizComplete ? C.pu + '22' : 'transparent',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              },
+                            },
+                            d.reviewQuizComplete &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontSize: 8, color: C.pu, lineHeight: 1 } },
+                                '\u2713'
+                              )
+                          ),
+                          d.reviewQuizComplete
+                            ? /*#__PURE__*/ React.createElement(
+                                React.Fragment,
+                                null,
+                                /*#__PURE__*/ React.createElement(
+                                  'span',
+                                  { style: { fontFamily: MO, fontSize: 10, color: C.pu, flex: 1 } },
+                                  '\uD83D\uDCDD Review Day ',
+                                  prevTd.day,
+                                  ' Quiz - In Class \u2014 done'
+                                ),
+                                /*#__PURE__*/ React.createElement('input', {
+                                  type: 'date',
+                                  value: d.reviewQuizDate || '',
+                                  onChange: (e) =>
+                                    onUpdate({
+                                      ...hire,
+                                      days: {
+                                        ...hire.days,
+                                        [td.id]: { ...d, reviewQuizDate: e.target.value },
+                                      },
+                                    }),
+                                  title: 'Review quiz date',
+                                  style: {
+                                    ...inpS,
+                                    padding: '2px 6px',
+                                    fontSize: 10,
+                                    width: 112,
+                                    colorScheme: 'dark',
+                                    flexShrink: 0,
+                                  },
+                                })
+                              )
+                            : /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                                'Review Day ',
+                                prevTd.day,
+                                ' Quiz - In Class'
+                              )
+                        );
+                      }
+                      var cs = (d.customSteps || []).find(function (s) {
+                        return s.id === slotId;
+                      });
+                      if (!cs) return null;
+                      var csi = (d.customSteps || []).indexOf(cs);
+                      var cqPct =
+                        cs.isQuiz &&
+                        cs.quizCorrect != null &&
+                        cs.quizTotal != null &&
+                        parseFloat(cs.quizTotal) > 0
+                          ? Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100)
+                          : null;
+                      var cqBadge = cqPct != null ? customStepQuizBadge(cs.id, cqPct, td.id) : null;
+                      return /*#__PURE__*/ React.createElement(
+                        'div',
+                        {
+                          key: cs.id,
+                          style: { paddingLeft: 4, marginBottom: cs.isQuiz || cs.isPersonPick ? 5 : 0 },
+                        },
+                        /*#__PURE__*/ React.createElement(
+                          'div',
+                          { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => {
+                                var steps = [...(d.customSteps || [])];
+                                steps[csi] = {
+                                  ...cs,
+                                  complete: !cs.complete,
+                                  completeDate: cs.complete ? null : localISO(),
+                                };
+                                onUpdate({
+                                  ...hire,
+                                  days: { ...hire.days, [td.id]: { ...d, customSteps: steps } },
+                                });
+                              },
+                              style: {
+                                flexShrink: 0,
+                                width: 14,
+                                height: 14,
+                                borderRadius: 2,
+                                border: '2px solid ' + (cs.complete ? C.gr : C.bo),
+                                background: cs.complete ? C.gr + '22' : 'transparent',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              },
+                            },
+                            cs.complete &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                { style: { fontSize: 8, color: C.gr, lineHeight: 1 } },
+                                '\u2713'
+                              )
+                          ),
+                          /*#__PURE__*/ React.createElement(
+                            'span',
+                            {
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                color: cs.complete ? C.gr : C.mu,
+                                textDecoration: cs.complete ? 'line-through' : 'none',
+                                flex: 1,
+                              },
+                            },
+                            cs.label
+                          ),
+                          (cs.complete || (cs.plannedDate !== null && cs.plannedDate !== undefined)) &&
+                            /*#__PURE__*/ React.createElement('input', {
+                              type: 'date',
+                              value: cs.completeDate || '',
+                              onChange: (e) => {
+                                var steps = [...(d.customSteps || [])];
+                                steps[csi] = { ...cs, completeDate: e.target.value || null };
+                                onUpdate({
+                                  ...hire,
+                                  days: { ...hire.days, [td.id]: { ...d, customSteps: steps } },
+                                });
+                              },
+                              title: 'Date completed',
+                              style: {
+                                ...inpS,
+                                padding: '2px 6px',
+                                fontSize: 10,
+                                width: 112,
+                                colorScheme: 'dark',
+                                flexShrink: 0,
+                              },
+                            })
+                        ),
+                        cs.isQuiz &&
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                display: 'flex',
+                                gap: 6,
+                                alignItems: 'center',
+                                marginTop: 3,
+                                paddingLeft: 22,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement('input', {
+                              type: 'number',
+                              min: '0',
+                              placeholder: '?',
+                              value: cs.quizCorrect != null ? String(cs.quizCorrect) : '',
+                              onChange: (e) => {
+                                var steps = [...(d.customSteps || [])];
+                                steps[csi] = {
+                                  ...cs,
+                                  quizCorrect:
+                                    e.target.value === '' ? null : parseFloat(e.target.value) || null,
+                                };
+                                onUpdate({
+                                  ...hire,
+                                  days: { ...hire.days, [td.id]: { ...d, customSteps: steps } },
+                                });
+                              },
+                              style: {
+                                ...inpS,
+                                width: 44,
+                                padding: '2px 5px',
+                                fontSize: 10,
+                                textAlign: 'center',
+                              },
+                            }),
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                              '/'
+                            ),
+                            /*#__PURE__*/ React.createElement('input', {
+                              type: 'number',
+                              min: '1',
+                              placeholder: '#',
+                              value: cs.quizTotal != null ? String(cs.quizTotal) : '',
+                              onChange: (e) => {
+                                var steps = [...(d.customSteps || [])];
+                                steps[csi] = {
+                                  ...cs,
+                                  quizTotal:
+                                    e.target.value === '' ? null : parseFloat(e.target.value) || null,
+                                };
+                                onUpdate({
+                                  ...hire,
+                                  days: { ...hire.days, [td.id]: { ...d, customSteps: steps } },
+                                });
+                              },
+                              style: {
+                                ...inpS,
+                                width: 44,
+                                padding: '2px 5px',
+                                fontSize: 10,
+                                textAlign: 'center',
+                              },
+                            }),
+                            cqPct != null &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 10,
+                                    color: cqPct >= 90 ? C.gr : cqPct >= 75 ? C.yl : C.rd,
+                                    fontWeight: 'bold',
+                                  },
+                                },
+                                cqPct,
+                                '%'
+                              ),
+                            cqBadge &&
+                              /*#__PURE__*/ React.createElement(
+                                'span',
+                                {
+                                  style: {
+                                    fontFamily: MO,
+                                    fontSize: 9,
+                                    color: cqBadge.color,
+                                    border: '1px solid ' + cqBadge.color + '44',
+                                    borderRadius: 3,
+                                    padding: '1px 5px',
+                                  },
+                                },
+                                cqBadge.label
+                              )
+                          ),
+                        cs.isPersonPick &&
+                          /*#__PURE__*/ React.createElement(
+                            'div',
+                            {
+                              style: {
+                                display: 'flex',
+                                gap: 6,
+                                alignItems: 'center',
+                                marginTop: 3,
+                                paddingLeft: 22,
+                              },
+                            },
+                            /*#__PURE__*/ React.createElement(
+                              'span',
+                              { style: { fontFamily: MO, fontSize: 9, color: C.mu } },
+                              'Sat with:'
+                            ),
+                            /*#__PURE__*/ React.createElement(
+                              'select',
+                              {
+                                value: cs.pairedWith || '',
+                                onChange: (e) => {
+                                  var steps = [...(d.customSteps || [])];
+                                  steps[csi] = { ...cs, pairedWith: e.target.value || null };
+                                  onUpdate({
+                                    ...hire,
+                                    days: { ...hire.days, [td.id]: { ...d, customSteps: steps } },
+                                  });
+                                },
+                                style: { ...inpS, fontSize: 10, padding: '2px 6px' },
+                              },
+                              /*#__PURE__*/ React.createElement(
+                                'option',
+                                { value: '' },
+                                '\u2014 Select agent \u2014'
+                              ),
+                              peerHires
+                                .filter(function (a) {
+                                  return a.status === 'active';
+                                })
+                                .sort(function (a, b) {
+                                  return a.name.localeCompare(b.name);
+                                })
+                                .map(function (a) {
+                                  return /*#__PURE__*/ React.createElement(
+                                    'option',
+                                    { key: a.id, value: a.name },
+                                    a.name
+                                  );
+                                })
+                            )
+                          )
+                      );
+                    });
+                  })()
+                ),
+              materialsOpen === td.id &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { marginTop: 8, paddingTop: 8, borderTop: '1px solid ' + C.bo + '55' } },
+                  (trainDocs[td.id] || []).length === 0 &&
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
+                      'No materials imported for this day \u2014 use Connect / Re-sync Training Folder in the Training Outline editor.'
+                    ),
+                  (trainDocs[td.id] || []).map(function (f) {
+                    return /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        key: f.id,
+                        style: {
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '5px 8px',
+                          marginBottom: 4,
+                          background: C.su,
+                          borderRadius: 5,
+                          border: '1px solid ' + C.bo,
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 9,
+                            color: f.ext === 'pdf' ? C.gr : C.bl,
+                            flexShrink: 0,
+                          },
+                        },
+                        f.ext.toUpperCase()
+                      ),
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 11,
+                            color: C.tx,
+                            flex: 1,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          },
+                        },
+                        f.name
+                      ),
+                      f.ext === 'pdf'
+                        ? /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => printBlob(f.blob),
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '3px 10px',
+                                borderRadius: 4,
+                                border: '1px solid ' + C.gr + '55',
+                                background: C.gr + '18',
+                                color: C.gr,
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                              },
+                            },
+                            '\uD83D\uDDA8 Print'
+                          )
+                        : /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => downloadBlob(f.blob, f.name),
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 10,
+                                padding: '3px 10px',
+                                borderRadius: 4,
+                                border: '1px solid ' + C.bl + '55',
+                                background: C.bl + '18',
+                                color: C.bl,
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                              },
+                            },
+                            '\u2B07 Download'
+                          )
+                    );
+                  })
+                ),
+              dayNotesOpen === td.id
+                ? /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { marginTop: 8, paddingTop: 8, borderTop: '1px solid ' + C.bo + '55' } },
+                    /*#__PURE__*/ React.createElement('textarea', {
+                      autoFocus: true,
+                      value: d.notes || '',
+                      onChange: (e) =>
+                        onUpdate({
+                          ...hire,
+                          days: { ...hire.days, [td.id]: { ...d, notes: e.target.value } },
+                        }),
+                      placeholder: `Notes for ${hire.name || 'this hire'} — Day ${td.day}...`,
+                      rows: 3,
+                      style: { ...inpS, width: '100%', resize: 'vertical', lineHeight: 1.5, fontSize: 11 },
+                    })
+                  )
+                : d.notes && d.notes.trim()
+                  ? /*#__PURE__*/ React.createElement(
+                      'div',
+                      {
+                        onClick: () => setDayNotesOpen(td.id),
+                        style: {
+                          marginTop: 8,
+                          paddingTop: 8,
+                          borderTop: '1px solid ' + C.bo + '55',
+                          cursor: 'pointer',
+                        },
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 10,
+                            color: C.mu,
+                            display: 'block',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          },
+                        },
+                        '\uD83D\uDCDD ',
+                        d.notes.trim()
+                      )
+                    )
+                  : null
+            );
+          })
+        ),

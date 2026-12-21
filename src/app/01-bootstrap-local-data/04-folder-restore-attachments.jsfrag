@@ -1,0 +1,293 @@
+  async function currentBundleFingerprint(dir, base, allowEmpty) {
+    const file = await optionalFile(dir, base + '.json');
+    if (!file) return null;
+    if (allowEmpty && file.size === 0) return null;
+    const bundle = await readBundle(dir, base + '.json');
+    return fingerprintText(canonicalItems(bundle.items));
+  }
+  async function recoverInterruptedRestore(dir) {
+    const file = await journalFile(dir);
+    if (!file) return false;
+    const journal = await readDpsJson(file);
+    checkSafeData(journal);
+    const isHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+    if (!isRecord(journal) || journal.schema !== 1 || !/^dps-prerestore-[^\\/]+\.json$/.test(journal.backup) ||
+      !Array.isArray(journal.changes) || !Array.isArray(journal.preferences) ||
+      !journal.changes.every(change => isRecord(change) && typeof change.base === 'string' &&
+        isDataBundleName(change.base + '.json') && (change.before === null || isHash(change.before)) && isHash(change.after)) ||
+      new Set(journal.changes.map(change => change.base)).size !== journal.changes.length ||
+      !journal.preferences.every(pref => isRecord(pref) && !isFolderKey(pref.key) && isBackupKey(pref.key) &&
+        !NEVER_BACKUP_KEYS.includes(pref.key) && (pref.before === null || isHash(pref.before)) && isHash(pref.after)))
+      throw new Error('Restore journal is invalid. Keep the entire folder and contact support before making changes.');
+    const prior = await readBackup(journal.backup);
+    if (!isRecord(prior) || prior.version !== 'full-backup-2' || !isRecord(prior.data))
+      throw new Error('The restore safety checkpoint is invalid.');
+    const previous = Object.keys(prior.data).length ? validateBackupItems(prior.data) : {};
+    // Verify all inputs and detect unexpected/newer edits before any rollback writes.
+    for (const change of journal.changes) {
+      const old = groupedItems(previous, change.base);
+      if (change.before !== null && await fingerprintText(canonicalItems(old)) !== change.before)
+        throw new Error('The restore safety checkpoint no longer matches its journal.');
+      if (change.before === null && Object.keys(old).length) throw new Error('Invalid restore safety checkpoint.');
+      const current = await currentBundleFingerprint(dir, change.base, change.before === null);
+      if (current !== change.before && current !== change.after)
+        throw new Error('Restore recovery paused: ' + change.base + ' was changed outside this transaction. Keep the journal and safety checkpoint ' + journal.backup + '.');
+    }
+    for (const pref of journal.preferences) {
+      const before = Object.hasOwn(previous, pref.key) ? await fingerprintText(previous[pref.key]) : null;
+      if (before !== pref.before) throw new Error('Invalid preference safety checkpoint.');
+      const value = _baseStore.getItem(pref.key);
+      const current = value === null ? null : await fingerprintText(value);
+      if (current !== pref.before && current !== pref.after)
+        throw new Error('Restore recovery paused: a browser preference changed outside this transaction.');
+    }
+    for (const change of journal.changes) {
+      const filename = change.base + '.json';
+      if (change.before === null) {
+        if (await optionalFile(dir, filename)) await dir.removeEntry(filename);
+      } else {
+        const items = groupedItems(previous, change.base);
+        if (await currentBundleFingerprint(dir, change.base, false) !== change.before)
+          await verifiedText(dir, filename, bundleText(change.base, items));
+      }
+      if (await currentBundleFingerprint(dir, change.base, false) !== change.before)
+        throw new Error('Could not verify restore rollback for ' + change.base + '.');
+    }
+    for (const pref of journal.preferences) {
+      if (Object.hasOwn(previous, pref.key)) _baseStore.setItem(pref.key, previous[pref.key]);
+      else _baseStore.removeItem(pref.key);
+      if (_baseStore.getItem(pref.key) !== (previous[pref.key] ?? null)) throw new Error('Could not verify restored preference.');
+    }
+    await dir.removeEntry(RESTORE_JOURNAL);
+    if (await journalFile(dir)) throw new Error('Could not finish restore recovery.');
+    return true;
+  }
+
+  async function applySnapshot(input, mode = 'merge') {
+    const map = validateBackupItems(input);
+    if (!active || restoring) throw new Error('Connect the private data folder and wait for other restores.');
+    if (mode !== 'merge' && mode !== 'replace') throw new Error('Choose Merge or Replace.');
+    if (!(await flushNow()) || st.state !== 'ok' || pendingCount())
+      throw new Error('Save outstanding changes and resolve folder conflicts before restoring.');
+    restoring = true;
+    restoreWrites.clear();
+    emit();
+    let recoveryRequired = false;
+    try {
+      await withWriterLock(async function () {
+        const dir = await dataDirHandle(true);
+        await requireNoJournal(dir);
+        const previous = buildSnapshot();
+        if (Object.keys(previous.data).length) validateBackupItems(previous.data);
+        const next = mode === 'replace' ? {} : { ...cache };
+        for (const [key, value] of Object.entries(map)) if (isFolderKey(key)) next[key] = value;
+        const diskBases = (await listNames(dir, /\.json$/)).filter(isDataBundleName).map(name => name.slice(0, -5));
+        if (diskBases.some(base => !Object.hasOwn(knownMod, base))) throw new Error('A new folder collection appeared before restore. Reopen DPS first.');
+        const bases = new Set([...Object.keys(knownMod), ...Object.keys(next).map(folderFileFor),
+          ...(mode === 'replace' ? SEED_FROM_BROWSER_KEYS.map(folderFileFor) : [])]);
+        const changes = [];
+        for (const base of bases) {
+          if (await staleCheck(dir, base)) throw new Error('Folder changed before restore: ' + base + '. Reopen or resolve the conflict first.');
+          const beforeItems = groupedItems(cache, base), afterItems = groupedItems(next, base);
+          const before = Object.hasOwn(knownMod, base) ? await fingerprintText(canonicalItems(beforeItems)) : null;
+          const after = await fingerprintText(canonicalItems(afterItems));
+          if (before !== after) changes.push({ base, before, after });
+        }
+        const preferences = [];
+        for (const [key, value] of Object.entries(map)) {
+          if (isFolderKey(key)) continue;
+          const old = _baseStore.getItem(key);
+          if (old !== value) preferences.push({ key, before: old === null ? null : await fingerprintText(old), after: await fingerprintText(value) });
+        }
+        const backup = backupName('prerestore');
+        await writeSnapshotRecord(backup, previous);
+        const journal = { schema: 1, backup, changes, preferences };
+        let journalReady = false;
+        try {
+          await verifiedText(dir, RESTORE_JOURNAL, JSON.stringify(journal));
+          journalReady = true;
+          for (const change of changes) {
+            if (await staleCheck(dir, change.base)) throw new Error('Folder changed during restore: ' + change.base);
+            const items = groupedItems(next, change.base);
+            await verifiedText(dir, change.base + '.json', bundleText(change.base, items));
+            if (await currentBundleFingerprint(dir, change.base, false) !== change.after)
+              throw new Error('Restore verification failed: ' + change.base);
+          }
+          for (const pref of preferences) {
+            const old = _baseStore.getItem(pref.key);
+            if ((old === null ? null : await fingerprintText(old)) !== pref.before) throw new Error('Browser setting changed during restore.');
+            _baseStore.setItem(pref.key, map[pref.key]);
+            if (_baseStore.getItem(pref.key) !== map[pref.key]) throw new Error('Browser preference restore verification failed.');
+          }
+          // Check all touched bundles again immediately before the commit.
+          for (const change of changes)
+            if (await currentBundleFingerprint(dir, change.base, false) !== change.after)
+              throw new Error('Folder changed before restore committed: ' + change.base);
+          const finalBases = (await listNames(dir, /\.json$/)).filter(isDataBundleName).map(name => name.slice(0, -5));
+          if (finalBases.some(base => !bases.has(base))) throw new Error('A new folder collection appeared during restore.');
+          await loadAll();
+          await dir.removeEntry(RESTORE_JOURNAL);
+          if (await journalFile(dir)) throw new Error('Could not complete the restore journal.');
+          st.lastSavedAt = new Date();
+          st.state = 'ok';
+          st.error = '';
+        } catch (error) {
+          // If the journal itself could not verify, no target writes were attempted. Keep any
+          // journal which cannot be removed rather than risking a subsequent edit.
+          try {
+            if (journalReady && await journalFile(dir)) await recoverInterruptedRestore(dir);
+            else if (!journalReady && await journalFile(dir)) await dir.removeEntry(RESTORE_JOURNAL);
+            await loadAll();
+          } catch (rollbackError) {
+            recoveryRequired = true;
+            st.state = 'recovery';
+            st.error = 'Restore interrupted; recovery checkpoint: backups/' + backup + '. ' + errMsg(rollbackError);
+            throw new Error(st.error);
+          }
+          throw new Error('Restore did not finish. The verified pre-restore data was retained or recovered: ' + errMsg(error));
+        }
+      });
+      restoreWrites.clear(); // previous UI state is superseded by the user-approved restore
+      return true;
+    } catch (error) {
+      // Preserve any independently queued changes if restore did not commit.
+      for (const [key, value] of restoreWrites) {
+        if (value === null) delete cache[key]; else cache[key] = value;
+        dirty[folderFileFor(key)] = true;
+      }
+      restoreWrites.clear();
+      if (recoveryRequired) st.state = 'recovery';
+      throw error;
+    } finally {
+      restoring = false;
+      emit();
+      if (st.state === 'ok' && pendingCount()) schedule();
+    }
+  }
+  // Attachment packages use ordinary files rather than inflating a 64 MB JSON backup.
+  // The manifest is written last, with SHA-256 for every payload. Restore is additive only.
+  const MAX_ATTACHMENT_BYTES = 128 * 1024 * 1024;
+  const SEATING_ATTACHMENT = /^(?:floorplan(?:-[a-z\d-]{1,80})?\.png|seating-reference(?:-[a-z\d-]{1,80})?\.pdf)$/;
+  async function attachmentHash(file) {
+    if (!file || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_ATTACHMENT_BYTES)
+      throw new Error('Attachment is missing or exceeds the 128 MB per-file backup limit.');
+    if (typeof crypto === 'undefined' || !crypto.subtle) throw new Error('Secure checksum support is required.');
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  function validateAttachmentManifest(manifest) {
+    checkSafeData(manifest);
+    if (!isRecord(manifest) || manifest.schema !== 'dps-attachments-1' || !Array.isArray(manifest.entries))
+      throw new Error('Choose a valid DPS attachment package.');
+    const seen = new Set();
+    for (const entry of manifest.entries) {
+      if (!isRecord(entry) || typeof entry.stored !== 'string' || !/^attachment-\d{1,9}\.bin$/.test(entry.stored) ||
+        seen.has(entry.stored) || typeof entry.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(entry.sha256) ||
+        !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > MAX_ATTACHMENT_BYTES)
+        throw new Error('Invalid or duplicate attachment manifest entry.');
+      seen.add(entry.stored);
+      if (entry.kind === 'seating') {
+        if (typeof entry.filename !== 'string' || !SEATING_ATTACHMENT.test(entry.filename) || seen.has('seating:' + entry.filename))
+          throw new Error('Invalid or duplicate seating file name.');
+        seen.add('seating:' + entry.filename);
+      } else if (entry.kind === 'training' || entry.kind === 'legacy-training') {
+        if (typeof entry.dayId !== 'string' || !entry.dayId || entry.dayId.length > 240 ||
+          typeof entry.id !== 'string' || !entry.id || entry.id.length > 1000 ||
+          typeof entry.name !== 'string' || !entry.name || entry.name.length > 1000 ||
+          typeof entry.path !== 'string' || entry.path.length > 4000 ||
+          !['pdf', 'docx'].includes(entry.ext)) throw new Error('Invalid training attachment metadata.');
+      } else throw new Error('Unsupported attachment kind.');
+    }
+    return manifest;
+  }
+  async function writeAttachmentPackage(directory, snapshotName) {
+    const dataDir = await dataDirHandle(true);
+    const manifest = { schema: 'dps-attachments-1', exportedAt: new Date().toISOString(), recordsBackup: snapshotName, entries: [] };
+    async function add(metadata, blob) {
+      const stored = 'attachment-' + (manifest.entries.length + 1) + '.bin';
+      const sha256 = await attachmentHash(blob);
+      const entry = { ...metadata, stored, size: blob.size, sha256 };
+      validateAttachmentManifest({ schema: manifest.schema, entries: [entry] });
+      await writeDataFile(directory, stored, blob);
+      const saved = await optionalFile(directory, stored);
+      if (!saved || saved.size !== blob.size || await attachmentHash(saved) !== sha256)
+        throw new Error('Attachment read-back verification failed: ' + (metadata.name || metadata.filename));
+      manifest.entries.push(entry);
+    }
+    for (const filename of await listNames(dataDir, SEATING_ATTACHMENT)) {
+      const file = await optionalFile(dataDir, filename);
+      if (filename.endsWith('.png')) await floorPlanDataURL(file);
+      else await validateSeatingReference(file);
+      await add({ kind: 'seating', filename }, file);
+    }
+    const training = await readTrainDocsForBackup();
+    for (const { dayId, files, legacy } of training) {
+      for (const item of files) {
+        await add({ kind: legacy ? 'legacy-training' : 'training', dayId: String(dayId),
+          id: String(item.id ?? ('legacy-' + manifest.entries.length)), name: String(item.name ?? ''), ext: String(item.ext ?? String(item.name || '').split('.').pop()).toLowerCase(),
+          path: String(item.path ?? item.name ?? '') }, item.blob);
+      }
+    }
+    validateAttachmentManifest(manifest);
+    await verifiedText(directory, 'manifest.json', JSON.stringify(manifest, null, 2));
+    return manifest.entries.length;
+  }
+  async function writeCompleteBackup() {
+    if (!active || restoring) throw new Error('Connect your folder and wait for other operations.');
+    if (!(await flushNow()) || pendingCount() || st.state !== 'ok') throw new Error('Save all changes before the complete backup.');
+    return withWriterLock(async function () {
+      await requireNoJournal(await dataDirHandle(true));
+      const name = backupName('manual');
+      const snapshot = buildSnapshot();
+      if (Object.keys(snapshot.data).length) validateBackupItems(snapshot.data);
+      const dir = await backupsDir();
+      const packageName = name.slice(0, -5) + '-attachments';
+      const packageDir = await dir.getDirectoryHandle(packageName, { create: true });
+      const attachmentCount = await writeAttachmentPackage(packageDir, name);
+      snapshot.attachmentPackage = { directory: packageName, count: attachmentCount };
+      await writeSnapshotRecord(name, snapshot);
+      return { name, packageName, attachmentCount };
+    });
+  }
+  async function readAttachmentPackage(directory) {
+    const file = await optionalFile(directory, 'manifest.json');
+    if (!file) throw new Error('This folder does not have a completed DPS attachment manifest.');
+    const manifest = validateAttachmentManifest(await readDpsJson(file));
+    const files = [];
+    // Validate every payload before restoring any of them, including the legacy archive.
+    for (const entry of manifest.entries) {
+      const blob = await optionalFile(directory, entry.stored);
+      if (!blob || blob.size !== entry.size || await attachmentHash(blob) !== entry.sha256)
+        throw new Error('Missing or damaged backup attachment: ' + (entry.name || entry.filename));
+      if (entry.kind === 'seating') {
+        if (entry.filename.endsWith('.png')) await floorPlanDataURL(blob);
+        else await validateSeatingReference(blob);
+      }
+      files.push({ entry, blob });
+    }
+    return files;
+  }
+  async function restoreAttachmentPackage(directory) {
+    if (!active || restoring) throw new Error('Connect your data folder before restoring attachments.');
+    return withWriterLock(async function () {
+      const files = await readAttachmentPackage(directory);
+      const destination = await dataDirHandle(true);
+      await requireNoJournal(destination);
+      let added = 0, existing = 0, legacy = 0;
+      for (const { entry, blob } of files) {
+        if (entry.kind === 'legacy-training') { legacy++; continue; }
+        if (entry.kind !== 'seating') continue;
+        const present = await optionalFile(destination, entry.filename);
+        if (present) { existing++; continue; } // never overwrite a user's current image/reference
+        if (await attachmentHash(blob) !== entry.sha256) throw new Error('Backup changed during restore.');
+        await writeDataFile(destination, entry.filename, blob);
+        const saved = await optionalFile(destination, entry.filename);
+        if (!saved || await attachmentHash(saved) !== entry.sha256)
+          throw new Error('Attachment restore verification failed. Existing files were not overwritten; retry missing files.');
+        added++;
+      }
+      const result = await restoreMissingTrainDocs(files.filter(item => item.entry.kind === 'training'));
+      return { added: added + result.added, existing: existing + result.existing, legacy };
+    });
+  }
+

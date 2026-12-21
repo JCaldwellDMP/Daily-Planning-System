@@ -1,0 +1,403 @@
+/**
+ * AgentDetail — comprehensive agent detail view for the training roster.
+ * The largest component in DPS (~2,500 lines). Renders all training tabs:
+ * Overview, Day Tracker, Mock Calls, Buddy Calls, CT, Evaluation, and Profile.
+ * @param {Object} hire - Full agent object.
+ * @param {Function} onUpdate - Persist changes to this agent.
+ * @param {Function} onGraduate - Graduate agent from trainee to active status.
+ * @param {Object[]} [peerHires=[]] - Other trainees for buddy call pairing.
+ * @param {boolean} [forceTraining=false] - Force training tab open on mount.
+ * @param {boolean} [hideSnapshot=false] - Hide the overview snapshot card.
+ * @param {boolean} [isSpecialized=false] - Agent is on specialized pathway.
+ * @param {string[]} [supervisorList=[]] - List of supervisor names for team assignment.
+ */
+function AgentDetail({
+  hire,
+  onUpdate,
+  onGraduate,
+  peerHires = [],
+  forceTraining = false,
+  hideSnapshot = false,
+  isSpecialized = false,
+  supervisorList = [],
+  supervisorAgents = [],
+  departmentProfile = null,
+}) {
+  const profileSupervisor = departmentProfile ? departmentProfile.supervisor : hire.supervisor || '';
+  const [feedbackDraft, setFeedbackDraft] = useState(null);
+  const [feedbackError, setFeedbackError] = useState('');
+  const reviewFeedbackPrompt = (prompt, onCopied) => {
+    const names = [
+      hire.name,
+      profileSupervisor,
+      ...supervisorList,
+      ...peerHires.map((agent) => agent.name),
+      ...supervisorAgents.map((agent) => agent.name),
+      ...(hire.buddyCalls || []).map((call) => call.observerName),
+    ];
+    setFeedbackError('');
+    setFeedbackDraft({ text: redactFeedbackPrompt(prompt, names), onCopied });
+  };
+  const copyReviewedFeedback = async () => {
+    try {
+      await navigator.clipboard.writeText(feedbackDraft.text);
+      if (feedbackDraft.onCopied) feedbackDraft.onCopied();
+      setFeedbackDraft(null);
+    } catch (error) {
+      setFeedbackError('Clipboard access failed. You can select and copy the reviewed text.');
+    }
+  };
+  const outlineDays = trainingOutlineFor(hire).map((od) => ({
+    ...od,
+    review: od.isReviewDay,
+    topics: od.title,
+    finalQuiz: od.isFinalQuiz,
+  }));
+  const isTrainee = departmentProfile ? hire.status === 'trainee' : !!((hire.queues || {}).training || {}).active;
+  const [showTraining, setShowTraining] = useState(forceTraining);
+  const showTabs = isTrainee || showTraining;
+  const defaultSection = (function () {
+    if (!isTrainee && !forceTraining) return 'notes';
+    if (hire.buddyCallsComplete) return 'eval';
+    if (hire.mockCallsComplete) return 'buddy';
+    if (hire.trainingDaysComplete) return 'mocks';
+    return 'days';
+  })();
+  const [section, setSection] = useState(defaultSection);
+  useEffect(
+    function () {
+      var sec;
+      if (!isTrainee && !forceTraining) {
+        sec = 'notes';
+      } else if (hire.buddyCallsComplete) {
+        sec = 'eval';
+      } else if (hire.mockCallsComplete) {
+        sec = 'buddy';
+      } else if (hire.trainingDaysComplete) {
+        sec = 'mocks';
+      } else {
+        sec = 'days';
+      }
+      setSection(sec);
+    },
+    [hire.id]
+  );
+  const [hwPrompt, setHwPrompt] = useState(null);
+  const [hwDateDraft, setHwDateDraft] = useState('');
+  const [rqPrompt, setRqPrompt] = useState(null);
+  const [rqDateDraft, setRqDateDraft] = useState('');
+  const [dayNotesOpen, setDayNotesOpen] = useState(null);
+  const [materialsOpen, setMaterialsOpen] = useState(null);
+  const [trainDocs, setTrainDocs] = useState({});
+  useEffect(function () {
+    getAllTrainDocs()
+      .then(setTrainDocs)
+      .catch(function () {});
+  }, []);
+  const [newCallOpen, setNewCallOpen] = useState(false);
+  const [callDraft, setCallDraft] = useState({});
+  const [editingSlotId, setEditingSlotId] = useState(null);
+  const [expandedCall, setExpandedCall] = useState(null);
+  const [editingCall, setEditingCall] = useState(null);
+  const [noteTag, setNoteTag] = useState('positive');
+  const [noteBody, setNoteBody] = useState('');
+  const [noteDate, setNoteDate] = useState(localISO());
+  const [noteTime, setNoteTime] = useState(new Date().toTimeString().slice(0, 5));
+  const [noteReplyTo, setNoteReplyTo] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [fqCorrect, setFqCorrect] = useState(
+    hire.finalQuizCorrect != null ? String(hire.finalQuizCorrect) : ''
+  );
+  const [fqTotal, setFqTotal] = useState(hire.finalQuizTotal != null ? String(hire.finalQuizTotal) : '');
+  const [goalDraft, setGoalDraft] = useState(String(hire.mockCallsGoal || 15));
+  const [editGoal, setEditGoal] = useState(false);
+  const [buddyGoalDraft, setBuddyGoalDraft] = useState(String(hire.buddyCallsGoal || 25));
+  const [editBuddyGoal, setEditBuddyGoal] = useState(false);
+  const [newBuddyOpen, setNewBuddyOpen] = useState(false);
+  const [buddyDraft, setBuddyDraft] = useState({});
+  const [expandedBuddy, setExpandedBuddy] = useState(null);
+  const [editingBuddy, setEditingBuddy] = useState(null);
+  const [pendingDeleteBuddy, setPendingDeleteBuddy] = useState(null);
+  const [evalSubTab, setEvalSubTab] = useState('dmp');
+  const [editProfile, setEditProfile] = useState(false);
+  const [showDiscGuide, setShowDiscGuide] = useState(false);
+  const [discViewer, setDiscViewer] = useState({ name: 'Viewer', fullName: 'Viewer', disc: 'I' });
+  const [showImport, setShowImport] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState('');
+  const [showBuddyImport, setShowBuddyImport] = useState(false);
+  const [buddyImportText, setBuddyImportText] = useState('');
+  const [showScenarios, setShowScenarios] = useState(false);
+  const [scenarios, setScenarios] = useState(loadScenarios);
+  const updateScenarios = function (s) {
+    setScenarios(s);
+    saveScenarios(s);
+  };
+  const [pathways, setPathways] = useState(loadPathways);
+  const updatePathways = function (p) {
+    setPathways(p);
+    savePathways(p);
+  };
+  const [bankMeta, setBankMeta] = useState(loadBankMeta);
+  const updateBankMeta = function (m) {
+    setBankMeta(m);
+    saveBankMeta(m);
+  };
+  const [buddyImportError, setBuddyImportError] = useState('');
+  const [nameDraft, setNameDraft] = useState(hire.name);
+  const [discDraft, setDiscDraft] = useState(hire.discProfile || '');
+  const [supDraft, setSupDraft] = useState(profileSupervisor);
+  const [roleDraft, setRoleDraft] = useState(departmentProfile?.role || '');
+  const [emailDraft, setEmailDraft] = useState(hire.email || deriveDmpEmail(hire.name) || '');
+  const [startDraft, setStartDraft] = useState(hire.startDate);
+  const [penmacHireDateDraft, setPenmacHireDateDraft] = useState(hire.penmacHireDate || '');
+  const [dmpHireDateDraft, setDmpHireDateDraft] = useState(hire.dmpHireDate || '');
+  const [penmacEligHoursDraft, setPenmacEligHoursDraft] = useState(String(hire.penmacEligibleHours || 480));
+  const [wellDraft, setWellDraft] = useState(hire.doingWell || '');
+  const [improveDraft, setImproveDraft] = useState(hire.areasOfImprovement || '');
+  const TODAY_T = localISO();
+  const nowTime = () => {
+    const n = new Date();
+    return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+  };
+  const inpS = {
+    fontFamily: MO,
+    fontSize: 12,
+    background: C.ca,
+    border: '1px solid ' + C.bo,
+    borderRadius: 6,
+    padding: '6px 10px',
+    color: C.tx,
+    outline: 'none',
+    boxSizing: 'border-box',
+  };
+  const QUAL = [
+    ['needs-work', '⚠️ Needs Work', C.rd],
+    ['good', '👍 Good Work', C.gr],
+    ['great', '⭐ Great Work', C.yl],
+  ];
+  const qualLabel = (v) =>
+    ({ good: '👍 Good Work', great: '⭐ Great Work', 'needs-work': '⚠️ Needs Work' })[v] || '';
+  const qualColor = (v) => ({ 'good': C.gr, 'great': C.yl, 'needs-work': C.rd })[v] || C.mu;
+  const tagCol = (t) => ({ positive: C.gr, coaching: C.pu, improvement: C.yl, milestone: C.bl })[t] || C.mu;
+  const tagIcon = (t) =>
+    ({ positive: '👍', coaching: '🎯', improvement: '⚠️', milestone: '📌' })[t] || '📌';
+  const tagLabel = (t) =>
+    ({ positive: 'Positive', coaching: 'Coaching', improvement: 'Growth Area', milestone: 'Milestone' })[
+      t
+    ] || t;
+  const totalDays = outlineDays.length;
+  const daysComp = countCompletedDays(hire, outlineDays);
+  const daysPct = Math.round((daysComp / Math.max(totalDays, 1)) * 100);
+  const mockGoal = hire.mockCallsGoal || 15;
+  const mockPct = Math.min(100, Math.round((mockCallsDoneCount(hire) / mockGoal) * 100));
+  const buddyCalls = hire.buddyCalls || [];
+  const buddyGoal = hire.buddyCallsGoal || 25;
+  const buddyPct = Math.min(100, Math.round((buddyCalls.length / buddyGoal) * 100));
+  const dayQuizPct = (d) => {
+    const c = parseFloat((d || {}).quizCorrect),
+      t = parseFloat((d || {}).quizTotal);
+    return (!c && c !== 0) || !t || t === 0 ? null : Math.round((c / t) * 100);
+  };
+  const avgDayQuizPct = (n) => {
+    const scores = peerHires.map((h) => dayQuizPct((h.days || {})[n])).filter((s) => s != null);
+    return scores.length === 0 ? null : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  }; // A day counts as 'no quiz' when its quiz is switched off (and it has no score, final quiz or scored review quiz).
+  const isNoQuizDay = (td, d, qpct) =>
+    qpct == null &&
+    !td.finalQuiz &&
+    (d.hasQuiz === false || td.showQuizToggle === false || d.showQuizToggle === false) &&
+    !(d.customSteps || []).some(
+      (s) => s.isQuiz && s.quizCorrect != null && s.quizTotal != null && parseFloat(s.quizTotal) > 0
+    );
+  const quizBadge = (pct, n) => {
+    const avg = avgDayQuizPct(n);
+    if (avg == null || pct == null) return null;
+    const diff = pct - avg;
+    if (diff > 3) return { label: '▲ Above Avg', color: C.gr };
+    if (diff < -3) return { label: '▼ Below Avg', color: C.rd };
+    return { label: '= Avg', color: C.yl };
+  };
+  const customStepQuizBadge = (stepId, pct, dayNum) => {
+    const scores = peerHires
+      .map((h) => {
+        const s = ((h.days || {})[dayNum] || {}).customSteps || [];
+        const cs = s.find((x) => x.id === stepId);
+        if (!cs || cs.quizTotal == null || cs.quizCorrect == null || parseFloat(cs.quizTotal) === 0)
+          return null;
+        return Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100);
+      })
+      .filter((s) => s != null);
+    if (!scores.length || pct == null) return null;
+    const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    const diff = pct - avg;
+    if (diff > 3) return { label: '▲ Above Avg', color: C.gr };
+    if (diff < -3) return { label: '▼ Below Avg', color: C.rd };
+    return { label: '= Avg', color: C.yl };
+  }; // Final Quiz is a dedicated hire-level field (finalQuizCorrect/finalQuizTotal), not a per-day quiz —
+  // it needs its own peer average rather than reusing avgDayQuizPct(15), which reads the (always-empty) Day 15 regular quiz fields.
+  const avgFinalQuizPct = () => {
+    const scores = peerHires
+      .map((h) => {
+        const c = parseFloat(h.finalQuizCorrect),
+          t = parseFloat(h.finalQuizTotal);
+        return (!c && c !== 0) || !t || t === 0 ? null : Math.round((c / t) * 100);
+      })
+      .filter((s) => s != null);
+    return scores.length === 0 ? null : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  };
+  const finalQuizBadge = (pct) => {
+    const avg = avgFinalQuizPct();
+    if (avg == null || pct == null) return null;
+    const diff = pct - avg;
+    if (diff > 3) return { label: '▲ Above Avg', color: C.gr };
+    if (diff < -3) return { label: '▼ Below Avg', color: C.rd };
+    return { label: '= Avg', color: C.yl };
+  }; // Averages whichever of the given custom-step quiz scores a hire actually has (skips any missing ones) — used to
+  // combine Day 15's Review Quiz steps into one score per trainee, for both this hire and the peer comparison pool.
+  const avgReviewStepsPct = (h, dayNum, stepIds) => {
+    const pcts = stepIds
+      .map((id) => {
+        const s = ((h.days || {})[dayNum] || {}).customSteps || [];
+        const cs = s.find((x) => x.id === id);
+        if (!cs || cs.quizTotal == null || cs.quizCorrect == null || parseFloat(cs.quizTotal) === 0)
+          return null;
+        return Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100);
+      })
+      .filter((s) => s != null);
+    return pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
+  }; // Formats one feedback-prompt line: "<label>: <score> — <above/below/about average> average (<peer avg>% avg across previous trainees)"
+  const cmpLine = (label, pct, scoreStr, avg) => {
+    if (pct == null) return label + ': not yet entered';
+    if (avg == null) return label + ': ' + scoreStr + ' — no historical data yet to compare against';
+    const diff = pct - avg;
+    const cmp = diff > 3 ? 'above' : diff < -3 ? 'below' : 'about average compared to';
+    return label + ': ' + scoreStr + ' — ' + cmp + ' average (' + avg + '% avg across previous trainees)';
+  };
+  const allDayPcts = Object.values(hire.days)
+    .map((d) => dayQuizPct(d))
+    .filter((s) => s != null);
+  const quizAvg =
+    allDayPcts.length > 0 ? Math.round(allDayPcts.reduce((a, b) => a + b, 0) / allDayPcts.length) : null;
+  const quizHigh = allDayPcts.length > 0 ? Math.max(...allDayPcts) : null;
+  const quizLow = allDayPcts.length > 0 ? Math.min(...allDayPcts) : null;
+  const hwEnabledDays = outlineDays.filter((td) => !td.review && (hire.days[td.id] || {}).hasHw !== false);
+  const hwDoneCount = hwEnabledDays.filter((td) => (hire.days[td.id] || {}).hwComplete).length;
+  const finalQuizPct =
+    hire.finalQuizCorrect != null && hire.finalQuizTotal != null
+      ? Math.round((hire.finalQuizCorrect / hire.finalQuizTotal) * 100)
+      : null; // Day handlers
+  // Check-off stamps today's LOCAL date and clears any manual date (the completed date becomes the anchor);
+  // un-checking clears both, so the day falls back to its computed expected date.
+  const toggleDay = (n) => {
+    const c = hire.days[n],
+      nv = !c.completed;
+    onUpdate({
+      ...hire,
+      days: {
+        ...hire.days,
+        [n]: { ...c, completed: nv, completedDate: nv ? localISO() : null, manualDate: null },
+      },
+    });
+  };
+  const setDayDate = (n, v) => {
+    const c = hire.days[n];
+    onUpdate({ ...hire, days: { ...hire.days, [n]: { ...c, completedDate: v } } });
+  }; // Expected-date schedule (null until a first-day-of-training date is entered)
+  const sched = computeTrainingSchedule(hire, outlineDays);
+  const setSchedStart = (v) => onUpdate({ ...hire, schedStart: v || null });
+  const setManualDate = (n, v) => {
+    const c = hire.days[n];
+    onUpdate({ ...hire, days: { ...hire.days, [n]: { ...c, manualDate: v || null } } });
+  };
+  const dowShort = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+  const toggleDayHasHw = (n) => {
+    const c = hire.days[n];
+    onUpdate({
+      ...hire,
+      days: { ...hire.days, [n]: { ...c, hasHw: !c.hasHw, hwComplete: false, hwDate: null } },
+    });
+  };
+  const toggleDayHasQuiz = (n) => {
+    const c = hire.days[n];
+    onUpdate({
+      ...hire,
+      days: {
+        ...hire.days,
+        [n]: {
+          ...c,
+          hasQuiz: !c.hasQuiz,
+          quizSent: false,
+          quizComplete: false,
+          quizCorrect: null,
+          quizTotal: null,
+        },
+      },
+    });
+  };
+  const toggleQuizSent = (n) => {
+    const c = hire.days[n];
+    onUpdate({ ...hire, days: { ...hire.days, [n]: { ...c, quizSent: !c.quizSent } } });
+  };
+  const toggleHw = (n) => {
+    const c = hire.days[n];
+    if (!c.hwComplete) {
+      setHwPrompt(n);
+      setHwDateDraft(TODAY_T);
+    } else onUpdate({ ...hire, days: { ...hire.days, [n]: { ...c, hwComplete: false, hwDate: null } } });
+  };
+  const commitHw = () => {
+    const c = hire.days[hwPrompt];
+    onUpdate({
+      ...hire,
+      days: { ...hire.days, [hwPrompt]: { ...c, hwComplete: true, hwDate: hwDateDraft || TODAY_T } },
+    });
+    setHwPrompt(null);
+  };
+  const setHwDate = (n, v) => {
+    const c = hire.days[n];
+    onUpdate({ ...hire, days: { ...hire.days, [n]: { ...c, hwDate: v } } });
+  };
+  const toggleReviewQuiz = (n) => {
+    const c = hire.days[n];
+    if (!c.reviewQuizComplete) {
+      setRqPrompt(n);
+      setRqDateDraft(TODAY_T);
+    } else
+      onUpdate({
+        ...hire,
+        days: { ...hire.days, [n]: { ...c, reviewQuizComplete: false, reviewQuizDate: null } },
+      });
+  };
+  const commitRq = () => {
+    const c = hire.days[rqPrompt];
+    onUpdate({
+      ...hire,
+      days: {
+        ...hire.days,
+        [rqPrompt]: { ...c, reviewQuizComplete: true, reviewQuizDate: rqDateDraft || TODAY_T },
+      },
+    });
+    setRqPrompt(null);
+  };
+  const toggleDayQuiz = (n) => {
+    const c = hire.days[n];
+    onUpdate({ ...hire, days: { ...hire.days, [n]: { ...c, quizComplete: !(c.quizComplete || false) } } });
+  };
+  const setQuizField = (n, f, v) => {
+    const c = hire.days[n];
+    onUpdate({
+      ...hire,
+      days: { ...hire.days, [n]: { ...c, [f]: v === '' ? null : parseFloat(v) || null } },
+    });
+  }; // Mock calls
+  const saveGoal = () => {
+    const n = parseInt(goalDraft);
+    if (!isNaN(n) && n > 0) onUpdate({ ...hire, mockCallsGoal: n });
+    setEditGoal(false);
+  };
+  const scenarioByNum = {};
+  scenarios.forEach((s) => {
+    scenarioByNum[s.num] = s;
+  });
+  const scenarioNumSet = new Set(scenarios.map((s) => String(s.num)));

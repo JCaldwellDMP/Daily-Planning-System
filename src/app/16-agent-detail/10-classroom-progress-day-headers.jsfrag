@@ -1,0 +1,586 @@
+      section === 'days' &&
+        /*#__PURE__*/ React.createElement(
+          'div',
+          null,
+          (() => {
+            const missingGate = [];
+            if (daysComp < totalDays)
+              missingGate.push('All ' + totalDays + ' days must be checked complete');
+            outlineDays.forEach((td) => {
+              const d = hire.days[td.id] || {};
+              if (
+                !td.finalQuiz &&
+                d.showQuizToggle !== false &&
+                d.hasQuiz !== false &&
+                (d.quizCorrect == null || d.quizTotal == null)
+              )
+                missingGate.push('Day ' + td.day + ' quiz score missing');
+            });
+            if (hire.finalQuizCorrect == null || hire.finalQuizTotal == null)
+              missingGate.push('Final quiz score missing');
+            const gateOk = missingGate.length === 0;
+            return /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { marginBottom: 10 } },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                /*#__PURE__*/ React.createElement(
+                  'button',
+                  {
+                    onClick: gateOk
+                      ? () =>
+                          onUpdate({
+                            ...hire,
+                            trainingDaysComplete: !hire.trainingDaysComplete,
+                            trainingDaysCompleteDate: hire.trainingDaysComplete ? null : localISO(),
+                          })
+                      : null,
+                    style: {
+                      flexShrink: 0,
+                      width: 16,
+                      height: 16,
+                      borderRadius: 3,
+                      border: `2px solid ${hire.trainingDaysComplete ? C.gr : gateOk ? C.bo : C.mu + '44'}`,
+                      background: hire.trainingDaysComplete ? C.gr + '22' : 'transparent',
+                      cursor: gateOk ? 'pointer' : 'not-allowed',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: gateOk ? 1 : 0.5,
+                    },
+                  },
+                  hire.trainingDaysComplete &&
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      { style: { fontSize: 9, color: C.gr, lineHeight: 1 } },
+                      '\u2713'
+                    )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'span',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 11,
+                      color: hire.trainingDaysComplete ? C.gr : gateOk ? C.mu : C.mu + '88',
+                    },
+                  },
+                  'Mark this step complete'
+                ),
+                hire.trainingDaysComplete &&
+                  /*#__PURE__*/ React.createElement(
+                    'span',
+                    {
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 10,
+                        fontWeight: 'bold',
+                        color: C.gr,
+                        background: C.gr + '11',
+                        border: '1px solid ' + C.gr + '44',
+                        borderRadius: 4,
+                        padding: '1px 8px',
+                      },
+                    },
+                    '\u2713 Complete',
+                    hire.trainingDaysCompleteDate ? ' ' + fmtShortDate(hire.trainingDaysCompleteDate) : ''
+                  ),
+                hire.trainingDaysComplete &&
+                  /*#__PURE__*/ React.createElement('input', {
+                    type: 'date',
+                    value: hire.trainingDaysCompleteDate || '',
+                    onChange: (e) =>
+                      onUpdate({ ...hire, trainingDaysCompleteDate: e.target.value || null }),
+                    title: 'Training days completion date',
+                    style: { ...inpS, fontSize: 10, padding: '1px 6px', width: 112, colorScheme: 'dark' },
+                  })
+              ),
+              !gateOk &&
+                !hire.trainingDaysComplete &&
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontFamily: MO,
+                      fontSize: 10,
+                      color: C.mu,
+                      marginTop: 4,
+                      paddingLeft: 24,
+                      lineHeight: 1.7,
+                    },
+                  },
+                  missingGate.map((m, i) =>
+                    /*#__PURE__*/ React.createElement(
+                      'div',
+                      { key: i, style: { color: C.rd + 'cc' } },
+                      '\u2022 ',
+                      m
+                    )
+                  )
+                )
+            );
+          })(),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                gap: 10,
+                alignItems: 'center',
+                marginBottom: hire.trainingDaysComplete ? 8 : 14,
+              },
+            },
+            /*#__PURE__*/ React.createElement(
+              'span',
+              { style: { fontFamily: MO, fontSize: 11, color: C.tx, flexShrink: 0 } },
+              daysComp,
+              '/',
+              totalDays,
+              ' days complete'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { flex: 1, height: 5, background: C.bo, borderRadius: 3 } },
+              /*#__PURE__*/ React.createElement('div', {
+                style: {
+                  height: '100%',
+                  width: `${daysPct}%`,
+                  background: daysPct >= 100 ? C.gr : C.or,
+                  borderRadius: 3,
+                  transition: 'width .4s',
+                },
+              })
+            ),
+            /*#__PURE__*/ React.createElement(
+              'span',
+              {
+                style: {
+                  fontFamily: MO,
+                  fontSize: 13,
+                  fontWeight: 'bold',
+                  color: daysPct >= 100 ? C.gr : C.or,
+                  flexShrink: 0,
+                },
+              },
+              daysPct,
+              '%'
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            {
+              style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 },
+            },
+            /*#__PURE__*/ React.createElement(
+              'span',
+              { style: { fontFamily: MO, fontSize: 11, color: C.mu, flexShrink: 0 } },
+              '\uD83D\uDCC5 First day of training'
+            ),
+            /*#__PURE__*/ React.createElement('input', {
+              type: 'date',
+              value: hire.schedStart || '',
+              onChange: (e) => setSchedStart(e.target.value),
+              title:
+                'Enter the first day of training to fill in an expected date (Mon-Fri) for every day. Clear it to hide the dates.',
+              style: { ...inpS, fontSize: 11, padding: '3px 6px', width: 118, colorScheme: 'dark' },
+            }),
+            sched &&
+              /*#__PURE__*/ React.createElement(
+                'span',
+                {
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 10,
+                    fontWeight: 'bold',
+                    color: C.bl,
+                    background: C.bl + '11',
+                    border: '1px solid ' + C.bl + '44',
+                    borderRadius: 4,
+                    padding: '1px 8px',
+                  },
+                },
+                'Projected finish: ',
+                dowShort(sched.finish),
+                ' ',
+                fmtShortDate(sched.finish)
+              )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'div',
+            { style: { display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' } },
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: (e) => {
+                  flash(e);
+                  copyDaysReport();
+                },
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  padding: '5px 12px',
+                  background: copiedDaysReport ? C.gr + '22' : C.ca,
+                  border: `1px solid ${copiedDaysReport ? C.gr : C.bo}`,
+                  borderRadius: 6,
+                  color: copiedDaysReport ? C.gr : C.tx,
+                  cursor: 'pointer',
+                  transition: 'all .3s',
+                  flexShrink: 0,
+                },
+              },
+              copiedDaysReport ? '✓ COPIED' : '📤 Copy Report'
+            ),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: (e) => {
+                  flash(e);
+                  copyOverallTrainingFeedback();
+                },
+                title:
+                  'Copy all completed days as a combined AI-refinement prompt (skips any day not yet marked complete)',
+                style: {
+                  fontFamily: MO,
+                  fontSize: 11,
+                  padding: '5px 12px',
+                  background: copiedDaysProgress ? C.pu + '22' : C.ca,
+                  border: `1px solid ${copiedDaysProgress ? C.pu : C.pu + '66'}`,
+                  borderRadius: 6,
+                  color: C.pu,
+                  cursor: 'pointer',
+                  transition: 'all .3s',
+                  flexShrink: 0,
+                },
+              },
+              copiedDaysProgress ? '✓ COPIED' : '📋 Feedback'
+            )
+          ),
+          hire.trainingDaysComplete &&
+            /*#__PURE__*/ React.createElement(
+              'div',
+              { style: { display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' } },
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copySupEmail();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedSupEmail ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedSupEmail ? C.gr : C.bl}`,
+                    borderRadius: 6,
+                    color: copiedSupEmail ? C.gr : C.bl,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedSupEmail ? '✓ COPIED' : '📧 Final Email — Supervisor'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copySubject('days', subjectDays);
+                  },
+                  title: 'Copy just the subject line',
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 10px',
+                    background: copiedSubjectStage === 'days' ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedSubjectStage === 'days' ? C.gr : C.mu}`,
+                    borderRadius: 6,
+                    color: copiedSubjectStage === 'days' ? C.gr : C.mu,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedSubjectStage === 'days' ? '✓ COPIED' : '📋 Subject'
+              ),
+              /*#__PURE__*/ React.createElement(
+                'button',
+                {
+                  onClick: (e) => {
+                    flash(e);
+                    copyAgentEmail();
+                  },
+                  style: {
+                    fontFamily: MO,
+                    fontSize: 11,
+                    padding: '5px 12px',
+                    background: copiedAgentEmail ? C.gr + '22' : C.ca,
+                    border: `1px solid ${copiedAgentEmail ? C.gr : C.te}`,
+                    borderRadius: 6,
+                    color: copiedAgentEmail ? C.gr : C.te,
+                    cursor: 'pointer',
+                    transition: 'all .3s',
+                    flexShrink: 0,
+                  },
+                },
+                copiedAgentEmail ? '✓ COPIED' : '📧 Final Email — Agent'
+              )
+            ),
+          outlineDays.map((td, tdIdx) => {
+            const prevTd = tdIdx > 0 ? outlineDays[tdIdx - 1] : null;
+            const d = hire.days[td.id] || {},
+              isRev = td.review,
+              qpct = dayQuizPct(d);
+            const hasHw = d.hasHw !== false,
+              hasQuiz = d.hasQuiz !== false;
+            const showHwBtn = td.showHwToggle !== false || hasHw;
+            const showQuizBtn = td.showQuizToggle !== false || hasQuiz;
+            return /*#__PURE__*/ React.createElement(
+              'div',
+              {
+                key: td.id,
+                style: {
+                  background: isRev ? '#1a1500' : C.ca,
+                  border: `1px solid ${isRev ? C.yl + '44' : C.bo}`,
+                  borderRadius: 7,
+                  padding: '10px 12px',
+                  marginBottom: 6,
+                },
+              },
+              /*#__PURE__*/ React.createElement(
+                'div',
+                { style: { display: 'flex', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' } },
+                /*#__PURE__*/ React.createElement(
+                  'button',
+                  {
+                    onClick: () => toggleDay(td.id),
+                    style: {
+                      flexShrink: 0,
+                      width: 18,
+                      height: 18,
+                      borderRadius: 3,
+                      border: `2px solid ${d.completed ? C.gr : C.bo}`,
+                      background: d.completed ? C.gr + '22' : 'transparent',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginTop: 2,
+                    },
+                  },
+                  d.completed &&
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      { style: { fontSize: 10, color: C.gr, lineHeight: 1 } },
+                      '\u2713'
+                    )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { flex: 1, minWidth: 0 } },
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                    /*#__PURE__*/ React.createElement(
+                      'span',
+                      {
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 11,
+                          fontWeight: 'bold',
+                          color: isRev ? C.yl : C.tx,
+                        },
+                      },
+                      'Day ',
+                      td.day
+                    ),
+                    isRev &&
+                      /*#__PURE__*/ React.createElement(
+                        'span',
+                        {
+                          style: {
+                            fontFamily: MO,
+                            fontSize: 8,
+                            color: C.yl,
+                            border: '1px solid ' + C.yl + '44',
+                            padding: '1px 5px',
+                            borderRadius: 3,
+                          },
+                        },
+                        'REVIEW \u2605'
+                      )
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'div',
+                    { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 3, lineHeight: 1.4 } },
+                    td.topics
+                  )
+                ),
+                /*#__PURE__*/ React.createElement(
+                  'div',
+                  { style: { display: 'flex', gap: 4, flexShrink: 0, alignItems: 'center' } },
+                  !isRev &&
+                    showHwBtn &&
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: () => toggleDayHasHw(td.id),
+                        title: hasHw ? 'Disable homework for this day' : 'Enable homework for this day',
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          padding: '2px 6px',
+                          borderRadius: 3,
+                          cursor: 'pointer',
+                          border: `1px solid ${hasHw ? C.gr + '66' : C.bo}`,
+                          background: hasHw ? C.gr + '11' : C.ca,
+                          color: hasHw ? C.gr : C.mu + '88',
+                          transition: 'all .15s',
+                        },
+                      },
+                      'HW'
+                    ),
+                  showQuizBtn &&
+                    /*#__PURE__*/ React.createElement(
+                      'button',
+                      {
+                        onClick: () => toggleDayHasQuiz(td.id),
+                        title: hasQuiz ? 'Disable quiz for this day' : 'Enable quiz for this day',
+                        style: {
+                          fontFamily: MO,
+                          fontSize: 9,
+                          padding: '2px 6px',
+                          borderRadius: 3,
+                          cursor: 'pointer',
+                          border: `1px solid ${hasQuiz ? C.bl + '66' : C.bo}`,
+                          background: hasQuiz ? C.bl + '11' : C.ca,
+                          color: hasQuiz ? C.bl : C.mu + '88',
+                          transition: 'all .15s',
+                        },
+                      },
+                      'QZ'
+                    ),
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: () => setDayNotesOpen(dayNotesOpen === td.id ? null : td.id),
+                      title: dayNotesOpen === td.id ? 'Hide notes' : 'Notes for this day',
+                      style: {
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        padding: '0 2px',
+                        flexShrink: 0,
+                        opacity: d.notes && d.notes.trim() ? 1 : 0.4,
+                        color: d.notes && d.notes.trim() ? C.yl : C.mu,
+                      },
+                    },
+                    '\uD83D\uDCDD'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: () => setMaterialsOpen(materialsOpen === td.id ? null : td.id),
+                      title: (trainDocs[td.id] || []).length
+                        ? 'Print/download materials for this day'
+                        : 'No materials imported for this day',
+                      style: {
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: 13,
+                        padding: '0 2px',
+                        flexShrink: 0,
+                        opacity: (trainDocs[td.id] || []).length ? 1 : 0.4,
+                        color: (trainDocs[td.id] || []).length ? C.gr : C.mu,
+                      },
+                    },
+                    '\uD83D\uDDA8'
+                  ),
+                  /*#__PURE__*/ React.createElement(
+                    'button',
+                    {
+                      onClick: (e) => {
+                        flash(e);
+                        copyDayFeedback(td.id);
+                      },
+                      title: 'Copy feedback prompt for Day ' + td.day + ' only',
+                      style: {
+                        fontFamily: MO,
+                        fontSize: 9,
+                        padding: '2px 6px',
+                        borderRadius: 3,
+                        cursor: 'pointer',
+                        border: `1px solid ${C.pu}66`,
+                        background: C.pu + '11',
+                        color: C.pu,
+                        transition: 'all .15s',
+                      },
+                    },
+                    '\uD83D\uDCAC'
+                  ),
+                  d.completed &&
+                    /*#__PURE__*/ React.createElement('input', {
+                      type: 'date',
+                      value: d.completedDate || '',
+                      onChange: (e) => setDayDate(td.id, e.target.value),
+                      title: 'Completion date',
+                      style: { ...inpS, fontSize: 11, padding: '2px 6px', width: 118, colorScheme: 'dark' },
+                    }),
+                  !d.completed &&
+                    sched &&
+                    (function () {
+                      var isMan = sched.sources[td.id] === 'manual';
+                      var dateTip = isMan
+                        ? 'Manual date (locked). Press Auto to go back to the expected date.'
+                        : 'Expected date. Change it to set a manual date.';
+                      return /*#__PURE__*/ React.createElement(
+                        React.Fragment,
+                        null,
+                        /*#__PURE__*/ React.createElement(
+                          'span',
+                          { style: { fontFamily: MO, fontSize: 9, color: isMan ? C.or : C.mu } },
+                          isMan ? '🔒 ' : '',
+                          dowShort(sched.dates[td.id])
+                        ),
+                        /*#__PURE__*/ React.createElement('input', {
+                          type: 'date',
+                          value: sched.dates[td.id],
+                          onChange: (e) => setManualDate(td.id, e.target.value),
+                          title: dateTip,
+                          style: {
+                            ...inpS,
+                            fontSize: 11,
+                            padding: '2px 6px',
+                            width: 118,
+                            colorScheme: 'dark',
+                            borderColor: isMan ? C.or : C.bo,
+                            color: isMan ? C.or : C.mu,
+                          },
+                        }),
+                        isMan &&
+                          /*#__PURE__*/ React.createElement(
+                            'button',
+                            {
+                              onClick: () => setManualDate(td.id, null),
+                              title: 'Go back to the expected date',
+                              style: {
+                                fontFamily: MO,
+                                fontSize: 9,
+                                padding: '2px 6px',
+                                borderRadius: 3,
+                                cursor: 'pointer',
+                                border: '1px solid ' + C.bo,
+                                background: C.ca,
+                                color: C.mu,
+                              },
+                            },
+                            'Auto'
+                          )
+                      );
+                    })()
+                )
+              ),

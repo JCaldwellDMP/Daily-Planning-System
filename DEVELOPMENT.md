@@ -1,0 +1,28 @@
+# DPS modular development — v35.0.0
+
+DPS remains a React application distributed as **one standalone `DPS.html`**. The source tree is now divided into 25 numbered feature areas, with 93 implementation files. The source manifest defines the build order; no ES module imports or extra runtime files are required.
+
+## Quick start
+
+1. Locate the feature area in `src/app/` (see the [source guide](src/ARCHITECTURE.md)).
+2. Edit the appropriate source file. Do not hand-edit the generated `DPS.html`.
+3. Run `node tools/build-dps.mjs` to regenerate HTML and all six inline script CSP hashes.
+4. Run `node tools/build-dps.mjs --check` to verify every application file is included exactly once, validate script syntax, and reject stale generated output.
+5. Run `node DPS-regression.mjs DPS.html dps-fake-test-data.json`.
+6. Commit source and generated output together. GitHub Actions validates the build, regressions and an isolated Chromium smoke test.
+
+For troubleshooting a generated HTML line number, run `node tools/build-dps.mjs --map` to print the corresponding source file ranges. Node is required for development only; running DPS does not require Node, npm, a build tool, or a local server.
+
+## Source organization and boundaries
+
+- `src/app/`: independently parseable classic JavaScript files (`.js`) and clearly named ordered continuation fragments (`.jsfrag`). A continuation fragment preserves the original surrounding function, closure, data literal or React render expression. It is **not** executable on its own.
+- `src/build-manifest.json`: authoritative script and fragment order. The app's fragments concatenate into a **single** classic script, preserving original scope and evaluation order. Do not reorder them or try to import them individually.
+- `src/styles.css`, `src/template.html`: styles and HTML shell. Vendor bundles under `src/vendor/` are unchanged; the small early error handler remains separate.
+- `tools/`: reproducible assembly, migration parity proof and smoke testing.
+- `DPS.html` and `index.html`: distribution artifacts. Existing data folders, saved handles, backup formats, and storage keys are unmodified.
+
+## Migration verification and future work
+
+The v35 release is a mechanical source separation, **not a logic rewrite**. Run `node tools/verify-v35-migration.mjs` with the baseline commit available to verify that generated output differs only in version, changelog and its CSP hash. The largest app source file is 1508 lines. The original large AgentDetail component now has named classroom, mock, buddy, evaluation and profile fragments; its runtime state and closures are unchanged. Extracting those pieces into independent React components or ES modules is a separate, incremental refactor, not part of v35.0.0.
+
+Baseline: v34.24.4, commit `24a877df8ebb4e4818e76a238e6d521e9d2c6f39`.

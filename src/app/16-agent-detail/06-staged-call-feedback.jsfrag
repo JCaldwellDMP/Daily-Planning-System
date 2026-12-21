@@ -1,0 +1,558 @@
+  const generateMockCopyIntroHtml = () => {
+    var todayFull = new Date().toLocaleDateString('en-US', {
+      month: 'numeric',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    var today = new Date().toLocaleDateString('en-US', {
+      month: 'numeric',
+      day: 'numeric',
+      year: '2-digit',
+    });
+    var supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
+    var agFirst = hire.name ? hire.name.split(' ')[0] : hire.name;
+    var tx = '#111';
+    var mu = '#444';
+    var gr = '#166534';
+    var h = function (tag, style, content) {
+      return '<' + tag + ' style="' + style + '">' + content + '</' + tag + '>';
+    };
+    var dv = function (s, c) {
+      return h('div', s, c);
+    };
+    var sp = function (s, c) {
+      return h('span', s, c);
+    };
+    var p = function (s, c) {
+      return h('p', s, c);
+    };
+    var rows = []; // Subject line
+    rows.push(
+      dv(
+        'font-size:12px;color:#888;margin-bottom:8px;',
+        'Subject: New Hire Progress Report: ' + hire.name + ' - ' + todayFull
+      )
+    ); // Letter opener
+    rows.push(p('margin:0 0 12px;font-size:14px;color:' + tx + ';', supFirst + ','));
+    rows.push(
+      p(
+        'margin:0 0 8px;font-size:14px;color:' + tx + ';',
+        'Here is the progress report for ' + sp('font-weight:bold;', hire.name) + '.'
+      )
+    );
+    rows.push(
+      p(
+        'margin:0 0 16px;font-size:14px;color:' + tx + ';',
+        'I would like to move ' +
+          agFirst +
+          ' into the next step of training where they begin to take real calls with an experienced agent listening to them.'
+      )
+    ); // My Conclusion
+    rows.push(dv('font-weight:bold;font-size:14px;color:' + tx + ';margin-bottom:8px;', 'My Conclusion'));
+    rows.push(
+      h(
+        'ul',
+        'margin:0 0 20px;padding-left:28px;font-size:14px;color:' + tx + ';line-height:1.8;',
+        h('li', 'margin-bottom:16px;', '&nbsp;') + h('li', 'margin-bottom:4px;', '&nbsp;')
+      )
+    ); // Buddy calls transition sentence
+    rows.push(
+      p(
+        'margin:0 0 10px;font-size:14px;color:' + tx + ';',
+        'Once on the buddy calls, I will have the agent sitting with ' +
+          agFirst +
+          ' do a very high-level evaluation of their calls checking for the following'
+      )
+    ); // Buddy call criteria
+    rows.push(
+      h(
+        'ul',
+        'margin:0 0 20px;padding-left:28px;font-size:14px;color:' + tx + ';',
+        h(
+          'li',
+          'margin-bottom:10px;',
+          h('b', '', 'Basic Checklist') +
+            h(
+              'ul',
+              'margin:6px 0 0 0;padding-left:22px;line-height:2;',
+              h('li', '', 'Did they greet the caller correctly') +
+                h('li', '', 'Did they confirm the issue with the caller') +
+                h('li', '', 'Did they identify the issue at the start of the call') +
+                h('li', '', 'Did they pull the panel programming (if applicable)') +
+                h('li', '', 'Did they log a HubSpot ticket') +
+                h(
+                  'li',
+                  '',
+                  'Did they ask for help when they needed it (or did they just keep trying to figure it out on their own)'
+                )
+            )
+        ) +
+          h(
+            'li',
+            'margin-bottom:10px;',
+            h('b', '', 'Independence') +
+              h(
+                'ul',
+                'margin:6px 0 0 0;padding-left:22px;line-height:2;',
+                h(
+                  'li',
+                  '',
+                  'Needed Guidance / Handled the call independently / Exceeded Expectations for handling the call on their own'
+                )
+              )
+          ) +
+          h(
+            'li',
+            'margin-bottom:10px;',
+            h('b', '', 'Confidence') +
+              ' - How is their confidence in their answers' +
+              h(
+                'ul',
+                'margin:6px 0 0 0;padding-left:22px;line-height:2;',
+                h('li', '', 'Low / Developing / Confident')
+              )
+          )
+      )
+    ); // Closing line
+    rows.push(
+      p(
+        'margin:0 0 20px;font-size:14px;color:' + tx + ';',
+        'I have included their progress report below, and please reach out with any questions.'
+      )
+    );
+    rows.push(h('hr', 'border:none;border-top:1px solid #ddd;margin:0 0 16px;', '')); // Report header block
+    rows.push(
+      dv(
+        'margin-bottom:16px;',
+        h('h2', 'margin:0 0 4px;font-size:18px;color:#222;', 'NEW HIRE PROGRESS REPORT') +
+          dv(
+            'font-size:13px;color:' + mu + ';line-height:1.8;',
+            sp('', 'Name: ') +
+              sp('font-weight:bold;color:' + tx + ';', hire.name) +
+              '<br/>' +
+              (profileSupervisor
+                ? sp('', 'Supervisor: ') + sp('font-weight:bold;', profileSupervisor) + '<br/>'
+                : '') +
+              (hire.discProfile
+                ? sp('', 'DISC Profile: ') + sp('font-weight:bold;', hire.discProfile) + '<br/>'
+                : '') +
+              sp('', 'Start Date: ') +
+              sp('font-weight:bold;', fmtShortDate(hire.startDate)) +
+              '<br/>' +
+              sp('', 'Current Phase: ') +
+              sp('font-weight:bold;', phaseLabel(hire)) +
+              '<br/>' +
+              (hire.trainingDaysCompleteDate
+                ? sp('', 'Training Days Complete: ') +
+                  sp('font-weight:bold;color:' + gr + ';', fmtShortDate(hire.trainingDaysCompleteDate)) +
+                  '<br/>'
+                : '') +
+              (hire.mockCallsCompleteDate
+                ? sp('', 'Mock Calls Complete: ') +
+                  sp('font-weight:bold;color:' + gr + ';', fmtShortDate(hire.mockCallsCompleteDate)) +
+                  '<br/>'
+                : '') +
+              (hire.buddyCallsCompleteDate
+                ? sp('', 'Buddy Calls Complete: ') +
+                  sp('font-weight:bold;color:' + gr + ';', fmtShortDate(hire.buddyCallsCompleteDate)) +
+                  '<br/>'
+                : '') +
+              sp('', 'Generated: ') +
+              sp('font-weight:bold;', today)
+          )
+      )
+    );
+    return rows.join('');
+  };
+  const copyMockReport = () =>
+    doCopy(
+      generateMockCopyIntroHtml() + mockSectionHtml() + quizNarrativeSectionHtml() + daysSectionHtml(),
+      setCopiedMock
+    );
+  const copyMockFeedback = () => {
+    const agentName = 'the trainee';
+    const supName = profileSupervisor || '';
+    const supFirst = 'the supervisor';
+    const supAgent = peerHires.find(function (a) {
+      return a.name === supName;
+    });
+    var supDiscFull = supAgent ? (supAgent.discProfile || '').trim().toUpperCase() : '';
+    var supDisc = supDiscFull ? supDiscFull.split('/')[0].trim() : '';
+    const calls = mockCallsGraded(hire); // graded calls only — pending / ungraded slots are ignored
+    if (!calls.length) {
+      navigator.clipboard.writeText('No graded calls yet.').catch(function () {});
+      setCopiedFeedback(true);
+      setTimeout(function () {
+        setCopiedFeedback(false);
+      }, 2500);
+      return;
+    }
+    const notes = calls
+      .map(function (c, i) {
+        var wtEx = wtExempt(c);
+        var lines =
+          'Call ' +
+          (i + 1) +
+          (wtEx
+            ? ' [HubSpot ticket was optional on this call and none was logged - do not count or mention a missing ticket as a miss]'
+            : '') +
+          ':';
+        if (c.whatWentWell && c.whatWentWell.trim()) lines += '\n  Went Well: ' + c.whatWentWell.trim();
+        if (c.whatToImprove && c.whatToImprove.trim()) lines += '\n  To Improve: ' + c.whatToImprove.trim();
+        if (c.wintouchNotesFeedback && c.wintouchNotesFeedback.trim())
+          lines += '\n  HubSpot Feedback: ' + c.wintouchNotesFeedback.trim();
+        if (!c.whatWentWell && !c.whatToImprove && !c.wintouchNotesFeedback) {
+          lines +=
+            '\n  Ratings only - ' +
+            (wtEx ? '' : ticketName(c) + ': ' + qualLabel(c.wintouchQuality || 'good') + ' - ') +
+            (c.resolved !== false ? 'Resolved' : 'Not Resolved') +
+            ' - Overall: ' +
+            qualLabel(c.overallPerformance || 'good');
+        }
+        return lines;
+      })
+      .join('\n\n');
+    var discToneMap = {
+      'D': 'Format as short, direct bullet points under each heading. No filler phrases. Lead with the behavior, follow with the impact. Keep each point to one sentence. High D readers want action signals, not narrative.',
+      'I': 'Write as warm, specific narrative under each heading. Acknowledge momentum and positive patterns. Be encouraging but precise - avoid generic praise. High I readers respond to recognition and forward energy.',
+      'S': 'Write as steady, supportive narrative under each heading. Frame development areas as natural next steps in their growth, not deficiencies. Avoid abrupt or blunt language. High S readers need psychological safety to hear critical feedback.',
+      'C': 'Write as detailed, analytical prose under each heading. Reference specific patterns across calls, cite observable behaviors, and explain the reasoning behind each observation. High C readers want evidence and thoroughness, not summaries.',
+    };
+    var discTone = supDisc && discToneMap[supDisc] ? discToneMap[supDisc] : discToneMap['I'];
+    var recipientCtx =
+      'Write this in first person from my perspective as the trainer — I am observing and reporting on ' +
+      agentName +
+      '. Use third person for ' +
+      agentName +
+      ' (e.g. "She demonstrated..." or "He struggled with..."). Do not write as if ' +
+      agentName +
+      ' is the author. I am reporting to';
+    if (supFirst) recipientCtx += ' ' + supFirst;
+    recipientCtx += '.';
+    var intro =
+      'The following are raw observer notes from ' +
+      calls.length +
+      ' mock call' +
+      (calls.length !== 1 ? 's' : '') +
+      ' with ' +
+      agentName +
+      '. Each call has up to three note types: what went well, what to improve, and HubSpot documentation feedback.' +
+      '\n\n' +
+      'CRITICAL RULES - follow these exactly:' +
+      '\n' +
+      '1. MUTUAL EXCLUSIVITY: Every skill, behavior, or topic must appear in ONE section only. If the same topic could fit both Strengths and Areas of Development, place it in one and remove it from the other. Never repeat a concept in both sections, even with different wording.' +
+      '\n' +
+      '2. CONFLICT RESOLUTION: If a topic appears in both Went Well and To Improve notes across different calls, use the most recent calls as the definitive signal. Consistent recent improvement = Strength. Inconsistency or recent regression = Development Area. Make a clear judgment call - do not hedge by listing it in both.' +
+      '\n' +
+      '3. HUBSPOT NOTES: Parse these yourself. Fold positive HubSpot observations into Strengths. Fold improvement observations into Areas of Development. Apply the same mutual exclusivity rule.' +
+      '\n' +
+      '4. SPECIFICITY: Be specific about what the agent did or did not do. Avoid generic statements like "showed improvement" or "needs to work on communication." Name the behavior.' +
+      '\n\n' +
+      'Output format - use exactly these two labeled sections:' +
+      '\n' +
+      '  STRENGTHS' +
+      '\n' +
+      '  AREAS OF DEVELOPMENT' +
+      '\n\n' +
+      'Tone and format instructions: ' +
+      discTone +
+      '\n\n' +
+      recipientCtx +
+      ' Do not format it as an email.';
+    var prompt = intro + '\n\n' + '---' + '\n\n' + notes;
+    reviewFeedbackPrompt(prompt, () => {
+      setCopiedFeedback(true);
+      setTimeout(() => setCopiedFeedback(false), 2500);
+    });
+  };
+  const copyBuddyReport = () =>
+    doCopy(
+      generateReportHtml(false) + buddySectionHtml() + mockSectionHtml() + daysSectionHtml(),
+      setCopiedBuddy
+    );
+  const copyBuddyFeedback = () => {
+    const agentName = 'the trainee';
+    const supName = profileSupervisor || '';
+    const supFirst = 'the supervisor';
+    const supAgent = peerHires.find(function (a) {
+      return a.name === supName;
+    });
+    var supDiscFull = supAgent ? (supAgent.discProfile || '').trim().toUpperCase() : '';
+    var supDisc = supDiscFull ? supDiscFull.split('/')[0].trim() : '';
+    const calls = hire.buddyCalls || [];
+    if (!calls.length) {
+      navigator.clipboard.writeText('No buddy calls logged yet.').catch(function () {});
+      setCopiedBuddyFeedback(true);
+      setTimeout(function () {
+        setCopiedBuddyFeedback(false);
+      }, 2500);
+      return;
+    }
+    var ckLabels = {
+      greetedCorrectly: 'Greeted caller correctly',
+      confirmedIssue: 'Confirmed problem statement with caller',
+      identifiedIssue: 'Identified the issue',
+      pulledProgramming: 'Pulled panel programming',
+      loggedWintouch: 'Logged HubSpot ticket',
+      askedForHelpApprop: 'Asked for help appropriately',
+    };
+    const notes = calls
+      .map(function (c, i) {
+        var lines = 'Call #' + (i + 1) + ':';
+        if (c.schemaVersion === 'v3') {
+          lines += '\n  ' + brLines(c).join('\n  ');
+        } else if (c.schemaVersion === 'v2') {
+          var dl = function (v) {
+            return v === 3 ? 'Great Work' : v === 2 ? 'Good Work' : v === 1 ? 'Needs Work' : 'Not scored';
+          };
+          var fn = {
+            disconnected: 'Disconnected',
+            hostile: 'Hostile customer',
+            technical: 'Technical issue',
+            calledAway: 'Observer away',
+            observerTookOver: 'Observer took over',
+          };
+          lines +=
+            '\n  Problem Navigation: ' +
+            dl(c.problemNavigation) +
+            '\n  Call Etiquette: ' +
+            dl(c.callEtiquette) +
+            '\n  Confidence in Delivery: ' +
+            dl(c.confidenceInDelivery);
+          if (c.neededToPullProgramming === true || c.neededToPullProgramming === false)
+            lines += '\n  Needed to pull programming: ' + (c.neededToPullProgramming ? 'Yes' : 'No');
+          if (c.situationalFlags && c.situationalFlags.length)
+            lines +=
+              '\n  Situational Flags: ' +
+              c.situationalFlags
+                .map(function (f) {
+                  return fn[f] || f;
+                })
+                .join(', ');
+        } else {
+          if (c.independence)
+            lines +=
+              '\n  Independence: ' +
+              (c.independence === 'exceeding'
+                ? 'Exceeded Expectations'
+                : c.independence === 'independent'
+                  ? 'Handled Independently'
+                  : 'Needed Guidance');
+          if (c.confidence)
+            lines +=
+              '\n  Confidence: ' +
+              (c.confidence === 'confident'
+                ? 'Confident'
+                : c.confidence === 'developing'
+                  ? 'Developing'
+                  : 'Low');
+          var ck = c.checklist || {};
+          var ckFailed = [];
+          Object.keys(ckLabels).forEach(function (k) {
+            if (!ck[k]) ckFailed.push(ckLabels[k]);
+          });
+          if (ckFailed.length) lines += '\n  Checklist Missed: ' + ckFailed.join(', ');
+        }
+        if (c.agentNotes && c.agentNotes.trim()) lines += '\n  Observer Notes: ' + c.agentNotes.trim();
+        if (c.traineeNotes && c.traineeNotes.trim())
+          lines += '\n  Trainee Self-Reflection: ' + c.traineeNotes.trim();
+        return lines;
+      })
+      .join('\n\n');
+    var discToneMap = {
+      'D': 'Format as short, direct bullet points under each heading. No filler phrases. Lead with the behavior, follow with the impact. Keep each point to one sentence. High D readers want action signals, not narrative.',
+      'I': 'Write as warm, specific narrative under each heading. Acknowledge momentum and positive patterns. Be encouraging but precise - avoid generic praise. High I readers respond to recognition and forward energy.',
+      'S': 'Write as steady, supportive narrative under each heading. Frame development areas as natural next steps in their growth, not deficiencies. Avoid abrupt or blunt language. High S readers need psychological safety to hear critical feedback.',
+      'C': 'Write as detailed, analytical prose under each heading. Reference specific patterns across calls, cite observable behaviors, and explain the reasoning behind each observation. High C readers want evidence and thoroughness, not summaries.',
+    };
+    var discTone = supDisc && discToneMap[supDisc] ? discToneMap[supDisc] : discToneMap['I'];
+    var recipientCtx =
+      'Write this in first person from my perspective as the trainer — I am observing and reporting on ' +
+      agentName +
+      '. Use third person for ' +
+      agentName +
+      '. I am reporting to';
+    if (supFirst) recipientCtx += ' ' + supFirst;
+    recipientCtx += '.';
+    var intro =
+      'The following are raw observer reports from ' +
+      calls.length +
+      ' buddy call' +
+      (calls.length !== 1 ? 's' : '') +
+      ' with ' +
+      agentName +
+      ". Each call includes the observing agent's ratings and any written observer notes. Older calls have independence and confidence ratings plus checklist items missed. Newer calls are rated Needs Work, Good Work or Great Work on Problem Navigation, Call Etiquette and Confidence in Delivery, and are not scored on a checklist. The newest calls use a points rubric (75% passes; Incomplete means something was not observed and is not a failure). A buddy directing or taking over a call is not by itself a failure." +
+      '\n\nCRITICAL RULES - follow these exactly:' +
+      '\n1. MUTUAL EXCLUSIVITY: Every skill or behavior must appear in ONE section only. Never repeat a concept in both sections, even with different wording.' +
+      '\n2. CONFLICT RESOLUTION: If a behavior appears in both positive and negative signals across calls, use the most recent calls as the definitive signal. Make a clear judgment call - do not hedge by listing it in both.' +
+      '\n3. RATINGS: Ratings are direct observer assessments. Weight them heavily. Consistent "Needed Guidance" or "Low" confidence, and consistent "Needs Work" on Problem Navigation, Call Etiquette or Confidence in Delivery, signal development areas.' +
+      '\n4. CHECKLIST (older calls only): Missed checklist items are missed fundamentals. Flag persistent misses as development areas.' +
+      '\n5. SPECIFICITY: Name the behavior. Avoid generic statements like "showed improvement" or "needs to work on communication."' +
+      '\n\nOutput format - use exactly these two labeled sections:' +
+      '\n  STRENGTHS' +
+      '\n  AREAS OF DEVELOPMENT' +
+      '\n\nTone and format instructions: ' +
+      discTone +
+      '\n\n' +
+      recipientCtx +
+      ' Do not format it as an email.';
+    var prompt = intro + '\n\n---\n\n' + notes;
+    reviewFeedbackPrompt(prompt, () => {
+      setCopiedBuddyFeedback(true);
+      setTimeout(() => setCopiedBuddyFeedback(false), 2500);
+    });
+  };
+  const copyEvalReport = () =>
+    doCopy(
+      generateReportHtml(false) +
+        evalSectionHtml() +
+        buddySectionHtml() +
+        mockSectionHtml() +
+        daysSectionHtml(),
+      setCopiedEval
+    );
+  const copyEvalFeedback = () => {
+    var agentName = 'the trainee';
+    var supName = profileSupervisor || '';
+    var supFirst = 'the supervisor';
+    var supAgent = peerHires.find(function (a) {
+      return a.name === supName;
+    });
+    var supDiscFull = supAgent ? (supAgent.discProfile || '').trim().toUpperCase() : '';
+    var supDisc = supDiscFull ? supDiscFull.split('/')[0].trim() : '';
+    var sections = [];
+    if (hire.doingWell || hire.areasOfImprovement) {
+      sections.push(
+        'TRAINING DAYS\n  Strengths: ' +
+          (hire.doingWell || '(none entered)') +
+          '\n  Areas to Develop: ' +
+          (hire.areasOfImprovement || '(none entered)')
+      );
+    }
+    if (hire.mockCallsComplete && (hire.mockDoingWell || hire.mockAreasOfImprovement)) {
+      sections.push(
+        'MOCK CALLS\n  Strengths: ' +
+          (hire.mockDoingWell || '(none entered)') +
+          '\n  Areas to Develop: ' +
+          (hire.mockAreasOfImprovement || '(none entered)')
+      );
+    }
+    if (hire.buddyCallsComplete && (hire.buddyDoingWell || hire.buddyAreasOfImprovement)) {
+      sections.push(
+        'BUDDY CALLS\n  Strengths: ' +
+          (hire.buddyDoingWell || '(none entered)') +
+          '\n  Areas to Develop: ' +
+          (hire.buddyAreasOfImprovement || '(none entered)')
+      );
+    }
+    if (!sections.length) {
+      navigator.clipboard.writeText('No phase narratives entered yet.').catch(function () {});
+      setCopiedEvalFeedback(true);
+      setTimeout(function () {
+        setCopiedEvalFeedback(false);
+      }, 2500);
+      return;
+    }
+    var discToneMap = {
+      'D': 'Format as short, direct bullet points under each heading. No filler phrases. Lead with the behavior, follow with the impact. Keep each point to one sentence.',
+      'I': 'Write as warm, specific narrative under each heading. Acknowledge momentum and positive patterns. Be encouraging but precise - avoid generic praise.',
+      'S': 'Write as steady, supportive narrative under each heading. Frame development areas as natural next steps in their growth, not deficiencies. Avoid abrupt or blunt language.',
+      'C': 'Write as detailed, analytical prose under each heading. Reference specific patterns across phases, cite observable behaviors, and explain the reasoning behind each observation.',
+    };
+    var discTone = supDisc && discToneMap[supDisc] ? discToneMap[supDisc] : discToneMap['I'];
+    var recipientCtx =
+      'Write this in first person from my perspective as the trainer - I am observing and reporting on ' +
+      agentName +
+      '. Use third person for ' +
+      agentName +
+      '. I am reporting to';
+    if (supFirst) recipientCtx += ' ' + supFirst;
+    recipientCtx += '.';
+    var prompt =
+      'The following are training phase summaries for ' +
+      agentName +
+      ' across their full training journey (Days, Mock Calls, Buddy Calls). Each phase has a strengths section and an areas to develop section.' +
+      '\n\nCRITICAL RULES - follow these exactly:' +
+      '\n1. MUTUAL EXCLUSIVITY: Every skill or behavior must appear in ONE section only. Never repeat a concept in both sections.' +
+      '\n2. CONFLICT RESOLUTION: If a behavior appears positively in one phase and negatively in another, use the most recent phase as the definitive signal.' +
+      '\n3. SYNTHESIS: Combine and consolidate observations across all phases into a single unified STRENGTHS section and a single AREAS OF DEVELOPMENT section. Do not re-list phase by phase.' +
+      '\n4. SPECIFICITY: Name the actual behavior. Avoid generic statements like "showed improvement" or "needs to work on communication."' +
+      '\n\nOutput format - use exactly these two labeled sections:' +
+      '\n  STRENGTHS' +
+      '\n  AREAS OF DEVELOPMENT' +
+      '\n\nTone and format instructions: ' +
+      discTone +
+      '\n\n' +
+      recipientCtx +
+      ' Do not format it as an email.' +
+      '\n\n---\n\n' +
+      sections.join('\n\n');
+    reviewFeedbackPrompt(prompt, () => {
+      setCopiedEvalFeedback(true);
+      setTimeout(() => setCopiedEvalFeedback(false), 2500);
+    });
+  };
+  const copyDaysFeedback = function () {
+    var agentName = 'the trainee';
+    var supName = profileSupervisor || '';
+    var supFirst = 'the supervisor';
+    var supAgent = peerHires.find(function (a) {
+      return a.name === supName;
+    });
+    var supDiscFull = supAgent ? (supAgent.discProfile || '').trim().toUpperCase() : '';
+    var supDisc = supDiscFull ? supDiscFull.split('/')[0].trim() : '';
+    var allPcts = Object.values(hire.days)
+      .map(function (d) {
+        return dayQuizPct(d);
+      })
+      .filter(function (s) {
+        return s != null;
+      });
+    var avg = allPcts.length
+      ? Math.round(
+          allPcts.reduce(function (a, b) {
+            return a + b;
+          }, 0) / allPcts.length
+        )
+      : null;
+    var quizLine =
+      avg != null
+        ? 'Average Quiz Score: ' +
+          avg +
+          '%' +
+          (finalQuizPct != null ? ' | Final Quiz: ' + finalQuizPct + '%' : '')
+        : '';
+    var narrative = '';
+    if (hire.doingWell) narrative += 'Strengths: ' + hire.doingWell + '\n';
+    if (hire.areasOfImprovement) narrative += 'Areas to Develop: ' + hire.areasOfImprovement + '\n';
+    if (!narrative.trim()) {
+      navigator.clipboard.writeText('No training days narrative entered yet.').catch(function () {});
+      return;
+    }
+    var discToneMap = {
+      'D': 'Format as short, direct bullet points under each heading. No filler phrases. Lead with the behavior, follow with the impact.',
+      'I': 'Write as warm, specific narrative under each heading. Acknowledge momentum and positive patterns. Be encouraging but precise.',
+      'S': 'Write as steady, supportive narrative. Frame development areas as natural next steps, not deficiencies.',
+      'C': 'Write as detailed, analytical prose. Reference specific patterns, cite observable behaviors, explain the reasoning.',
+    };
+    var discTone = supDisc && discToneMap[supDisc] ? discToneMap[supDisc] : discToneMap['I'];
+    var prompt =
+      'The following is a training days narrative for ' +
+      agentName +
+      (quizLine ? '\n' + quizLine : '') +
+      '. Refine and expand these raw notes into a polished summary.' +
+      '\n\nOutput format - use exactly these two labeled sections:\n  STRENGTHS\n  AREAS OF DEVELOPMENT' +
+      '\n\nCRITICAL: Every topic must appear in ONE section only. Name the actual behavior. No generic filler.' +
+      '\n\nTone: ' +
+      discTone +
+      '\n\nWrite in first person as the trainer reporting on ' +
+      agentName +
+      ' to ' +
+      (supFirst || 'the supervisor') +
+      '. Do not format as an email.' +
+      '\n\n---\n\n' +
+      narrative;
+    reviewFeedbackPrompt(prompt);
+  };
+  const copyDaysReport = () =>
+    doCopy(generateReportHtml(false) + daysSectionHtml(true), setCopiedDaysReport);

@@ -1,0 +1,137 @@
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #111318; }
+    #root { min-height: 100%; }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6); }
+    input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(0.6); }
+    select option { background: #1c1f2b; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #111318; }
+    ::-webkit-scrollbar-thumb { background: #252836; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #f9731644; }
+    button { transition: transform .08s ease, filter .08s ease; }
+    button:not(:disabled):active { transform: scale(0.96); filter: brightness(0.85); }
+    .dps-daily-layout { container: daily-planning / inline-size; }
+    .dps-layout-disclosure, .dps-layout-disclosure-panel, .dps-capture-heading { display: contents; }
+    .dps-layout-trigger, .dps-auto-labels-toggle, .dps-auto-agenda-toggle, .dps-auto-schedule-toggle { display: none; }
+    .dps-nav-wide { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+    .dps-nav-wide > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+    .dps-nav-wide .dps-nav-right { justify-content: flex-end; }
+    .dps-nav-compact { display: none; }
+    .dps-snapshot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .dps-todo-labels[data-wide-open="false"], .dps-todo-agenda[data-wide-open="false"],
+    .dps-schedule-tasks[data-wide-open="false"] { display: none; }
+    .dps-planner-header { container: planner-header / inline-size; }
+    .dps-header-controls {
+      display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .dps-header-timers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-column: 1; grid-row: 1; min-width: 0; }
+    .dps-header-controls .dps-header-actions {
+      grid-column: 2; grid-row: 1; margin-left: 0 !important; justify-content: flex-end; min-width: 0;
+    }
+
+    @container planner-header (width < 960px) {
+      .dps-header-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+    }
+
+    @container planner-header (width < 480px) {
+      .dps-header-timers { grid-column: 1 / -1; }
+      .dps-header-controls .dps-header-actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+    }
+
+    @container daily-planning (width < 1540px) {
+      .dps-planner-header .dps-heading-row { align-items: center !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] { flex-basis: 540px !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] > div { min-width: 0 !important; }
+      .dps-planner-header .dps-header-controls { margin-top: 4px; }
+      .dps-header-controls .dps-layout-disclosure { display: block; position: relative; }
+      .dps-header-controls .dps-layout-trigger { display: inline-block; }
+      .dps-header-controls .dps-layout-disclosure-panel { display: none; }
+      .dps-header-controls .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
+        display: flex;
+      }
+      .dps-todo-capture { padding: 10px 12px !important; margin-bottom: 12px !important; }
+      .dps-capture-heading { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+      .dps-capture-heading > div { margin-bottom: 0 !important; }
+    }
+
+    @container daily-planning (width < 1300px) {
+      .dps-nav-wide { display: none; }
+      .dps-nav-compact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    }
+
+    @container daily-planning (width < 1100px) {
+      .dps-planner-header .dps-heading-row { flex-wrap: nowrap !important; }
+      .dps-planner-header .dps-header-date { flex: 1 1 240px !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] { flex: 2 1 480px !important; min-width: 0; }
+      .dps-planner-header [aria-label="Today's countdowns"] > div { padding-inline: 8px !important; }
+      .dps-daily-content { padding: 16px 12px !important; }
+      .dps-todo-divider, .dps-wide-agenda-toggle, .dps-wide-schedule-toggle,
+      .dps-todo-agenda[data-auto-open="false"], .dps-schedule-tasks[data-auto-open="false"] { display: none !important; }
+      .dps-auto-agenda-toggle, .dps-auto-schedule-toggle { display: inline-block; }
+      .dps-todo-agenda[data-auto-open="true"], .dps-schedule-tasks[data-auto-open="true"] {
+        display: block; order: -1; width: 100% !important; min-width: 0 !important; max-height: min(40dvh, 240px); overflow-y: auto;
+      }
+      .dps-schedule-grid { flex-wrap: wrap; gap: 8px !important; }
+      .dps-schedule-main { flex-basis: 100% !important; }
+    }
+
+    [data-todo-task-id]:focus { outline: 2px solid #f97316; outline-offset: 2px; border-radius: 5px; }
+
+    @container daily-planning (width < 820px) {
+      .dps-wide-labels-toggle, .dps-todo-labels[data-auto-open="false"] { display: none; }
+      .dps-auto-labels-toggle { display: inline-block; }
+      .dps-todo-board { position: relative; }
+      .dps-todo-labels[data-auto-open="true"] {
+        display: block; position: absolute; inset-inline-end: 0; inset-block-start: 0; z-index: 8;
+        width: min(240px, 85cqw) !important; max-height: min(45dvh, 300px); overflow-y: auto;
+        padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
+        box-shadow: 0 8px 20px #0007;
+      }
+    }
+
+    @container daily-planning (width < 700px) {
+      .dps-planner-header .dps-heading-row { flex-wrap: wrap !important; }
+      .dps-planner-header .dps-header-date, .dps-planner-header [aria-label="Today's countdowns"] {
+        flex-basis: 100% !important;
+      }
+      .dps-planner-header [aria-label="Today's countdowns"] > div { flex: 1 1 30% !important; }
+      .dps-planner-header .dps-header-actions { margin-left: 0 !important; position: relative; }
+      .dps-header-actions .dps-layout-disclosure { position: static; }
+      .dps-header-actions .dps-layout-disclosure-panel { inset-inline-start: 0 !important; inset-inline-end: auto !important; }
+      .dps-snapshot-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    @container daily-planning (width < 460px) {
+      .dps-planner-header [aria-label="Today's countdowns"] > div { flex-basis: 44% !important; }
+      .dps-planner-header [aria-label="Today's countdowns"] > div:first-child { flex-basis: 100% !important; }
+    }
+
+    @container daily-planning (width < 1540px) {
+      .dps-header-controls .dps-layout-disclosure-panel {
+        position: absolute; z-index: 20; inset-block-start: calc(100% + 4px); inset-inline-end: 0;
+        flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(320px, 80cqw);
+        padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
+        box-shadow: 0 8px 20px #0007;
+      }
+      .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start: 0; inset-inline-end: auto; flex-direction: column; }
+    }
+    @media (max-width: 1099px) {
+      .dps-block-editor { width: min(480px, calc(100vw - 24px)) !important; right: 12px !important; }
+    }
+    @media (max-height: 700px) {
+      .dps-daily-layout .dps-planner-header { position: static !important; }
+      .dps-block-editor { top: 12px !important; max-height: calc(100dvh - 24px) !important; }
+    }
+    @media (max-height: 380px) {
+      .dps-block-editor { top: 6px !important; max-height: calc(100dvh - 12px) !important; }
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #dps-print-root, #dps-print-root * { visibility: visible; -webkit-print-color-adjust: exact; print-color-adjust: exact; color-adjust: exact; }
+      #dps-print-root { position: static !important; top: auto !important; left: auto !important; width: auto !important; height: auto !important; overflow: visible !important; }
+      .dps-print-page { margin: 0 !important; }
+      .no-print { display: none !important; }
+      @page { size: 17in 11in; margin: 0.25in; }
+    }
+  
