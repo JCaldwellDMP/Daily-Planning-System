@@ -1,0 +1,52 @@
+{
+  "template": "src/template.html",
+  "styles": "src/styles.css",
+  "scripts": [
+    [
+      "src/bootstrap/early-error.js"
+    ],
+    [
+      "src/vendor/react.js"
+    ],
+    [
+      "src/vendor/react-dom.js"
+    ],
+    [
+      "src/vendor/prop-types.js"
+    ],
+    [
+      "src/vendor/recharts.js"
+    ],
+    [
+      "src/app/01-bootstrap-local-data.js",
+      "src/app/02-core-infrastructure.js",
+      "src/app/03-config-persistence-loaders.js",
+      "src/app/04-mock-call-bank.js",
+      "src/app/05-utilities-data-helpers.js",
+      "src/app/06-parse-helpers.js",
+      "src/app/07-shared-ui.js",
+      "src/app/08-shared-modals.js",
+      "src/app/09-todo.js",
+      "src/app/10-schedule.js",
+      "src/app/11-wrapup-notes.js",
+      "src/app/12-stats.js",
+      "src/app/13-personal-projects.js",
+      "src/app/14-meetings.js",
+      "src/app/15-critical-thinking-training-timers.js",
+      "src/app/16-agent-detail.js",
+      "src/app/17-department-training.js",
+      "src/app/18-new-hire-training-mode.js",
+      "src/app/19-absences-coverage.js",
+      "src/app/20-seating.js",
+      "src/app/21-agent-management-inventory.js",
+      "src/app/22-department-projects.js",
+      "src/app/23-department-mode.js",
+      "src/app/24-daily-planner.js",
+      "src/app/25-error-boundary-startup.js"
+    ]
+  ],
+  "baseline": {
+    "version": "v34.24.4",
+    "htmlBlob": "e20674f754c7e92dfc27a8ed8569c64b83231b50"
+  }
+}
