@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-HjAK8pMQt5Jj0UExhVwCiUuaFoPHe+mBqKNR6rQvOus='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Mg12GNQr0PdeWwYoioT8OJh9HCKo8v3wSJbR4RCPTmA='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2793,8 +2793,16 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v34.23.6';
+const DPS_VERSION = 'v34.24.0';
 const DPS_CHANGELOG = [
+  { v: '34.24.0', d: '2026-12-20', items: [
+    'Show master tasks in the Schedule Block Editor without counting them as standalone To-Do work.',
+    'Highlight the full tag before the first colon, including numeric and multi-word tags.',
+    'Support configurable weekly and monthly recurrence intervals, anchored to the routine start date.',
+    'Enlarge the shift countdown during the final 30 minutes and show a large red negative overtime counter.',
+    'Copy selected To-Do masters, subtasks and standalone tasks into meeting topics and action items without changing the original planner tasks.',
+    'Use shared task priority, link, due-date, note keyboard behavior, rapid entry and completed sections across projects and meetings.',
+  ] },
   { v: '34.23.6', d: '2026-12-20', items: ['Separate active, deferred and completed To-Do members into distinct sections; restore individual or grouped deferred tasks to the selected day while retaining task history.'] },
   {
     v: '34.23.5', d: '2026-12-18',
@@ -12399,12 +12407,15 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
     { v: 3, l: 'Wed' },
     { v: 4, l: 'Thu' },
     { v: 5, l: 'Fri' },
+    { v: 6, l: 'Sat' },
+    { v: 0, l: 'Sun' },
   ];
   var WEEK_OPTS = [
     { v: 1, l: '1st' },
     { v: 2, l: '2nd' },
     { v: 3, l: '3rd' },
     { v: 4, l: '4th' },
+    { v: 5, l: '5th' },
     { v: -1, l: 'Last' },
   ];
   var blank = {
@@ -12412,6 +12423,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
     title: '',
     kind: 'standard',
     frequency: 'weekly',
+    repeatEvery: 1,
     days: [],
     monthlyType: 'date',
     monthDay: 1,
@@ -12455,7 +12467,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
   var monthlyOk =
     draft.monthlyType === 'date'
       ? draft.monthDay >= 1 && draft.monthDay <= 31
-      : draft.monthWeek && draft.monthDow;
+      : draft.monthWeek && Number.isInteger(Number(draft.monthDow)) && Number(draft.monthDow)>=0 && Number(draft.monthDow)<=6;
   var timeOk = !hasTimeBlock || (draft.startTime && draft.endTime && draft.startTime < draft.endTime);
   var canSave =
     draft.title.trim() &&
@@ -12610,6 +12622,11 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
           )
         )
       ),
+      React.createElement('label', { style: { display:'flex', alignItems:'center', gap:8, marginBottom:14, color:C.mu, fontSize:11 } },
+        'Repeat every',
+        React.createElement('select', { value:routineInterval(draft), onChange:e=>sf('repeatEvery',Number(e.target.value)), style:{...inpS,width:70}, 'aria-label':'Repeat interval' },
+          Array.from({length:12},(_,i)=>React.createElement('option',{key:i+1,value:i+1},i+1))),
+        isMonthly ? 'month(s)' : 'week(s)'),
       !isMonthly &&
         /*#__PURE__*/ React.createElement(
           'div',
@@ -15922,11 +15939,19 @@ function plannerTaskWebUrl(value) {
   }
 }
 
-const TODO_TASK_LABEL = /^([A-Za-z]+(?:[- ][A-Za-z]+){0,2})\s*:/;
+const TODO_TASK_LABEL = /^[^:\r\n]+:/;
+
+function plannerTaskTag(title) {
+  if (typeof title !== 'string') return '';
+  const prefix = title.match(TODO_TASK_LABEL)?.[0] || '';
+  // Do not mistake a bare web address or clock time for a task tag.
+  return prefix.slice(0,-1).trim() && !/^\s*(?:https?|mailto):/i.test(title) &&
+    !/^\s*\d{1,2}:\d{2}(?:\b|\s)/.test(title) ? prefix : '';
+}
 
 /** Accents a recognized label while keeping the full task title as selectable text. */
 function todoTaskTitle(title) {
-  const prefix = title.match(TODO_TASK_LABEL)?.[0];
+  const prefix = plannerTaskTag(title);
   return prefix ? React.createElement(React.Fragment, null,
     React.createElement('span', { style: { color: '#8caee3' } }, prefix),
     title.slice(prefix.length)) : title;
@@ -16686,7 +16711,7 @@ function CompletedTaskRow({ item, onToggle, onUpdateTaskDueDate, onUpdateTaskWeb
     /*#__PURE__*/ React.createElement(
       'span',
       { style: { fontFamily: MO, fontSize: 12, color: C.mu, flex: 1, textDecoration: 'line-through' } },
-      item.text
+      todoTaskTitle(item.text)
     ),
     React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
     projectControl,
@@ -16801,12 +16826,13 @@ function RoutinesPanel({ routines, tours, onAddRoutine, onEditRoutine, onArchive
 /** Summarizes a recurrence and its time block for the Routines list. */
 function routineDescription(routine) {
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const weeks = ['', '1st', '2nd', '3rd', '4th'];
+  const weeks = ['', '1st', '2nd', '3rd', '4th', '5th'];
+  const every = routineInterval(routine);
   const repeating = routine.frequency !== 'monthly'
-    ? (routine.days || []).map((day) => weekdays[day]).filter(Boolean).join(', ') + ' weekly'
+    ? (routine.days || []).map((day) => weekdays[day]).filter(Boolean).join(', ') + (every===1 ? ' weekly' : ' every '+every+' weeks')
     : routine.monthlyType === 'date'
-      ? 'Day ' + routine.monthDay + ' of each month' + (routine.skipWeekends ? ' (next weekday)' : '')
-      : (routine.monthWeek === -1 ? 'Last' : weeks[routine.monthWeek]) + ' ' + weekdays[routine.monthDow] + ' of each month';
+      ? 'Day ' + routine.monthDay + (every===1 ? ' of each month' : ' every '+every+' months') + (routine.skipWeekends ? ' (next weekday)' : '')
+      : (routine.monthWeek === -1 ? 'Last' : weeks[routine.monthWeek]) + ' ' + weekdays[routine.monthDow] + (every===1 ? ' of each month' : ' every '+every+' months');
   return [routine.kind === 'tour' ? 'Tour' : routine.kind === 'standup' ? 'Stand-up' : '', repeating,
     routineDefaultPriority(routine),
     (routine.kind === 'tour' || routine.kind === 'standup' || routine.timeBlock) && routine.startTime && routine.endTime
@@ -17513,7 +17539,7 @@ function CollectTab({
         React.createElement('span', { style: {
           flex: 1, minWidth: 100, color: completed ? C.mu : C.tx, fontSize: 12,
           textDecoration: completed ? 'line-through' : undefined,
-        } }, item.text),
+        } }, todoTaskTitle(item.text)),
         React.createElement(TaskWebLink, {
           task: completion?.item || item,
           onUpdate: (id, value) => onUpdateTaskWebUrl(id, value, completion?.day || day),
@@ -17537,7 +17563,7 @@ function CollectTab({
     if (view !== 'active') return React.createElement('section', {
       key: group.id, style: { border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, marginBottom: 6 },
     }, React.createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 } },
-      React.createElement('strong', { style: { flex: 1, fontSize: 12, color: C.tx } }, group.parent.text),
+      React.createElement('strong', { style: { flex: 1, fontSize: 12, color: C.tx } }, todoTaskTitle(group.parent.text)),
       view === 'deferred' && !batch && React.createElement('button', {
         type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
         'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',
@@ -17603,7 +17629,7 @@ function CollectTab({
             background: C.ca, border: '1px solid ' + C.bo, borderRadius: 5, padding: '8px 10px',
           },
         },
-        React.createElement('span', { style: { color: C.tx, fontSize: 12, flex: 1 } }, item.text),
+        React.createElement('span', { style: { color: C.tx, fontSize: 12, flex: 1 } }, todoTaskTitle(item.text)),
         React.createElement(TaskWebLink, { task: item, onUpdate: (id, value) => onUpdateTaskWebUrl(id, value, day) }),
         renderProjectLink(item),
         item.isMainTask
@@ -18225,7 +18251,7 @@ function CollectTab({
                       /*#__PURE__*/ React.createElement(
                         'span',
                         { style: { fontFamily: MO, fontSize: 12, color: C.mu, flex: 1, minWidth: 100 } },
-                        item.text
+                        todoTaskTitle(item.text)
                       ),
                       React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
                       renderProjectLink(item),
@@ -18948,7 +18974,8 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
                 /*#__PURE__*/ React.createElement(
                   'span',
                   { style: { flex: 1, wordBreak: 'break-word' } },
-                  task.text
+                  task.isMainTask && React.createElement('span', { style: { color: C.te, marginRight: 6 } }, 'Master'),
+                  todoTaskTitle(task.text)
                 ),
                 isSched &&
                   /*#__PURE__*/ React.createElement(
@@ -19541,6 +19568,7 @@ function CoverageAlertPanel({ agents, date }) {
 function ScheduleTab({
   timeBlocks,
   tasks,
+  blockTaskOptions,
   getScheduledTaskState,
   done,
   dismissed = [],
@@ -20199,7 +20227,7 @@ function ScheduleTab({
         slot: editSlot,
         headerRef,
         timeBlocks: timeBlocks,
-        allTasks: tasks.filter((t) => !doneSet.has(String(t.id)) && !deferredSet.has(String(t.id))),
+        allTasks: blockTaskOptions,
         blockDefaults: blockDefaults,
         onSaveDefaults: onSaveDefaults,
         onSave: onUpdateTime,
@@ -22017,6 +22045,17 @@ function SendToDatePicker({ itemId, label, onSend }) {
  * @param {string} milestoneTitle - Parent milestone title (for display).
  * @param {string} projectTitle - Parent project title (for display).
  */
+function SharedTaskDetails({task,onUpdate,completed=false}) {
+  if(!onUpdate)return null;
+  return React.createElement(React.Fragment,null,
+    React.createElement('select',{value:task.priority||'','aria-label':'Priority for '+task.text,onClick:e=>e.stopPropagation(),
+      onChange:e=>onUpdate({priority:e.target.value||null}),style:{fontFamily:MO,fontSize:10,color:PD[task.priority]||C.mu,background:C.ca,border:'1px solid '+(PD[task.priority]||C.bo),borderRadius:4,padding:'2px 4px'}},
+      React.createElement('option',{value:''},'Priority'),
+      Object.keys(priOrder).map(p=>React.createElement('option',{key:p,value:p},p))),
+    React.createElement(TaskDueDate,{task,completed,onUpdate:(_,dueDate)=>onUpdate({dueDate})}),
+    React.createElement(TaskWebLink,{task,onUpdate:(_,webUrl)=>onUpdate({webUrl})}));
+}
+
 function StepRow({
   step,
   milestoneTitle,
@@ -22032,6 +22071,7 @@ function StepRow({
   onMove,
   otherMilestones,
   onEditNotes,
+  onEditDetails,
 }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(step.text);
@@ -22065,6 +22105,7 @@ function StepRow({
         style: {
           display: 'flex',
           gap: 4,
+          flexWrap:'wrap',
           alignItems: 'center',
           padding: '5px 8px',
           borderRadius: showNotes ? '5px 5px 0 0' : 5,
@@ -22118,8 +22159,9 @@ function StepRow({
                 borderBottom: `1px dashed ${C.bo}`,
               },
             },
-            step.text
+            todoTaskTitle(step.text)
           ),
+      React.createElement(SharedTaskDetails,{task:step,completed:!!step.done,onUpdate:onEditDetails}),
       /*#__PURE__*/ React.createElement(
         'button',
         {
@@ -22242,6 +22284,10 @@ function StepRow({
         '\xD7'
       )
     ),
+    hasNotes && !showNotes && React.createElement('button',{
+      type:'button',onClick:()=>setShowNotes(true),'aria-label':'Edit notes for '+step.text,
+      style:{display:'block',width:'100%',textAlign:'left',fontFamily:MO,fontSize:10,color:C.mu,background:C.ca,border:'1px solid '+C.bo,borderRadius:4,padding:'4px 8px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',cursor:'pointer'}
+    }, step.notes.trim()),
     showNotes &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -22257,6 +22303,9 @@ function StepRow({
           value: notesVal,
           onChange: (e) => setNotesVal(e.target.value),
           onBlur: commitNotes,
+          onKeyDown:event=>closeTaskNotesOnEnter(event,setShowNotes),
+          autoFocus:true,
+          title:'Enter saves · Shift+Enter adds a line',
           placeholder: 'Step notes\u2026',
           rows: 3,
           style: {
@@ -22295,6 +22344,7 @@ function TaskRow({
   isFirst,
   isLast,
   onEditNotes,
+  onEditDetails,
   onEditDateCreated,
 }) {
   const [editing, setEditing] = useState(false);
@@ -22383,8 +22433,9 @@ function TaskRow({
                 borderBottom: `1px dashed ${C.bo}`,
               },
             },
-            task.text
+            todoTaskTitle(task.text)
           ),
+      React.createElement(SharedTaskDetails,{task:task,completed:!!task.done,onUpdate:onEditDetails}),
       onEditDateCreated && React.createElement(ProjectCreatedControl, { item: task, onChange: onEditDateCreated }),
       /*#__PURE__*/ React.createElement(
         'button',
@@ -22491,6 +22542,10 @@ function TaskRow({
           (task.notes || '').trim()
         )
       ),
+    hasNotes && !showNotes && React.createElement('button',{
+      type:'button',onClick:()=>setShowNotes(true),'aria-label':'Edit notes for '+task.text,
+      style:{display:'block',width:'100%',textAlign:'left',fontFamily:MO,fontSize:10,color:C.mu,background:C.ca,border:'1px solid '+C.bo,borderRadius:4,padding:'4px 8px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',cursor:'pointer'}
+    }, task.notes.trim()),
     showNotes &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -22641,6 +22696,7 @@ function MilestoneRow({
         style: {
           display: 'flex',
           gap: 5,
+          flexWrap:'wrap',
           alignItems: 'center',
           padding: '7px 10px',
           flexWrap: 'wrap',
@@ -22691,16 +22747,10 @@ function MilestoneRow({
             padding: '2px 0',
           },
         },
-        milestone.title
+        todoTaskTitle(milestone.title)
       ),
-      React.createElement(ProjectPriorityControl, { item: milestone, onChange: (priority) => onUpdate({ priority }) }),
+      React.createElement(SharedTaskDetails,{task:{...milestone,text:milestone.title},completed:isDone,onUpdate}),
       React.createElement(ProjectCreatedControl, { item: milestone, onChange: (dateCreated) => onUpdate({ dateCreated }) }),
-      milestone.dueDate &&
-        /*#__PURE__*/ React.createElement(
-          'span',
-          { style: { fontFamily: MO, fontSize: 10, color: C.mu, flexShrink: 0 } },
-          inputFmt(milestone.dueDate)
-        ),
       /*#__PURE__*/ React.createElement(
         'select',
         {
@@ -22997,6 +23047,9 @@ function MilestoneRow({
               value: notesVal,
               onChange: (e) => setNotesVal(e.target.value),
               onBlur: commitNotes,
+              onKeyDown:event=>closeTaskNotesOnEnter(event,setShowNotes),
+              autoFocus:true,
+              title:'Enter saves · Shift+Enter adds a line',
               placeholder: 'Milestone notes...',
               rows: 3,
               style: {
@@ -23034,6 +23087,7 @@ function MilestoneRow({
               onToggle: () => updateStep(s.id, { done: !s.done }),
               onEditText: (text) => updateStep(s.id, { text }),
               onEditNotes: (notes) => updateStep(s.id, { notes }),
+              onEditDetails: changes=>updateStep(s.id,changes),
               onSend: (date) => onSend(date, s),
               onDelete: () => deleteStep(s.id),
               onMoveUp: () => moveStep(s.id, -1),
@@ -23048,10 +23102,10 @@ function MilestoneRow({
           }),
         steps.filter((s) => s.done).length > 0 &&
           /*#__PURE__*/ React.createElement(
-            'div',
+            'details',
             { style: { marginTop: 8 } },
             /*#__PURE__*/ React.createElement(
-              'div',
+              'summary',
               {
                 style: {
                   fontFamily: MO,
@@ -23062,7 +23116,7 @@ function MilestoneRow({
                   paddingLeft: 2,
                 },
               },
-              'COMPLETED'
+              'Completed (' + steps.filter(s=>s.done).length + ')'
             ),
             steps
               .filter((s) => s.done)
@@ -23076,6 +23130,7 @@ function MilestoneRow({
                   onToggle: () => updateStep(s.id, { done: !s.done }),
                   onEditText: (text) => updateStep(s.id, { text }),
                   onEditNotes: (notes) => updateStep(s.id, { notes }),
+              onEditDetails: changes=>updateStep(s.id,changes),
                   onSend: (date) => onSend(date, s),
                   onDelete: () => deleteStep(s.id),
                   onMoveUp: () => moveStep(s.id, -1),
@@ -24551,6 +24606,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                           allItems.map((i) => (i.id === item.id ? { ...i, text } : i))
                         ),
                       onEditDateCreated: (dateCreated) => updateItems(selected.id, allItems.map((i) => i.id === item.id ? { ...i, dateCreated } : i)),
+                      onEditDetails:changes=>updateItems(selected.id,allItems.map(i=>i.id===item.id?{...i,...changes}:i)),
                       onEditNotes: (notes) =>
                         updateItems(
                           selected.id,
@@ -24623,6 +24679,7 @@ function MeetingActionItemRow({
   onEditText,
   onEditOwner,
   onEditNotes,
+  onEditDetails,
   onSend,
   onDelete,
   onMoveUp,
@@ -24715,8 +24772,9 @@ function MeetingActionItemRow({
                 borderBottom: `1px dashed ${C.bo}`,
               },
             },
-            item.text
+            todoTaskTitle(item.text)
           ),
+      React.createElement(SharedTaskDetails,{task:item,completed:!!item.done,onUpdate:onEditDetails}),
       /*#__PURE__*/ React.createElement('input', {
         value: item.owner || '',
         onChange: (e) => onEditOwner(e.target.value),
@@ -24806,6 +24864,10 @@ function MeetingActionItemRow({
         '\xD7'
       )
     ),
+    hasNotes && !showNotes && React.createElement('button',{
+      type:'button',onClick:()=>setShowNotes(true),'aria-label':'Edit notes for '+item.text,
+      style:{display:'block',width:'100%',textAlign:'left',fontFamily:MO,fontSize:10,color:C.mu,background:C.ca,border:'1px solid '+C.bo,borderRadius:4,padding:'4px 8px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',cursor:'pointer'}
+    }, item.notes.trim()),
     showNotes &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -24821,6 +24883,9 @@ function MeetingActionItemRow({
           value: notesVal,
           onChange: (e) => setNotesVal(e.target.value),
           onBlur: commitNotes,
+          onKeyDown:event=>closeTaskNotesOnEnter(event,setShowNotes),
+          autoFocus:true,
+          title:'Enter saves · Shift+Enter adds a line',
           placeholder: 'Comment on this action item\u2026',
           rows: 3,
           style: {
@@ -24901,7 +24966,6 @@ function MeetingTopicRow({
     if (!itemInp.trim()) return;
     onUpdate({ actionItems: [...items, { id: nid(), text: itemInp.trim(), owner: '', done: false }] });
     setItemInp('');
-    setAddingItem(false);
   };
   const updateActionItem = (iid, changes) => {
     onUpdate({
@@ -24933,6 +24997,7 @@ function MeetingTopicRow({
         style: {
           display: 'flex',
           gap: 5,
+          flexWrap:'wrap',
           alignItems: 'center',
           padding: '7px 10px',
           background: C.ca,
@@ -24982,14 +25047,9 @@ function MeetingTopicRow({
             padding: '2px 0',
           },
         },
-        topic.title
+        todoTaskTitle(topic.title)
       ),
-      topic.dueDate &&
-        /*#__PURE__*/ React.createElement(
-          'span',
-          { style: { fontFamily: MO, fontSize: 10, color: C.mu, flexShrink: 0 } },
-          inputFmt(topic.dueDate)
-        ),
+      React.createElement(SharedTaskDetails,{task:{...topic,text:topic.title},completed:isResolved,onUpdate}),
       items.length > 0 &&
         /*#__PURE__*/ React.createElement(
           'div',
@@ -25251,6 +25311,9 @@ function MeetingTopicRow({
               value: notesVal,
               onChange: (e) => setNotesVal(e.target.value),
               onBlur: commitNotes,
+              onKeyDown:event=>closeTaskNotesOnEnter(event,setShowNotes),
+              autoFocus:true,
+              title:'Enter saves · Shift+Enter adds a line',
               placeholder: 'Topic notes...',
               rows: 3,
               style: {
@@ -25289,6 +25352,7 @@ function MeetingTopicRow({
               onEditText: (text) => updateActionItem(s.id, { text }),
               onEditOwner: (owner) => updateActionItem(s.id, { owner }),
               onEditNotes: (notes) => updateActionItem(s.id, { notes }),
+              onEditDetails:changes=>updateActionItem(s.id,changes),
               onSend: (date) => onSend(date, s, topic),
               onDelete: () => deleteItem(s.id),
               onMoveUp: () => moveActionItem(s.id, -1),
@@ -25299,10 +25363,10 @@ function MeetingTopicRow({
           }),
         items.filter((s) => s.done).length > 0 &&
           /*#__PURE__*/ React.createElement(
-            'div',
+            'details',
             { style: { marginTop: 8 } },
             /*#__PURE__*/ React.createElement(
-              'div',
+              'summary',
               {
                 style: {
                   fontFamily: MO,
@@ -25313,7 +25377,7 @@ function MeetingTopicRow({
                   paddingLeft: 2,
                 },
               },
-              'COMPLETED'
+              'Completed (' + items.filter(s=>s.done).length + ')'
             ),
             items
               .filter((s) => s.done)
@@ -25328,6 +25392,7 @@ function MeetingTopicRow({
                   onEditText: (text) => updateActionItem(s.id, { text }),
                   onEditOwner: (owner) => updateActionItem(s.id, { owner }),
                   onEditNotes: (notes) => updateActionItem(s.id, { notes }),
+              onEditDetails:changes=>updateActionItem(s.id,changes),
                   onSend: (date) => onSend(date, s, topic),
                   onDelete: () => deleteItem(s.id),
                   onMoveUp: () => moveActionItem(s.id, -1),
@@ -25340,7 +25405,8 @@ function MeetingTopicRow({
         addingItem
           ? /*#__PURE__*/ React.createElement(
               'div',
-              { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 } },
+              { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 },
+                onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingItem(false);setItemInp('');}} },
               /*#__PURE__*/ React.createElement('input', {
                 autoFocus: true,
                 placeholder: 'Action item\u2026',
@@ -25700,7 +25766,61 @@ function StandupBadge() {
  * @param {Object[]} agents - Agent roster (for owner autocomplete).
  * @param {Function} setSd - DPS state setter (used for day-level task injection).
  */
+/** Read-only dated options, with durable group and linked task identities. */
+function meetingTodoImportOptions(state,date,today) {
+  if (!isPlannerDate(date)) return [];
+  const tasks=plannerTasksForDate(state,date);
+  const groups=plannerTaskGroupsForDate(state,date,today);
+  const grouped=new Set(groups.map(g=>g.id));
+  const done=new Set((state['done-'+date]||[]).map(String));
+  const queue=state['deferred-'+date]||{};
+  const active=new Map(tasks.filter(t=>t.subtaskId&&!t.backlogArchived&&!t.subtaskMovedTo&&!Object.hasOwn(queue,t.id)&&!done.has(String(t.id))).map(t=>[t.subtaskId,t]));
+  const links=plannerTaskLinkIndex(Object.entries(state).filter(([k,v])=>k.startsWith('tasks-')&&Array.isArray(v)));
+  const options=[];
+  for(const group of groups) {
+    const groupKey='group:'+group.id;
+    const children=group.members.map(m=>{
+      const view=todoGroupMemberView(m,active);
+      return {key:'subtask:'+m.item.subtaskId,item:view==='completed'?(m.completion?.item||m.item):view==='active'?active.get(m.item.subtaskId):m.item,done:m.completed,status:view};
+    });
+    options.push({key:groupKey,topicKey:groupKey,parent:group.parent,children,label:'Master: '+group.parent.text+' ('+children.length+')'});
+    for(const child of children) options.push({key:child.key,topicKey:groupKey,parent:group.parent,children:[child],label:'  ↳ '+group.parent.text+' / '+child.item.text+(child.status==='active'?'':' · '+child.status)});
+  }
+  for(const item of [...tasks].sort((a,b)=>Number(!!a.subtaskMovedTo)-Number(!!b.subtaskMovedTo))) {
+    if(item.isMainTask||grouped.has(item.taskGroupId)||item.backlogArchived)continue;
+    const key='task:'+([...plannerIdentityKeys(links,date,item)].sort()[0]);
+    if(options.some(o=>o.key===key))continue;
+    options.push({key,topicKey:key,parent:item,children:null,done:done.has(String(item.id)),label:item.text+(done.has(String(item.id))?' · completed':item.subtaskMovedTo||Object.hasOwn(queue,item.id)?' · deferred':'')});
+  }
+  return options;
+}
+
+/** Copy agenda data without altering original To-Do records or overwriting edited meeting notes. */
+function importPlannerTaskToMeeting(meeting,option) {
+  if (!option || !option.parent || !option.topicKey) return meeting;
+  const topics=meeting.topics||[];
+  const existing=topics.find(t=>t.plannerSourceKey===option.topicKey);
+  const details=item=>({
+    ...(typeof item.notes==='string'&&{notes:item.notes}),
+    ...(isPlannerDate(item.dueDate)&&{dueDate:item.dueDate}),
+    ...(Object.hasOwn(priOrder,item.priority)&&{priority:item.priority}),
+    ...(plannerTaskWebUrl(item.webUrl)&&{webUrl:plannerTaskWebUrl(item.webUrl)}),
+  });
+  const imported=new Set(topics.flatMap(t=>(t.actionItems||[]).map(a=>a.plannerSourceKey)));
+  const additions=(option.children||[]).filter(c=>!imported.has(c.key)).map(c=>({
+    id:nid(),text:c.item.text,owner:'',done:!!c.done,...details(c.item),plannerSourceKey:c.key,
+  }));
+  if(existing) {
+    if(!additions.length)return meeting;
+    return {...meeting,topics:topics.map(t=>t===existing?{...t,actionItems:[...(t.actionItems||[]),...additions],resolved:!!t.resolved&&additions.every(a=>a.done)}:t)};
+  }
+  const topic={id:nid(),title:option.parent.text,notes:'',...details(option.parent),resolved:option.children===null?!!option.done:!!(additions.length&&additions.every(a=>a.done)),plannerSourceKey:option.topicKey,actionItems:additions};
+  return {...meeting,topics:[...topics,topic]};
+}
+
 function MeetingsTab({
+  plannerState,
+  plannerDate,
   meetings,
   setMeetings,
   upcomingStandups,
@@ -25726,6 +25846,9 @@ function MeetingsTab({
   const [headerWhen, setHeaderWhen] = useState('');
   const [headerAttendees, setHeaderAttendees] = useState(EMPTY_ATTENDEE_SELECTION);
   const [addingTopic, setAddingTopic] = useState(false);
+  const [importDate,setImportDate] = useState(plannerDate);
+  const [importKey,setImportKey] = useState('');
+  const [importStatus,setImportStatus] = useState('');
   const [topicInp, setTopicInp] = useState('');
   const [notesVal, setNotesVal] = useState('');
   const selected = meetings.find((m) => m.id === selectedId && !m.cancelled) || null;
@@ -25733,10 +25856,21 @@ function MeetingsTab({
     setEditingHeader(false);
     setAddingTopic(false);
     setTopicInp('');
+    setImportDate(plannerDate); setImportKey(''); setImportStatus('');
     setNotesVal(selected ? selected.notes || '' : '');
   }, [selectedId]);
   const commitNotes = () => {
     if (selected) updateMeeting(selected.id, { notes: notesVal });
+  };
+  const importOptions = React.useMemo(()=>selected && isPlannerDate(importDate)
+    ? meetingTodoImportOptions(plannerState,importDate,localISO()) : [],[plannerState,importDate,selectedId]);
+  const importOption = importOptions.find(option=>option.key===importKey);
+  const copyToMeeting = () => {
+    if (!selected || !importOption) return;
+    const next = importPlannerTaskToMeeting(selected,importOption);
+    if(next===selected){setImportStatus('Already in this meeting.');return;}
+    setMeetings(current=>current.map(m=>m.id===selected.id?importPlannerTaskToMeeting(m,importOption):m));
+    setImportKey('');setImportStatus('Copied to meeting. Original To-Do unchanged.');
   };
   const ownerOptions = React.useMemo(() => {
     var roster = (agents || []).filter(
@@ -25831,11 +25965,10 @@ function MeetingsTab({
       ],
     });
     setTopicInp('');
-    setAddingTopic(false);
   };
   const sendActionItemToDate = (date, meeting, item, topic) => {
     if(!item?.text)return;
-    const details={...item,dueDate:item.dueDate||topic?.dueDate,notes:item.notes||topic?.notes};
+    const details={...item,dueDate:item.dueDate||topic?.dueDate,notes:item.notes||topic?.notes,priority:item.priority||topic?.priority,webUrl:item.webUrl||topic?.webUrl};
     setSd(prev=>sendLinkedPlannerTask(prev,date,{meetingId:meeting.id,meetingActionId:item.id},details,item.owner?`${item.text} (${item.owner})`:item.text,'meeting'));
   };
   const saveHeaderEdit = () => {
@@ -26342,6 +26475,16 @@ function MeetingsTab({
               },
             })
           ),
+          React.createElement('details', { key:'todo-import-'+selected.id, style:{border:'1px solid '+C.bo,borderRadius:6,padding:8,marginBottom:10} },
+            React.createElement('summary',{style:{cursor:'pointer',color:C.te,fontSize:11}},'Add from To-Do'),
+            React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap',alignItems:'center',marginTop:8}},
+              React.createElement('input',{type:'date',value:importDate,'aria-label':'To-Do source date',onChange:e=>{setImportDate(e.target.value);setImportKey('');setImportStatus('');},style:{background:C.ca,color:C.tx,border:'1px solid '+C.bo,colorScheme:'dark',padding:4}}),
+              React.createElement('select',{value:importKey,'aria-label':'Select master task or subtask',onChange:e=>{setImportKey(e.target.value);setImportStatus('');},style:{background:C.ca,color:C.tx,border:'1px solid '+C.bo,flex:'1 1 200px',minWidth:0,padding:5}},
+                React.createElement('option',{value:''},'Select task…'),
+                importOptions.map(option=>React.createElement('option',{key:option.key,value:option.key},option.label))),
+              React.createElement('button',{type:'button',style:snapshotButtonStyle,disabled:!importOption,onClick:copyToMeeting},'Copy to meeting')),
+            React.createElement('div',{style:{color:C.mu,fontSize:10,marginTop:5}},'Master tasks include all saved subtasks and completion states. Choose one subtask to copy only that item.'),
+            importStatus && React.createElement('div',{role:'status',style:{color:C.te,fontSize:11,marginTop:5}},importStatus)),
           (selected.topics || []).length === 0 &&
             !addingTopic &&
             /*#__PURE__*/ React.createElement(
@@ -26366,7 +26509,8 @@ function MeetingsTab({
           addingTopic
             ? /*#__PURE__*/ React.createElement(
                 'div',
-                { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 } },
+                { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 },
+                  onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingTopic(false);setTopicInp('');}} },
                 /*#__PURE__*/ React.createElement('input', {
                   autoFocus: true,
                   placeholder: 'Topic\u2026',
@@ -59675,6 +59819,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                         (selected.items || []).map((i) => (i.id === item.id ? { ...i, text } : i))
                       ),
                     onEditDateCreated: (dateCreated) => updateItems(selected.id, (selected.items || []).map((i) => i.id === item.id ? { ...i, dateCreated } : i)),
+                    onEditDetails:changes=>updateItems(selected.id,(selected.items||[]).map(i=>i.id===item.id?{...i,...changes}:i)),
                     onEditNotes: (notes) =>
                       updateItems(
                         selected.id,
@@ -63100,10 +63245,22 @@ function TimerCtrl({
   );
 }
 /** Tests a calendar day against a routine’s active dates and weekly or monthly recurrence. */
+function routineInterval(routine) {
+  const n=Number(routine.repeatEvery);
+  return Number.isInteger(n)&&n>=1&&n<=12?n:1;
+}
+
 function routineMatchesDate(routine, date) {
   if (!isPlannerDate(date) || date < routine.startDate || (!routine.indefinite && routine.endDate && date > routine.endDate)) return false;
   const day = new Date(date + 'T12:00:00');
-  if (routine.frequency !== 'monthly') return (routine.days || []).includes(day.getDay());
+  const interval=routineInterval(routine);
+  const anchor=new Date(routine.startDate+'T12:00:00');
+  if (!Number.isFinite(anchor.getTime())) return false;
+  // Monday-based calendar weeks, measured in UTC civil days to avoid DST drift.
+  const weekStart=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7);
+  const monthOffset=d=>(d.getFullYear()-anchor.getFullYear())*12+d.getMonth()-anchor.getMonth();
+  if (routine.frequency !== 'monthly') return (routine.days || []).includes(day.getDay()) &&
+    Math.round((weekStart(day)-weekStart(anchor))/604800000)%interval===0;
   if (routine.monthlyType === 'date') {
     const requested = Number(routine.monthDay);
     if (!Number.isInteger(requested) || requested < 1 || requested > 31) return false;
@@ -63111,6 +63268,7 @@ function routineMatchesDate(routine, date) {
     // weekend forwarding. That may spill into the following month.
     for (const offset of [-1, 0]) {
       const month = new Date(day.getFullYear(), day.getMonth() + offset, 1, 12);
+      if (monthOffset(month)<0 || monthOffset(month)%interval!==0) continue;
       const last = new Date(month.getFullYear(), month.getMonth() + 1, 0, 12).getDate();
       const target = new Date(month.getFullYear(), month.getMonth(), Math.min(last, requested), 12);
       if (routine.skipWeekends && target.getDay() === 6) target.setDate(target.getDate() + 2);
@@ -63119,7 +63277,7 @@ function routineMatchesDate(routine, date) {
     }
     return false;
   }
-  if (day.getDay() !== Number(routine.monthDow)) return false;
+  if (monthOffset(day)%interval!==0 || day.getDay() !== Number(routine.monthDow)) return false;
   return Number(routine.monthWeek) === -1
     ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 7).getMonth() !== day.getMonth()
     : Math.ceil(day.getDate() / 7) === Number(routine.monthWeek);
@@ -64299,6 +64457,20 @@ function scheduledTaskDate(state, date, id) {
   return candidates.length === 1 ? candidates[0][0].slice(6) : null;
 }
 
+/** Expose group headers to scheduling only when they contain work active on the selected day. */
+function scheduleBlockTaskOptions(state, date, today) {
+  const tasks = plannerTasksForDate(state,date);
+  const done = new Set((state['done-'+date]||[]).map(String));
+  const deferred = state['deferred-'+date]||{};
+  const active = tasks.filter(task=>!task.isMainTask && !task.subtaskMovedTo && !task.backlogArchived &&
+    !done.has(String(task.id)) && !Object.hasOwn(deferred,task.id));
+  const activeById = new Map(active.filter(task=>task.subtaskId).map(task=>[task.subtaskId,task]));
+  const groups = plannerTaskGroupsForDate(state,date,today);
+  const complete = new Set(groups.flatMap(group=>group.completedSubtaskIds));
+  const parents = groups.filter(group=>!group.members.length || group.members.some(m=>todoGroupMemberView(m,activeById)==='active')).map(group=>group.parent);
+  return [...parents,...active.filter(task=>!complete.has(task.subtaskId))];
+}
+
 /** Reads the selected date's task list, including older planner sessions. */
 function plannerTasksForDate(state, date) {
   return state['tasks-' + date] || [
@@ -64434,6 +64606,14 @@ function renamePlannerTask(state, date, id, newTitle) {
 }
 
 /** Formats the countdown's start time once, without changing the saved title. */
+function plannerShiftCountdown(endTime, nowMinutes) {
+  const [h,m] = String(endTime||'').split(':').map(Number);
+  const diff = Number.isFinite(h) && Number.isFinite(m) && Number.isFinite(nowMinutes) ? h*60+m-nowMinutes : 0;
+  const absolute = Math.abs(diff);
+  return { text:(diff<0?'-':'')+String(Math.floor(absolute/60)).padStart(2,'0')+':'+String(absolute%60).padStart(2,'0'),
+    urgent:diff<=30, overtime:diff<0 };
+}
+
 function isMeetingCountdownUrgent(minutes) {
   return Number.isFinite(minutes) && minutes >= 0 && minutes <= 5;
 }
@@ -65941,10 +66121,8 @@ function DailyPlanner({ onClearSampleSession }) {
   const apptCd2 = formatCountdown(appointment.nextDifference);
   const defaultApptTitle = apptKeywords.length ? apptKeywords[0].icon + ' ' + apptKeywords[0].label : '📋 NEXT MEETING IN';
   const apptBoxTitle = appointment.inMeeting ? '📋 IN MEETING · ENDS IN' : nextEvent ? nextEvent.title : defaultApptTitle;
-  const [endH, endM] = endTime.split(':').map(Number);
-  const endDiff = Math.max(0, endH * 60 + (endM || 0) - nowMin);
-  const endCd =
-    String(Math.floor(endDiff / 60)).padStart(2, '0') + ':' + String(endDiff % 60).padStart(2, '0');
+  const shiftCountdown = plannerShiftCountdown(endTime, nowMin);
+  const endCd = shiftCountdown.text;
   useEffect(() => {
     if (!hasRunningTimer) return;
     const iv = setInterval(() => setTimerDisplayTick((tick) => tick + 1), 1000);
@@ -66987,17 +67165,17 @@ function DailyPlanner({ onClearSampleSession }) {
                   marginBottom: 2,
                 },
               },
-              '\uD83C\uDFC1 SHIFT ENDS IN'
+              '\uD83C\uDFC1 ' + (shiftCountdown.overtime ? 'SHIFT OVERTIME' : 'SHIFT ENDS IN')
             ),
             /*#__PURE__*/ React.createElement(
               'div',
               {
                 style: {
                   fontFamily: MO,
-                  fontSize: endDiff === 0 ? 14 : cdValSize,
+                  fontSize: shiftCountdown.urgent ? cdValSize * 2 : cdValSize,
                   fontWeight: 'bold',
                   lineHeight: 1.1,
-                  color: endDiff === 0 ? C.mu : C.bl,
+                  color: shiftCountdown.overtime ? C.rd : C.bl,
                   whiteSpace: 'nowrap',
                 },
               },
@@ -67395,12 +67573,15 @@ function DailyPlanner({ onClearSampleSession }) {
                 /*#__PURE__*/ React.createElement(ScheduleTab, {
                   timeBlocks: timeBlocks,
                   tasks: tasks,
+                  blockTaskOptions: scheduleBlockTaskOptions(sd, ds, TODAY),
                   getScheduledTaskState: (id) => {
                     const taskDate = scheduledTaskDate(sd, ds, id) || ds;
                     const sourceTasks = taskDate === ds ? dayTasks : plannerTasksForDate(sd, taskDate);
+                    const sourceTask = sourceTasks.find(task => String(task.id) === String(id));
+                    const group = sourceTask?.isMainTask ? plannerTaskGroupsForDate(sd, taskDate, TODAY).find(g=>g.id===sourceTask.taskGroupId) : null;
                     return {
                       priority: sourceTasks.find((task) => String(task.id) === String(id))?.priority,
-                      done: (sd['done-' + taskDate] || []).some((doneId) => String(doneId) === String(id)),
+                      done: group ? group.total > 0 && group.completed === group.total : (sd['done-' + taskDate] || []).some((doneId) => String(doneId) === String(id)),
                     };
                   },
                   done: done,
@@ -67480,6 +67661,8 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'meetings' &&
                 features.meetings &&
                 /*#__PURE__*/ React.createElement(MeetingsTab, {
+                  plannerState: sd,
+                  plannerDate: ds,
                   meetings: meetings,
                   setMeetings: setMeetings,
                   meetingTeams, setMeetingTeams, meetingRoster,
