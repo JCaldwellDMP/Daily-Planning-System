@@ -932,6 +932,23 @@ export async function runDpsRegression(source, fixture = null) {
     assert(source.includes('[storageReady,appMode,tab,sd,agents,routines,TODAY]'));
     assert(extract('StatsTab').includes('plannerTaskTag(t.text)'));
   });
+  await test('Named deletion confirmation preserves cancellation and states scope',()=>{
+    let prompt='';
+    const confirm=new Function('window',extract('confirmPlannerDeletion')+'\nreturn confirmPlannerDeletion;')({confirm:message=>{prompt=message;return false;}});
+    assert(confirm('milestone','Test project','Includes steps')===false);
+    assert(prompt.includes('Test project')&&prompt.includes('Includes steps')&&prompt.includes('saved content'));
+    assert(source.includes("if (!confirmPlannerDeletion('milestone',item.title")&&source.includes("if (onAudit) onAudit('deleted milestone'"));
+  });
+  await test('Archived department and personal cards share the same status color and Stats is not purple',()=>{
+    assert(!source.includes('color: STATUS_COLOR[p.status],'));
+    assert(source.includes("borderLeft: '3px solid ' + projectStatusColor(p)"));
+    assert(source.includes("stats: { label: 'Stats', icon: '📊', step: null, color: C.bl }"));
+  });
+  await test('Priority explanation can identify multiple qualifying conditions',()=>{
+    const reason=new Function(extract('snapshotPriorityReason')+'\nreturn snapshotPriorityReason;')();
+    equal(reason({pinned:true,priority:'High',badge:'Past Due'}),'Pinned · Past Due · High priority');
+    equal(reason({priority:'Medium',badge:'Due today'}),'Due today');
+  });
   return results;
 }
 
