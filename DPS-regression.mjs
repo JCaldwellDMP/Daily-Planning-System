@@ -887,8 +887,183 @@ export async function runDpsRegression(source, fixture = null) {
     const prior=[{id:'old',day:1,title:'Prior curriculum'}];
     equal(tr.trainingOutlineFor({trainingOutlineSnapshot:prior},[{id:'new'}]),prior);
     equal(tr.trainingOutlineFor({},[{id:'new'}]),[{id:'new'}]);
-    assert(source.includes("trainingOutlineCaptureSource: 'legacy-current-outline'"));
+    assert(source.includes("pinTrainingOutline(h, 'legacy-current-outline')"));
     assert(source.includes("trainingOutlineCaptureSource: hire.trainingOutlineCaptureSource || 'graduation'"));
+  });
+  const ver = new Function('loadOutline','localISO','store','validateStoredValue','defaultStepOrder',
+    constBlock('const dayIdForPosition =','/**\n * loadOutline')+'\n'+
+    extract('trainingOutlineFor')+'\n'+extract('pinTrainingOutline')+'\n'+extract('loadOutlineVersions')+'\n'+extract('addOutlineVersion')+'\n'+extract('reuseOutlineDay')+'\nreturn {trainingOutlineFor,pinTrainingOutline,loadOutlineVersions,addOutlineVersion,reuseOutlineDay};')(
+      ()=>[{id:'d1',day:1,title:'Current'}],()=>t,{getItem:()=>null},api.validateStoredValue,()=>[]);
+  const oldOutline=[{id:'old',day:0,dayNo:0,title:'Old day',customSteps:[{id:'q1',label:'Quiz',isQuiz:true}],stepOrder:['q1']}];
+  const freshOutline=[{id:'new',day:1,title:'New day',customSteps:[],stepOrder:[]}];
+  await test('Trainee outline pinning deep copies the assigned definition, retains old scores and is idempotent',()=>{
+    const h={id:'fictional',status:'trainee',days:{old:{completed:true,quizCorrect:8,quizTotal:10}}};
+    const pinned=ver.pinTrainingOutline(h,'training-start',oldOutline,t);
+    equal(pinned.trainingOutlineCapturedAt,t);equal(pinned.trainingOutlineCaptureSource,'training-start');
+    equal(pinned.days,h.days);assert(pinned.days===h.days);
+    assert(pinned.trainingOutlineSnapshot!==oldOutline&&pinned.trainingOutlineSnapshot[0].customSteps!==oldOutline[0].customSteps);
+    equal(ver.trainingOutlineFor(pinned,freshOutline),oldOutline);
+    assert(ver.pinTrainingOutline(pinned,'training-start',freshOutline,t)===pinned);
+    const start=new Function('sanitizeAgent','pinTrainingOutline','defaultStepOrder',extract('pinTrainingStarts')+'\nreturn pinTrainingStarts;')(x=>x,ver.pinTrainingOutline,d=>(d.customSteps||[]).map(s=>s.id));
+    const pre={id:'pre',status:'prehire',days:{}};
+    equal(start([pre],[pre],freshOutline,t),[pre]);
+    const [activated]=start([pre],[{...pre,status:'trainee'}],freshOutline,t);
+    equal(activated.trainingOutlineSnapshot,freshOutline);equal(activated.trainingOutlineCaptureSource,'training-start');
+    const preWithWork={...pre,days:{old:{completed:false,quizCorrect:5,quizTotal:8,notes:'Preserve',customSteps:[{id:'prep',label:'Prehire task',complete:true}],stepOrder:['prep']}}};
+    const [activatedWithWork]=start([preWithWork],[{...preWithWork,status:'trainee'}],oldOutline,t);
+    equal(activatedWithWork.days.old.quizCorrect,5);equal(activatedWithWork.days.old.notes,'Preserve');
+    equal(activatedWithWork.days.old.customSteps.map(s=>[s.id,s.complete]),[['prep',true],['q1',false]]);
+    const [unchanged]=start([pinned],[{...pinned,name:'Updated'}],freshOutline,t);equal(unchanged.trainingOutlineSnapshot,oldOutline);
+    const [restored]=start([pinned],[{id:'fictional',status:'trainee',days:h.days}],freshOutline,t);equal(restored.trainingOutlineSnapshot,oldOutline);
+    assert(source.includes('pinTrainingStarts(current,next,undefined,today)'));
+  });
+  await test('Assignment edits are explicit and classroom completion only requires configured final quizzes',()=>{
+    const editor=extract('TrainingOutline');
+    assert(editor.includes("trainingOutlineCaptureSource:'explicit-outline-push'"));
+    assert(editor.includes("pinned && (agent.status !== 'trainee' || agent.trainingDaysComplete || agent.trainingEval?.signedOff)"));
+    assert(editor.includes('This explicitly changes the assigned outline for this trainee only.'));
+    assert(source.includes('outlineDays.some(td=>td.finalQuiz) && trainingQuizScore(hire.finalQuizCorrect,hire.finalQuizTotal) === null'));
+  });
+  await test('Named curriculum versions and templates are immutable, validated, and reusable with unique stable day IDs',()=>{
+    const v=ver.addOutlineVersion([],'Cohort A','version',oldOutline,t,'v1');
+    const next=ver.addOutlineVersion(v,'Future template','template',freshOutline,t,'v2');
+    equal(next.length,2);equal(v.length,1);assert(v[0].outline!==oldOutline);
+    const before=JSON.stringify(v);const copy=ver.reuseOutlineDay(freshOutline,v[0],'old');
+    equal(copy.map(d=>[d.id,d.day]),[['new',1],['old',2]]);equal(copy[1].customSteps,oldOutline[0].customSteps);
+    copy[1].customSteps[0].label='Changed draft';equal(JSON.stringify(v),before);
+    for(const attempt of [()=>ver.addOutlineVersion(v,'cohort a','version',freshOutline,t,'v3'),()=>ver.reuseOutlineDay(oldOutline,v[0],'old'),()=>api.validateStoredValue('dps-training-outline-versions',JSON.stringify([{...v[0],savedDate:'not-a-date'}]))]){
+      let rejected=false;try{attempt()}catch(e){rejected=true}assert(rejected);
+    }
+    equal(JSON.parse(api.validateStoredValue('dps-training-outline-versions',JSON.stringify(next))),next);
+  });
+  await test('Saved outline versions and pinned trainee data round-trip through private folder backup and restore',async()=>{
+    const version=ver.addOutlineVersion([],'Fictional curriculum','template',oldOutline,t,'saved');
+    const hire=ver.pinTrainingOutline({id:'fictional',name:'Sample Trainee',status:'trainee',days:{old:{quizCorrect:8,quizTotal:10}}},'training-start',oldOutline,t);
+    const raw=JSON.stringify(version),roster=JSON.stringify([hire]);
+    const a=await setup({'dps-training-outline-versions':raw,'dps-agents':roster});
+    equal((await readBundleFrom(a.fs,'dps-training-outline-versions'))['dps-training-outline-versions'],raw);
+    const snap=await a.folder.writeBackup('manual');const backed=await a.folder.readBackup(snap);
+    const map=a.folder.normalizeBackup(backed);const b=await setup();await b.folder.applySnapshot(map,'replace');
+    equal(b.folder.get('dps-training-outline-versions'),raw);equal(b.folder.get('dps-agents'),roster);
+    const reloaded=mockFolder(b.fs,b.settings,b.locks);await reloaded.folder.activate(b.fs.root);
+    equal(reloaded.folder.get('dps-training-outline-versions'),raw);equal(reloaded.folder.get('dps-agents'),roster);
+  });
+  const quizNames=['trainingQuizScore','trainingQuizKey','trainingOutlineQuizzes','trainingQuizEntries','trainingQuizEntry','trainingQuizRecency','recentTrainingQuizBenchmark','trainingQuizHistoryCatalog','loadQuizBenchmarkLimit'];
+  const quizAPI=new Function('isPlannerDate','store',quizNames.map(extract).join('\n')+'\nreturn {'+quizNames.join(',')+'};')(api.isPlannerDate,{getItem:()=>null});
+  const day7={id:'d_07',day:7,title:'Fictional distinct lesson 7',showQuizToggle:true};
+  const day8={id:'d_08',day:8,title:'Fictional distinct lesson 8',showQuizToggle:true};
+  const peer=(n,a,b)=>({id:'peer'+n,startDate:'2026-11-'+String(n).padStart(2,'0'),trainingOutlineSnapshot:[day7,day8],days:{d_07:{quizCorrect:a,quizTotal:100},d_08:{quizCorrect:b,quizTotal:100}}});
+  await test('Recent benchmarks use 10 or 6 distinct earlier scored trainees per quiz, never missing scores or later cohorts',()=>{
+    const peers=Array.from({length:12},(_,i)=>peer(i+1,(i+1)*5,100-(i+1)*5));
+    peers.push({...peer(13,null,95),days:{d_07:{quizCorrect:110,quizTotal:100}}},{...peer(14,100,100),startDate:'2026-12-30'},
+      {...peer(15,100,100),startDate:'2026-12-21'},{...peer(16,100,100),startDate:'not-a-date'},peers[0]);
+    const subject={id:'current',startDate:'2026-12-21'};
+    equal(quizAPI.loadQuizBenchmarkLimit(),10);
+    equal(quizAPI.recentTrainingQuizBenchmark(peers,subject,'day:d_07',10),{avg:38,count:10,size:10});
+    equal(quizAPI.recentTrainingQuizBenchmark(peers,subject,'day:d_07',6),{avg:48,count:6,size:6});
+    equal(quizAPI.recentTrainingQuizBenchmark(peers,subject,'day:d_08',6),{avg:53,count:6,size:6});
+    equal(quizAPI.recentTrainingQuizBenchmark(peers,subject,'step:does-not-exist',10),{avg:null,count:0,size:10});
+    equal(quizAPI.recentTrainingQuizBenchmark(peers,{id:'unknown'},'day:d_07',10),{avg:null,count:0,size:10});
+    for(const val of ['6','10'])equal(api.validateStoredValue('dps-quiz-benchmark-limit',val),val);
+    let rejected=false;try{api.validateStoredValue('dps-quiz-benchmark-limit','100')}catch(e){rejected=true}assert(rejected);
+  });
+  await test('Merged Day 7 and Day 8 custom quiz steps retain independent histories without moving old scores',()=>{
+    const merged={id:'d_merged',day:7,title:'Combined lesson',showQuizToggle:false,customSteps:[
+      {id:'q7',label:'Former day 7 quiz',isQuiz:true,quizHistoryKey:'day:d_07'},
+      {id:'q8',label:'Former day 8 quiz',isQuiz:true,quizHistoryKey:'day:d_08'}]};
+    const current={id:'sample',startDate:'2026-12-21',trainingOutlineSnapshot:[merged],days:{d_merged:{customSteps:[
+      {...merged.customSteps[0],quizCorrect:85,quizTotal:100},{...merged.customSteps[1],quizCorrect:65,quizTotal:100}]}}};
+    const history=[peer(1,40,100),peer(2,60,80),{id:'legacy',startDate:'2026-11-03',days:{d_07:{quizCorrect:50,quizTotal:100},d_08:{quizCorrect:90,quizTotal:100}}}];
+    const before=JSON.stringify([history,current]);
+    const keys=quizAPI.trainingOutlineQuizzes([merged]);equal(keys.map(q=>q.key),['day:d_07','day:d_08']);
+    equal(quizAPI.trainingQuizEntry(current,'day:d_07').pct,85);equal(quizAPI.trainingQuizEntry(current,'day:d_08').pct,65);
+    equal(quizAPI.recentTrainingQuizBenchmark(history,current,keys[0].key,10).avg,50);
+    equal(quizAPI.recentTrainingQuizBenchmark(history,current,keys[1].key,10).avg,90);
+    equal(quizAPI.trainingQuizHistoryCatalog(history,[],[merged]).map(k=>k.key).sort(),['day:d_07','day:d_08']);
+    const moved={...current,days:{...current.days,d_07:{quizCorrect:30,quizTotal:100}}};
+    equal(quizAPI.trainingQuizEntry(moved,'day:d_07').pct,85,'Assigned score supersedes old orphan attempt for same trainee');
+    const ambiguous={...moved,trainingOutlineSnapshot:[],days:{...moved.days,d_merged:{customSteps:[{...merged.customSteps[0],quizCorrect:85,quizTotal:100}]}}};
+    equal(quizAPI.trainingQuizEntry(ambiguous,'day:d_07'),null,'Do not fabricate which duplicated score to use');
+    equal(JSON.stringify([history,current]),before);
+  });
+  await test('Quiz editor blocks duplicated identities and all comparison paths use recent per-quiz benchmarks',()=>{
+    assert(extract('TrainingOutline').includes('Two quizzes would share a history'));
+    assert(extract('TrainingOutline').includes('Quiz history links'));
+    assert(extract('QuizScoresPanel').includes('recentTrainingQuizBenchmark(agents,r.agent,key,limit)'));
+    assert(source.includes('peerBenchmark(trainingQuizKey(quizDayDef(n))).avg'));
+    assert(source.includes('peerBenchmark(quizKeyForStep(td.id,cs.id)).avg'));
+    assert(source.includes("peerBenchmark('final').avg"));
+  });
+  const mock = new Function(extract('parseMockCallEmail') + '\n' +
+    constBlock('const mockCallsDoneCount =', '/**\n * phaseLabel') +
+    constBlock('const TICKET_SWITCH_DATE =', 'const PD =') +
+    '\nreturn {parseMockCallEmail,mockCallIsGraded,mockCallsDoneCount,mockCallsGraded,mockResolutionStats,mockResolutionRateText,mockResolvedLabel,ticketName};')();
+  const parseMock = lines => mock.parseMockCallEmail(lines.join('\n'));
+  await test('Mock email import does not fabricate grades, resolution, or duration',()=>{
+    const c=parseMock(['Date\t12/21/2026','Mock Call #\t28','HubSpot Case#\t12345678901','Did they resolve the call?\t']);
+    equal([c.overallPerformance,c.wintouchQuality,c.resolved,c.duration],[null,null,null,null]);
+    assert(!mock.mockCallIsGraded({...c,status:'logged'}));
+    equal(mock.mockCallsDoneCount({mockCalls:[c,{status:'pending',overallPerformance:'good'}]}),0);
+    for(const answer of ['- Unknown','- Not observed','- Good luck with training','- Not good']) {
+      const x=parseMock(['Date\t12/21/2026','Did they resolve the call?\tNot observed',answer]);
+      equal([x.overallPerformance,x.resolved],[null,null]);
+    }
+  });
+  await test('Mock email parser accepts explicit ratings and both ticket wordings without changing historical labels',()=>{
+    for(const [date,system,expected] of [['12/01/2026','Wintouch','Wintouch'],['12/02/2026','HubSpot','HubSpot']]) {
+      for(const [label,grade] of [['Great Work','great'],['Good Work','good'],['Needs Work','needs-work']]) {
+        const c=parseMock(['Date\t'+date,'Did they log a '+system+' Ticket?\tYes',system+' Case#\t12345678901','\t- '+label,'Did they resolve the call?\tNo','- '+label,'How long was the call?\t5-10 minutes']);
+        equal([c.wintouchQuality,c.overallPerformance,c.resolved,c.duration,c.loggedWintouch,c.wintouchCaseNum],[grade,grade,false,'5-10','Yes','12345678901']);
+        equal(mock.ticketName(c),expected); assert(mock.mockCallIsGraded({...c,status:'logged'}));
+      }
+    }
+    const x=parseMock(['Date\t12/21/2026','Did they resolve the call?\tYes','What went well on the call?','- Great Work']);
+    equal(x.overallPerformance,null); equal(x.resolved,true);
+    const y=parseMock(['Date\t12/21/2026','Did they resolve the call?\tYes','How long was the call?\t5-10 minutes','- Good Work']);
+    equal(y.overallPerformance,null);
+  });
+  await test('A graded but unobserved mock resolution is not a success or a failure in reports',()=>{
+    const calls=[{overallPerformance:'great',resolved:true},{overallPerformance:'good',resolved:false},
+      {overallPerformance:'good',resolved:null},{overallPerformance:null,resolved:true},{status:'pending',overallPerformance:'great',resolved:true}];
+    const before=JSON.stringify(calls);
+    equal(mock.mockCallsDoneCount({mockCalls:calls}),3);
+    equal(mock.mockResolutionStats(calls),{resolved:1,observed:2,unobserved:1,pct:50});
+    equal(mock.mockResolutionRateText(mock.mockResolutionStats(calls)),'50% (2 observed; 1 unrecorded)');
+    equal(mock.mockResolutionRateText(mock.mockResolutionStats([calls[2]])),'not recorded');
+    equal(mock.mockResolvedLabel(calls[2]),'Not recorded');equal(JSON.stringify(calls),before);
+    assert(source.includes('mockResolutionRateText(mockResolutionStats(gradedCalls))'));
+    assert(source.includes('mockResolutionRateText(resolution)'));
+    assert(!source.includes("qualLabel(c.wintouchQuality || 'good')"));
+  });
+  await test('New manual mock calls are ungraded and auto-import only fills a pending slot, not a logged record',()=>{
+    const callActions=constBlock('  const openCall = (call) => {','  }; // Buddy calls');
+    for(const field of ['duration','resolved','wintouchQuality','overallPerformance']) assert(callActions.includes(field+': null'));
+    assert(callActions.includes('overallPerformance: p.overallPerformance,'));
+    assert(callActions.includes("c.status === 'pending' && String(c.scenarioNum) === String(p.scenarioNum)"));
+    assert(!callActions.includes("p.overallPerformance || 'good'"));
+  });
+  const bank=new Function('let id=0;const nid=()=>"fixture-"+(++id);'+
+    constBlock('const PERSONA_LIBRARY =','const loadPathways =')+
+    constBlock('const MOCKBANK_FIELD_MAP =','/** Loads recurring task routines')+
+    '\nreturn {parseMockCallBankText,STANDARD_PATHWAYS,routeForPathway,mergeStandardPathways};')();
+  const scenario=(num,difficulty='Advanced',ticket='HubSpot')=>`## Mock Call #${num} - Fictional scenario ${num}\n**Difficulty:** ${difficulty}\n**Training Source Day(s):** 1\n**Panel / Product:** Fictional panel\n**Caller Persona:** P1\n### Opening Statement\n> Test opener\n### Fault Setup\nTest fault\n### Expected Solution / Acceptable Outcome\nTest solution\n### Evaluation Intent\nTest evaluation\n### ${ticket} Expectation\nTest notes\n### Technical Verification Status\nVerified\n`;
+  await test('Markdown bank imports #28 as practice and #29/#30 as final write-offs, including legacy labels',()=>{
+    const parsed=bank.parseMockCallBankText(scenario(28,'Write-Off','WinTouch')+scenario(29,'Write-Off')+scenario(30));
+    equal(parsed.errors,[]);equal(parsed.scenarios.map(s=>[s.num,s.isWriteOff]),[[28,false],[29,true],[30,true]]);
+    assert(parsed.warnings.some(w=>w.includes('Call #28')&&w.includes('Imported as practice')));
+    equal(parsed.scenarios[0].winTouchExpectation,'Test notes');equal(parsed.scenarios[1].winTouchExpectation,'Test notes');
+    equal(bank.parseMockCallBankText(scenario(28)).scenarios[0].isWriteOff,false);
+    assert(bank.parseMockCallBankText(scenario(28)+scenario(28)).errors.some(e=>e.includes('Duplicate scenario number')));
+  });
+  await test('All nine standard pathways end #29 → #30, omit optional #28, and keep existing variant IDs',()=>{
+    const routes=bank.STANDARD_PATHWAYS;equal(routes.length,9);
+    equal([...new Set(routes.map(bank.routeForPathway))].sort(),['Route A','Route B','Route C','Route D','Route E','Route F','Route G','Route H','Route I']);
+    for(const pw of routes){equal(pw.callIds.slice(-2),[29,30]);assert(!pw.callIds.includes(28));}
+    const old=[{id:'keep',level:'Typical',variant:'B',callIds:[28,29,30],active:true}];
+    const next=bank.mergeStandardPathways(old);equal(next.find(p=>p.id==='keep').callIds,routes.find(p=>p.level==='Typical'&&p.variant==='B').callIds);equal(old[0].callIds,[28,29,30]);
+    const routeText='# Approved Pathway Variants\n'+routes.map(p=>'- **'+p.level+' '+p.variant+':** '+p.callIds.join(' → ')).join('\n');
+    const parsed=bank.parseMockCallBankText(routeText);equal(parsed.errors,[]);equal(parsed.warnings,[]);equal(parsed.pathways.map(p=>p.callIds),routes.map(p=>p.callIds));
+    assert(source.includes('cid === 29 || cid === 30 || (cid !== 28'));
   });
   await test('Training material merge preserves unselected attachments and updates matching full paths idempotently',()=>{
     const old=[{id:'keep',path:'Day 1/notes.pdf',size:1},{id:'update',path:'Day 1/quiz.docx',size:1}];

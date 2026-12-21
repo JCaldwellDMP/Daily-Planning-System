@@ -187,6 +187,13 @@ function AgentDetail({
       t
     ] || t;
   const totalDays = outlineDays.length;
+  const [,refreshQuizBenchmark] = useState(0);
+  const quizBenchmarkLimit=loadQuizBenchmarkLimit();
+  const chooseQuizBenchmarkLimit = value => {
+    const next=Number(value)===6?6:10;
+    store.setItem('dps-quiz-benchmark-limit',String(next));
+    refreshQuizBenchmark(n=>n+1);
+  };
   const daysComp = countCompletedDays(hire, outlineDays);
   const daysPct = Math.round((daysComp / Math.max(totalDays, 1)) * 100);
   const mockGoal = hire.mockCallsGoal || 15;
@@ -195,13 +202,17 @@ function AgentDetail({
   const buddyGoal = hire.buddyCallsGoal || 25;
   const buddyPct = Math.min(100, Math.round((buddyCalls.length / buddyGoal) * 100));
   const dayQuizPct = (d) => {
-    const c = parseFloat((d || {}).quizCorrect),
-      t = parseFloat((d || {}).quizTotal);
-    return (!c && c !== 0) || !t || t === 0 ? null : Math.round((c / t) * 100);
+    return trainingQuizScore(d?.quizCorrect,d?.quizTotal);
   };
+  const quizDayDef = id=>outlineDays.find(d=>d.id===id)||{id};
+  const quizStepDef = (dayId,stepId)=>{
+    const od=quizDayDef(dayId);
+    return (od.customSteps||[]).find(s=>s.id===stepId)||((hire.days||{})[dayId]?.customSteps||[]).find(s=>s.id===stepId)||{id:stepId};
+  };
+  const quizKeyForStep=(dayId,stepId)=>trainingQuizKey(quizDayDef(dayId),quizStepDef(dayId,stepId));
+  const peerBenchmark=(key,scoreFor)=>recentTrainingQuizBenchmark(peerHires,hire,key,quizBenchmarkLimit,scoreFor);
   const avgDayQuizPct = (n) => {
-    const scores = peerHires.map((h) => dayQuizPct((h.days || {})[n])).filter((s) => s != null);
-    return scores.length === 0 ? null : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    return peerBenchmark(trainingQuizKey(quizDayDef(n))).avg;
   }; // A day counts as 'no quiz' when its quiz is switched off (and it has no score, final quiz or scored review quiz).
   const isNoQuizDay = (td, d, qpct) =>
     qpct == null &&
@@ -219,17 +230,8 @@ function AgentDetail({
     return { label: '= Avg', color: C.yl };
   };
   const customStepQuizBadge = (stepId, pct, dayNum) => {
-    const scores = peerHires
-      .map((h) => {
-        const s = ((h.days || {})[dayNum] || {}).customSteps || [];
-        const cs = s.find((x) => x.id === stepId);
-        if (!cs || cs.quizTotal == null || cs.quizCorrect == null || parseFloat(cs.quizTotal) === 0)
-          return null;
-        return Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100);
-      })
-      .filter((s) => s != null);
-    if (!scores.length || pct == null) return null;
-    const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    const avg=peerBenchmark(quizKeyForStep(dayNum,stepId)).avg;
+    if (avg==null || pct == null) return null;
     const diff = pct - avg;
     if (diff > 3) return { label: '▲ Above Avg', color: C.gr };
     if (diff < -3) return { label: '▼ Below Avg', color: C.rd };
@@ -237,14 +239,7 @@ function AgentDetail({
   }; // Final Quiz is a dedicated hire-level field (finalQuizCorrect/finalQuizTotal), not a per-day quiz —
   // it needs its own peer average rather than reusing avgDayQuizPct(15), which reads the (always-empty) Day 15 regular quiz fields.
   const avgFinalQuizPct = () => {
-    const scores = peerHires
-      .map((h) => {
-        const c = parseFloat(h.finalQuizCorrect),
-          t = parseFloat(h.finalQuizTotal);
-        return (!c && c !== 0) || !t || t === 0 ? null : Math.round((c / t) * 100);
-      })
-      .filter((s) => s != null);
-    return scores.length === 0 ? null : Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    return peerBenchmark('final').avg;
   };
   const finalQuizBadge = (pct) => {
     const avg = avgFinalQuizPct();
@@ -257,12 +252,9 @@ function AgentDetail({
   // combine Day 15's Review Quiz steps into one score per trainee, for both this hire and the peer comparison pool.
   const avgReviewStepsPct = (h, dayNum, stepIds) => {
     const pcts = stepIds
-      .map((id) => {
-        const s = ((h.days || {})[dayNum] || {}).customSteps || [];
-        const cs = s.find((x) => x.id === id);
-        if (!cs || cs.quizTotal == null || cs.quizCorrect == null || parseFloat(cs.quizTotal) === 0)
-          return null;
-        return Math.round((parseFloat(cs.quizCorrect) / parseFloat(cs.quizTotal)) * 100);
+      .map(id=>{
+        if(h.id===hire.id){const actual=(h.days?.[dayNum]?.customSteps||[]).find(s=>s.id===id);return trainingQuizScore(actual?.quizCorrect,actual?.quizTotal);}
+        return trainingQuizEntry(h,quizKeyForStep(dayNum,id))?.pct??null;
       })
       .filter((s) => s != null);
     return pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
@@ -272,7 +264,7 @@ function AgentDetail({
     if (avg == null) return label + ': ' + scoreStr + ' — no historical data yet to compare against';
     const diff = pct - avg;
     const cmp = diff > 3 ? 'above' : diff < -3 ? 'below' : 'about average compared to';
-    return label + ': ' + scoreStr + ' — ' + cmp + ' average (' + avg + '% avg across previous trainees)';
+    return label + ': ' + scoreStr + ' — ' + cmp + ' average (' + avg + '% avg among up to the last '+quizBenchmarkLimit+' earlier scored trainees)';
   };
   const allDayPcts = Object.values(hire.days)
     .map((d) => dayQuizPct(d))
@@ -283,10 +275,7 @@ function AgentDetail({
   const quizLow = allDayPcts.length > 0 ? Math.min(...allDayPcts) : null;
   const hwEnabledDays = outlineDays.filter((td) => !td.review && (hire.days[td.id] || {}).hasHw !== false);
   const hwDoneCount = hwEnabledDays.filter((td) => (hire.days[td.id] || {}).hwComplete).length;
-  const finalQuizPct =
-    hire.finalQuizCorrect != null && hire.finalQuizTotal != null
-      ? Math.round((hire.finalQuizCorrect / hire.finalQuizTotal) * 100)
-      : null; // Day handlers
+  const finalQuizPct = trainingQuizScore(hire.finalQuizCorrect,hire.finalQuizTotal); // Day handlers
   // Check-off stamps today's LOCAL date and clears any manual date (the completed date becomes the anchor);
   // un-checking clears both, so the day falls back to its computed expected date.
   const toggleDay = (n) => {

@@ -25,8 +25,24 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.0.0';
+const DPS_VERSION = 'v35.2.0';
 const DPS_CHANGELOG = [
+  {v:'35.2.0',d:'2026-12-21',items:[
+    'Benchmark regular, custom and final quizzes against the last 10 earlier scored trainees (selectable 6); exclude missing, invalid, future and same-start cohort records.',
+    'Link moved quiz steps to explicit historical identities without moving or changing old grades. Separate histories for independent quizzes stay available even after classroom-day consolidation.',
+    'Quiz Score History and report/feedback badges use independent quiz identities and recent comparisons; keep historical scores accessible and retain all v35.1.0 fixes and curriculum versioning.'
+  ]},
+  {v:'35.1.0',d:'2026-12-21',items:[
+    'Pin classroom outlines when trainees enter training, retain existing assigned snapshots, and capture the existing outline for previously unpinned trainees without rewriting scores or completion history.',
+    'Save immutable named outline versions or reusable templates in the private data folder; load a saved copy for future trainees or reuse a historical day with its stable ID. Include versions in backup and restore.',
+    'Make assignment changes explicit through Push to Agent, protect completed and graduated curriculum history, and identify pinned outlines in the classroom tracker.',
+    'Include the v35.0.1 mock-call import, grading and final write-off corrections.'
+  ]},
+  {v:'35.0.1',d:'2026-12-21',items:[
+    'Require an explicit overall mock-call grade before counting a call as completed. Leave missing grades, duration, and resolution unrecorded on new imports and manual entries; preserve existing records.',
+    'Use observed resolution outcomes consistently across mock reports, feedback and emails; retain date-appropriate ticket-system wording and protect logged calls from automatic import replacement.',
+    'Correct Markdown bank and pathway write-off classification: #29 and #30 are standard final write-offs; #28 is optional practice. Document parser behavior and cover the corrected workflows with regression tests.'
+  ]},
   {v:'35.0.0',d:'2026-12-20',items:[
     'Organize application source into smaller ordered files with clear feature areas; generate the same standalone HTML and embedded libraries.',
     'Automate reproducible builds, CSP hash generation, source-to-output checks, regression tests, and isolated Chromium smoke tests.',

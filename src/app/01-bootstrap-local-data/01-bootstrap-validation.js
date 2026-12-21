@@ -97,7 +97,7 @@ const FOLDER_KEYS = [
   'dps-mock-pathways',
   'dps-mock-bank-meta', // v34.6.0: mock call library lives in the folder too
   'dps-inventory', 'dps-inventory-locations', 'dps-inventory-identifiers',
-  'dps-training-outline', 'dps-training-templates', 'dps-timer-defs',
+  'dps-training-outline', 'dps-training-outline-versions', 'dps-training-templates', 'dps-timer-defs',
 ]; // Keys that lived only in the browser before they became folder keys. First read with nothing in the
 // folder copies the browser value into the folder (one time, browser copy left untouched).
 const SEED_FROM_BROWSER_KEYS = ['dps-mock-scenarios', 'dps-mock-pathways', 'dps-mock-bank-meta',
@@ -153,6 +153,7 @@ const BACKUP_ARRAY_RECORDS = new Set([
   'dps-mock-scenarios',
   'dps-mock-pathways',
   'dps-training-outline',
+  'dps-training-outline-versions',
   'dps-timer-defs',
   'dps-training-templates',
   'dps-inventory',
@@ -183,6 +184,7 @@ const BACKUP_TEXT = new Set([
   'dps-training-subtab',
   'dps-traindocs-lastsync',
   'dps-traindocs-migrated-v2',
+  'dps-quiz-benchmark-limit',
 ]);
 const BACKUP_BOOLEANS = new Set(['dps-collect-showSchedule', 'dps-collect-showLabels']);
 
@@ -555,6 +557,7 @@ function validateStoredValue(key, raw) {
   if (typeof raw !== 'string' || raw.length > MAX_IMPORT_BYTES)
     throw new Error('Invalid DPS data for ' + key + '.');
   if (BACKUP_TEXT.has(key)) {
+    if (key === 'dps-quiz-benchmark-limit' && raw !== '6' && raw !== '10') throw new Error('Invalid quiz benchmark size.');
     if (raw.length > 200) throw new Error('Invalid DPS setting for ' + key + '.');
     return raw;
   }
@@ -571,6 +574,18 @@ function validateStoredValue(key, raw) {
   let valid = false;
   if (BACKUP_ARRAY_RECORDS.has(key)) {
     valid = Array.isArray(value) && value.every(isRecord);
+    if (valid && key === 'dps-training-outline-versions') {
+      valid = value.every(v => typeof v.id === 'string' && v.id.length > 0 &&
+        typeof v.name === 'string' && v.name.trim() && v.name.length <= 80 &&
+        ['version','template'].includes(v.kind) && isPlannerDate(v.savedDate) &&
+        Array.isArray(v.outline) && v.outline.length > 0 && v.outline.every(d =>
+          isRecord(d) && typeof d.id === 'string' && d.id.length > 0 && typeof d.title === 'string' &&
+          Number.isInteger(d.day) && d.day >= 0 && (!Object.hasOwn(d,'customSteps') ||
+            Array.isArray(d.customSteps) && d.customSteps.every(s => isRecord(s) && typeof s.id === 'string' && typeof s.label === 'string'))) &&
+        new Set(v.outline.map(d=>d.id)).size === v.outline.length) &&
+        new Set(value.map(v=>v.id)).size === value.length &&
+        new Set(value.map(v=>v.name.trim().toLowerCase())).size === value.length;
+    }
     if (valid && key === 'dps-projects') {
       valid = value.every((project) => isTaskId(project.id) && typeof project.title === 'string' &&
         Array.isArray(project.items) && project.items.every((item) => isRecord(item) && isTaskId(item.id) &&

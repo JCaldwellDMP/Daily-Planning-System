@@ -179,10 +179,10 @@
         scenarioNum: '',
         callTitle: '',
         details: '',
-        duration: '5-10',
-        resolved: true,
-        wintouchQuality: 'good',
-        overallPerformance: 'good',
+        duration: null,
+        resolved: null,
+        wintouchQuality: null,
+        overallPerformance: null,
         holdTimestamps: [],
       });
     }
@@ -254,10 +254,10 @@
       callTitle: p.callTitle || '',
       time: p.time || '',
       details: p.details || '',
-      duration: p.duration || '15-20',
+      duration: p.duration || null,
       resolved: p.resolved,
-      wintouchQuality: p.wintouchQuality || 'good',
-      overallPerformance: p.overallPerformance || 'good',
+      wintouchQuality: p.wintouchQuality,
+      overallPerformance: p.overallPerformance,
       trainerName: p.trainerName,
       agentName: p.agentName,
       agentEmail: p.agentEmail,
@@ -283,7 +283,7 @@
     // duplicate — same end result as manually clicking that slot and filling the New Call
     // Log form, just fed from a pasted MachForm email instead of typed by hand.
     const pendingSlot = p.scenarioNum
-      ? hire.mockCalls.find((c) => !mockCallIsGraded(c) && String(c.scenarioNum) === String(p.scenarioNum))
+      ? hire.mockCalls.find((c) => c.status === 'pending' && String(c.scenarioNum) === String(p.scenarioNum))
       : null;
     if (pendingSlot) {
       onUpdate({

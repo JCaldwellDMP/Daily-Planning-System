@@ -393,8 +393,8 @@ const defaultStepOrder = function (d) {
  * @returns {Object} Agent object with all required fields present.
  */
 const sanitizeAgent = (h) => ({
-  ...h,
-  ...(h.trainingEval?.signedOff && !h.trainingOutlineSnapshot?.length ? { trainingOutlineSnapshot: loadOutline(), trainingOutlineCapturedAt: localISO(), trainingOutlineCaptureSource: 'legacy-current-outline' } : {}),
+  ...((h.trainingEval?.signedOff || !h.status || h.status === 'trainee')
+    ? pinTrainingOutline(h, 'legacy-current-outline') : h),
   supervisor: h.supervisor || '',
   discProfile: h.discProfile || '',
   status: h.status || 'trainee',
@@ -593,7 +593,9 @@ const sanitizeAgent = (h) => ({
     return Object.fromEntries(
       ids.concat(extra).map((k) => {
         const n = k,
-          d = src[k] || {};
+          d = src[k] || {},
+          od = ol.find(day=>day.id===k),
+          fresh = !Object.hasOwn(src,k);
         return [
           n,
           {
@@ -610,11 +612,11 @@ const sanitizeAgent = (h) => ({
             quizTotal: d.quizTotal != null ? d.quizTotal : null,
             reviewQuizComplete: d.reviewQuizComplete || false,
             reviewQuizDate: d.reviewQuizDate || null,
-            customSteps: Array.isArray(d.customSteps) ? d.customSteps : [],
-            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : false,
-            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : true,
-            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : false,
-            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : defaultStepOrder(d),
+            customSteps: Array.isArray(d.customSteps) ? d.customSteps : fresh ? (od?.customSteps || []).map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null})) : [],
+            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : fresh ? !!od?.showHwToggle : false,
+            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : fresh ? od?.showQuizToggle !== false : true,
+            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : fresh ? !!od?.hasReviewQuiz : false,
+            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : fresh && od ? od.stepOrder || defaultStepOrder(od) : defaultStepOrder(d),
             notes: d.notes || '',
           },
         ];
@@ -623,6 +625,34 @@ const sanitizeAgent = (h) => ({
   })(),
   agentHistory: Array.isArray(h.agentHistory) ? h.agentHistory : [],
 });
+/** Pin on every transition into trainee status, including prehire promotion and new hire creation. */
+function pinTrainingStarts(previous, incoming, outline, date) {
+  const prior = new Map(previous.map(a=>[a.id,a]));
+  return incoming.map(agent=>{
+    const old = prior.get(agent.id);
+    if ((!Array.isArray(agent.trainingOutlineSnapshot) || !agent.trainingOutlineSnapshot.length) && old?.trainingOutlineSnapshot?.length) {
+      return { ...agent, trainingOutlineSnapshot: old.trainingOutlineSnapshot,
+        trainingOutlineCaptureSource: old.trainingOutlineCaptureSource, trainingOutlineCapturedAt: old.trainingOutlineCapturedAt };
+    }
+    if (agent.status !== 'trainee' || agent.trainingOutlineSnapshot?.length) return agent;
+    const pinned=pinTrainingOutline(agent, old?.status === 'trainee' ? 'legacy-current-outline' : 'training-start',outline,date);
+    // Prehire records may already have checklist entries. Seed new template steps, but keep all
+    // entered scores, dates, per-hire overrides, and previous steps (including off-outline records).
+    if (old?.status === 'prehire') {
+      const days={...(pinned.days||{})};
+      for (const od of pinned.trainingOutlineSnapshot) {
+        const day=days[od.id]; if (!day) continue;
+        const existing=day.customSteps||[];
+        const added=(od.customSteps||[]).filter(s=>!existing.some(x=>x.id===s.id))
+          .map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null}));
+        if (added.length) days[od.id]={...day,customSteps:[...existing,...added],
+          stepOrder:[...(day.stepOrder||defaultStepOrder(day)),...added.map(s=>s.id).filter(id=>!(day.stepOrder||[]).includes(id))]};
+      }
+      return sanitizeAgent({...pinned,days});
+    }
+    return sanitizeAgent(pinned);
+  });
+}
 /**
  * initAgent — create a new agent object with full initial training state.
  * Initializes one day record per outline day (keyed by permanent day id) using the current outline and defaultStepOrder.
@@ -769,6 +799,83 @@ function trainingQuizScore(correct, total) {
   const c = Number(correct), t = Number(total);
   return Number.isFinite(c) && Number.isFinite(t) && c >= 0 && t > 0 && c <= t ? Math.round(c / t * 100) : null;
 }
+/** Stable quiz identities never depend on display day numbers or editable titles. */
+function trainingQuizKey(day, step) {
+  const supplied = step ? step.quizHistoryKey : day.quizHistoryKey;
+  return typeof supplied === 'string' && /^(day|step):.+/.test(supplied) ? supplied :
+    step ? 'step:'+String(day.id)+':'+String(step.id) : 'day:'+String(day.id);
+}
+function trainingOutlineQuizzes(outline) {
+  return (outline||[]).flatMap(day=>{
+    const rows=[];
+    if (day.showQuizToggle!==false && !day.isFinalQuiz) rows.push({key:trainingQuizKey(day),dayId:day.id,stepId:null,label:'Day '+day.day+' · '+day.title+' · regular quiz'});
+    for (const step of Array.isArray(day.customSteps)?day.customSteps:[]) if(step?.isQuiz) rows.push({key:trainingQuizKey(day,step),dayId:day.id,stepId:step.id,label:'Day '+day.day+' · '+day.title+' · '+step.label});
+    return rows;
+  });
+}
+/** Read scored records (including off-outline days) without interpreting an old record using a new draft. */
+function trainingQuizEntries(agent) {
+  const snapshot=Array.isArray(agent.trainingOutlineSnapshot)?agent.trainingOutlineSnapshot:[];
+  const rows=[];
+  const add=(key,correct,total,label,assigned)=>{
+    const pct=trainingQuizScore(correct,total); if(pct!==null) rows.push({key,correct,total,pct,label,assigned});
+  };
+  for(const [id,rec] of Object.entries(agent.days||{})) {
+    if(!rec||typeof rec!=='object') continue;
+    const od=snapshot.find(d=>d.id===id);
+    const day=od||{id,quizHistoryKey:rec.quizHistoryKey};
+    const label=od?'Day '+od.day+' · '+od.title:'Historical day '+id;
+    add(trainingQuizKey(day),rec.quizCorrect,rec.quizTotal,label+' · regular quiz',!!od&&!od.isFinalQuiz&&od.showQuizToggle!==false);
+    for(const step of Array.isArray(rec.customSteps)?rec.customSteps:[]) {
+      if(!step||typeof step!=='object'||!step.id)continue;
+      const def=(Array.isArray(od?.customSteps)?od.customSteps:[]).find(s=>s?.id===step.id);
+      if(!step.isQuiz&&!def?.isQuiz&&step.quizCorrect==null)continue;
+      add(trainingQuizKey(day,def||step),step.quizCorrect,step.quizTotal,label+' · '+(def?.label||step.label||'quiz'),!!def?.isQuiz);
+    }
+  }
+  add('final',agent.finalQuizCorrect,agent.finalQuizTotal,'Final Quiz',true);
+  return rows;
+}
+/** One score per trainee per identity; ambiguous duplicate historical records are not silently guessed. */
+function trainingQuizEntry(agent,key) {
+  const rows=trainingQuizEntries(agent).filter(r=>r.key===key);
+  if(rows.length<=1)return rows[0]||null;
+  const assigned=rows.filter(r=>r.assigned);
+  return assigned.length===1?assigned[0]:null;
+}
+function trainingQuizRecency(agent) {
+  return [agent.startDate,agent.schedStart,agent.trainingEval?.signedOffDate].find(isPlannerDate)||null;
+}
+/** Recent earlier scored trainees for this quiz. Same-start cohorts, future trainees, missing scores and duplicates are excluded. */
+function recentTrainingQuizBenchmark(agents, subject, key, limit, scoreFor) {
+  const size=limit===6?6:10;
+  const cutoff=subject?trainingQuizRecency(subject):null;
+  if(subject&&!cutoff)return {avg:null,count:0,size};
+  const rows=(agents||[]).filter(a=>a&&(!subject||a.id!==subject.id))
+    .map(a=>({agent:a,date:trainingQuizRecency(a)}))
+    .filter(r=>r.date&&(!cutoff||r.date<cutoff))
+    .sort((a,b)=>b.date.localeCompare(a.date)||String(a.agent.id).localeCompare(String(b.agent.id)));
+  const seen=new Set(), scores=[];
+  for(const row of rows){
+    if(seen.has(row.agent.id))continue;seen.add(row.agent.id);
+    const score=scoreFor?scoreFor(row.agent):trainingQuizEntry(row.agent,key)?.pct;
+    if(score!=null&&Number.isFinite(score)&&score>=0&&score<=100)scores.push(score);
+    if(scores.length===size)break;
+  }
+  return {avg:scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null,count:scores.length,size};
+}
+function loadQuizBenchmarkLimit() {
+  return store.getItem('dps-quiz-benchmark-limit')==='6'?6:10;
+}
+function trainingQuizHistoryCatalog(agents,saved,current) {
+  const catalog=new Map();
+  const append=rows=>rows.forEach(r=>{if(r.key!=='final'&&!catalog.has(r.key))catalog.set(r.key,r.label);});
+  // Prefer saved/historical context to an edited draft when displaying a historical identity.
+  for(const v of saved||[])append(trainingOutlineQuizzes(v.outline));
+  for(const a of agents||[]) {append(trainingOutlineQuizzes(a.trainingOutlineSnapshot));append(trainingQuizEntries(a));}
+  append(trainingOutlineQuizzes(current));
+  return [...catalog].map(([key,label])=>({key,label}));
+}
 function trainingGraduationMissing(hire, outline) {
   const ol = trainingOutlineFor(hire, outline);
   const missing = [];
@@ -816,6 +923,21 @@ const mockCallIsGraded = (c) =>
  * @returns {Array} Graded mock call objects.
  */
 const mockCallsGraded = (hire) => (hire.mockCalls || []).filter(mockCallIsGraded);
+/** Count only observed resolution outcomes among graded mock calls. */
+function mockResolutionStats(calls) {
+  const graded = calls.filter(mockCallIsGraded);
+  const known = graded.filter(c => c.resolved === true || c.resolved === false);
+  const resolved = known.filter(c => c.resolved === true).length;
+  return { resolved, observed: known.length, unobserved: graded.length - known.length,
+    pct: known.length ? Math.round(resolved / known.length * 100) : null };
+}
+function mockResolutionRateText(stats) {
+  if (stats.pct === null) return 'not recorded';
+  return stats.pct + '%' + (stats.unobserved ? ' (' + stats.observed + ' observed; ' + stats.unobserved + ' unrecorded)' : '');
+}
+function mockResolvedLabel(call) {
+  return call.resolved === true ? 'Yes' : call.resolved === false ? 'No' : 'Not recorded';
+}
 /**
  * phaseLabel — return the current training phase label for an agent.
  * Phases: "Pre-Training", "In Training", "Mock Calls", "Buddy Calls", "Complete".
