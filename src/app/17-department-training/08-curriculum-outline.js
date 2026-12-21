@@ -9,7 +9,8 @@
  */
 function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChanged }) {
   const allActive = agents
-    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole)
+    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole &&
+      !a.trainingEval?.signedOff && (!a.trainingOutlineSnapshot?.length || (a.status === 'trainee' && !a.trainingDaysComplete)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const [outline, setOutline] = useState(loadOutline);
   const [undoStack, setUndoStack] = useState([]);
@@ -22,6 +23,15 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
   const [dragOver, setDragOver] = useState(null);
   const [targetAgentId, setTargetAgentId] = useState('');
   const [pushMsg, setPushMsg] = useState({});
+  const [versionState, setVersionState] = useState(()=>{
+    try { return { versions: loadOutlineVersions(), message: '', error: false }; }
+    catch(e) { return { versions: [], message: 'Saved outlines could not be read: '+e.message, error: true }; }
+  });
+  const [versionName, setVersionName] = useState('');
+  const [versionKind, setVersionKind] = useState('version');
+  const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [selectedSavedDay, setSelectedSavedDay] = useState('');
+  const selectedVersion = versionState.versions.find(v=>v.id===selectedVersionId);
   const inpS = {
     fontFamily: MO,
     fontSize: 11,
@@ -102,6 +112,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setTrainDocs((prev) => ({ ...prev, [dayId]: next }));
   };
   const applyChange = (newOutline) => {
+    newOutline = normalizeOutline(newOutline);
     setUndoStack((prev) => [...prev.slice(-19), outline]);
     setOutline(newOutline);
     saveOutline(newOutline);
@@ -112,6 +123,34 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setUndoStack((s) => s.slice(0, -1));
     setOutline(prev);
     saveOutline(prev);
+  };
+  const showVersionMessage = (message,error=false) => setVersionState(v=>({...v,message,error}));
+  const saveVersion = () => {
+    try {
+      const next = addOutlineVersion(loadOutlineVersions(),versionName,versionKind,outline,localISO(),nid());
+      const raw = JSON.stringify(next);
+      store.setItem('dps-training-outline-versions',raw);
+      if (store.getItem('dps-training-outline-versions') !== raw) throw new Error('The saved copy could not be verified.');
+      setVersionState({versions:next,message:'Saved immutable '+versionKind+'.',error:false});
+      setSelectedVersionId(next[next.length-1].id);
+      setSelectedSavedDay('');
+      setVersionName('');
+    } catch(e) { showVersionMessage(e.message,true); }
+  };
+  const loadVersion = () => {
+    if (!selectedVersion) return;
+    if (!window.confirm('Load "'+selectedVersion.name+'" as the current outline? Save your current draft as a named copy first if needed. Assigned trainee outlines and saved versions remain unchanged.')) return;
+    applyChange(JSON.parse(JSON.stringify(selectedVersion.outline)));
+    setExpanded(null);
+    showVersionMessage('Loaded as an editable current outline.');
+  };
+  const reuseDay = () => {
+    if (!selectedVersion || !selectedSavedDay) return;
+    try {
+      const next=reuseOutlineDay(outline,selectedVersion,selectedSavedDay);
+      applyChange(next);setExpanded(selectedSavedDay);
+      showVersionMessage('Reused the saved day; assigned trainee outlines are unchanged.');
+    } catch(e) { showVersionMessage(e.message,true); }
   };
   const updateDay = (id, patch) => {
     applyChange(outline.map((d) => (d.id === id ? { ...d, ...patch } : d)));
@@ -245,7 +284,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           d.day +
           ' ("' +
           d.title +
-          '") from the outline?\n\nOnly the outline changes. No trainee record is edited: anything already saved for this day stays in their record, but the day no longer shows or counts toward progress. Attached training materials stay in storage. Undo is available until you leave this screen.' +
+        '") from the current outline?\n\nAssigned outlines and saved trainee records are unchanged. Future trainees will not have this day. Attached training materials stay in storage. Undo is available until you leave this screen.' +
           fqNote
       )
     )
@@ -277,12 +316,21 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
       return String(a.id) === String(targetAgentId);
     });
     if (!agent) return;
+    const pinned = !!agent.trainingOutlineSnapshot?.length;
+    if (pinned && (agent.status !== 'trainee' || agent.trainingDaysComplete || agent.trainingEval?.signedOff)) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'Assigned curriculum is protected after classroom completion.'}));
+      return;
+    }
+    if (pinned && msgKey !== 'all' && !agent.trainingOutlineSnapshot.some(d=>d.id===daysToProcess[0])) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'This day is not in the assigned outline. Use Push All to deliberately assign the current outline.'}));
+      return;
+    }
     if (
-      msgKey === 'all' &&
+      (msgKey === 'all' || pinned) &&
       !window.confirm(
-        'Push full outline to ' +
-          agent.name +
-          '? Adds missing steps, and updates labels/Q-D-P flags on steps that already exist. Entered data — checkmarks, dates, quiz scores, and who they sat with — is never touched.'
+        (msgKey === 'all' ? 'Push full outline to ' : 'Push this day to ') + agent.name +
+          '? Adds missing steps and updates definition fields. Entered checkmarks, dates, quiz scores and partners are retained.' +
+          (pinned ? '\n\nThis explicitly changes the assigned outline for this trainee only. '+(msgKey==='all'?'Days removed from the current outline will no longer count, but their records remain.':'Other assigned days stay unchanged.') : '')
       )
     )
       return;
@@ -354,7 +402,13 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         ),
       };
     });
-    onUpdateAgent({ ...agent, days: updatedDays });
+    const assigned = pinned ? (msgKey === 'all' ? freshOutline : agent.trainingOutlineSnapshot.map(old=>{
+      const replacement = freshOutline.find(d=>d.id===old.id && daysToProcess.includes(d.id));
+      return replacement ? {...replacement,day:old.day,...(Object.hasOwn(old,'dayNo')?{dayNo:old.dayNo}:{dayNo:undefined})} : old;
+    })) : null;
+    onUpdateAgent(sanitizeAgent({ ...agent, days: updatedDays, ...(assigned?{
+      trainingOutlineSnapshot:JSON.parse(JSON.stringify(assigned)),trainingOutlineCapturedAt:localISO(),trainingOutlineCaptureSource:'explicit-outline-push'
+    }:{}) }));
     var parts = [];
     if (addedCount > 0) parts.push(addedCount + ' new step' + (addedCount !== 1 ? 's' : '') + ' added');
     if (updatedCount > 0) parts.push(updatedCount + ' step' + (updatedCount !== 1 ? 's' : '') + ' updated');
@@ -411,7 +465,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 12, color: C.mu } },
-          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless you override it (Day 0, shared numbers). Changes auto-save. Future new hires use this outline."
+          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless overridden. Changes auto-save for future trainees; assigned outlines stay pinned."
         )
       ),
       /*#__PURE__*/ React.createElement(
@@ -476,6 +530,22 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         )
       )
     ),
+    React.createElement('div',{style:{padding:'10px 12px',border:'1px solid '+C.bo,borderRadius:7,background:C.ca,marginBottom:12}},
+      React.createElement('div',{style:{color:C.tx,fontSize:13,fontWeight:600,marginBottom:6}},'Saved outlines & templates'),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
+        React.createElement('input',{value:versionName,maxLength:80,placeholder:'Name this outline', 'aria-label':'Saved outline name',onChange:e=>setVersionName(e.target.value),style:{...inpS,width:220}}),
+        React.createElement('select',{value:versionKind,'aria-label':'Saved outline type',onChange:e=>setVersionKind(e.target.value),style:{...inpS,width:'auto'}},
+          React.createElement('option',{value:'version'},'Historical version'),React.createElement('option',{value:'template'},'Reusable template')),
+        React.createElement('button',{onClick:saveVersion,disabled:!versionName.trim(),style:{...inpS,width:'auto',cursor:'pointer',color:C.gr}},'Save copy')),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+        React.createElement('select',{value:selectedVersionId,'aria-label':'Saved outline',onChange:e=>{setSelectedVersionId(e.target.value);setSelectedSavedDay('');},style:{...inpS,width:285}},
+          React.createElement('option',{value:''},'Select saved outline'),...versionState.versions.map(v=>React.createElement('option',{key:v.id,value:v.id},v.name+' · '+v.kind+' · '+v.savedDate))),
+        React.createElement('button',{onClick:loadVersion,disabled:!selectedVersion,style:{...inpS,width:'auto',cursor:'pointer'}},'Load as current'),
+        selectedVersion && React.createElement('select',{value:selectedSavedDay,'aria-label':'Saved outline day',onChange:e=>setSelectedSavedDay(e.target.value),style:{...inpS,width:245}},
+          React.createElement('option',{value:''},'Select a day to reuse'),...selectedVersion.outline.map(d=>React.createElement('option',{key:d.id,value:d.id,disabled:outline.some(x=>x.id===d.id)},'Day '+d.day+' · '+d.title))),
+        selectedVersion && React.createElement('button',{onClick:reuseDay,disabled:!selectedSavedDay,style:{...inpS,width:'auto',cursor:'pointer'}},'Reuse day')),
+      React.createElement('div',{style:{fontSize:10,color:C.mu,marginTop:6}},'Saved definitions are immutable. Files remain shared by stable day ID; saving an outline does not copy attachment files.'),
+      versionState.message && React.createElement('div',{role:versionState.error?'alert':'status',style:{fontSize:11,color:versionState.error?C.rd:C.gr,marginTop:5}},versionState.message)),
     (syncStatus || lastSyncAt) &&
       /*#__PURE__*/ React.createElement(
         'div',

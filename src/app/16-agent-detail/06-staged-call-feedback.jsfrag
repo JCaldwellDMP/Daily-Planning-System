@@ -194,18 +194,18 @@
           'Call ' +
           (i + 1) +
           (wtEx
-            ? ' [HubSpot ticket was optional on this call and none was logged - do not count or mention a missing ticket as a miss]'
+            ? ' [' + ticketName(c) + ' ticket was optional on this call and none was logged - do not count or mention a missing ticket as a miss]'
             : '') +
           ':';
         if (c.whatWentWell && c.whatWentWell.trim()) lines += '\n  Went Well: ' + c.whatWentWell.trim();
         if (c.whatToImprove && c.whatToImprove.trim()) lines += '\n  To Improve: ' + c.whatToImprove.trim();
         if (c.wintouchNotesFeedback && c.wintouchNotesFeedback.trim())
-          lines += '\n  HubSpot Feedback: ' + c.wintouchNotesFeedback.trim();
+          lines += '\n  ' + ticketName(c) + ' Feedback: ' + c.wintouchNotesFeedback.trim();
         if (!c.whatWentWell && !c.whatToImprove && !c.wintouchNotesFeedback) {
           lines +=
             '\n  Ratings only - ' +
-            (wtEx ? '' : ticketName(c) + ': ' + qualLabel(c.wintouchQuality || 'good') + ' - ') +
-            (c.resolved !== false ? 'Resolved' : 'Not Resolved') +
+            (wtEx ? '' : ticketName(c) + ': ' + (qualLabel(c.wintouchQuality) || 'Not graded') + ' - ') +
+            'Resolution: ' + mockResolvedLabel(c) +
             ' - Overall: ' +
             qualLabel(c.overallPerformance || 'good');
         }
@@ -236,7 +236,7 @@
       (calls.length !== 1 ? 's' : '') +
       ' with ' +
       agentName +
-      '. Each call has up to three note types: what went well, what to improve, and HubSpot documentation feedback.' +
+      '. Each call has up to three note types: what went well, what to improve, and ticket documentation feedback.' +
       '\n\n' +
       'CRITICAL RULES - follow these exactly:' +
       '\n' +
@@ -244,7 +244,7 @@
       '\n' +
       '2. CONFLICT RESOLUTION: If a topic appears in both Went Well and To Improve notes across different calls, use the most recent calls as the definitive signal. Consistent recent improvement = Strength. Inconsistency or recent regression = Development Area. Make a clear judgment call - do not hedge by listing it in both.' +
       '\n' +
-      '3. HUBSPOT NOTES: Parse these yourself. Fold positive HubSpot observations into Strengths. Fold improvement observations into Areas of Development. Apply the same mutual exclusivity rule.' +
+      '3. TICKET NOTES: Parse these yourself. Fold positive ticket documentation observations into Strengths. Fold improvement observations into Areas of Development. Apply the same mutual exclusivity rule. Do not infer any unrecorded rating or outcome.' +
       '\n' +
       '4. SPECIFICITY: Be specific about what the agent did or did not do. Avoid generic statements like "showed improvement" or "needs to work on communication." Name the behavior.' +
       '\n\n' +

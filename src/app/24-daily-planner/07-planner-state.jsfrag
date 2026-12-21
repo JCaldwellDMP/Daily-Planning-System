@@ -185,7 +185,11 @@ function DailyPlanner({ onClearSampleSession }) {
   const [agents, setAgentsRaw] = useState(function () {
     return migrateAgents();
   });
-  const setAgents = update => setAgentsRaw(current=>recordCoverageHistory(current,typeof update==='function'?update(current):update,localISO()));
+  const setAgents = update => setAgentsRaw(current=>{
+    const next=typeof update==='function'?update(current):update;
+    const today=localISO();
+    return recordCoverageHistory(current,pinTrainingStarts(current,next,undefined,today),today);
+  });
   const [departmentConfig, setDepartmentConfig] = useState(() => {
     try {
       const saved = JSON.parse(store.getItem('dps-departments') || 'null');

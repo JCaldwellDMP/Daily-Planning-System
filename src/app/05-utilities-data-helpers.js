@@ -393,8 +393,8 @@ const defaultStepOrder = function (d) {
  * @returns {Object} Agent object with all required fields present.
  */
 const sanitizeAgent = (h) => ({
-  ...h,
-  ...(h.trainingEval?.signedOff && !h.trainingOutlineSnapshot?.length ? { trainingOutlineSnapshot: loadOutline(), trainingOutlineCapturedAt: localISO(), trainingOutlineCaptureSource: 'legacy-current-outline' } : {}),
+  ...((h.trainingEval?.signedOff || !h.status || h.status === 'trainee')
+    ? pinTrainingOutline(h, 'legacy-current-outline') : h),
   supervisor: h.supervisor || '',
   discProfile: h.discProfile || '',
   status: h.status || 'trainee',
@@ -593,7 +593,9 @@ const sanitizeAgent = (h) => ({
     return Object.fromEntries(
       ids.concat(extra).map((k) => {
         const n = k,
-          d = src[k] || {};
+          d = src[k] || {},
+          od = ol.find(day=>day.id===k),
+          fresh = !Object.hasOwn(src,k);
         return [
           n,
           {
@@ -610,11 +612,11 @@ const sanitizeAgent = (h) => ({
             quizTotal: d.quizTotal != null ? d.quizTotal : null,
             reviewQuizComplete: d.reviewQuizComplete || false,
             reviewQuizDate: d.reviewQuizDate || null,
-            customSteps: Array.isArray(d.customSteps) ? d.customSteps : [],
-            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : false,
-            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : true,
-            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : false,
-            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : defaultStepOrder(d),
+            customSteps: Array.isArray(d.customSteps) ? d.customSteps : fresh ? (od?.customSteps || []).map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null})) : [],
+            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : fresh ? !!od?.showHwToggle : false,
+            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : fresh ? od?.showQuizToggle !== false : true,
+            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : fresh ? !!od?.hasReviewQuiz : false,
+            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : fresh && od ? od.stepOrder || defaultStepOrder(od) : defaultStepOrder(d),
             notes: d.notes || '',
           },
         ];
@@ -623,6 +625,34 @@ const sanitizeAgent = (h) => ({
   })(),
   agentHistory: Array.isArray(h.agentHistory) ? h.agentHistory : [],
 });
+/** Pin on every transition into trainee status, including prehire promotion and new hire creation. */
+function pinTrainingStarts(previous, incoming, outline, date) {
+  const prior = new Map(previous.map(a=>[a.id,a]));
+  return incoming.map(agent=>{
+    const old = prior.get(agent.id);
+    if ((!Array.isArray(agent.trainingOutlineSnapshot) || !agent.trainingOutlineSnapshot.length) && old?.trainingOutlineSnapshot?.length) {
+      return { ...agent, trainingOutlineSnapshot: old.trainingOutlineSnapshot,
+        trainingOutlineCaptureSource: old.trainingOutlineCaptureSource, trainingOutlineCapturedAt: old.trainingOutlineCapturedAt };
+    }
+    if (agent.status !== 'trainee' || agent.trainingOutlineSnapshot?.length) return agent;
+    const pinned=pinTrainingOutline(agent, old?.status === 'trainee' ? 'legacy-current-outline' : 'training-start',outline,date);
+    // Prehire records may already have checklist entries. Seed new template steps, but keep all
+    // entered scores, dates, per-hire overrides, and previous steps (including off-outline records).
+    if (old?.status === 'prehire') {
+      const days={...(pinned.days||{})};
+      for (const od of pinned.trainingOutlineSnapshot) {
+        const day=days[od.id]; if (!day) continue;
+        const existing=day.customSteps||[];
+        const added=(od.customSteps||[]).filter(s=>!existing.some(x=>x.id===s.id))
+          .map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null}));
+        if (added.length) days[od.id]={...day,customSteps:[...existing,...added],
+          stepOrder:[...(day.stepOrder||defaultStepOrder(day)),...added.map(s=>s.id).filter(id=>!(day.stepOrder||[]).includes(id))]};
+      }
+      return sanitizeAgent({...pinned,days});
+    }
+    return sanitizeAgent(pinned);
+  });
+}
 /**
  * initAgent — create a new agent object with full initial training state.
  * Initializes one day record per outline day (keyed by permanent day id) using the current outline and defaultStepOrder.
@@ -816,6 +846,21 @@ const mockCallIsGraded = (c) =>
  * @returns {Array} Graded mock call objects.
  */
 const mockCallsGraded = (hire) => (hire.mockCalls || []).filter(mockCallIsGraded);
+/** Count only observed resolution outcomes among graded mock calls. */
+function mockResolutionStats(calls) {
+  const graded = calls.filter(mockCallIsGraded);
+  const known = graded.filter(c => c.resolved === true || c.resolved === false);
+  const resolved = known.filter(c => c.resolved === true).length;
+  return { resolved, observed: known.length, unobserved: graded.length - known.length,
+    pct: known.length ? Math.round(resolved / known.length * 100) : null };
+}
+function mockResolutionRateText(stats) {
+  if (stats.pct === null) return 'not recorded';
+  return stats.pct + '%' + (stats.unobserved ? ' (' + stats.observed + ' observed; ' + stats.unobserved + ' unrecorded)' : '');
+}
+function mockResolvedLabel(call) {
+  return call.resolved === true ? 'Yes' : call.resolved === false ? 'No' : 'Not recorded';
+}
 /**
  * phaseLabel — return the current training phase label for an agent.
  * Phases: "Pre-Training", "In Training", "Mock Calls", "Buddy Calls", "Complete".

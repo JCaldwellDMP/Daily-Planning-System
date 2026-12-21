@@ -452,8 +452,11 @@ const parseMockCallBankText = function (text) {
         rec[k] = norm[k];
       });
     }
-    rec.isWriteOff =
-      rec.difficultyBand === 'Write-Off' || rec.num === 28 || rec.num === 29 || rec.num === 30; // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
+    // Only #29 and #30 are the approved final write-offs. #28 remains optional practice.
+    rec.isWriteOff = rec.num === 29 || rec.num === 30;
+    if (!rec.isWriteOff && /^write[- ]?off$/i.test(rec.difficultyBand))
+      warnings.push('Call #' + numStr + ' is labelled Write-Off; only #29 and #30 are final write-offs. Imported as practice.');
+    // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
     // role-separated views ship in v32.25.0).
     rec.problemStatement = rec.openingStatement || '';
     rec.moreInfo = rec.callerInstructions || '';
@@ -461,29 +464,6 @@ const parseMockCallBankText = function (text) {
     if (bankMeta) rec.bankVersion = bankMeta.bankVersion;
     scenarios.push(rec);
   });
-  var writeOffNums = scenarios
-    .filter(function (s) {
-      return s.isWriteOff;
-    })
-    .map(function (s) {
-      return s.num;
-    })
-    .sort(function (a, b) {
-      return a - b;
-    });
-  if (writeOffNums.length > 0) {
-    var expected = [28, 29, 30].filter(function (n) {
-      return scenarios.some(function (s) {
-        return s.num === n;
-      });
-    });
-    if (JSON.stringify(writeOffNums) !== JSON.stringify(expected))
-      warnings.push(
-        'Write-off calls in this paste are ' +
-          writeOffNums.join(',') +
-          ' — expected only 28, 29, 30 among calls present.'
-      );
-  }
   var call13 = scenarios.filter(function (s) {
     return s.num === 13;
   })[0];
@@ -696,6 +676,38 @@ const migrateDaysToIds = (days, outline) => {
  */
 function trainingOutlineFor(hire, fallback) {
   return Array.isArray(hire?.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length ? hire.trainingOutlineSnapshot : (fallback || loadOutline());
+}
+/** Assign a deep, stable copy; never replace an existing snapshot implicitly. */
+function pinTrainingOutline(hire, reason, outline, capturedDate) {
+  if (Array.isArray(hire.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length) return hire;
+  return { ...hire, trainingOutlineSnapshot: JSON.parse(JSON.stringify(outline || loadOutline())),
+    trainingOutlineCapturedAt: capturedDate || localISO(), trainingOutlineCaptureSource: reason };
+}
+/** Saved versions are immutable definition copies. Attachments remain linked by stable day ID. */
+function loadOutlineVersions() {
+  const raw = store.getItem('dps-training-outline-versions');
+  if (raw == null) return [];
+  validateStoredValue('dps-training-outline-versions', raw);
+  return JSON.parse(raw);
+}
+function addOutlineVersion(versions, name, kind, outline, savedDate, id) {
+  const label = name.trim();
+  if (!label || label.length > 80) throw new Error('Enter a name of 1–80 characters.');
+  if (!['version','template'].includes(kind)) throw new Error('Choose a version or template.');
+  if (versions.some(v=>v.name.trim().toLowerCase()===label.toLowerCase())) throw new Error('That name already exists. Choose a unique name.');
+  const record = { id, name: label, kind, savedDate, outline: JSON.parse(JSON.stringify(normalizeOutline(outline))) };
+  const next = [...versions, record];
+  validateStoredValue('dps-training-outline-versions', JSON.stringify(next));
+  return next;
+}
+function reuseOutlineDay(current, saved, dayId) {
+  const day = saved.outline.find(d=>d.id===dayId);
+  if (!day) throw new Error('Choose a saved day.');
+  if (current.some(d=>d.id===dayId)) throw new Error('This day is already in the current outline. Edit or move the existing day.');
+  // Append a copy, retaining the stable identity for quiz records/materials. Its display number is recalculated.
+  const copy = JSON.parse(JSON.stringify(day));
+  delete copy.dayNo;
+  return normalizeOutline([...current, copy]);
 }
 const countCompletedDays = (hire, outline) => {
   const ol = trainingOutlineFor(hire, outline);

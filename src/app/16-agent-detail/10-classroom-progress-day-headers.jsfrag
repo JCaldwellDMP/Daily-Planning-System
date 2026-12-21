@@ -2,6 +2,9 @@
         /*#__PURE__*/ React.createElement(
           'div',
           null,
+          hire.trainingOutlineSnapshot?.length && React.createElement('div',{style:{fontSize:11,color:C.mu,marginBottom:8}},
+            'Assigned outline · '+hire.trainingOutlineSnapshot.length+' days · '+(hire.trainingOutlineCapturedAt||'date unavailable')+
+              (hire.trainingOutlineCaptureSource==='legacy-current-outline'?' (captured from the existing outline)':' (pinned)')),
           (() => {
             const missingGate = [];
             if (daysComp < totalDays)
@@ -12,11 +15,11 @@
                 !td.finalQuiz &&
                 d.showQuizToggle !== false &&
                 d.hasQuiz !== false &&
-                (d.quizCorrect == null || d.quizTotal == null)
+                trainingQuizScore(d.quizCorrect,d.quizTotal) === null
               )
                 missingGate.push('Day ' + td.day + ' quiz score missing');
             });
-            if (hire.finalQuizCorrect == null || hire.finalQuizTotal == null)
+            if (outlineDays.some(td=>td.finalQuiz) && trainingQuizScore(hire.finalQuizCorrect,hire.finalQuizTotal) === null)
               missingGate.push('Final quiz score missing');
             const gateOk = missingGate.length === 0;
             return /*#__PURE__*/ React.createElement(

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Hr1zg+eaIMZpeMfKZIYH9eq7ic6yyE3Pp8LKkR2U4Ck='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-hDFU84F5ZvFUVi5c3YRZ+uvpJpKNv9mcLeDQp7rTdsU='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -660,7 +660,7 @@ const FOLDER_KEYS = [
   'dps-mock-pathways',
   'dps-mock-bank-meta', // v34.6.0: mock call library lives in the folder too
   'dps-inventory', 'dps-inventory-locations', 'dps-inventory-identifiers',
-  'dps-training-outline', 'dps-training-templates', 'dps-timer-defs',
+  'dps-training-outline', 'dps-training-outline-versions', 'dps-training-templates', 'dps-timer-defs',
 ]; // Keys that lived only in the browser before they became folder keys. First read with nothing in the
 // folder copies the browser value into the folder (one time, browser copy left untouched).
 const SEED_FROM_BROWSER_KEYS = ['dps-mock-scenarios', 'dps-mock-pathways', 'dps-mock-bank-meta',
@@ -716,6 +716,7 @@ const BACKUP_ARRAY_RECORDS = new Set([
   'dps-mock-scenarios',
   'dps-mock-pathways',
   'dps-training-outline',
+  'dps-training-outline-versions',
   'dps-timer-defs',
   'dps-training-templates',
   'dps-inventory',
@@ -1134,6 +1135,18 @@ function validateStoredValue(key, raw) {
   let valid = false;
   if (BACKUP_ARRAY_RECORDS.has(key)) {
     valid = Array.isArray(value) && value.every(isRecord);
+    if (valid && key === 'dps-training-outline-versions') {
+      valid = value.every(v => typeof v.id === 'string' && v.id.length > 0 &&
+        typeof v.name === 'string' && v.name.trim() && v.name.length <= 80 &&
+        ['version','template'].includes(v.kind) && isPlannerDate(v.savedDate) &&
+        Array.isArray(v.outline) && v.outline.length > 0 && v.outline.every(d =>
+          isRecord(d) && typeof d.id === 'string' && d.id.length > 0 && typeof d.title === 'string' &&
+          Number.isInteger(d.day) && d.day >= 0 && (!Object.hasOwn(d,'customSteps') ||
+            Array.isArray(d.customSteps) && d.customSteps.every(s => isRecord(s) && typeof s.id === 'string' && typeof s.label === 'string'))) &&
+        new Set(v.outline.map(d=>d.id)).size === v.outline.length) &&
+        new Set(value.map(v=>v.id)).size === value.length &&
+        new Set(value.map(v=>v.name.trim().toLowerCase())).size === value.length;
+    }
     if (valid && key === 'dps-projects') {
       valid = value.every((project) => isTaskId(project.id) && typeof project.title === 'string' &&
         Array.isArray(project.items) && project.items.every((item) => isRecord(item) && isTaskId(item.id) &&
@@ -2793,8 +2806,19 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.0.0';
+const DPS_VERSION = 'v35.1.0';
 const DPS_CHANGELOG = [
+  {v:'35.1.0',d:'2026-12-21',items:[
+    'Pin classroom outlines when trainees enter training, retain existing assigned snapshots, and capture the existing outline for previously unpinned trainees without rewriting scores or completion history.',
+    'Save immutable named outline versions or reusable templates in the private data folder; load a saved copy for future trainees or reuse a historical day with its stable ID. Include versions in backup and restore.',
+    'Make assignment changes explicit through Push to Agent, protect completed and graduated curriculum history, and identify pinned outlines in the classroom tracker.',
+    'Include the v35.0.1 mock-call import, grading and final write-off corrections.'
+  ]},
+  {v:'35.0.1',d:'2026-12-21',items:[
+    'Require an explicit overall mock-call grade before counting a call as completed. Leave missing grades, duration, and resolution unrecorded on new imports and manual entries; preserve existing records.',
+    'Use observed resolution outcomes consistently across mock reports, feedback and emails; retain date-appropriate ticket-system wording and protect logged calls from automatic import replacement.',
+    'Correct Markdown bank and pathway write-off classification: #29 and #30 are standard final write-offs; #28 is optional practice. Document parser behavior and cover the corrected workflows with regression tests.'
+  ]},
   {v:'35.0.0',d:'2026-12-20',items:[
     'Organize application source into smaller ordered files with clear feature areas; generate the same standalone HTML and embedded libraries.',
     'Automate reproducible builds, CSP hash generation, source-to-output checks, regression tests, and isolated Chromium smoke tests.',
@@ -5456,8 +5480,11 @@ const parseMockCallBankText = function (text) {
         rec[k] = norm[k];
       });
     }
-    rec.isWriteOff =
-      rec.difficultyBand === 'Write-Off' || rec.num === 28 || rec.num === 29 || rec.num === 30; // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
+    // Only #29 and #30 are the approved final write-offs. #28 remains optional practice.
+    rec.isWriteOff = rec.num === 29 || rec.num === 30;
+    if (!rec.isWriteOff && /^write[- ]?off$/i.test(rec.difficultyBand))
+      warnings.push('Call #' + numStr + ' is labelled Write-Off; only #29 and #30 are final write-offs. Imported as practice.');
+    // Backward-compat bridge for the pre-v32.25.0 scenario modal (superseded once
     // role-separated views ship in v32.25.0).
     rec.problemStatement = rec.openingStatement || '';
     rec.moreInfo = rec.callerInstructions || '';
@@ -5465,29 +5492,6 @@ const parseMockCallBankText = function (text) {
     if (bankMeta) rec.bankVersion = bankMeta.bankVersion;
     scenarios.push(rec);
   });
-  var writeOffNums = scenarios
-    .filter(function (s) {
-      return s.isWriteOff;
-    })
-    .map(function (s) {
-      return s.num;
-    })
-    .sort(function (a, b) {
-      return a - b;
-    });
-  if (writeOffNums.length > 0) {
-    var expected = [28, 29, 30].filter(function (n) {
-      return scenarios.some(function (s) {
-        return s.num === n;
-      });
-    });
-    if (JSON.stringify(writeOffNums) !== JSON.stringify(expected))
-      warnings.push(
-        'Write-off calls in this paste are ' +
-          writeOffNums.join(',') +
-          ' — expected only 28, 29, 30 among calls present.'
-      );
-  }
   var call13 = scenarios.filter(function (s) {
     return s.num === 13;
   })[0];
@@ -5700,6 +5704,38 @@ const migrateDaysToIds = (days, outline) => {
  */
 function trainingOutlineFor(hire, fallback) {
   return Array.isArray(hire?.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length ? hire.trainingOutlineSnapshot : (fallback || loadOutline());
+}
+/** Assign a deep, stable copy; never replace an existing snapshot implicitly. */
+function pinTrainingOutline(hire, reason, outline, capturedDate) {
+  if (Array.isArray(hire.trainingOutlineSnapshot) && hire.trainingOutlineSnapshot.length) return hire;
+  return { ...hire, trainingOutlineSnapshot: JSON.parse(JSON.stringify(outline || loadOutline())),
+    trainingOutlineCapturedAt: capturedDate || localISO(), trainingOutlineCaptureSource: reason };
+}
+/** Saved versions are immutable definition copies. Attachments remain linked by stable day ID. */
+function loadOutlineVersions() {
+  const raw = store.getItem('dps-training-outline-versions');
+  if (raw == null) return [];
+  validateStoredValue('dps-training-outline-versions', raw);
+  return JSON.parse(raw);
+}
+function addOutlineVersion(versions, name, kind, outline, savedDate, id) {
+  const label = name.trim();
+  if (!label || label.length > 80) throw new Error('Enter a name of 1–80 characters.');
+  if (!['version','template'].includes(kind)) throw new Error('Choose a version or template.');
+  if (versions.some(v=>v.name.trim().toLowerCase()===label.toLowerCase())) throw new Error('That name already exists. Choose a unique name.');
+  const record = { id, name: label, kind, savedDate, outline: JSON.parse(JSON.stringify(normalizeOutline(outline))) };
+  const next = [...versions, record];
+  validateStoredValue('dps-training-outline-versions', JSON.stringify(next));
+  return next;
+}
+function reuseOutlineDay(current, saved, dayId) {
+  const day = saved.outline.find(d=>d.id===dayId);
+  if (!day) throw new Error('Choose a saved day.');
+  if (current.some(d=>d.id===dayId)) throw new Error('This day is already in the current outline. Edit or move the existing day.');
+  // Append a copy, retaining the stable identity for quiz records/materials. Its display number is recalculated.
+  const copy = JSON.parse(JSON.stringify(day));
+  delete copy.dayNo;
+  return normalizeOutline([...current, copy]);
 }
 const countCompletedDays = (hire, outline) => {
   const ol = trainingOutlineFor(hire, outline);
@@ -6662,8 +6698,8 @@ const defaultStepOrder = function (d) {
  * @returns {Object} Agent object with all required fields present.
  */
 const sanitizeAgent = (h) => ({
-  ...h,
-  ...(h.trainingEval?.signedOff && !h.trainingOutlineSnapshot?.length ? { trainingOutlineSnapshot: loadOutline(), trainingOutlineCapturedAt: localISO(), trainingOutlineCaptureSource: 'legacy-current-outline' } : {}),
+  ...((h.trainingEval?.signedOff || !h.status || h.status === 'trainee')
+    ? pinTrainingOutline(h, 'legacy-current-outline') : h),
   supervisor: h.supervisor || '',
   discProfile: h.discProfile || '',
   status: h.status || 'trainee',
@@ -6862,7 +6898,9 @@ const sanitizeAgent = (h) => ({
     return Object.fromEntries(
       ids.concat(extra).map((k) => {
         const n = k,
-          d = src[k] || {};
+          d = src[k] || {},
+          od = ol.find(day=>day.id===k),
+          fresh = !Object.hasOwn(src,k);
         return [
           n,
           {
@@ -6879,11 +6917,11 @@ const sanitizeAgent = (h) => ({
             quizTotal: d.quizTotal != null ? d.quizTotal : null,
             reviewQuizComplete: d.reviewQuizComplete || false,
             reviewQuizDate: d.reviewQuizDate || null,
-            customSteps: Array.isArray(d.customSteps) ? d.customSteps : [],
-            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : false,
-            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : true,
-            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : false,
-            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : defaultStepOrder(d),
+            customSteps: Array.isArray(d.customSteps) ? d.customSteps : fresh ? (od?.customSteps || []).map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null})) : [],
+            showHwToggle: d.showHwToggle !== undefined ? d.showHwToggle : fresh ? !!od?.showHwToggle : false,
+            showQuizToggle: d.showQuizToggle !== undefined ? d.showQuizToggle : fresh ? od?.showQuizToggle !== false : true,
+            hasReviewQuiz: d.hasReviewQuiz !== undefined ? d.hasReviewQuiz : fresh ? !!od?.hasReviewQuiz : false,
+            stepOrder: Array.isArray(d.stepOrder) ? d.stepOrder : fresh && od ? od.stepOrder || defaultStepOrder(od) : defaultStepOrder(d),
             notes: d.notes || '',
           },
         ];
@@ -6892,6 +6930,34 @@ const sanitizeAgent = (h) => ({
   })(),
   agentHistory: Array.isArray(h.agentHistory) ? h.agentHistory : [],
 });
+/** Pin on every transition into trainee status, including prehire promotion and new hire creation. */
+function pinTrainingStarts(previous, incoming, outline, date) {
+  const prior = new Map(previous.map(a=>[a.id,a]));
+  return incoming.map(agent=>{
+    const old = prior.get(agent.id);
+    if ((!Array.isArray(agent.trainingOutlineSnapshot) || !agent.trainingOutlineSnapshot.length) && old?.trainingOutlineSnapshot?.length) {
+      return { ...agent, trainingOutlineSnapshot: old.trainingOutlineSnapshot,
+        trainingOutlineCaptureSource: old.trainingOutlineCaptureSource, trainingOutlineCapturedAt: old.trainingOutlineCapturedAt };
+    }
+    if (agent.status !== 'trainee' || agent.trainingOutlineSnapshot?.length) return agent;
+    const pinned=pinTrainingOutline(agent, old?.status === 'trainee' ? 'legacy-current-outline' : 'training-start',outline,date);
+    // Prehire records may already have checklist entries. Seed new template steps, but keep all
+    // entered scores, dates, per-hire overrides, and previous steps (including off-outline records).
+    if (old?.status === 'prehire') {
+      const days={...(pinned.days||{})};
+      for (const od of pinned.trainingOutlineSnapshot) {
+        const day=days[od.id]; if (!day) continue;
+        const existing=day.customSteps||[];
+        const added=(od.customSteps||[]).filter(s=>!existing.some(x=>x.id===s.id))
+          .map(s=>({...s,complete:false,completeDate:null,quizCorrect:null,quizTotal:null,pairedWith:null}));
+        if (added.length) days[od.id]={...day,customSteps:[...existing,...added],
+          stepOrder:[...(day.stepOrder||defaultStepOrder(day)),...added.map(s=>s.id).filter(id=>!(day.stepOrder||[]).includes(id))]};
+      }
+      return sanitizeAgent({...pinned,days});
+    }
+    return sanitizeAgent(pinned);
+  });
+}
 /**
  * initAgent — create a new agent object with full initial training state.
  * Initializes one day record per outline day (keyed by permanent day id) using the current outline and defaultStepOrder.
@@ -7085,6 +7151,21 @@ const mockCallIsGraded = (c) =>
  * @returns {Array} Graded mock call objects.
  */
 const mockCallsGraded = (hire) => (hire.mockCalls || []).filter(mockCallIsGraded);
+/** Count only observed resolution outcomes among graded mock calls. */
+function mockResolutionStats(calls) {
+  const graded = calls.filter(mockCallIsGraded);
+  const known = graded.filter(c => c.resolved === true || c.resolved === false);
+  const resolved = known.filter(c => c.resolved === true).length;
+  return { resolved, observed: known.length, unobserved: graded.length - known.length,
+    pct: known.length ? Math.round(resolved / known.length * 100) : null };
+}
+function mockResolutionRateText(stats) {
+  if (stats.pct === null) return 'not recorded';
+  return stats.pct + '%' + (stats.unobserved ? ' (' + stats.observed + ' observed; ' + stats.unobserved + ' unrecorded)' : '');
+}
+function mockResolvedLabel(call) {
+  return call.resolved === true ? 'Yes' : call.resolved === false ? 'No' : 'Not recorded';
+}
 /**
  * phaseLabel — return the current training phase label for an agent.
  * Phases: "Pre-Training", "In Training", "Mock Calls", "Buddy Calls", "Complete".
@@ -7143,21 +7224,28 @@ function parseMockCallEmail(txt) {
     whatToImprove: '',
     loggedWintouch: '',
     wintouchCaseNum: '',
-    wintouchQuality: 'good',
+    wintouchQuality: null,
     wintouchNotesFeedback: '',
     totalCallTime: '',
-    resolved: true,
-    overallPerformance: 'good',
+    resolved: null,
+    overallPerformance: null,
     feedbackFromCall: '',
     details: '',
-    duration: '15-20',
+    duration: null,
   };
   const lines = txt.split('\n');
   let i = 0,
     lastAnchor = '';
-  const ratingMap = (r) =>
-    r.toLowerCase().includes('great') ? 'great' : r.toLowerCase().includes('needs') ? 'needs-work' : 'good';
-  const boolStr = (v) => v.trim().toLowerCase() === 'yes';
+  // A missing or unfamiliar answer is unobserved, never an implied passing grade.
+  const ratingMap = (r) => {
+    const value = r.trim().replace(/^[-–—]\s*/, '').trim();
+    const match = value.match(/^(great(?:\s+(?:work|job))?|good(?:\s+(?:work|job))?|needs[-\s]+(?:work|improvement))\s*(?:[.!]*$|[:–—(]|-\s)/i);
+    return match ? (match[1].toLowerCase().startsWith('great') ? 'great' : match[1].toLowerCase().startsWith('good') ? 'good' : 'needs-work') : null;
+  };
+  const boolStr = (v) => {
+    const answer = v.trim().toLowerCase();
+    return answer === 'yes' ? true : answer === 'no' ? false : null;
+  };
   const parseD = (s) => {
     try {
       const d = new Date(s);
@@ -7298,15 +7386,21 @@ function parseMockCallEmail(txt) {
           .trim()
           .replace(/hubspot/ig, 'Wintouch'),
         value = raw.slice(ti + 1).trim();
-      if (label && tabMap[label]) tabMap[label](value);
+      if (label && tabMap[label]) {
+        lastAnchor = '';
+        tabMap[label](value);
+      }
       else if (!label && value.startsWith('-')) {
         if (lastAnchor === 'wtcase') out.wintouchQuality = ratingMap(value);
         else if (lastAnchor === 'resolved') out.overallPerformance = ratingMap(value);
+        lastAnchor = '';
       }
+      else if (label) lastAnchor = '';
       i++;
       continue;
     }
     if (secMap[tr]) {
+      lastAnchor = '';
       const key = secMap[tr];
       i++;
       const bl = [];
@@ -7324,6 +7418,7 @@ function parseMockCallEmail(txt) {
       else if (lastAnchor === 'resolved') out.overallPerformance = ratingMap(tr);
       lastAnchor = '';
     }
+    else if (tr) lastAnchor = '';
     i++;
   }
   return out;
@@ -15092,7 +15187,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
                   { style: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' } },
                   pw.callIds.map(function (cid, idx) {
                     var s = byNum[cid];
-                    var isWO = s ? s.isWriteOff : cid === 28 || cid === 29 || cid === 30;
+                    var isWO = cid === 29 || cid === 30 || (cid !== 28 && !!(s && s.isWriteOff));
                     var dc =
                       s && s.difficultyBand ? DIFFICULTY_COLORS[s.difficultyBand] || '#8b90a8' : '#8b90a8';
                     return /*#__PURE__*/ React.createElement(
@@ -29154,10 +29249,10 @@ function AgentDetail({
         scenarioNum: '',
         callTitle: '',
         details: '',
-        duration: '5-10',
-        resolved: true,
-        wintouchQuality: 'good',
-        overallPerformance: 'good',
+        duration: null,
+        resolved: null,
+        wintouchQuality: null,
+        overallPerformance: null,
         holdTimestamps: [],
       });
     }
@@ -29229,10 +29324,10 @@ function AgentDetail({
       callTitle: p.callTitle || '',
       time: p.time || '',
       details: p.details || '',
-      duration: p.duration || '15-20',
+      duration: p.duration || null,
       resolved: p.resolved,
-      wintouchQuality: p.wintouchQuality || 'good',
-      overallPerformance: p.overallPerformance || 'good',
+      wintouchQuality: p.wintouchQuality,
+      overallPerformance: p.overallPerformance,
       trainerName: p.trainerName,
       agentName: p.agentName,
       agentEmail: p.agentEmail,
@@ -29258,7 +29353,7 @@ function AgentDetail({
     // duplicate — same end result as manually clicking that slot and filling the New Call
     // Log form, just fed from a pasted MachForm email instead of typed by hand.
     const pendingSlot = p.scenarioNum
-      ? hire.mockCalls.find((c) => !mockCallIsGraded(c) && String(c.scenarioNum) === String(p.scenarioNum))
+      ? hire.mockCalls.find((c) => c.status === 'pending' && String(c.scenarioNum) === String(p.scenarioNum))
       : null;
     if (pendingSlot) {
       onUpdate({
@@ -30079,14 +30174,15 @@ function AgentDetail({
       rows.push(dv('color:' + mu2 + ';font-size:13px;margin-bottom:12px;', 'No mock calls logged yet.'));
       return rows.join('');
     } // Resolution rate
-    const resolved = calls.filter((c) => c.resolved).length;
-    const resPct = Math.round((resolved / calls.length) * 100); // Checklist compliance
+    const resolution = mockResolutionStats(calls);
+    const resPct = resolution.pct; // Checklist compliance
+    const ticketSystems = [...new Set(calls.map(ticketName))];
     const ckKeys = [
       ['askedCompanyName', 'Asked company name'],
       ['askedMyName', 'Asked caller name'],
       ['askedPanelType', 'Asked panel type'],
       ['pulledPanelProgramming', 'Pulled panel programming'],
-      ['loggedWintouch', 'Logged HubSpot ticket'],
+      ['loggedWintouch', 'Logged ' + (ticketSystems.length === 1 ? ticketSystems[0] + ' ticket' : 'ticket (WinTouch / HubSpot)')],
     ];
     const ckStats = ckKeys
       .map(([k, l]) => {
@@ -30106,8 +30202,8 @@ function AgentDetail({
             'font-size:13px;color:' + mu2 + ';',
             'Resolution rate: ' +
               sp2(
-                'font-weight:bold;color:' + (resPct >= 80 ? gr2 : resPct >= 60 ? yl2 : rd2) + ';',
-                resPct + '%'
+                'font-weight:bold;color:' + (resPct === null ? mu2 : resPct >= 80 ? gr2 : resPct >= 60 ? yl2 : rd2) + ';',
+                mockResolutionRateText(resolution)
               )
           ) + dv('font-size:13px;color:' + mu2 + ';', 'Performance trend: ' + dots)
         ) +
@@ -30201,7 +30297,7 @@ function AgentDetail({
               perfDot(c.overallPerformance) +
               sp2(
                 'font-weight:normal;font-size:12px;color:' + mu2 + ';margin-left:8px;',
-                (c.resolved ? '✅ Resolved' : '❌ Not Resolved') +
+                (c.resolved === true ? '✅ Resolved' : c.resolved === false ? '❌ Not Resolved' : 'Resolution not recorded') +
                   (c.wintouchCaseNum ? ' · Case# ' + c.wintouchCaseNum : '')
               )
           ) +
@@ -30895,18 +30991,18 @@ function AgentDetail({
           'Call ' +
           (i + 1) +
           (wtEx
-            ? ' [HubSpot ticket was optional on this call and none was logged - do not count or mention a missing ticket as a miss]'
+            ? ' [' + ticketName(c) + ' ticket was optional on this call and none was logged - do not count or mention a missing ticket as a miss]'
             : '') +
           ':';
         if (c.whatWentWell && c.whatWentWell.trim()) lines += '\n  Went Well: ' + c.whatWentWell.trim();
         if (c.whatToImprove && c.whatToImprove.trim()) lines += '\n  To Improve: ' + c.whatToImprove.trim();
         if (c.wintouchNotesFeedback && c.wintouchNotesFeedback.trim())
-          lines += '\n  HubSpot Feedback: ' + c.wintouchNotesFeedback.trim();
+          lines += '\n  ' + ticketName(c) + ' Feedback: ' + c.wintouchNotesFeedback.trim();
         if (!c.whatWentWell && !c.whatToImprove && !c.wintouchNotesFeedback) {
           lines +=
             '\n  Ratings only - ' +
-            (wtEx ? '' : ticketName(c) + ': ' + qualLabel(c.wintouchQuality || 'good') + ' - ') +
-            (c.resolved !== false ? 'Resolved' : 'Not Resolved') +
+            (wtEx ? '' : ticketName(c) + ': ' + (qualLabel(c.wintouchQuality) || 'Not graded') + ' - ') +
+            'Resolution: ' + mockResolvedLabel(c) +
             ' - Overall: ' +
             qualLabel(c.overallPerformance || 'good');
         }
@@ -30937,7 +31033,7 @@ function AgentDetail({
       (calls.length !== 1 ? 's' : '') +
       ' with ' +
       agentName +
-      '. Each call has up to three note types: what went well, what to improve, and HubSpot documentation feedback.' +
+      '. Each call has up to three note types: what went well, what to improve, and ticket documentation feedback.' +
       '\n\n' +
       'CRITICAL RULES - follow these exactly:' +
       '\n' +
@@ -30945,7 +31041,7 @@ function AgentDetail({
       '\n' +
       '2. CONFLICT RESOLUTION: If a topic appears in both Went Well and To Improve notes across different calls, use the most recent calls as the definitive signal. Consistent recent improvement = Strength. Inconsistency or recent regression = Development Area. Make a clear judgment call - do not hedge by listing it in both.' +
       '\n' +
-      '3. HUBSPOT NOTES: Parse these yourself. Fold positive HubSpot observations into Strengths. Fold improvement observations into Areas of Development. Apply the same mutual exclusivity rule.' +
+      '3. TICKET NOTES: Parse these yourself. Fold positive ticket documentation observations into Strengths. Fold improvement observations into Areas of Development. Apply the same mutual exclusivity rule. Do not infer any unrecorded rating or outcome.' +
       '\n' +
       '4. SPECIFICITY: Be specific about what the agent did or did not do. Avoid generic statements like "showed improvement" or "needs to work on communication." Name the behavior.' +
       '\n\n' +
@@ -31743,8 +31839,7 @@ function AgentDetail({
     const supFirst = profileSupervisor ? profileSupervisor.split(' ')[0] : '[Supervisor]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, false)
       : '[buddy call start date]';
@@ -31769,7 +31864,7 @@ function AgentDetail({
             ' has completed their mock calls phase. They completed ' +
             h('b', '', mCnt) +
             ' mock calls with a resolution rate of ' +
-            h('b', '', resPct + '%') +
+            h('b', '', resolution) +
             '.'
         ) +
         p(
@@ -31818,8 +31913,7 @@ function AgentDetail({
     const agFirst = hire.name ? hire.name.split(' ')[0] : '[Agent]';
     const gradedCalls = mockCallsGraded(hire);
     const mCnt = gradedCalls.length;
-    const resolved = gradedCalls.filter((c) => c.resolved !== false).length;
-    const resPct = mCnt ? Math.round((resolved / mCnt) * 100) : 0;
+    const resolution = mockResolutionRateText(mockResolutionStats(gradedCalls));
     const bsd = hire.buddyCallStartDate
       ? fmtMockStartDate(hire.buddyCallStartDate, true)
       : '[buddy call start date]';
@@ -31843,8 +31937,8 @@ function AgentDetail({
         ' mock call' +
         (mCnt !== 1 ? 's' : '') +
         ' with a resolution rate of ' +
-        resPct +
-        '%. That is solid progress and a good foundation going into the next phase.',
+        resolution +
+        '. That is a foundation going into the next phase.',
       '',
       'Overall, I am pleased with your effort and approach during this phase.' +
         (wellWrap ? ' ' + wellWrap : ''),
@@ -31936,7 +32030,7 @@ function AgentDetail({
             ['Trainer', yn(call.trainerName)],
             ['Duration', yn(call.duration)],
             ['Total Call Time', yn(call.totalCallTime)],
-            ['Resolved', call.resolved !== false ? 'Yes' : 'No'],
+            ['Resolved', mockResolvedLabel(call)],
             ['Asked Company Name', yn(call.askedCompanyName)],
             ['Asked My Name', yn(call.askedMyName)],
             ['Asked Panel Type', yn(call.askedPanelType)],
@@ -32011,7 +32105,7 @@ function AgentDetail({
         ' | Total Call Time: ' +
         yn(call.totalCallTime) +
         ' | Resolved: ' +
-        (call.resolved !== false ? 'Yes' : 'No'),
+        mockResolvedLabel(call),
       ticketName(call) +
         ' Notes Quality: ' +
         (qualLabel(call.wintouchQuality) || '\u2014') +
@@ -34541,6 +34635,9 @@ function AgentDetail({
         /*#__PURE__*/ React.createElement(
           'div',
           null,
+          hire.trainingOutlineSnapshot?.length && React.createElement('div',{style:{fontSize:11,color:C.mu,marginBottom:8}},
+            'Assigned outline · '+hire.trainingOutlineSnapshot.length+' days · '+(hire.trainingOutlineCapturedAt||'date unavailable')+
+              (hire.trainingOutlineCaptureSource==='legacy-current-outline'?' (captured from the existing outline)':' (pinned)')),
           (() => {
             const missingGate = [];
             if (daysComp < totalDays)
@@ -34551,11 +34648,11 @@ function AgentDetail({
                 !td.finalQuiz &&
                 d.showQuizToggle !== false &&
                 d.hasQuiz !== false &&
-                (d.quizCorrect == null || d.quizTotal == null)
+                trainingQuizScore(d.quizCorrect,d.quizTotal) === null
               )
                 missingGate.push('Day ' + td.day + ' quiz score missing');
             });
-            if (hire.finalQuizCorrect == null || hire.finalQuizTotal == null)
+            if (outlineDays.some(td=>td.finalQuiz) && trainingQuizScore(hire.finalQuizCorrect,hire.finalQuizTotal) === null)
               missingGate.push('Final quiz score missing');
             const gateOk = missingGate.length === 0;
             return /*#__PURE__*/ React.createElement(
@@ -48718,7 +48815,8 @@ const STEP_PRESETS = [
  */
 function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChanged }) {
   const allActive = agents
-    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole)
+    .filter((a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole &&
+      !a.trainingEval?.signedOff && (!a.trainingOutlineSnapshot?.length || (a.status === 'trainee' && !a.trainingDaysComplete)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const [outline, setOutline] = useState(loadOutline);
   const [undoStack, setUndoStack] = useState([]);
@@ -48731,6 +48829,15 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
   const [dragOver, setDragOver] = useState(null);
   const [targetAgentId, setTargetAgentId] = useState('');
   const [pushMsg, setPushMsg] = useState({});
+  const [versionState, setVersionState] = useState(()=>{
+    try { return { versions: loadOutlineVersions(), message: '', error: false }; }
+    catch(e) { return { versions: [], message: 'Saved outlines could not be read: '+e.message, error: true }; }
+  });
+  const [versionName, setVersionName] = useState('');
+  const [versionKind, setVersionKind] = useState('version');
+  const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [selectedSavedDay, setSelectedSavedDay] = useState('');
+  const selectedVersion = versionState.versions.find(v=>v.id===selectedVersionId);
   const inpS = {
     fontFamily: MO,
     fontSize: 11,
@@ -48811,6 +48918,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setTrainDocs((prev) => ({ ...prev, [dayId]: next }));
   };
   const applyChange = (newOutline) => {
+    newOutline = normalizeOutline(newOutline);
     setUndoStack((prev) => [...prev.slice(-19), outline]);
     setOutline(newOutline);
     saveOutline(newOutline);
@@ -48821,6 +48929,34 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
     setUndoStack((s) => s.slice(0, -1));
     setOutline(prev);
     saveOutline(prev);
+  };
+  const showVersionMessage = (message,error=false) => setVersionState(v=>({...v,message,error}));
+  const saveVersion = () => {
+    try {
+      const next = addOutlineVersion(loadOutlineVersions(),versionName,versionKind,outline,localISO(),nid());
+      const raw = JSON.stringify(next);
+      store.setItem('dps-training-outline-versions',raw);
+      if (store.getItem('dps-training-outline-versions') !== raw) throw new Error('The saved copy could not be verified.');
+      setVersionState({versions:next,message:'Saved immutable '+versionKind+'.',error:false});
+      setSelectedVersionId(next[next.length-1].id);
+      setSelectedSavedDay('');
+      setVersionName('');
+    } catch(e) { showVersionMessage(e.message,true); }
+  };
+  const loadVersion = () => {
+    if (!selectedVersion) return;
+    if (!window.confirm('Load "'+selectedVersion.name+'" as the current outline? Save your current draft as a named copy first if needed. Assigned trainee outlines and saved versions remain unchanged.')) return;
+    applyChange(JSON.parse(JSON.stringify(selectedVersion.outline)));
+    setExpanded(null);
+    showVersionMessage('Loaded as an editable current outline.');
+  };
+  const reuseDay = () => {
+    if (!selectedVersion || !selectedSavedDay) return;
+    try {
+      const next=reuseOutlineDay(outline,selectedVersion,selectedSavedDay);
+      applyChange(next);setExpanded(selectedSavedDay);
+      showVersionMessage('Reused the saved day; assigned trainee outlines are unchanged.');
+    } catch(e) { showVersionMessage(e.message,true); }
   };
   const updateDay = (id, patch) => {
     applyChange(outline.map((d) => (d.id === id ? { ...d, ...patch } : d)));
@@ -48954,7 +49090,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
           d.day +
           ' ("' +
           d.title +
-          '") from the outline?\n\nOnly the outline changes. No trainee record is edited: anything already saved for this day stays in their record, but the day no longer shows or counts toward progress. Attached training materials stay in storage. Undo is available until you leave this screen.' +
+        '") from the current outline?\n\nAssigned outlines and saved trainee records are unchanged. Future trainees will not have this day. Attached training materials stay in storage. Undo is available until you leave this screen.' +
           fqNote
       )
     )
@@ -48986,12 +49122,21 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
       return String(a.id) === String(targetAgentId);
     });
     if (!agent) return;
+    const pinned = !!agent.trainingOutlineSnapshot?.length;
+    if (pinned && (agent.status !== 'trainee' || agent.trainingDaysComplete || agent.trainingEval?.signedOff)) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'Assigned curriculum is protected after classroom completion.'}));
+      return;
+    }
+    if (pinned && msgKey !== 'all' && !agent.trainingOutlineSnapshot.some(d=>d.id===daysToProcess[0])) {
+      setPushMsg(p=>({...p,[String(msgKey)]:'This day is not in the assigned outline. Use Push All to deliberately assign the current outline.'}));
+      return;
+    }
     if (
-      msgKey === 'all' &&
+      (msgKey === 'all' || pinned) &&
       !window.confirm(
-        'Push full outline to ' +
-          agent.name +
-          '? Adds missing steps, and updates labels/Q-D-P flags on steps that already exist. Entered data — checkmarks, dates, quiz scores, and who they sat with — is never touched.'
+        (msgKey === 'all' ? 'Push full outline to ' : 'Push this day to ') + agent.name +
+          '? Adds missing steps and updates definition fields. Entered checkmarks, dates, quiz scores and partners are retained.' +
+          (pinned ? '\n\nThis explicitly changes the assigned outline for this trainee only. '+(msgKey==='all'?'Days removed from the current outline will no longer count, but their records remain.':'Other assigned days stay unchanged.') : '')
       )
     )
       return;
@@ -49063,7 +49208,13 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         ),
       };
     });
-    onUpdateAgent({ ...agent, days: updatedDays });
+    const assigned = pinned ? (msgKey === 'all' ? freshOutline : agent.trainingOutlineSnapshot.map(old=>{
+      const replacement = freshOutline.find(d=>d.id===old.id && daysToProcess.includes(d.id));
+      return replacement ? {...replacement,day:old.day,...(Object.hasOwn(old,'dayNo')?{dayNo:old.dayNo}:{dayNo:undefined})} : old;
+    })) : null;
+    onUpdateAgent(sanitizeAgent({ ...agent, days: updatedDays, ...(assigned?{
+      trainingOutlineSnapshot:JSON.parse(JSON.stringify(assigned)),trainingOutlineCapturedAt:localISO(),trainingOutlineCaptureSource:'explicit-outline-push'
+    }:{}) }));
     var parts = [];
     if (addedCount > 0) parts.push(addedCount + ' new step' + (addedCount !== 1 ? 's' : '') + ' added');
     if (updatedCount > 0) parts.push(updatedCount + ' step' + (updatedCount !== 1 ? 's' : '') + ' updated');
@@ -49120,7 +49271,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { fontFamily: MO, fontSize: 12, color: C.mu } },
-          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless you override it (Day 0, shared numbers). Changes auto-save. Future new hires use this outline."
+          "Drag or use \u25B2 \u25BC to reorder days. A day's number is automatic unless overridden. Changes auto-save for future trainees; assigned outlines stay pinned."
         )
       ),
       /*#__PURE__*/ React.createElement(
@@ -49185,6 +49336,22 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
         )
       )
     ),
+    React.createElement('div',{style:{padding:'10px 12px',border:'1px solid '+C.bo,borderRadius:7,background:C.ca,marginBottom:12}},
+      React.createElement('div',{style:{color:C.tx,fontSize:13,fontWeight:600,marginBottom:6}},'Saved outlines & templates'),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
+        React.createElement('input',{value:versionName,maxLength:80,placeholder:'Name this outline', 'aria-label':'Saved outline name',onChange:e=>setVersionName(e.target.value),style:{...inpS,width:220}}),
+        React.createElement('select',{value:versionKind,'aria-label':'Saved outline type',onChange:e=>setVersionKind(e.target.value),style:{...inpS,width:'auto'}},
+          React.createElement('option',{value:'version'},'Historical version'),React.createElement('option',{value:'template'},'Reusable template')),
+        React.createElement('button',{onClick:saveVersion,disabled:!versionName.trim(),style:{...inpS,width:'auto',cursor:'pointer',color:C.gr}},'Save copy')),
+      React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+        React.createElement('select',{value:selectedVersionId,'aria-label':'Saved outline',onChange:e=>{setSelectedVersionId(e.target.value);setSelectedSavedDay('');},style:{...inpS,width:285}},
+          React.createElement('option',{value:''},'Select saved outline'),...versionState.versions.map(v=>React.createElement('option',{key:v.id,value:v.id},v.name+' · '+v.kind+' · '+v.savedDate))),
+        React.createElement('button',{onClick:loadVersion,disabled:!selectedVersion,style:{...inpS,width:'auto',cursor:'pointer'}},'Load as current'),
+        selectedVersion && React.createElement('select',{value:selectedSavedDay,'aria-label':'Saved outline day',onChange:e=>setSelectedSavedDay(e.target.value),style:{...inpS,width:245}},
+          React.createElement('option',{value:''},'Select a day to reuse'),...selectedVersion.outline.map(d=>React.createElement('option',{key:d.id,value:d.id,disabled:outline.some(x=>x.id===d.id)},'Day '+d.day+' · '+d.title))),
+        selectedVersion && React.createElement('button',{onClick:reuseDay,disabled:!selectedSavedDay,style:{...inpS,width:'auto',cursor:'pointer'}},'Reuse day')),
+      React.createElement('div',{style:{fontSize:10,color:C.mu,marginTop:6}},'Saved definitions are immutable. Files remain shared by stable day ID; saving an outline does not copy attachment files.'),
+      versionState.message && React.createElement('div',{role:versionState.error?'alert':'status',style:{fontSize:11,color:versionState.error?C.rd:C.gr,marginTop:5}},versionState.message)),
     (syncStatus || lastSyncAt) &&
       /*#__PURE__*/ React.createElement(
         'div',
@@ -65745,7 +65912,11 @@ function DailyPlanner({ onClearSampleSession }) {
   const [agents, setAgentsRaw] = useState(function () {
     return migrateAgents();
   });
-  const setAgents = update => setAgentsRaw(current=>recordCoverageHistory(current,typeof update==='function'?update(current):update,localISO()));
+  const setAgents = update => setAgentsRaw(current=>{
+    const next=typeof update==='function'?update(current):update;
+    const today=localISO();
+    return recordCoverageHistory(current,pinTrainingStarts(current,next,undefined,today),today);
+  });
   const [departmentConfig, setDepartmentConfig] = useState(() => {
     try {
       const saved = JSON.parse(store.getItem('dps-departments') || 'null');
