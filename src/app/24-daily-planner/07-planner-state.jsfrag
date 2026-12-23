@@ -424,6 +424,8 @@ function DailyPlanner({ onClearSampleSession }) {
     }
   }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
+  const [timerReviewTarget,setTimerReviewTarget]=useState(null);
+  const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
@@ -487,8 +489,8 @@ function DailyPlanner({ onClearSampleSession }) {
       return Object.assign({}, p, { [key]: nb });
     });
   }, []);
-  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate) => {
-    setSd((current) => saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate));
+  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate, timerDef, matching) => {
+    setSd((current) => matching ? linkRecordedTrainingTimer(current,savedDate,id,timerDef) : saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate,timerDef));
   }, []);
   const removeDeptTimerLog = useCallback((id, savedDate) => {
     setSd((current) => removeLinkedTrainingTimerLog(current, id, savedDate));
@@ -547,7 +549,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const watchRun = gd('watchRun') || false;
   const pullRun = gd('pullRun') || false;
   const timerLogMs = (d) =>
-    timerLogs.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    timerLogs.filter((r) => r.type === d.logType).reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const timerActive = d => timerMs(d) > 0 || plannerTimerIsRunning(sd,ds,d.key,timerNow) || timerLogs.some(r=>r.type===d.logType);
   const visibleTimerDefs = timerDefs.filter(d => timerVisibleOn(d, ds, timerActive(d)));

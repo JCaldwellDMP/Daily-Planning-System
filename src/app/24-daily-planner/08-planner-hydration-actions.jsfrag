@@ -4,7 +4,7 @@
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd }))));
+        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs()));
         if (sv.sums) setSums(() => ({ ...sv.sums }));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
@@ -16,7 +16,7 @@
   // Midnight rollover (or wake from sleep) closes abandoned sessions without logging imaginary time.
   useEffect(()=>{
     if(!storageReady||plannerPersistencePausedRef.current)return;
-    setSd(current=>clearExpiredPlannerTimers(current));
+    setSd(current=>clearExpiredPlannerTimers(current,Date.now(),timerDefs));
   },[storageReady,timerToday]);
   // Queue committed planner edits immediately, before paint. FolderIO performs bounded batching.
   // No second debounce and no side effects inside a React state updater.
@@ -157,8 +157,9 @@
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    const result = togglePlannerTimer(sd, day, def, now, id);
-    setSd(current => togglePlannerTimer(current, day, def, now, id).state);
+    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs, nextTimerAssociation);
+    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs, nextTimerAssociation).state);
+    if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
   const timerAdj = (type, delta) => {
@@ -257,7 +258,7 @@
             return r.type === 'Away';
           })
           .reduce(function (s, r) {
-            return s + (parseInt(r.duration) || 0);
+            return s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0));
           }, 0) * 60000;
       var logTrain =
         timerLogs
@@ -265,7 +266,7 @@
             return r.type === 'Training';
           })
           .reduce(function (s, r) {
-            return s + (parseInt(r.duration) || 0);
+            return s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0));
           }, 0) * 60000;
       var logWatch =
         timerLogs
@@ -273,7 +274,7 @@
             return r.type === 'Watching';
           })
           .reduce(function (s, r) {
-            return s + (parseInt(r.duration) || 0);
+            return s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0));
           }, 0) * 60000;
       var logPull =
         timerLogs
@@ -281,7 +282,7 @@
             return r.type === 'Pull Calls';
           })
           .reduce(function (s, r) {
-            return s + (parseInt(r.duration) || 0);
+            return s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0));
           }, 0) * 60000;
       var sum = {
         dateKey: ds,
@@ -409,7 +410,7 @@
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd }))));
+    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()));
     if (data.sums) setSums(() => ({ ...data.sums }));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {
@@ -621,15 +622,15 @@
     }, React.createElement('span', { style: { fontSize: 'inherit', lineHeight: 'inherit' } }, info.icon), React.createElement('span', { style: { fontSize: 'inherit', lineHeight: 'inherit' } }, info.label));
   };
   const logAwayMs =
-    timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
+    timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) * 60000;
   const logTrainMs =
-    timerLogs.filter((r) => r.type === 'Training').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    timerLogs.filter((r) => r.type === 'Training').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const logWatchMs =
-    timerLogs.filter((r) => r.type === 'Watching').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    timerLogs.filter((r) => r.type === 'Watching').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const logPullMs =
-    timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const snapshotData=React.useMemo(()=>storageReady && appMode==='schedule' && tab==='snapshot' ? buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY) : null,[storageReady,appMode,tab,sd,agents,routines,TODAY]);
   if (!storageReady)

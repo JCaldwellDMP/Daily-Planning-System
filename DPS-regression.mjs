@@ -155,6 +155,50 @@ export async function runDpsRegression(source, fixture = null) {
     equal(stopped.log.duration,10); equal(stopped.state['trainRun-'+t],false);
     equal(stopped.state['timerLogs-'+t].length,1);
   });
+  await test('Switching timer finishes previous session and starts only the selected timer',()=>{
+    const other={id:'custom',key:'custom',logType:'Reading'};
+    const started=api.togglePlannerTimer({},t,def,start,'a',[def,other]).state;
+    const switched=api.togglePlannerTimer(started,t,other,start+10*60000,'b',[def,other]).state;
+    equal(switched['timerLogs-'+t][0].duration,10);equal(switched['timerLogs-'+t][0].timerId,def.id);
+    assert(!api.plannerTimerIsRunning(switched,t,def.key,start+10*60000));assert(api.plannerTimerIsRunning(switched,t,other.key,start+10*60000));
+    equal(api.togglePlannerTimer(switched,t,other,start+20*60000,'c',[def,other]).state['timerLogs-'+t].map(r=>r.duration),[10,10]);
+  });
+  await test('Timer definitions keep existing IDs and log types while renaming approved categories',()=>{
+    const roleApi=new Function(constBlock('const TIMER_ROLES =','/** Checks both display names')+'\nreturn applyTimerRoles;')();
+    const prior=[{id:'existing',key:'existing',label:'Queue Training',logType:'Queue Training',color:'#123456'},{id:'coaching',key:'coaching',label:'Call Audit/Coaching',logType:'Call Audit/Coaching'}];
+    const result=roleApi(prior,t);
+    equal(result[0].id,'existing');equal(result[0].logType,'Queue Training');equal(result[0].label,'Live Training');equal(result[0].color,'#123456');equal(result[1].label,'Performance Evaluation & Coaching');
+    equal(roleApi(result,t),result);equal(result.length,10);
+  });
+  await test('Association survives switch and midnight; day/task totals retain original identity',()=>{
+    const other={id:'other',key:'other',logType:'Other'},association={projectId:'p1',projectItemId:'i1'};
+    const started=api.togglePlannerTimer({},t,def,start,'a',[def,other],association).state;
+    const switched=api.togglePlannerTimer(started,t,other,start+10*60000,'b',[def,other]).state;
+    equal(switched['timerLogs-'+t][0].projectId,'p1');equal(switched['timerLogs-'+t][0].projectItemId,'i1');
+    const after=+new Date('2026-12-19T00:01:00');const expired=api.clearExpiredPlannerTimers(started,after,[def]);
+    equal(expired['timerLogs-'+t][0].projectId,'p1');assert(expired['timerLogs-'+t][0].needsReview);
+  });
+  await test('Reports separate overlapping and unconfirmed duration from verified work',()=>{
+    const summary=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+extract('timerRangeSummary')+'\nreturn timerRangeSummary;')();
+    const data={['timerLogs-'+t]:[{type:'Training',startTime:'08:00',duration:60,projectId:'p1'},{type:'Away',startTime:'08:30',duration:30},{type:'Training',startTime:'16:00',duration:60,needsReview:true}]};
+    const r=summary(data,[def],t,t,'08:00','17:00',+new Date('2026-12-19T12:00:00'));equal(r.away,30);equal(r.work,30);equal(r.unconfirmed,60);equal(r.overlap,30);equal(r.untracked,420);equal(r.projects[0].minutes,60);
+  });
+  await test('Sub-minute switches preserve precise elapsed time and timestamps',()=>{
+    const other={id:'other',key:'other',logType:'Other'},begun=api.togglePlannerTimer({},t,def,start,'a',[def,other]).state;
+    const switched=api.togglePlannerTimer(begun,t,other,start+12000,'b',[def,other]).state;
+    const row=switched['timerLogs-'+t][0];equal(row.elapsedMs,12000);equal(row.startedAt,start);equal(row.endedAt,start+12000);
+  });
+  await test('Flagged midnight logs survive timer reset alongside linked training logs',()=>{
+    const reset=new Function(extract('timerRowsAfterReset')+'\nreturn timerRowsAfterReset;')();
+    const rows=[{id:'a',type:'Training',needsReview:true},{id:'b',type:'Training',source:'dept'},{id:'c',type:'Training'}];
+    equal(reset(rows,'Training').map(r=>r.id),['a','b']);
+  });
+  await test('Timer report renders the prior comparison with fictional records',()=>{
+    const panel=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+extract('timerRangeSummary')+
+      "const React={createElement:(...args)=>args};const useState=x=>[x,()=>{}];const C={tx:'#fff',mu:'#aaa',bo:'#333'};const Btn='button';const fmtMs=x=>String(x);" +extract('TimerReportPanel')+'\nreturn TimerReportPanel;')();
+    const rendered=panel({state:{['timerLogs-'+t]:[{type:'Training',startTime:'08:00',duration:60}]},defs:[def],choices:[],start:t,end:t,onStart:()=>{},onEnd:()=>{},selectedDate:t});
+    assert(JSON.stringify(rendered).includes('Prior comparable period'));
+  });
   await test('Running timer +5 and -2 adjustments survive JSON reload and stop', () => {
     let s=api.togglePlannerTimer({},t,def,start,'log').state;
     s=api.adjustPlannerTimer(s,t,'train',5,start+3*60000);
@@ -795,7 +839,7 @@ export async function runDpsRegression(source, fixture = null) {
     equal(api.plannerRunningTimerDay({...s,['focusRun-'+t]:false},'focus',ts+1000),null);
     equal(api.plannerRunningTimerDay(s,'other',ts+1000),null);
   });
-  await test('Historical abandoned timers clear without creating logs, preserving valid logs and unaffected timers',()=>{
+  await test('Historical abandoned timers stop at midnight, preserving valid logs and unaffected timers',()=>{
     const oldDay='2026-06-19',old=+new Date(oldDay+'T14:00:00'),now=+new Date(t+'T14:00:00');
     const logs=[{id:'kept',type:'Watching',duration:25}],todayLogs=[{id:'today',duration:5}],notes=[{text:'keep'}];
     const s={['watchRun-'+oldDay]:true,['watchStart-'+oldDay]:old,['watchMs-'+oldDay]:9999999999,['timerLogs-'+oldDay]:logs,
@@ -803,16 +847,16 @@ export async function runDpsRegression(source, fixture = null) {
     equal(api.plannerTimerElapsed(s,oldDay,'watch',now),0);
     const n=api.clearExpiredPlannerTimers(s,now);equal(n['watchRun-'+oldDay],false);equal(n['watchMs-'+oldDay],0);
     equal(n['watchStart-'+oldDay],null);equal(n['watchAnchor-'+oldDay],null);
-    assert(n['timerLogs-'+oldDay]===logs&&n['timerLogs-'+t]===todayLogs&&n['notes-'+oldDay]===notes);
+    assert(n['timerLogs-'+oldDay][0]===logs[0]&&n['timerLogs-'+t]===todayLogs&&n['notes-'+oldDay]===notes);equal(n['timerLogs-'+oldDay][1].duration,600);assert(n['timerLogs-'+oldDay][1].needsReview);equal(n['tasks-2026-06-22'][0].timerReview.date,oldDay);
     equal(api.plannerTimerElapsed(n,t,'train',now),60000);assert(api.clearExpiredPlannerTimers(n,now)===n);
     assert(s['watchRun-'+oldDay]===true,'Original untouched');
   });
-  await test('Midnight cutoff discards an unclosed session, never creates a phantom duration, starts fresh today',()=>{
+  await test('Midnight cutoff retains one flagged session and starts fresh today',()=>{
     const before=+new Date(p+'T23:58:00'),after=+new Date(t+'T00:01:00');
     let s=api.togglePlannerTimer({},p,def,before,'late').state;
     equal(api.plannerTimerElapsed(s,p,def.key,before+60000),60000);
     equal(api.plannerTimerElapsed(s,p,def.key,after),0);
-    const stopped=api.togglePlannerTimer(s,p,def,after,'expired');equal(stopped.log,null);assert(!stopped.state['trainRun-'+p]);assert(!stopped.state['timerLogs-'+p]);
+    const stopped=api.togglePlannerTimer(s,p,def,after,'expired');equal(stopped.log,null);assert(!stopped.state['trainRun-'+p]);equal(stopped.state['timerLogs-'+p][0].duration,2);assert(stopped.state['timerLogs-'+p][0].needsReview);equal(stopped.state['tasks-'+t][0].timerReview.id,stopped.state['timerLogs-'+p][0].id);
     const fresh=api.togglePlannerTimer(s,t,def,after,'new');equal(fresh.log,null);assert(!fresh.state['trainRun-'+p]);assert(fresh.state['trainRun-'+t]);
     equal(api.plannerTimerElapsed(fresh.state,t,def.key,after+60000),60000);
     equal(api.togglePlannerTimer(fresh.state,t,def,after+60000,'today-log').log.duration,1);
@@ -828,9 +872,9 @@ export async function runDpsRegression(source, fixture = null) {
     equal(adjust['watchMs-'+t],60000);assert(!adjust['watchRun-'+t]);
   });
   await test('Hydration, restored sessions and local-day transitions all invoke expiry cleanup',()=>{
-    assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })))'));
-    assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })))'));
-    assert(source.includes('setSd(current=>clearExpiredPlannerTimers(current));\n  },[storageReady,timerToday]);'));
+    assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs())'));
+    assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs())'));
+    assert(source.includes('setSd(current=>clearExpiredPlannerTimers(current,Date.now(),timerDefs));\n  },[storageReady,timerToday]);'));
   });
   await test('Linked project and meeting sends retain metadata and never duplicate destination or deferred target',()=>{
     const identity={projectId:'p1',projectItemId:'i1'},details={...original,webUrl:'https://example.com/'};
