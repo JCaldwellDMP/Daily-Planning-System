@@ -160,16 +160,123 @@ const TIMER_ROLES = [
  ['admin','Administration','Admin','#94A3B8','Routine coordination, planning, communications and records.'],
  ['special','Special Projects','Special Projects','#EC4899','Special assignments, tools, and initiatives outside other categories.']
 ];
+// Explicit aliases from the approved personalized timer lineup. Punctuation/spacing is
+// normalized only for these names; arbitrary custom timers are never fuzzy-matched.
+function timerRoleName(name) {
+ return typeof name==='string'?name.toLowerCase().replace(/[^a-z0-9]/g,''):'';
+}
 function applyTimerRoles(defs, date) {
  const next=defs.map(d=>({...d}));
  for(const [role,label,short,color,description,alias] of TIMER_ROLES) {
-   if(next.some(d=>d.role===role))continue;
-   const match=next.find(d=>!d.role && [label,alias].filter(Boolean).some(n=>n===d.label));
-   if(match){match.role=role;if(alias&&match.label===alias){match.label=label;match.barLabel=short;}if(match.description==null)match.description=description;continue;}
-   // Never change any existing timer's key or logType. Avoid a collision with legacy names.
    const id='role-'+role;
+   const aliases=[label,alias].filter(Boolean);
+   if(role==='coaching')aliases.push('Perf. Eval & Coaching','Perf Eval Coaching','Performance Eval & Coaching','Eval/Coaching','Performance Evaluation and Coaching');
+   if(role==='professional')aliases.push('Prof. Dev.','Prof Dev','Professional Dev','Prof. Development');
+   const accepted=new Set(aliases.map(timerRoleName));
+   const generated=next.find(d=>d.id===id&&d.role===role);
+   const possible=next.filter(d=>d.id!==id&&(!d.role||d.role===role)&&(!d.retiredDate||d.retiredDate>date)&&
+     [d.label,d.barLabel,d.logType].some(n=>accepted.has(timerRoleName(n))));
+   // Only consolidate a reserved, generated duplicate into a uniquely identified pre-existing timer.
+   const original=possible.length===1?possible[0]:null;
+   if(original&&(role==='coaching'||role==='professional')){
+     original.role=role;
+     if(original.description==null)original.description=description;
+     if(alias&&original.label===alias){original.label=label;original.barLabel=short;}
+     const source=generated||{id,key:id,role,label,barLabel:short,logType:label,color,description,addedDate:date,retiredDate:null};
+     if(!next.some(d=>d.id===id&&d!==generated)){
+       const old=original.mergedSources||[];
+       if(!old.some(d=>d.id===id))original.mergedSources=[...old,{...source}];
+       if(generated){
+         if(generated.defaultTraining&&!original.defaultTraining)original.defaultTraining=true;
+         next.splice(next.indexOf(generated),1);
+       }
+     }
+     continue;
+   }
+   if(next.some(d=>d.role===role))continue;
+   const match=original||next.find(d=>!d.role&&[label,alias].filter(Boolean).some(n=>n===d.label));
+   if(match){match.role=role;if(alias&&match.label===alias){match.label=label;match.barLabel=short;}if(match.description==null)match.description=description;continue;}
    if(next.some(d=>d.id===id||d.logType===label))continue;
    next.push({id,key:id,role,label,barLabel:short,logType:label,color,description,addedDate:date,retiredDate:null});
+ }
+ return next;
+}
+function timerAliasPairs(defs){
+ return defs.flatMap(target=>(target.mergedSources||[]).filter(source=>source.id!==target.id&&source.key!==target.key).map(source=>({source,target})));
+}
+function reconcileTimerAliasRows(rows,defs){
+ if(!Array.isArray(rows))return rows;
+ const pairs=timerAliasPairs(defs);
+ if(!pairs.length)return rows;
+ let changed=false;
+ const next=rows.map(row=>{
+   const pair=pairs.find(({source,target})=>row.timerId===source.id||(!row.timerId&&row.type===source.logType&&source.logType!==target.logType&&!defs.some(d=>d.id!==target.id&&d.logType===source.logType)));
+   if(!pair)return row;
+   changed=true;
+   return {...row,timerId:pair.target.id,type:pair.target.logType,mergedFromTimerId:row.mergedFromTimerId||pair.source.id,mergedFromLogType:row.mergedFromLogType||row.type};
+ });
+ return changed?next:rows;
+}
+function reconcileTimerAliasState(state,defs,now=Date.now()){
+ let next=state;
+ const write=(key,value)=>{if(next[key]===value)return;if(next===state)next={...state};next[key]=value;};
+ const remove=key=>{if(!Object.hasOwn(next,key))return;if(next===state)next={...state};delete next[key];};
+ for(const {source,target} of timerAliasPairs(defs)){
+   const fields=['Run','Ms','Start','Anchor','Definition','Association'];
+   const dates=new Set();
+   for(const key of Object.keys(next))for(const field of fields){
+     const prefix=source.key+field+'-';if(key.startsWith(prefix)&&/^\d{4}-\d{2}-\d{2}$/.test(key.slice(prefix.length)))dates.add(key.slice(prefix.length));
+   }
+   for(const date of dates){
+     const old=field=>source.key+field+'-'+date, cur=field=>target.key+field+'-'+date;
+     if(next[old('Run')]===true&&next[cur('Run')]===true){
+       // In an unexpected old state with two active timers, record the duplicate independently
+       // instead of silently discarding its elapsed time.
+       if(plannerTimerIsRunning(next,date,source.key,now))next=togglePlannerTimer(next,date,source,now,'merged-'+source.id+'-'+date+'-'+now,[]).state;
+       else continue;
+     }
+     const oldMs=Number(next[old('Ms')]),curMs=Number(next[cur('Ms')]);
+     if(Number.isFinite(oldMs)&&oldMs>0)write(cur('Ms'),(Number.isFinite(curMs)?curMs:0)+oldMs);
+     if(next[old('Run')]===true){
+       for(const field of ['Run','Start','Anchor','Association'])if(Object.hasOwn(next,old(field)))write(cur(field),next[old(field)]);
+       write(cur('Definition'),{id:target.id,logType:target.logType,label:target.label});
+     }
+     for(const field of fields)remove(old(field));
+   }
+ }
+ for(const [key,rows] of Object.entries(next)){
+   if(!key.startsWith('timerLogs-')||!Array.isArray(rows))continue;
+   write(key,reconcileTimerAliasRows(rows,defs));
+ }
+ return next;
+}
+function reconcileTimerAliasSummaries(summaries,defs){
+ const pairs=timerAliasPairs(defs);if(!pairs.length)return summaries;
+ const builtin={away:'away',training:'training',watching:'watching',pull:'pulling'};
+ let next=summaries;
+ for(const [date,original] of Object.entries(summaries||{})){
+   let sum=original;
+   for(const {source,target} of pairs){
+     const old=sum.timerTotals?.custom?.[source.id];
+     if(old){
+       const custom={...sum.timerTotals.custom},totals={...sum.timerTotals,custom};delete custom[source.id];
+       const ms=Number(old.ms)||0;
+       if(builtin[target.id])totals[builtin[target.id]]=(Number(totals[builtin[target.id]])||0)+ms;
+       else custom[target.id]={...custom[target.id],label:target.label,color:target.color,ms:(Number(custom[target.id]?.ms)||0)+ms};
+       sum={...sum,timerTotals:totals,mergedTimerTotals:{...sum.mergedTimerTotals,[source.id]:old}};
+     }
+     const snapshot=sum.snapshot;
+     if(snapshot?.timerValues&&Object.hasOwn(snapshot.timerValues,source.key)){
+       const values={...snapshot.timerValues};
+       values[target.key]=(Number(values[target.key])||0)+(Number(values[source.key])||0);delete values[source.key];
+       sum={...sum,snapshot:{...snapshot,timerValues:values}};
+     }
+   }
+   if(Array.isArray(sum.snapshot?.timerLogs)){
+     const logs=reconcileTimerAliasRows(sum.snapshot.timerLogs,defs);
+     if(logs!==sum.snapshot.timerLogs)sum={...sum,snapshot:{...sum.snapshot,timerLogs:logs}};
+   }
+   if(sum!==original){if(next===summaries)next={...summaries};next[date]=sum;}
  }
  return next;
 }

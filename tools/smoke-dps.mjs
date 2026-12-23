@@ -31,6 +31,18 @@ try{
   const {page,seen,clean}=s;
   await seen(version);
   console.log('PASS sample startup and populated Snapshot: '+version);
+  const timerButtons=page.locator('.dps-header-timers button[aria-pressed]');
+  assert.ok(await timerButtons.count()>=10,'fresh installation must show all ten role timers');
+  const migration=await page.evaluate(()=>{
+    const base=applyTimerRoles(DEFAULT_TIMER_DEFS.map(d=>({...d})),localISO());
+    const defs=base.filter(d=>d.role).map(d=>({...d}));
+    const make=(role,id,label)=>({ ...defs.find(d=>d.role===role), id,key:id,label,barLabel:label,logType:label,role:null,color:'#FE7711' });
+    defs.push(make('coaching','fictional-coach','Perf. Eval&Coaching'),make('professional','fictional-prof','Prof. Dev.'));
+    const migrated=applyTimerRoles(defs,localISO());
+    return {count:migrated.length,co:migrated.find(d=>d.role==='coaching')?.id,prof:migrated.find(d=>d.role==='professional')?.id,history:migrated.find(d=>d.role==='coaching')?.mergedSources?.some(d=>d.id==='role-coaching')};
+  });
+  assert.deepEqual(migration,{count:10,co:'fictional-coach',prof:'fictional-prof',history:true});
+  clean();console.log('PASS customized v35.4.0 timer migration preserves original identities');
   const away=page.getByRole('button',{name:'Start Away',exact:true});
   await away.waitFor({state:'visible'});
   await away.click();

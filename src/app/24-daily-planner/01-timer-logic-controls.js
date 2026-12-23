@@ -115,13 +115,15 @@ function TimerCtrl({type,label,fullName,ms,currentMs,running,color,timerToggle,f
   const light = (299*((rgb>>16)&255)+587*((rgb>>8)&255)+114*(rgb&255))/1000 > 150;
   const ink=light?'#121212':'#ffffff';
   const h=React.createElement, size=isCompact?76:94;
+  const titleText=label||fullName||type,longest=Math.max(...titleText.split(/\s+/).map(word=>word.length));
+  const labelSize=Math.min(isCompact?10:11,Math.max(7,(size-12)/Math.max(1,longest)/0.66));
   return h('button',{
     type:'button', onClick:e=>{flash(e);timerToggle(type);}, 'aria-label':(running?'Stop ':'Start ')+(fullName||label||type),
     'aria-pressed':running,
     title:(fullName||label||type)+' · '+(runningDay?'Stop current session':'Start timer')+' · Total '+totalDate,
     style:{width:size,height:size,flex:'0 0 auto',padding:4,background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
       borderRadius:7,display:'flex',flexDirection:'column',justifyContent:'space-between',alignItems:'center',fontFamily:MO,cursor:'pointer',overflow:'hidden',boxSizing:'border-box'}
-  },h('span',{style:{fontSize:isCompact?10:11,fontWeight:700,overflowWrap:'anywhere',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+(label||fullName||type)),
+  },h('span',{style:{fontSize:labelSize,fontWeight:700,overflowWrap:'normal',wordBreak:'normal',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+titleText),
     h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Current',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(currentMs||0))),
     h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Total',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(ms||0))));
 }

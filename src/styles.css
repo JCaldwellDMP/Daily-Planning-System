@@ -23,7 +23,7 @@
     .dps-schedule-tasks[data-wide-open="false"] { display: none; }
     .dps-planner-header { container: planner-header / inline-size; }
     .dps-header-controls {
-      display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
     }
     .dps-header-timers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-column: 1; grid-row: 1; min-width: 0; }
     .dps-header-controls .dps-header-actions {
@@ -114,7 +114,7 @@
         padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
         box-shadow: 0 8px 20px #0007;
       }
-      .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start: 0; inset-inline-end: auto; flex-direction: column; }
+      .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start: 0; inset-inline-end: auto; flex-direction: row; max-height: min(70vh,520px); overflow-y: auto; }
     }
     @media (max-width: 1099px) {
       .dps-block-editor { width: min(480px, calc(100vw - 24px)) !important; right: 12px !important; }

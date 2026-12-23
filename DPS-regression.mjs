@@ -170,6 +170,46 @@ export async function runDpsRegression(source, fixture = null) {
     equal(result[0].id,'existing');equal(result[0].logType,'Queue Training');equal(result[0].label,'Live Training');equal(result[0].color,'#123456');equal(result[1].label,'Performance Evaluation & Coaching');
     equal(roleApi(result,t),result);equal(result.length,10);
   });
+  await test('Personalized timer aliases reconcile generated duplicates without changing originals',()=>{
+    const roles=new Function(constBlock('const TIMER_ROLES =','/** Checks both display names')+'\nreturn {applyTimerRoles,timerAliasPairs};')();
+    const prior=[
+      {id:'away',key:'away',label:'Away',logType:'Away',color:'#F34444'},
+      {id:'own-new',key:'own-new',label:'New-Hire Training',logType:'New-Hire Training'},
+      {id:'own-live',key:'own-live',label:'Live Training',logType:'Queue Training'},
+      {id:'own-development',key:'own-development',label:'Training Development',logType:'Training Development'},
+      {id:'own-coaching',key:'own-coaching',label:'Perf. Eval&Coaching',barLabel:'Perf. Eval&Coaching',logType:'Call Audit/Coaching',color:'#FF7722',description:'My existing coaching.'},
+      {id:'own-ts',key:'own-ts',label:'TS Support',logType:'TS Support'},
+      {id:'own-meet',key:'own-meet',label:'Meetings',logType:'Meetings',color:'#888888'},
+      {id:'own-prof',key:'own-prof',label:'Prof. Dev.',barLabel:'Prof. Dev.',logType:'Prof. Dev.',description:'Own learning.',color:'#00ddff'},
+      {id:'own-admin',key:'own-admin',label:'Administration',logType:'Administration'},
+      {id:'own-special',key:'own-special',label:'Special Projects',logType:'Special Projects'},
+      {id:'role-coaching',key:'role-coaching',role:'coaching',label:'Performance Evaluation & Coaching',logType:'Performance Evaluation & Coaching',color:'#F97316'},
+      {id:'role-professional',key:'role-professional',role:'professional',label:'Professional Development',logType:'Professional Development',color:'#06B6D4'}
+    ];
+    const defs=roles.applyTimerRoles(prior,t);
+    equal(defs.length,10);
+    for(const key of ['own-coaching','own-prof']){const original=prior.find(d=>d.id===key),mapped=defs.find(d=>d.id===key);for(const field of ['id','key','label','barLabel','logType','description','color'])equal(mapped[field],original[field]);}
+    equal(roles.timerAliasPairs(defs).length,2);equal(roles.applyTimerRoles(JSON.parse(JSON.stringify(defs)),t),defs);
+    const derived=roles.applyTimerRoles(prior.slice(0,10),t);equal(derived.length,10);equal(roles.timerAliasPairs(derived).length,2);
+    const ambiguous=roles.applyTimerRoles([...prior,{id:'another',key:'another',label:'Eval/Coaching',logType:'Other coaching'}],t);assert(ambiguous.some(d=>d.id==='role-coaching'),'Do not guess between competing originals');
+  });
+  await test('Duplicate timer migration retains rows, active elapsed time, saved summaries, and snapshot data through reload',()=>{
+    const roles=new Function(constBlock('const TIMER_ROLES =','/** Checks both display names')+'\nreturn {applyTimerRoles,reconcileTimerAliasState,reconcileTimerAliasSummaries};')();
+    const defs=roles.applyTimerRoles([{id:'my-coaching',key:'my-coaching',label:'Perf. Eval & Coaching',logType:'Call Audit/Coaching',color:'#ff7722'},{id:'my-prof',key:'my-prof',label:'Prof. Dev.',logType:'Prof. Dev.'}],t);
+    const original={id:'o',timerId:'my-coaching',type:'Call Audit/Coaching',duration:5,notes:'keep'};
+    const duplicate={id:'d',timerId:'role-coaching',type:'Performance Evaluation & Coaching',duration:7,elapsedMs:420123,projectId:'p1',notes:'duplicate recorded time'};
+    const source={['timerLogs-'+p]:[original,duplicate],['role-professionalRun-'+t]:true,['role-professionalStart-'+t]:start,['role-professionalAnchor-'+t]:start,['role-professionalMs-'+t]:6000,['role-professionalAssociation-'+t]:{projectId:'p2'},['my-profMs-'+t]:2000,['notes-'+p]:[{text:'stay'}]};
+    const migrated=roles.reconcileTimerAliasState(source,defs,start+1000);
+    equal(migrated['timerLogs-'+p][0],original);const row=migrated['timerLogs-'+p][1];
+    equal(row.id,'d');equal(row.timerId,'my-coaching');equal(row.type,'Call Audit/Coaching');equal(row.elapsedMs,420123);equal(row.notes,duplicate.notes);equal(row.projectId,'p1');
+    equal(migrated['my-profRun-'+t],true);equal(migrated['my-profStart-'+t],start);equal(migrated['my-profMs-'+t],8000);equal(migrated['my-profAssociation-'+t],{projectId:'p2'});assert(!Object.hasOwn(migrated,'role-professionalRun-'+t));equal(migrated['notes-'+p],source['notes-'+p]);
+    const reloaded=JSON.parse(JSON.stringify(migrated));equal(roles.reconcileTimerAliasState(reloaded,defs,start+1000),reloaded);
+    const sums={[p]:{dateKey:p,timerTotals:{custom:{'my-coaching':{label:'Perf',color:'#ff7722',ms:300000},'role-coaching':{label:'Eval/Coaching',color:'#f97316',ms:420123}}},snapshot:{timerValues:{'my-prof':2000,'role-professional':6000},timerLogs:[original,duplicate],notes:[{text:'stay'}]}}};
+    const fixed=roles.reconcileTimerAliasSummaries(sums,defs);
+    equal(fixed[p].timerTotals.custom['my-coaching'].ms,720123);assert(!fixed[p].timerTotals.custom['role-coaching']);equal(fixed[p].snapshot.timerValues,{'my-prof':8000});equal(fixed[p].snapshot.timerLogs[1].id,'d');equal(fixed[p].snapshot.timerLogs[1].timerId,'my-coaching');equal(fixed[p].snapshot.notes,sums[p].snapshot.notes);
+    equal(roles.reconcileTimerAliasSummaries(JSON.parse(JSON.stringify(fixed)),defs),fixed);
+    api.validatePlannerSession({version:2,sd:migrated,sums:fixed});
+  });
   await test('Association survives switch and midnight; day/task totals retain original identity',()=>{
     const other={id:'other',key:'other',logType:'Other'},association={projectId:'p1',projectItemId:'i1'};
     const started=api.togglePlannerTimer({},t,def,start,'a',[def,other],association).state;

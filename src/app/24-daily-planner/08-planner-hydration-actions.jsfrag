@@ -4,8 +4,8 @@
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs()));
-        if (sv.sums) setSums(() => ({ ...sv.sums }));
+        if (sv.sd) setSd(() => reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs()),loadTimerDefs()));
+        if (sv.sums) setSums(() => reconcileTimerAliasSummaries(sv.sums,loadTimerDefs()));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
       }
@@ -359,7 +359,7 @@
         ? '\n\nMaster-task relationships still needed on other dates will be retained (' + plan.preservedParents.length + ' master, ' + plan.preservedMembers + ' sub-task links).'
         : '';
       if(!window.confirm('Restore the saved tasks, completed status, schedule, deferrals and any included notes/timer values and logs to '+fmtDate(summary.dateKey)+'? This replaces those fields on the original day.' + preserve))return false;
-      setSd(current=>restorePlannerHistory(current,summary,ds,'restore'));
+      setSd(current=>reconcileTimerAliasState(restorePlannerHistory(current,summary,ds,'restore'),timerDefs));
       setDs(summary.dateKey);setDateInp(inputFmt(summary.dateKey));setPastDueFilterDate(null);
     }else{
       const plan = plannerHistoryCopyPlan(sdRef.current, summary, ds);
@@ -392,7 +392,7 @@
    */
   const importHistory = (data) => {
     if (data.summaries) {
-      setSums((p) => ({ ...p, ...data.summaries }));
+      setSums((p) => ({ ...p, ...reconcileTimerAliasSummaries(data.summaries,timerDefs) }));
       setSd(current=>{const next={...current};for(const date of Object.keys(data.summaries)){delete next['historyDeleted-'+date];next['historyPinned-'+date]=true;}return next;});
     }
     if (data.idx)
@@ -410,8 +410,8 @@
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()));
-    if (data.sums) setSums(() => ({ ...data.sums }));
+    if (data.sd) setSd(() => reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs()));
+    if (data.sums) setSums(() => reconcileTimerAliasSummaries(data.sums,loadTimerDefs()));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {
       const dates = Object.keys(data.sd)
