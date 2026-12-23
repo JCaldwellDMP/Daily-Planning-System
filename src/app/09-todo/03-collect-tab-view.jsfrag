@@ -454,12 +454,7 @@
                 tagEntries.map(([label]) => React.createElement('option', { key: label, value: label }, label))
               ),
             isGrouping
-              ? React.createElement(
-                  'select',
-                  { 'aria-label': 'Main task', value: batch.parent, onChange: chooseBatchParent, style: batchControlStyle },
-                  React.createElement('option', { value: '' }, 'Choose a main task'),
-                  parentOptionElements(parentOptions)
-                )
+              ? React.createElement(MainTaskSelector, { options: parentOptions, value: batch.parent, onChange: chooseBatchParent, style: batchControlStyle })
               : React.createElement(
                   'label',
                   { style: { display: 'flex', alignItems: 'center', gap: 6 } },

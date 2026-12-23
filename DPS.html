@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-3++cbYYCEd12fkRVT/GYUDjh69DElPERF0lF0Vbj+tM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Igzo6vXS4yLVDWhfaNgt7C3EYlFeZ/+UHsv27gu1e94='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2808,8 +2808,14 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.3.0';
+const DPS_VERSION = 'v35.3.1';
 const DPS_CHANGELOG = [
+  {v:'35.3.1',d:'2026-12-23',items:[
+    'Automatically reveal training time logs when a session is recorded or edited.',
+    'Use an in-window, taller main-task selector for To-Do grouping and moves.',
+    'Open verified project, meeting and standup origins from To-Do; retain provenance in historical copies.',
+    'Dismiss successful quick-save notifications after four seconds; keep incomplete saves and failures visible.'
+  ]},
   {v:'35.3.0',d:'2026-12-21',items:[
     'Archive the current training outline as an immutable historical version, verify the archive is saved, then start a blank Day 1 without inherited steps, materials or quiz links.',
     'Create a new curriculum from scratch or reuse archived days; keep assigned trainee snapshots and grades intact.',
@@ -17225,7 +17231,65 @@ function PlannerDateControl({ buttonText, fieldLabel, context, initialDate, min,
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyContext }) {
+/** Explicit origin metadata only; copied tasks retain provenance without inheriting operational links. */
+function todoOriginReference(task) {
+  if (isTaskId(task.meetingId)) return { meetingId: task.meetingId, meetingActionId: task.meetingActionId };
+  if (isTaskId(task.projectId)) return { projectId: task.projectId, projectBucketId: task.projectBucketId, projectMilestoneId: task.projectMilestoneId, projectItemId: task.projectItemId };
+  if (isTaskId(task.routineId) && isPlannerDate(task.routineDate) && task.routineRole === 'main')
+    return { routineId: task.routineId, routineDate: task.routineDate };
+  return task.todoOrigin || null;
+}
+/** Resolve only existing, unambiguous source records, not matching text. */
+function resolveTodoOrigin(task, projects, buckets, meetings) {
+  const ref = todoOriginReference(task);
+  if (!ref) return null;
+  const same = (a,b) => isTaskId(a) && isTaskId(b) && String(a) === String(b);
+  if (isTaskId(ref.meetingId) || (isTaskId(ref.routineId) && isPlannerDate(ref.routineDate))) {
+    const matches = meetings.filter(m => !m.cancelled && (isTaskId(ref.meetingId)
+      ? same(m.id,ref.meetingId)
+      : same(m.routineId,ref.routineId) && m.routineDate === ref.routineDate && isStandupType(m.type)));
+    if (matches.length !== 1) return null;
+    const meeting=matches[0];
+    if (isTaskId(ref.meetingActionId) && !(meeting.topics || []).some(t => (t.actionItems || []).some(a => same(a.id,ref.meetingActionId)))) return null;
+    return { type: 'meeting', id: meeting.id, label: isStandupType(meeting.type) ? 'Standup' : 'Meeting', title: meeting.title || meeting.type };
+  }
+  if (!isTaskId(ref.projectId)) return null;
+  const list = isTaskId(ref.projectBucketId) ? (buckets[ref.projectBucketId] || []) : projects;
+  const matches = list.filter(p => same(p.id,ref.projectId));
+  if (matches.length !== 1) return null;
+  const project = matches[0];
+  let items = project.items || [];
+  if (isTaskId(ref.projectMilestoneId)) {
+    items = items.filter(i => same(i.id,ref.projectMilestoneId));
+    if (items.length !== 1) return null;
+  }
+  if (isTaskId(ref.projectItemId) && !items.some(i => same(i.id,ref.projectItemId) || (i.steps || []).some(s => same(s.id,ref.projectItemId)))) return null;
+  return { type: isTaskId(ref.projectBucketId) ? 'department' : 'project', id: project.id, bucket: ref.projectBucketId, label:'Project', title:project.title };
+}
+/** In-page selector: no operating-system popup, so the list stays in the DPS browser window. */
+function MainTaskSelector({ options, value, onChange, style }) {
+  const [open,setOpen]=useState(false);
+  const trigger=useRef(null), list=useRef(null);
+  useEffect(()=>{
+    if (open) (list.current?.querySelector('[aria-selected="true"]') || list.current?.querySelector('[role="option"]'))?.focus();
+  },[open]);
+  const close=()=>{setOpen(false);trigger.current?.focus();};
+  const selected=options.find(o=>plannerTaskKey(o.day,o.item.id)===value);
+  const h=React.createElement;
+  return h('div',{style:{position:'relative',minWidth:0,maxWidth:'100%',flex:'1 1 220px'},onKeyDown:e=>{if(e.key==='Escape'&&open){e.stopPropagation();close();}}},
+    h('button',{ref:trigger,type:'button','aria-label':'Main task','aria-haspopup':'listbox','aria-expanded':open,onClick:()=>setOpen(v=>!v),onKeyDown:e=>{if(e.key==='ArrowDown'){e.preventDefault();setOpen(true);}},style:{...style,width:'100%',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'}},(selected?.item.text || 'Choose a main task')+' ▾'),
+    open && h('div',{style:{maxHeight:'min(440px,55vh)',overflowY:'auto',overflowX:'hidden',marginTop:4,border:'1px solid '+C.bo,borderRadius:5,background:C.ca}},
+      h('div',{ref:list,role:'listbox','aria-label':'Main task options',onKeyDown:e=>{
+        const rows=Array.from(list.current?.querySelectorAll('[role="option"]')||[]), index=rows.indexOf(e.target);
+        const next=e.key==='ArrowDown'?index+1:e.key==='ArrowUp'?index-1:e.key==='Home'?0:e.key==='End'?rows.length-1:null;
+        if(next!==null){e.preventDefault();rows[Math.max(0,Math.min(rows.length-1,next))]?.focus();}
+      }},options.length ? options.map(({day,item})=>{
+        const key=plannerTaskKey(day,item.id);
+        return h('button',{key,type:'button',role:'option','aria-selected':value===key,onClick:()=>{onChange({target:{value:key}});close();},style:{...style,display:'block',minHeight:28,width:'100%',border:0,borderRadius:0,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',background:value===key?C.su:C.ca}},item.text);
+      }) : h('div',{style:{padding:8,color:C.mu}},'No other main tasks available'))));
+}
+
+function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyContext }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -17263,6 +17327,7 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
         onChange: selectingTasks ? null : onUpdatePriority,
       }),
       React.createElement(TaskWebLink, { task: parent, onUpdate: selectingTasks ? null : onUpdateTaskWebUrl }),
+      originControl,
       !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
       !selectingTasks && !isComplete && onPin && React.createElement(TodoPinControl, { task: parent, onToggle: onPin }),
@@ -17410,7 +17475,9 @@ function CollectTab({
   focusedTaskId,
   onTaskFocused,
   personalProjects = [],
-  onOpenProject,
+  departmentProjects = {},
+  meetings = [],
+  onOpenOrigin,
   collapsedGroups,
   setCollapsedGroups,
   meetingTeams,
@@ -17593,10 +17660,6 @@ function CollectTab({
     ...standalone.filter((item) => !item.subtaskId).map((item) => ({ item, day: ds })),
     ...taskGroups.map(({ parent, parentDay }) => ({ item: parent, day: parentDay })),
   ].sort((a, b) => a.item.text.localeCompare(b.item.text));
-  const parentOptionElements = (options) => options.map(({ day, item }) => {
-    const key = plannerTaskKey(day, item.id);
-    return React.createElement('option', { key, value: key }, item.text);
-  });
   const copyTodoList = async (format) => {
     setShowCopyFormats(false);
     setCopyTodoStatus('');setCopyTodoManual(null);
@@ -17669,12 +17732,7 @@ function CollectTab({
         style: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 0 8px', alignItems: 'center' },
       },
       action === 'move'
-        ? React.createElement(
-            'select',
-            { 'aria-label': 'Main task', autoFocus: true, value, onChange: changeValue, style: batchControlStyle },
-            React.createElement('option', { value: '' }, targets.length ? 'Choose a main task' : 'No other main tasks available'),
-            parentOptionElements(targets)
-          )
+        ? React.createElement(MainTaskSelector, { options: targets, value, onChange: changeValue, style: batchControlStyle })
         : React.createElement('input', {
             'aria-label': action === 'edit' ? 'Main task title' : 'Sub-task title',
             placeholder: action === 'edit' ? 'Main task title' : 'Type a sub-task and press Enter',
@@ -17814,16 +17872,15 @@ function CollectTab({
       store.setItem('dps-collect-showLabels', String(v));
     } catch (e) {}
   };
-  const projectById = new Map(personalProjects.map((project) => [String(project.id), project]));
   const renderProjectLink = (task) => {
-    if (!isTaskId(task.projectMilestoneId) || !onOpenProject) return null;
-    const project = projectById.get(String(task.projectId));
-    if (!project) return null;
+    const origin = resolveTodoOrigin(task, personalProjects, departmentProjects, meetings);
+    if (!origin || !onOpenOrigin || (origin.type === 'project' && !features.projects) ||
+      (origin.type === 'department' && !features.deptProjects) || (origin.type === 'meeting' && !features.meetings)) return null;
     return React.createElement('button', {
-      type: 'button', title: project.title, 'aria-label': 'Open project ' + project.title,
-      onClick: (event) => { event.stopPropagation(); onOpenProject(project.id); },
+      type: 'button', title: origin.title, 'aria-label': 'Open ' + origin.label.toLowerCase() + ' ' + origin.title,
+      onClick: (event) => { event.stopPropagation(); onOpenOrigin(origin); },
       style: { ...snapshotButtonStyle, color: C.te, padding: '2px 7px' },
-    }, 'Project ↗');
+    }, origin.label + ' ↗');
   };
   const renderTask = (item) => React.createElement(
     React.Fragment,
@@ -17907,6 +17964,7 @@ function CollectTab({
       key: group.id, style: { border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, marginBottom: 6 },
     }, React.createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 } },
       React.createElement('strong', { style: { flex: 1, fontSize: 12, color: C.tx } }, todoTaskTitle(group.parent.text)),
+      renderProjectLink(group.parent),
       view === 'deferred' && !batch && React.createElement('button', {
         type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
         'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',
@@ -17917,6 +17975,7 @@ function CollectTab({
       {
         key: group.id,
         group,
+        originControl: renderProjectLink(group.parent),
         onPin: (value) => onPinTask(group.parent.id, group.parentDay, value),
         copyContext: { date:ds, activeSubtasks, deferred },
         expanded: !collapsedGroups.has(group.id),
@@ -18442,12 +18501,7 @@ function CollectTab({
                 tagEntries.map(([label]) => React.createElement('option', { key: label, value: label }, label))
               ),
             isGrouping
-              ? React.createElement(
-                  'select',
-                  { 'aria-label': 'Main task', value: batch.parent, onChange: chooseBatchParent, style: batchControlStyle },
-                  React.createElement('option', { value: '' }, 'Choose a main task'),
-                  parentOptionElements(parentOptions)
-                )
+              ? React.createElement(MainTaskSelector, { options: parentOptions, value: batch.parent, onChange: chooseBatchParent, style: batchControlStyle })
               : React.createElement(
                   'label',
                   { style: { display: 'flex', alignItems: 'center', gap: 6 } },
@@ -26158,6 +26212,7 @@ function MeetingsTab({
   plannerState,
   plannerDate,
   meetings,
+  initialMeetingId,
   setMeetings,
   upcomingStandups,
   meetingTeams,
@@ -26169,7 +26224,7 @@ function MeetingsTab({
   setSd,
   isCompact,
 }) {
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialMeetingId ?? null);
   const [showNew, setShowNew] = useState(false);
   const [showTeams, setShowTeams] = useState(false);
   const [showEmptyStandups, setShowEmptyStandups] = useState(false);
@@ -27862,14 +27917,14 @@ function changeTrainingSessionAttendees(agents, existing, destinations, visibleI
     const extTraining = (agent.extTraining || []).map((record) => {
       const sessions = record.timeSessions || [];
       if (!previousIds.has(agent.id) && destinations.get(agent.id) === record.id) {
-        return { ...record, timeSessions: [...sessions, { id: nid(), ...sessionTime }] };
+        return { ...record, timeLogEnabled: true, timeSessions: [...sessions, { id: nid(), ...sessionTime }] };
       }
       if (!existing || !sessions.some((session) => trainingSessionKey(agent.id, record.id, session) === existing.key)) {
         return record;
       }
       // A filtered roster can edit the session without dropping attendees outside that filter.
       const retained = sessionTime && (destinations.has(agent.id) || !visibleIds.has(agent.id));
-      return { ...record, timeSessions: sessions.flatMap((session) => {
+      return { ...record, ...(retained ? { timeLogEnabled: true } : {}), timeSessions: sessions.flatMap((session) => {
         if (trainingSessionKey(agent.id, record.id, session) !== existing.key) return [session];
         return retained ? [{ ...session, ...sessionTime }] : [];
       }) };
@@ -59235,9 +59290,9 @@ function InventoryTab() {
  * @param {Function} setSd - DPS state setter (for day-level task injection).
  * @param {boolean} isCompact - Compact layout mode flag.
  */
-function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, setSd, isCompact }) {
-  const [filter, setFilter] = useState('active');
-  const [selectedId, setSelectedId] = useState(null);
+function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, setSd, isCompact, initialProjectId }) {
+  const [filter, setFilter] = useState(()=>projects.some(p=>p.id===initialProjectId&&p.archived)?'archived':projects.some(p=>p.id===initialProjectId&&p.status!=='active')?'all':'active');
+  const [selectedId, setSelectedId] = useState(initialProjectId ?? null);
   const [showNew, setShowNew] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -60644,8 +60699,9 @@ function DeptAuditLog({ log }) {
  * @param {Function} setAllBuckets - Update the full bucket map.
  * @param {Object[]} deptLog - Department audit log entries.
  */
-function DeptProjectsIndexTab({ allBuckets, setAllBuckets, deptLog, setDeptLog, setSd, isCompact }) {
-  const [activeView, setActiveView] = useState('overview');
+function DeptProjectsIndexTab({ allBuckets, setAllBuckets, deptLog, setDeptLog, setSd, isCompact, initialOrigin }) {
+  const [activeView, setActiveView] = useState(initialOrigin?.bucket || 'overview');
+  const [initialProjectId] = useState(initialOrigin?.id);
   const setBucket = (bucketId, next) => {
     setAllBuckets((prev) => {
       const updated = { ...prev };
@@ -60740,6 +60796,7 @@ function DeptProjectsIndexTab({ allBuckets, setAllBuckets, deptLog, setDeptLog, 
         return /*#__PURE__*/ React.createElement(DeptBucketTab, {
           key: r.id,
           projects: allBuckets[r.id] || [],
+          initialProjectId: initialOrigin?.bucket === r.id ? initialProjectId : undefined,
           setProjects: (next) => setBucket(r.id, next),
           onAudit: addAudit,
           bucketLabel: r.label,
@@ -64986,12 +65043,14 @@ function restorePlannerHistory(state, summary, selectedDate, mode) {
   if (missing.size) return state;
   const result=[];
   for (const {item, identity, groupKey, heading} of entries) {
-    const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
+    const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectBucketId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
     const copy={...details,id:nid(),historyCopyKey:identity,source:'capture',carried:false};
+    const origin=todoOriginReference(item);
+    if (origin) copy.todoOrigin=origin;
     if (groupKey) {
       if (!groups.has(groupKey)) {
         const group=nid();groups.set(groupKey,group);
-        result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:groupKey,source:'capture'});
+        result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:groupKey,source:'capture',todoOrigin:todoOriginReference(heading)||undefined});
       }
       copy.taskGroupId=groups.get(groupKey);copy.subtaskId=nid();
     }
@@ -65997,11 +66056,15 @@ function DailyPlanner({ onClearSampleSession }) {
   const [todoJump, setTodoJump] = useState(null);
   const [tab, setTab] = useState('snapshot');
   const [projectToOpen, setProjectToOpen] = useState(null);
+  const [meetingToOpen,setMeetingToOpen]=useState(null);
+  const [departmentOrigin,setDepartmentOrigin]=useState(null);
   const [lastProjectView, setLastProjectView] = useState('projects');
   useEffect(() => {
     if (tab === 'projects' && projectToOpen != null) setProjectToOpen(null);
+    if (tab === 'meetings' && meetingToOpen != null) setMeetingToOpen(null);
+    if (tab === 'dept-projects' && departmentOrigin != null) setDepartmentOrigin(null);
     if (tab === 'projects' || tab === 'dept-projects') setLastProjectView(tab);
-  }, [tab, projectToOpen]);
+  }, [tab, projectToOpen, meetingToOpen, departmentOrigin]);
   const [sd, setSd] = useState(() => initDay(TODAY));
   const sdRef = useRef(sd);
   useEffect(
@@ -66039,6 +66102,12 @@ function DailyPlanner({ onClearSampleSession }) {
   const scheduleHeaderRef = useRef(null);
   const [quickSavePending, setQuickSavePending] = useState(false);
   const [quickSaveStatus, setQuickSaveStatus] = useState('');
+  const [quickSaveSucceeded,setQuickSaveSucceeded]=useState(false);
+  useEffect(()=>{
+    if (!quickSaveSucceeded || quickSavePending || !quickSaveStatus) return;
+    const timeout=setTimeout(()=>setQuickSaveStatus(''),4000);
+    return ()=>clearTimeout(timeout);
+  },[quickSaveSucceeded,quickSavePending,quickSaveStatus]);
   const [trainingDepartmentView, setTrainingDepartmentView] = useState('training');
   const [departmentView, setDepartmentView] = useState('roster');
   const [editBlockSlot, setEditBlockSlot] = useState(null);
@@ -67130,12 +67199,15 @@ function DailyPlanner({ onClearSampleSession }) {
   const quickSave = async () => {
     if (quickSavePending) return;
     setQuickSavePending(true);
+    setQuickSaveSucceeded(false);
     setQuickSaveStatus('Saving…');
+    let success=true;
     // Start the download while the browser still has the click's user activation.
     let downloadResult = 'Planner download started.';
     try {
       exportPlannerDay();
     } catch (error) {
+      success=false;
       downloadResult = 'Planner export failed. ' + folderErrText(error);
     }
     let backupResult = 'All pending folder changes saved; backup created.';
@@ -67143,9 +67215,11 @@ function DailyPlanner({ onClearSampleSession }) {
       if (onClearSampleSession) backupResult = 'Sample data stays out of folder backups.';
       else await backupToDataFolder();
     } catch (error) {
+      success=false;
       backupResult = 'Save/backup incomplete. ' + folderErrText(error);
     } finally {
       setQuickSaveStatus(backupResult + ' ' + downloadResult);
+      setQuickSaveSucceeded(success);
       setQuickSavePending(false);
     }
   };
@@ -67903,6 +67977,7 @@ function DailyPlanner({ onClearSampleSession }) {
       role: 'status', style: {
         padding: quickSaveStatus ? '5px 12px' : 0,
         fontFamily: MO, fontSize: 11, color: C.tx, textAlign: 'right',
+        ...(quickSaveSucceeded && quickSaveStatus ? {position:'fixed',top:12,right:12,zIndex:1200,maxWidth:'calc(100vw - 24px)',background:C.su,border:'1px solid '+C.gr,borderRadius:6,boxShadow:'0 4px 18px #0008',pointerEvents:'none'} : {}),
       },
     }, quickSaveStatus),
     React.createElement('nav', {
@@ -67998,10 +68073,13 @@ function DailyPlanner({ onClearSampleSession }) {
                   focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : null,
                   onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
-                  onOpenProject: features.projects ? (id) => {
-                    setProjectToOpen(id);
-                    setTab('projects');
-                  } : undefined,
+                  departmentProjects: deptProjects,
+                  meetings,
+                  onOpenOrigin: origin => {
+                    if (origin.type==='project') { setProjectToOpen(origin.id); setTab('projects'); }
+                    else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
+                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
+                  },
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
@@ -68171,6 +68249,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   plannerState: sd,
                   plannerDate: ds,
                   meetings: meetings,
+                  initialMeetingId: meetingToOpen,
                   setMeetings: setMeetings,
                   meetingTeams, setMeetingTeams, meetingRoster,
                   upcomingStandups: upcomingRoutineStandups(routines, sd, meetingTeams, meetingRoster, TODAY),
@@ -68183,6 +68262,7 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'dept-projects' && features.deptProjects &&
                 /*#__PURE__*/ React.createElement(DeptProjectsIndexTab, {
                   allBuckets: deptProjects,
+                  initialOrigin: departmentOrigin,
                   setAllBuckets: setDeptProjects,
                   deptLog: deptLog,
                   setDeptLog: setDeptLog,

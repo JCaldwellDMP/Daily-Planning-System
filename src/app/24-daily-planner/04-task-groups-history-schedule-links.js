@@ -520,12 +520,14 @@ function restorePlannerHistory(state, summary, selectedDate, mode) {
   if (missing.size) return state;
   const result=[];
   for (const {item, identity, groupKey, heading} of entries) {
-    const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
+    const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectBucketId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
     const copy={...details,id:nid(),historyCopyKey:identity,source:'capture',carried:false};
+    const origin=todoOriginReference(item);
+    if (origin) copy.todoOrigin=origin;
     if (groupKey) {
       if (!groups.has(groupKey)) {
         const group=nid();groups.set(groupKey,group);
-        result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:groupKey,source:'capture'});
+        result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:groupKey,source:'capture',todoOrigin:todoOriginReference(heading)||undefined});
       }
       copy.taskGroupId=groups.get(groupKey);copy.subtaskId=nid();
     }

@@ -50,14 +50,14 @@ function changeTrainingSessionAttendees(agents, existing, destinations, visibleI
     const extTraining = (agent.extTraining || []).map((record) => {
       const sessions = record.timeSessions || [];
       if (!previousIds.has(agent.id) && destinations.get(agent.id) === record.id) {
-        return { ...record, timeSessions: [...sessions, { id: nid(), ...sessionTime }] };
+        return { ...record, timeLogEnabled: true, timeSessions: [...sessions, { id: nid(), ...sessionTime }] };
       }
       if (!existing || !sessions.some((session) => trainingSessionKey(agent.id, record.id, session) === existing.key)) {
         return record;
       }
       // A filtered roster can edit the session without dropping attendees outside that filter.
       const retained = sessionTime && (destinations.has(agent.id) || !visibleIds.has(agent.id));
-      return { ...record, timeSessions: sessions.flatMap((session) => {
+      return { ...record, ...(retained ? { timeLogEnabled: true } : {}), timeSessions: sessions.flatMap((session) => {
         if (trainingSessionKey(agent.id, record.id, session) !== existing.key) return [session];
         return retained ? [{ ...session, ...sessionTime }] : [];
       }) };

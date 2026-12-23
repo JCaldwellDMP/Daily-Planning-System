@@ -3,7 +3,9 @@ function CollectTab({
   focusedTaskId,
   onTaskFocused,
   personalProjects = [],
-  onOpenProject,
+  departmentProjects = {},
+  meetings = [],
+  onOpenOrigin,
   collapsedGroups,
   setCollapsedGroups,
   meetingTeams,
@@ -186,10 +188,6 @@ function CollectTab({
     ...standalone.filter((item) => !item.subtaskId).map((item) => ({ item, day: ds })),
     ...taskGroups.map(({ parent, parentDay }) => ({ item: parent, day: parentDay })),
   ].sort((a, b) => a.item.text.localeCompare(b.item.text));
-  const parentOptionElements = (options) => options.map(({ day, item }) => {
-    const key = plannerTaskKey(day, item.id);
-    return React.createElement('option', { key, value: key }, item.text);
-  });
   const copyTodoList = async (format) => {
     setShowCopyFormats(false);
     setCopyTodoStatus('');setCopyTodoManual(null);
@@ -262,12 +260,7 @@ function CollectTab({
         style: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 0 8px', alignItems: 'center' },
       },
       action === 'move'
-        ? React.createElement(
-            'select',
-            { 'aria-label': 'Main task', autoFocus: true, value, onChange: changeValue, style: batchControlStyle },
-            React.createElement('option', { value: '' }, targets.length ? 'Choose a main task' : 'No other main tasks available'),
-            parentOptionElements(targets)
-          )
+        ? React.createElement(MainTaskSelector, { options: targets, value, onChange: changeValue, style: batchControlStyle })
         : React.createElement('input', {
             'aria-label': action === 'edit' ? 'Main task title' : 'Sub-task title',
             placeholder: action === 'edit' ? 'Main task title' : 'Type a sub-task and press Enter',
@@ -407,16 +400,15 @@ function CollectTab({
       store.setItem('dps-collect-showLabels', String(v));
     } catch (e) {}
   };
-  const projectById = new Map(personalProjects.map((project) => [String(project.id), project]));
   const renderProjectLink = (task) => {
-    if (!isTaskId(task.projectMilestoneId) || !onOpenProject) return null;
-    const project = projectById.get(String(task.projectId));
-    if (!project) return null;
+    const origin = resolveTodoOrigin(task, personalProjects, departmentProjects, meetings);
+    if (!origin || !onOpenOrigin || (origin.type === 'project' && !features.projects) ||
+      (origin.type === 'department' && !features.deptProjects) || (origin.type === 'meeting' && !features.meetings)) return null;
     return React.createElement('button', {
-      type: 'button', title: project.title, 'aria-label': 'Open project ' + project.title,
-      onClick: (event) => { event.stopPropagation(); onOpenProject(project.id); },
+      type: 'button', title: origin.title, 'aria-label': 'Open ' + origin.label.toLowerCase() + ' ' + origin.title,
+      onClick: (event) => { event.stopPropagation(); onOpenOrigin(origin); },
       style: { ...snapshotButtonStyle, color: C.te, padding: '2px 7px' },
-    }, 'Project ↗');
+    }, origin.label + ' ↗');
   };
   const renderTask = (item) => React.createElement(
     React.Fragment,
@@ -500,6 +492,7 @@ function CollectTab({
       key: group.id, style: { border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, marginBottom: 6 },
     }, React.createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 } },
       React.createElement('strong', { style: { flex: 1, fontSize: 12, color: C.tx } }, todoTaskTitle(group.parent.text)),
+      renderProjectLink(group.parent),
       view === 'deferred' && !batch && React.createElement('button', {
         type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
         'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',
@@ -510,6 +503,7 @@ function CollectTab({
       {
         key: group.id,
         group,
+        originControl: renderProjectLink(group.parent),
         onPin: (value) => onPinTask(group.parent.id, group.parentDay, value),
         copyContext: { date:ds, activeSubtasks, deferred },
         expanded: !collapsedGroups.has(group.id),
