@@ -456,7 +456,10 @@
                 key: d.id,
                 type: d.id,
                 label: d.barLabel || d.label,
-                ms: plannerTimerElapsed(sd,timerControlDay(d),d.key,timerNow)+(sd['timerLogs-'+timerControlDay(d)]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(parseInt(row.duration)||0),0)*60000,
+                fullName: d.label,
+                currentMs: timerRun(d)?plannerTimerElapsed(sd,timerToday,d.key,timerNow):0,
+                totalDate: ds,
+                ms: plannerTimerElapsed(sd,ds,d.key,timerNow)+(sd['timerLogs-'+ds]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(Number.isFinite(row.elapsedMs)?row.elapsedMs:(parseInt(row.duration)||0)*60000),0),
                 running: timerRun(d), runningDay: timerRunningDay(d),
                 color: timerDefColor(d),
                 timerToggle: timerToggle,
@@ -715,6 +718,7 @@
                     else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
                     else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
                   },
+                  onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
@@ -943,28 +947,38 @@
         timerMsMap: Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)])),
         todayStr: TODAY,
         logDate: ds,
+        reviewTarget: timerReviewTarget,
+        projectChoices:timerProjectChoices(projects,deptProjects),
+        reportState:sd,
+        currentAssociation:timerDefs.find(timerRun)?sd[timerDefs.find(timerRun).key+'Association-'+timerToday]:nextTimerAssociation,
+        onChangeAssociation:ref=>{const active=timerDefs.find(timerRun);if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));else setNextTimerAssociation(ref);},
         onSaveDefs: updateTimerDefs,
-        onSave: function (rows) {
+        onSave: function (rows, initialIds=[]) {
           setSd(function (p) {
             var key = 'timerLogs-' + ds;
             var deptEntries = (p[key] || []).filter(function (e) {
               return e.source === 'dept';
-            });
+            }).map(e=>{const edited=rows.find(r=>r.id===e.id);if(!edited)return e;const next={...e};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId']){if(edited[k]!=null)next[k]=edited[k];else delete next[k];}return next;});
             var manualRows = rows.filter(function (r) {
               return r.source !== 'dept';
             });
+            const submittedIds=new Set(rows.map(r=>r.id));
+            manualRows.push(...(p[key]||[]).filter(r=>r.source!=='dept'&&!initialIds.includes(r.id)&&!submittedIds.has(r.id)));
             var t2m = function (t) {
               var pts = (t || '').split(':').map(Number);
               return pts[0] * 60 + (pts[1] || 0);
             };
-            return Object.assign({}, p, {
-              [key]: [...manualRows, ...deptEntries].sort(function (a, b) {
-                return t2m(a.startTime) - t2m(b.startTime);
-              }),
-            });
+            const resolved=new Set((p[key]||[]).filter(row=>row.needsReview && manualRows.some(r=>r.id===row.id&&!r.needsReview)).map(row=>row.id));
+            const next=Object.assign({},p,{[key]:[...manualRows,...deptEntries].sort((a,b)=>t2m(a.startTime)-t2m(b.startTime))});
+            for(const [taskKey,tasks] of Object.entries(p)){
+              if(!taskKey.startsWith('tasks-')||!Array.isArray(tasks))continue;
+              const ids=tasks.filter(t=>t.timerReview?.date===ds&&resolved.has(t.timerReview.id)).map(t=>t.id);
+              if(ids.length){const doneKey=taskKey.replace('tasks-','done-');next[doneKey]=[...new Set([...(p[doneKey]||[]),...ids])];}
+            }
+            return next;
           });
         },
-        onClose: () => setShowTL(false),
+        onClose: () => {setShowTL(false);setTimerReviewTarget(null);},
         onReset: timerReset,
       }),
     showRest &&

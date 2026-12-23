@@ -105,7 +105,7 @@ function ScheduleTab({
     (timerLogs || []).forEach((log, li) => {
       const ls = pMin(log.startTime);
       if (ls === null) return;
-      const le = ls + (parseInt(log.duration) || 0);
+      const le = ls + (Number.isFinite(log.elapsedMs)&&log.elapsedMs>=0?log.elapsedMs/60000:(parseInt(log.duration)||0));
       const col = timerColor(log.type);
       if (!col) return;
       let fi = -1,

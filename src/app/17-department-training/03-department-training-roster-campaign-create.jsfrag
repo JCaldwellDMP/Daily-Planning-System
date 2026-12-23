@@ -382,6 +382,7 @@
           agents: agents,
           allAgents,
           target: sessionTarget,
+          plannerState:sd,
           onUpdateAgent: onUpdateAgent,
           onUpsertTimerLog: onUpsertTimerLog,
           onRemoveTimerLog: onRemoveTimerLog,
