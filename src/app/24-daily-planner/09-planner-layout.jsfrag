@@ -456,7 +456,10 @@
                 key: d.id,
                 type: d.id,
                 label: d.barLabel || d.label,
-                ms: plannerTimerElapsed(sd,timerControlDay(d),d.key,timerNow)+(sd['timerLogs-'+timerControlDay(d)]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(parseInt(row.duration)||0),0)*60000,
+                fullName: d.label,
+                currentMs: timerRun(d)?plannerTimerElapsed(sd,timerToday,d.key,timerNow):0,
+                totalDate: ds,
+                ms: plannerTimerElapsed(sd,ds,d.key,timerNow)+(sd['timerLogs-'+ds]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(Number.isFinite(row.elapsedMs)?row.elapsedMs:(parseInt(row.duration)||0)*60000),0),
                 running: timerRun(d), runningDay: timerRunningDay(d),
                 color: timerDefColor(d),
                 timerToggle: timerToggle,
@@ -715,6 +718,7 @@
                     else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
                     else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
                   },
+                  onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
@@ -943,6 +947,7 @@
         timerMsMap: Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)])),
         todayStr: TODAY,
         logDate: ds,
+        reviewTarget: timerReviewTarget,
         onSaveDefs: updateTimerDefs,
         onSave: function (rows) {
           setSd(function (p) {
@@ -957,14 +962,17 @@
               var pts = (t || '').split(':').map(Number);
               return pts[0] * 60 + (pts[1] || 0);
             };
-            return Object.assign({}, p, {
-              [key]: [...manualRows, ...deptEntries].sort(function (a, b) {
-                return t2m(a.startTime) - t2m(b.startTime);
-              }),
-            });
+            const resolved=new Set((p[key]||[]).filter(row=>row.needsReview && manualRows.some(r=>r.id===row.id&&!r.needsReview)).map(row=>row.id));
+            const next=Object.assign({},p,{[key]:[...manualRows,...deptEntries].sort((a,b)=>t2m(a.startTime)-t2m(b.startTime))});
+            for(const [taskKey,tasks] of Object.entries(p)){
+              if(!taskKey.startsWith('tasks-')||!Array.isArray(tasks))continue;
+              const ids=tasks.filter(t=>t.timerReview?.date===ds&&resolved.has(t.timerReview.id)).map(t=>t.id);
+              if(ids.length){const doneKey=taskKey.replace('tasks-','done-');next[doneKey]=[...new Set([...(p[doneKey]||[]),...ids])];}
+            }
+            return next;
           });
         },
-        onClose: () => setShowTL(false),
+        onClose: () => {setShowTL(false);setTimerReviewTarget(null);},
         onReset: timerReset,
       }),
     showRest &&

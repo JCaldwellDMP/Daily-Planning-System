@@ -4,7 +4,7 @@
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd }))));
+        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs()));
         if (sv.sums) setSums(() => ({ ...sv.sums }));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
@@ -16,7 +16,7 @@
   // Midnight rollover (or wake from sleep) closes abandoned sessions without logging imaginary time.
   useEffect(()=>{
     if(!storageReady||plannerPersistencePausedRef.current)return;
-    setSd(current=>clearExpiredPlannerTimers(current));
+    setSd(current=>clearExpiredPlannerTimers(current,Date.now(),timerDefs));
   },[storageReady,timerToday]);
   // Queue committed planner edits immediately, before paint. FolderIO performs bounded batching.
   // No second debounce and no side effects inside a React state updater.
@@ -157,8 +157,8 @@
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    const result = togglePlannerTimer(sd, day, def, now, id);
-    setSd(current => togglePlannerTimer(current, day, def, now, id).state);
+    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs);
+    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs).state);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
   const timerAdj = (type, delta) => {
@@ -409,7 +409,7 @@
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd }))));
+    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()));
     if (data.sums) setSums(() => ({ ...data.sums }));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {

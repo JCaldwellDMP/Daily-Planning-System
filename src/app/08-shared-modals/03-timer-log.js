@@ -63,6 +63,7 @@ function TimerLogModal({
   timerMsMap = {},
   todayStr,
   logDate,
+  reviewTarget,
   onSaveDefs,
   onReset,
 }) {
@@ -104,12 +105,16 @@ function TimerLogModal({
   const sortRows = (rs) => [...rs].sort((a, b) => parseT(a.startTime) - parseT(b.startTime));
   const [rows, setRows] = useState(() => sortRows(logs.map(initRow)));
   const [saved, setSaved] = useState(true);
+  const reviewRef=useRef(null);
+  useEffect(()=>{if(reviewTarget)reviewRef.current?.scrollIntoView({block:'center'});},[reviewTarget]);
   const [noteEditIdx, setNoteEditIdx] = useState(null);
   const rowTotal = (d) =>
     rows.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
   const [showSettings, setShowSettings] = useState(false);
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState(C.te);
+  const [newShorthand, setNewShorthand] = useState('');
+  const [newDescription, setNewDescription] = useState('');
   const [setErr, setSetErr] = useState('');
   const [rename, setRename] = useState(null);
   const isRetired = (d) => !!d.retiredDate && d.retiredDate <= todayStr;
@@ -153,7 +158,8 @@ function TimerLogModal({
         id: id,
         key: id,
         label: name,
-        barLabel: name,
+        barLabel: newShorthand.trim(),
+        description: newDescription.trim(),
         logType: name,
         color: newColor,
         addedDate: todayStr,
@@ -161,28 +167,28 @@ function TimerLogModal({
       },
     ]);
     setNewName('');
+    setNewShorthand('');
+    setNewDescription('');
     setSetErr('');
   };
   const saveTimerName = (event, def) => {
     event.preventDefault();
     const name = rename.value.trim();
-    if (name === def.label) {
-      setRename(null);
-      return;
-    }
     const error = timerNameError(timerDefs, name, def.id);
     if (error) {
       setRename({ ...rename, error });
       return;
     }
     // Logs, counters, and linked department sessions still reference the original timer identity.
-    onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: name } : timer));
+    onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: rename.shorthand.trim(), color: rename.color, description: rename.description.trim() } : timer));
     setRename(null);
   };
   const upField = (i, k, v) => {
     setRows((p) => {
       let n = [...p];
       const row = { ...n[i], [k]: v };
+      if (['startTime','endTime','duration'].includes(k)) delete row.elapsedMs;
+      if (k === 'type') row.timerId = timerDefs.find(d=>d.logType===v)?.id || undefined;
       if (k === 'startTime') row.endTime = calcEnd(v, row.duration);
       if (k === 'endTime') row.duration = calcDur(row.startTime, v);
       if (k === 'duration') row.endTime = calcEnd(row.startTime, v);
@@ -234,10 +240,10 @@ function TimerLogModal({
   const h = React.createElement;
   const editTimerButton = (def) => h('button', {
     type: 'button',
-    onClick: () => setRename({ id: def.id, value: def.label, error: '' }),
+    onClick: () => setRename({ id: def.id, value: def.label, shorthand: def.barLabel === def.label ? '' : (def.barLabel || ''), color: timerDefColor(def), description: def.description || '', error: '' }),
     style: { ...inp, width: 'auto', fontSize: 10, padding: '3px 8px', cursor: 'pointer' },
     'aria-label': 'Rename ' + def.label,
-  }, 'Rename');
+  }, 'Edit');
   const nameEditor = (def) => rename?.id === def.id && h('form', {
     onSubmit: (event) => saveTimerName(event, def),
     style: { flex: '1 0 100%', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
@@ -245,7 +251,7 @@ function TimerLogModal({
     h('input', {
       'aria-label': 'New name for ' + def.label,
       'aria-invalid': Boolean(rename.error),
-      value: rename.value, maxLength: 20, autoFocus: true,
+      value: rename.value, autoFocus: true,
       onFocus: (event) => event.target.select(),
       onChange: (event) => setRename({ id: def.id, value: event.target.value, error: '' }),
       onKeyDown: (event) => {
@@ -256,6 +262,9 @@ function TimerLogModal({
       },
       style: { ...inp, width: 'auto', flex: '1 1 140px', minWidth: 0 },
     }),
+    h('input', { 'aria-label': 'Timer shorthand', placeholder: 'Optional shorthand', value: rename.shorthand, onChange: e => setRename({...rename,shorthand:e.target.value}), style: {...inp,flex:'1 1 120px',width:'auto'} }),
+    h('input', { 'aria-label': 'Timer color', type:'color', value: rename.color, onChange:e=>setRename({...rename,color:e.target.value}), style:{width:40,height:30} }),
+    h('textarea', { 'aria-label': 'Timer description', placeholder:'Timer description', value:rename.description, onChange:e=>setRename({...rename,description:e.target.value}), style:{...inp,flexBasis:'100%'} }),
     h('button', { type: 'submit', style: { ...inp, width: 'auto', cursor: 'pointer', color: C.te } }, 'Save'),
     h('button', {
       type: 'button', onClick: () => setRename(null), style: { ...inp, width: 'auto', cursor: 'pointer' },
@@ -346,6 +355,7 @@ function TimerLogModal({
                 d.label
               ),
               editTimerButton(d),
+              h('button',{type:'button',style:{...inp,width:'auto'},title:'Copy timer description',onClick:()=>navigator.clipboard.writeText(d.description||'')},'Copy description'),
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
@@ -424,7 +434,6 @@ function TimerLogModal({
                 if (e.key === 'Enter') addDef();
               },
               placeholder: 'Timer name',
-              maxLength: 20,
               style: {
                 fontFamily: MO,
                 fontSize: 12,
@@ -452,6 +461,8 @@ function TimerLogModal({
                 cursor: 'pointer',
               },
             }),
+            h('input', { 'aria-label':'New timer shorthand', placeholder:'Optional shorthand', value:newShorthand,onChange:e=>setNewShorthand(e.target.value),style:{...inp,flex:'1 1 120px',width:'auto'} }),
+            h('textarea',{ 'aria-label':'New timer description',placeholder:'Timer description',value:newDescription,onChange:e=>setNewDescription(e.target.value),style:inp }),
             /*#__PURE__*/ React.createElement(OBtn, { onClick: addDef }, '+ Add')
           ),
           h('div', {
@@ -658,6 +669,7 @@ function TimerLogModal({
                 'div',
                 {
                   key: r.id,
+                  ref:r.id===reviewTarget?reviewRef:undefined,
                   style: {
                     display: 'grid',
                     gridTemplateColumns: '110px 1fr 1fr 80px 80px 28px 30px',
@@ -665,6 +677,7 @@ function TimerLogModal({
                     alignItems: 'center',
                     marginBottom: 7,
                     opacity: r.source === 'dept' ? 0.75 : 1,
+                    outline:r.id===reviewTarget?'2px solid '+C.yl:undefined,
                   },
                 },
                 r.source === 'dept'
@@ -728,7 +741,7 @@ function TimerLogModal({
                 /*#__PURE__*/ React.createElement(
                   'span',
                   { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
-                  r.source === 'dept' ? 'Dept. Log' : 'Completed'
+                  r.source === 'dept' ? 'Dept. Log' : r.needsReview ? h('button',{type:'button',onClick:()=>upField(i,'needsReview',false),title:'Confirm corrected session, then Save Changes',style:{...inp,color:C.yl,padding:2,fontSize:10}},'Needs Review · Confirm') : 'Completed'
                 ),
                 r.source === 'dept'
                   ? /*#__PURE__*/ React.createElement('span', null)

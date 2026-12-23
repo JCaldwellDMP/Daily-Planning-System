@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Igzo6vXS4yLVDWhfaNgt7C3EYlFeZ/+UHsv27gu1e94='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-heG3wbtQVKUwrkPUQrKhhwT1HYtQbd/2uXC1F1Jk3fQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -5199,12 +5199,38 @@ const DEFAULT_TIMER_DEFS = [
 const TIMER_COLOR_PRESETS = [
   ['Red', C.rd], ['Orange', C.or], ['Yellow', C.yl], ['Green', C.gr],
   ['Teal', C.te], ['Blue', C.bl], ['Purple', C.pu], ['Gray', C.mu],
+  ['Rose', '#EC4899'], ['Lavender', '#C084FC'], ['Cyan', '#06B6D4'], ['Slate', '#94A3B8'],
 ];
 
+// Stable role keys permit future labels to change without changing saved timer identity.
+const TIMER_ROLES = [
+ ['away','Away','Away','#EF4444','Breaks, lunch and personal time.'],
+ ['newHire','New-Hire Training','New Hire','#A855F7','Active onboarding classroom and at-desk training, mock and buddy calls, and assessments.'],
+ ['live','Live Training','Live Training','#C084FC','Active employee training across departments, excluding onboarding.','Queue Training'],
+ ['development','Training Development','Training Dev','#3B82F6','Research, evaluation, design and improvement of training programs, materials and processes.'],
+ ['coaching','Performance Evaluation & Coaching','Eval/Coaching','#F97316','Individual performance observations, audits, evaluations and coaching.','Call Audit/Coaching'],
+ ['tsSupport','TS Support','TS Support','#22C55E','Operational Technical Support assistance.'],
+ ['meetings','Meetings','Meetings','#EAB308','Work-related meetings and collaboration.'],
+ ['professional','Professional Development','Prof. Dev','#06B6D4','Own learning, cross-training, shadowing and professional development.'],
+ ['admin','Administration','Admin','#94A3B8','Routine coordination, planning, communications and records.'],
+ ['special','Special Projects','Special Projects','#EC4899','Special assignments, tools, and initiatives outside other categories.']
+];
+function applyTimerRoles(defs, date) {
+ const next=defs.map(d=>({...d}));
+ for(const [role,label,short,color,description,alias] of TIMER_ROLES) {
+   if(next.some(d=>d.role===role))continue;
+   const match=next.find(d=>!d.role && [label,alias].filter(Boolean).some(n=>n===d.label));
+   if(match){match.role=role;if(alias&&match.label===alias){match.label=label;match.barLabel=short;}if(match.description==null)match.description=description;continue;}
+   // Never change any existing timer's key or logType. Avoid a collision with legacy names.
+   const id='role-'+role;
+   if(next.some(d=>d.id===id||d.logType===label))continue;
+   next.push({id,key:id,role,label,barLabel:short,logType:label,color,description,addedDate:date,retiredDate:null});
+ }
+ return next;
+}
 /** Checks both display names and saved log types so new names cannot collide with older logs. */
 function timerNameError(defs, name, ownId) {
   if (!name) return 'Enter a name.';
-  if (name.length > 20) return 'Use 20 characters or fewer.';
   const normalized = name.toLowerCase();
   return defs.some((def) => def.id !== ownId && [def.label, def.logType].some((label) =>
     typeof label === 'string' && label.toLowerCase() === normalized
@@ -5225,19 +5251,19 @@ const loadTimerDefs = function () {
         a.forEach(function (d) {
           ids[d.id] = true;
         }); // built-ins can be retired but never removed from the list, so their keys always keep ticking
-        return a.concat(
+        return applyTimerRoles(a.concat(
           DEFAULT_TIMER_DEFS.filter(function (d) {
             return !ids[d.id];
           }).map(function (d) {
             return { ...d };
           })
-        );
+        ),localISO());
       }
     }
   } catch (e) {}
-  return DEFAULT_TIMER_DEFS.map(function (d) {
+  return applyTimerRoles(DEFAULT_TIMER_DEFS.map(function (d) {
     return { ...d };
-  });
+  }),localISO());
 };
 const saveTimerDefs = function (defs) {
   try {
@@ -11271,6 +11297,7 @@ function TimerLogModal({
   timerMsMap = {},
   todayStr,
   logDate,
+  reviewTarget,
   onSaveDefs,
   onReset,
 }) {
@@ -11312,12 +11339,16 @@ function TimerLogModal({
   const sortRows = (rs) => [...rs].sort((a, b) => parseT(a.startTime) - parseT(b.startTime));
   const [rows, setRows] = useState(() => sortRows(logs.map(initRow)));
   const [saved, setSaved] = useState(true);
+  const reviewRef=useRef(null);
+  useEffect(()=>{if(reviewTarget)reviewRef.current?.scrollIntoView({block:'center'});},[reviewTarget]);
   const [noteEditIdx, setNoteEditIdx] = useState(null);
   const rowTotal = (d) =>
     rows.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
   const [showSettings, setShowSettings] = useState(false);
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState(C.te);
+  const [newShorthand, setNewShorthand] = useState('');
+  const [newDescription, setNewDescription] = useState('');
   const [setErr, setSetErr] = useState('');
   const [rename, setRename] = useState(null);
   const isRetired = (d) => !!d.retiredDate && d.retiredDate <= todayStr;
@@ -11361,7 +11392,8 @@ function TimerLogModal({
         id: id,
         key: id,
         label: name,
-        barLabel: name,
+        barLabel: newShorthand.trim(),
+        description: newDescription.trim(),
         logType: name,
         color: newColor,
         addedDate: todayStr,
@@ -11369,28 +11401,28 @@ function TimerLogModal({
       },
     ]);
     setNewName('');
+    setNewShorthand('');
+    setNewDescription('');
     setSetErr('');
   };
   const saveTimerName = (event, def) => {
     event.preventDefault();
     const name = rename.value.trim();
-    if (name === def.label) {
-      setRename(null);
-      return;
-    }
     const error = timerNameError(timerDefs, name, def.id);
     if (error) {
       setRename({ ...rename, error });
       return;
     }
     // Logs, counters, and linked department sessions still reference the original timer identity.
-    onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: name } : timer));
+    onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: rename.shorthand.trim(), color: rename.color, description: rename.description.trim() } : timer));
     setRename(null);
   };
   const upField = (i, k, v) => {
     setRows((p) => {
       let n = [...p];
       const row = { ...n[i], [k]: v };
+      if (['startTime','endTime','duration'].includes(k)) delete row.elapsedMs;
+      if (k === 'type') row.timerId = timerDefs.find(d=>d.logType===v)?.id || undefined;
       if (k === 'startTime') row.endTime = calcEnd(v, row.duration);
       if (k === 'endTime') row.duration = calcDur(row.startTime, v);
       if (k === 'duration') row.endTime = calcEnd(row.startTime, v);
@@ -11442,10 +11474,10 @@ function TimerLogModal({
   const h = React.createElement;
   const editTimerButton = (def) => h('button', {
     type: 'button',
-    onClick: () => setRename({ id: def.id, value: def.label, error: '' }),
+    onClick: () => setRename({ id: def.id, value: def.label, shorthand: def.barLabel === def.label ? '' : (def.barLabel || ''), color: timerDefColor(def), description: def.description || '', error: '' }),
     style: { ...inp, width: 'auto', fontSize: 10, padding: '3px 8px', cursor: 'pointer' },
     'aria-label': 'Rename ' + def.label,
-  }, 'Rename');
+  }, 'Edit');
   const nameEditor = (def) => rename?.id === def.id && h('form', {
     onSubmit: (event) => saveTimerName(event, def),
     style: { flex: '1 0 100%', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
@@ -11453,7 +11485,7 @@ function TimerLogModal({
     h('input', {
       'aria-label': 'New name for ' + def.label,
       'aria-invalid': Boolean(rename.error),
-      value: rename.value, maxLength: 20, autoFocus: true,
+      value: rename.value, autoFocus: true,
       onFocus: (event) => event.target.select(),
       onChange: (event) => setRename({ id: def.id, value: event.target.value, error: '' }),
       onKeyDown: (event) => {
@@ -11464,6 +11496,9 @@ function TimerLogModal({
       },
       style: { ...inp, width: 'auto', flex: '1 1 140px', minWidth: 0 },
     }),
+    h('input', { 'aria-label': 'Timer shorthand', placeholder: 'Optional shorthand', value: rename.shorthand, onChange: e => setRename({...rename,shorthand:e.target.value}), style: {...inp,flex:'1 1 120px',width:'auto'} }),
+    h('input', { 'aria-label': 'Timer color', type:'color', value: rename.color, onChange:e=>setRename({...rename,color:e.target.value}), style:{width:40,height:30} }),
+    h('textarea', { 'aria-label': 'Timer description', placeholder:'Timer description', value:rename.description, onChange:e=>setRename({...rename,description:e.target.value}), style:{...inp,flexBasis:'100%'} }),
     h('button', { type: 'submit', style: { ...inp, width: 'auto', cursor: 'pointer', color: C.te } }, 'Save'),
     h('button', {
       type: 'button', onClick: () => setRename(null), style: { ...inp, width: 'auto', cursor: 'pointer' },
@@ -11554,6 +11589,7 @@ function TimerLogModal({
                 d.label
               ),
               editTimerButton(d),
+              h('button',{type:'button',style:{...inp,width:'auto'},title:'Copy timer description',onClick:()=>navigator.clipboard.writeText(d.description||'')},'Copy description'),
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
@@ -11632,7 +11668,6 @@ function TimerLogModal({
                 if (e.key === 'Enter') addDef();
               },
               placeholder: 'Timer name',
-              maxLength: 20,
               style: {
                 fontFamily: MO,
                 fontSize: 12,
@@ -11660,6 +11695,8 @@ function TimerLogModal({
                 cursor: 'pointer',
               },
             }),
+            h('input', { 'aria-label':'New timer shorthand', placeholder:'Optional shorthand', value:newShorthand,onChange:e=>setNewShorthand(e.target.value),style:{...inp,flex:'1 1 120px',width:'auto'} }),
+            h('textarea',{ 'aria-label':'New timer description',placeholder:'Timer description',value:newDescription,onChange:e=>setNewDescription(e.target.value),style:inp }),
             /*#__PURE__*/ React.createElement(OBtn, { onClick: addDef }, '+ Add')
           ),
           h('div', {
@@ -11866,6 +11903,7 @@ function TimerLogModal({
                 'div',
                 {
                   key: r.id,
+                  ref:r.id===reviewTarget?reviewRef:undefined,
                   style: {
                     display: 'grid',
                     gridTemplateColumns: '110px 1fr 1fr 80px 80px 28px 30px',
@@ -11873,6 +11911,7 @@ function TimerLogModal({
                     alignItems: 'center',
                     marginBottom: 7,
                     opacity: r.source === 'dept' ? 0.75 : 1,
+                    outline:r.id===reviewTarget?'2px solid '+C.yl:undefined,
                   },
                 },
                 r.source === 'dept'
@@ -11936,7 +11975,7 @@ function TimerLogModal({
                 /*#__PURE__*/ React.createElement(
                   'span',
                   { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
-                  r.source === 'dept' ? 'Dept. Log' : 'Completed'
+                  r.source === 'dept' ? 'Dept. Log' : r.needsReview ? h('button',{type:'button',onClick:()=>upField(i,'needsReview',false),title:'Confirm corrected session, then Save Changes',style:{...inp,color:C.yl,padding:2,fontSize:10}},'Needs Review · Confirm') : 'Completed'
                 ),
                 r.source === 'dept'
                   ? /*#__PURE__*/ React.createElement('span', null)
@@ -17478,6 +17517,7 @@ function CollectTab({
   departmentProjects = {},
   meetings = [],
   onOpenOrigin,
+  onOpenTimerReview,
   collapsedGroups,
   setCollapsedGroups,
   meetingTeams,
@@ -17873,6 +17913,7 @@ function CollectTab({
     } catch (e) {}
   };
   const renderProjectLink = (task) => {
+    if(task.timerReview && onOpenTimerReview) return React.createElement('button',{type:'button',onClick:e=>{e.stopPropagation();onOpenTimerReview(task.timerReview);},style:{...snapshotButtonStyle,color:C.te,padding:'2px 7px'}},'Open Timer Session ↗');
     const origin = resolveTodoOrigin(task, personalProjects, departmentProjects, meetings);
     if (!origin || !onOpenOrigin || (origin.type === 'project' && !features.projects) ||
       (origin.type === 'department' && !features.deptProjects) || (origin.type === 'meeting' && !features.meetings)) return null;
@@ -63488,7 +63529,7 @@ function plannerTimerIsRunning(state,day,key,now=Date.now()) {
   // Legacy sessions may have only a start or an anchor, but neither may point to a different day.
   return (valid(start)||valid(anchor))&&(start==null||valid(start))&&(anchor==null||valid(anchor));
 }
-function clearExpiredPlannerTimers(state,now=Date.now()) {
+function clearExpiredPlannerTimers(state,now=Date.now(),defs=[]) {
   let next=state;
   for(const [storageKey,running] of Object.entries(state)){
     const match=/^(.+)Run-(\d{4}-\d{2}-\d{2})$/.exec(storageKey);
@@ -63496,7 +63537,25 @@ function clearExpiredPlannerTimers(state,now=Date.now()) {
     const [,key,day]=match;
     if(plannerTimerIsRunning(state,day,key,now))continue;
     if(next===state)next={...state};
-    // Discard only the unclosed timer, never previously recorded logs or other daily fields.
+    const started=state[key+'Start-'+day], anchored=state[key+'Anchor-'+day];
+    const start=Number.isFinite(started)&&localISO(new Date(started))===day?started:Number.isFinite(anchored)&&localISO(new Date(anchored))===day?anchored:null;
+    const today=localISO(new Date(now));
+    if(day<today && start!==null) {
+      const midnight=new Date(start); midnight.setHours(24,0,0,0);
+      const end=+midnight, elapsed=end-start;
+      const legacy={away:{id:'away',logType:'Away'},train:{id:'training',logType:'Training'},watch:{id:'watching',logType:'Watching'},pull:{id:'pull',logType:'Pull Calls'}};
+      const def=defs.find(d=>d.key===key)||state[key+'Definition-'+day]||legacy[key]||{id:key,logType:key};
+      const id='midnight-'+key+'-'+day, logKey='timerLogs-'+day;
+      const existing=next[logKey]||[];
+      if(elapsed>0 && !existing.some(row=>row.id===id)){
+        const dt=new Date(start), fmt=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
+        next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),needsReview:true,autoStoppedAt:end}];
+        const target=new Date(end);while(target.getDay()===0||target.getDay()===6)target.setDate(target.getDate()+1);
+        const targetDay=localISO(target), taskKey='tasks-'+targetDay, taskId='review-'+id;
+        const tasks=next[taskKey]||[];
+        if(!tasks.some(task=>task.id===taskId))next[taskKey]=[...tasks,{id:taskId,text:'Review unfinished '+(def.label||def.logType)+' timer',source:'timer-review',priority:'High',timerReview:{date:day,id}}];
+      }
+    }
     next[storageKey]=false;next[key+'Ms-'+day]=0;
     next[key+'Start-'+day]=null;next[key+'Anchor-'+day]=null;
   }
@@ -63524,13 +63583,19 @@ function adjustPlannerTimer(state, day, key, delta, now) {
   return {...fresh,[key+'Ms-'+day]:Math.max(0,plannerTimerElapsed(fresh,day,key,now)+delta*60000),
     ...(running?{[key+'Anchor-'+day]:now}:{})};
 }
-function togglePlannerTimer(state, day, def, now, id) {
-  state=clearExpiredPlannerTimers(state,now);
+function togglePlannerTimer(state, day, def, now, id, defs = [def]) {
+  state=clearExpiredPlannerTimers(state,now,defs);
   if(day!==localISO(new Date(now)))return {state,log:null};
   const key = def.key;
   if (!plannerTimerIsRunning(state,day,key,now)) {
+    // A switch is a single state update; finish every other active timer before starting this one.
+    for (const other of defs) {
+      if (other.key !== key && plannerTimerIsRunning(state,day,other.key,now)) {
+        state=togglePlannerTimer(state,day,other,now,id+'-'+other.id,[]).state;
+      }
+    }
     return { state: { ...state, [key + 'Run-' + day]: true, [key + 'Start-' + day]: now,
-      [key + 'Anchor-' + day]: now, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
+      [key + 'Anchor-' + day]: now, [key+'Definition-'+day]: {id:def.id,logType:def.logType,label:def.label}, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
   }
   const elapsed = plannerTimerElapsed(state, day, key, now);
   const duration = Math.round(elapsed / 60000);
@@ -63564,98 +63629,20 @@ function togglePlannerTimer(state, day, def, now, id) {
  * @param {boolean} isCompact - Compact layout mode flag.
  * @param {Function} fmtMs - Millisecond formatter (passed from parent scope).
  */
-function TimerCtrl({
-  type,
-  label,
-  ms,
-  running,
-  color,
-  timerToggle,
-  timerAdj,
-  flash,
-  isCompact,
-  fmtMs,
-  runningDay,
-}) {
-  return /*#__PURE__*/ React.createElement(
-    'div',
-    { style: { display: 'flex', alignItems: 'center' } },
-    /*#__PURE__*/ React.createElement(
-      'button',
-      {
-        onClick: function (e) {
-          flash(e);
-          timerAdj(type, -1);
-        },
-        style: {
-          width: 20,
-          height: 26,
-          background: C.ca,
-          border: '1px solid ' + C.bo,
-          borderRadius: '4px 0 0 4px',
-          color: C.tx,
-          cursor: 'pointer',
-          fontFamily: MO,
-          fontSize: 13,
-          padding: 0,
-        },
-      },
-      '-'
-    ),
-    /*#__PURE__*/ React.createElement(
-      'button',
-      {
-        onClick: function (e) {
-          flash(e);
-          timerToggle(type);
-        },
-        style: {
-          height: 26,
-          padding: '0 8px',
-          background: running ? color + '22' : C.ca,
-          border: '1px solid ' + (running ? color : C.bo),
-          borderLeft: 'none',
-          borderRight: 'none',
-          color: running ? color : C.tx,
-          cursor: 'pointer',
-          fontFamily: MO,
-          fontSize: isCompact ? 10 : 11,
-          minWidth: isCompact ? 90 : 110,
-          transition: 'all .2s',
-          whiteSpace: 'nowrap',
-        },
-        title: runningDay ? 'Stop and log today’s timer' : 'Start timer for today',
-      },
-      isCompact
-        ? (label || type).slice(0, 3).toUpperCase()
-        : label || type.charAt(0).toUpperCase() + type.slice(1),
-      ': ',
-      fmtMs(ms)
-    ),
-    /*#__PURE__*/ React.createElement(
-      'button',
-      {
-        onClick: function (e) {
-          flash(e);
-          timerAdj(type, 1);
-        },
-        style: {
-          width: 20,
-          height: 26,
-          background: C.ca,
-          border: '1px solid ' + C.bo,
-          borderRadius: '0 4px 4px 0',
-          borderLeft: 'none',
-          color: C.tx,
-          cursor: 'pointer',
-          fontFamily: MO,
-          fontSize: 13,
-          padding: 0,
-        },
-      },
-      '+'
-    )
-  );
+function TimerCtrl({type,label,fullName,ms,currentMs,running,color,timerToggle,flash,isCompact,fmtMs,runningDay,totalDate}) {
+  const rgb = /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1),16) : 0x444444;
+  const light = (299*((rgb>>16)&255)+587*((rgb>>8)&255)+114*(rgb&255))/1000 > 150;
+  const ink=light?'#121212':'#ffffff';
+  const h=React.createElement, size=isCompact?76:94;
+  return h('button',{
+    type:'button', onClick:e=>{flash(e);timerToggle(type);}, 'aria-label':(running?'Stop ':'Start ')+(fullName||label||type),
+    'aria-pressed':running,
+    title:(fullName||label||type)+' · '+(runningDay?'Stop current session':'Start timer')+' · Total '+totalDate,
+    style:{width:size,height:size,flex:'0 0 auto',padding:4,background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
+      borderRadius:7,display:'flex',flexDirection:'column',justifyContent:'space-between',alignItems:'center',fontFamily:MO,cursor:'pointer',overflow:'hidden',boxSizing:'border-box'}
+  },h('span',{style:{fontSize:isCompact?10:11,fontWeight:700,overflowWrap:'anywhere',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+(label||fullName||type)),
+    h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Current',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(currentMs||0))),
+    h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Total',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(ms||0))));
 }
 /** Tests a calendar day against a routine’s active dates and weekly or monthly recurrence. */
 function routineInterval(routine) {
@@ -66464,6 +66451,7 @@ function DailyPlanner({ onClearSampleSession }) {
     }
   }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
+  const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
@@ -66697,7 +66685,7 @@ function DailyPlanner({ onClearSampleSession }) {
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd }))));
+        if (sv.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs()));
         if (sv.sums) setSums(() => ({ ...sv.sums }));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
@@ -66709,7 +66697,7 @@ function DailyPlanner({ onClearSampleSession }) {
   // Midnight rollover (or wake from sleep) closes abandoned sessions without logging imaginary time.
   useEffect(()=>{
     if(!storageReady||plannerPersistencePausedRef.current)return;
-    setSd(current=>clearExpiredPlannerTimers(current));
+    setSd(current=>clearExpiredPlannerTimers(current,Date.now(),timerDefs));
   },[storageReady,timerToday]);
   // Queue committed planner edits immediately, before paint. FolderIO performs bounded batching.
   // No second debounce and no side effects inside a React state updater.
@@ -66850,8 +66838,8 @@ function DailyPlanner({ onClearSampleSession }) {
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    const result = togglePlannerTimer(sd, day, def, now, id);
-    setSd(current => togglePlannerTimer(current, day, def, now, id).state);
+    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs);
+    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs).state);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
   const timerAdj = (type, delta) => {
@@ -67102,7 +67090,7 @@ function DailyPlanner({ onClearSampleSession }) {
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd }))));
+    if (data.sd) setSd(() => clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()));
     if (data.sums) setSums(() => ({ ...data.sums }));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {
@@ -67821,7 +67809,10 @@ function DailyPlanner({ onClearSampleSession }) {
                 key: d.id,
                 type: d.id,
                 label: d.barLabel || d.label,
-                ms: plannerTimerElapsed(sd,timerControlDay(d),d.key,timerNow)+(sd['timerLogs-'+timerControlDay(d)]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(parseInt(row.duration)||0),0)*60000,
+                fullName: d.label,
+                currentMs: timerRun(d)?plannerTimerElapsed(sd,timerToday,d.key,timerNow):0,
+                totalDate: ds,
+                ms: plannerTimerElapsed(sd,ds,d.key,timerNow)+(sd['timerLogs-'+ds]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(Number.isFinite(row.elapsedMs)?row.elapsedMs:(parseInt(row.duration)||0)*60000),0),
                 running: timerRun(d), runningDay: timerRunningDay(d),
                 color: timerDefColor(d),
                 timerToggle: timerToggle,
@@ -68080,6 +68071,7 @@ function DailyPlanner({ onClearSampleSession }) {
                     else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
                     else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
                   },
+                  onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
@@ -68308,6 +68300,7 @@ function DailyPlanner({ onClearSampleSession }) {
         timerMsMap: Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)])),
         todayStr: TODAY,
         logDate: ds,
+        reviewTarget: timerReviewTarget,
         onSaveDefs: updateTimerDefs,
         onSave: function (rows) {
           setSd(function (p) {
@@ -68322,14 +68315,17 @@ function DailyPlanner({ onClearSampleSession }) {
               var pts = (t || '').split(':').map(Number);
               return pts[0] * 60 + (pts[1] || 0);
             };
-            return Object.assign({}, p, {
-              [key]: [...manualRows, ...deptEntries].sort(function (a, b) {
-                return t2m(a.startTime) - t2m(b.startTime);
-              }),
-            });
+            const resolved=new Set((p[key]||[]).filter(row=>row.needsReview && manualRows.some(r=>r.id===row.id&&!r.needsReview)).map(row=>row.id));
+            const next=Object.assign({},p,{[key]:[...manualRows,...deptEntries].sort((a,b)=>t2m(a.startTime)-t2m(b.startTime))});
+            for(const [taskKey,tasks] of Object.entries(p)){
+              if(!taskKey.startsWith('tasks-')||!Array.isArray(tasks))continue;
+              const ids=tasks.filter(t=>t.timerReview?.date===ds&&resolved.has(t.timerReview.id)).map(t=>t.id);
+              if(ids.length){const doneKey=taskKey.replace('tasks-','done-');next[doneKey]=[...new Set([...(p[doneKey]||[]),...ids])];}
+            }
+            return next;
           });
         },
-        onClose: () => setShowTL(false),
+        onClose: () => {setShowTL(false);setTimerReviewTarget(null);},
         onReset: timerReset,
       }),
     showRest &&

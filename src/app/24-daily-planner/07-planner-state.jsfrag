@@ -424,6 +424,7 @@ function DailyPlanner({ onClearSampleSession }) {
     }
   }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
+  const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
