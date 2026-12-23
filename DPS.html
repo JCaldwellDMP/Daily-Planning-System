@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-heG3wbtQVKUwrkPUQrKhhwT1HYtQbd/2uXC1F1Jk3fQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-m9M3gC2HD8VlQTUZzWDrRixVLp9zhgsizSjzpFqQlJI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2808,8 +2808,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.3.1';
+const DPS_VERSION = 'v35.4.0';
 const DPS_CHANGELOG = [
+  {v:'35.4.0',d:'2026-12-23',items:[
+    'Configure timer names, shorthand, descriptions and historical colors; show Current and Total in compact controls.',
+    'Switch timers automatically, link elapsed time to projects and tasks, and review automatically stopped midnight sessions.',
+    'Categorize logged training time, prevent matching-session duplicates, correct sessions and review category time reports.'
+  ]},
   {v:'35.3.1',d:'2026-12-23',items:[
     'Automatically reveal training time logs when a session is recorded or edited.',
     'Use an in-window, taller main-task selector for To-Do grouping and moves.',
@@ -5262,7 +5267,7 @@ const loadTimerDefs = function () {
     }
   } catch (e) {}
   return applyTimerRoles(DEFAULT_TIMER_DEFS.map(function (d) {
-    return { ...d };
+    return { ...d, ...(d.id==='away'?{}:{retiredDate:localISO()}) };
   }),localISO());
 };
 const saveTimerDefs = function (defs) {
@@ -11245,8 +11250,8 @@ function recordedTrainingTimer(state, date, id) {
 }
 
 /** Converts the existing timer row into a linked session without adding a new row. */
-function linkRecordedTrainingTimer(state, date, id) {
-  const entry = recordedTrainingTimer(state, date, id);
+function linkRecordedTrainingTimer(state, date, id, timerDef) {
+  const entry = timerDef ? (state['timerLogs-'+date]||[]).find(row=>row.id===id&&row.type===timerDef.logType&&!row.source) : recordedTrainingTimer(state, date, id);
   if (!entry) return state;
   const key = 'timerLogs-' + date;
   return { ...state, [key]: state[key].map((row) => row === entry ? { ...row, source: 'dept' } : row) };
@@ -11269,11 +11274,12 @@ function removeLinkedTrainingTimerLog(state, id, savedDate) {
 }
 
 /** Places a linked entry on its session date after clearing its previous placement. */
-function saveLinkedTrainingTimerLog(state, id, startTime, endTime, duration, savedDate) {
+function saveLinkedTrainingTimerLog(state, id, startTime, endTime, duration, savedDate, timerDef) {
   if (!isTaskId(id) || !isPlannerDate(savedDate) || !Number.isFinite(duration) || duration <= 0) return state;
+  const prior=Object.entries(state).filter(([key,rows])=>key.startsWith('timerLogs-')&&Array.isArray(rows)).flatMap(([,rows])=>rows).find(row=>row.id===id&&row.source==='dept');
   const next = removeLinkedTrainingTimerLog(state, id, savedDate);
   const key = 'timerLogs-' + savedDate;
-  const entry = { id, type: 'Training', startTime, endTime, duration, source: 'dept' };
+  const entry = { ...prior,id, type: timerDef?.logType||prior?.type||'Training', startTime, endTime, duration, source: 'dept', ...(timerDef?{timerId:timerDef.id}:{}) };
   const minutes = (row) => {
     const [hours, mins] = (row.startTime || '').split(':').map(Number);
     return hours * 60 + (mins || 0);
@@ -11281,6 +11287,74 @@ function saveLinkedTrainingTimerLog(state, id, startTime, endTime, duration, sav
   return { ...next, [key]: [...(next[key] || []), entry].sort((a, b) => minutes(a) - minutes(b)) };
 }
 
+function timerProjectChoices(projects, buckets) {
+ const out=[];
+ const add=(project,bucket)=>{
+   if(!isTaskId(project.id))return;
+   const base={projectId:project.id,...(bucket?{projectBucketId:bucket}:{})};
+   const title=project.title||project.name||'Project';
+   out.push({label:title,ref:base});
+   for(const item of project.items||[]){
+     if(!isTaskId(item.id))continue;
+     const ref={...base,projectItemId:item.id};
+     const name=item.text||item.title||item.name||'Task';
+     out.push({label:title+' / '+name,ref});
+     for(const step of item.steps||[])if(isTaskId(step.id))out.push({label:title+' / '+name+' / '+(step.text||step.title||'Step'),ref:{...base,projectItemId:step.id,projectMilestoneId:item.id}});
+   }
+ };
+ (projects||[]).forEach(p=>add(p,null));Object.entries(buckets||{}).forEach(([bucket,ps])=>{if(Array.isArray(ps))ps.forEach(p=>add(p,bucket));});
+ return out;
+}
+function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='17:00', now=Date.now()) {
+ const t2m=t=>{const [h,m]=String(t||'').split(':').map(Number);return Number.isFinite(h)&&Number.isFinite(m)?h*60+m:null;};
+ const categories=new Map(),projects=new Map();
+ let work=0,away=0,unconfirmed=0,untracked=0,overlap=0;
+ if(!isPlannerDate(start)||!isPlannerDate(end)||start>end)return {categories:[],projects:[],projectTotals:[],work,away,unconfirmed,untracked,overlap};
+ const stop=new Date(end+'T12:00:00'),day=new Date(start+'T12:00:00');
+ const union=intervals=>{let total=0,last=-Infinity;for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])){total+=Math.max(0,b-Math.max(a,last));last=Math.max(last,b);}return total;};
+ for(let guard=0;day<=stop&&guard<3660;guard++,day.setDate(day.getDate()+1)){
+  const date=localISO(day),rows=state['timerLogs-'+date]||[],intervals=[],confirmed=[],awayIntervals=[];
+  for(const row of rows){
+    const duration=Number(row.duration);if(!Number.isFinite(duration)||duration<=0)continue;
+    const d=defs.find(d=>d.logType===row.type),key=d?.id||row.type,label=d?.label||row.type;
+    const category=categories.get(key)||{label,minutes:0,unconfirmed:0};categories.set(key,category);
+    const a=t2m(row.startTime),b=a===null?null:Math.min(1440,a+duration);
+    if(a!==null&&b>a)intervals.push([a,b]);
+    if(row.needsReview){category.unconfirmed+=duration;unconfirmed+=duration;continue;}
+    category.minutes+=duration;
+    if(a!==null&&b>a)(d?.role==='away'||row.type==='Away'?awayIntervals:confirmed).push([a,b]);
+    if(row.projectId){const ref={projectId:row.projectId,projectBucketId:row.projectBucketId,projectItemId:row.projectItemId,projectMilestoneId:row.projectMilestoneId},id=JSON.stringify(ref);const prior=projects.get(id)||{ref,minutes:0};prior.minutes+=duration;projects.set(id,prior);}
+  }
+  const minutes=union(intervals),sum=intervals.reduce((n,[a,b])=>n+b-a,0);overlap+=Math.max(0,sum-minutes);
+  const awayMinutes=union(awayIntervals),confirmedUnion=union([...confirmed,...awayIntervals]);away+=awayMinutes;work+=Math.max(0,confirmedUnion-awayMinutes);
+  let from=t2m(workStart),to=t2m(workEnd);
+  const today=localISO(new Date(now));if(date===today)to=Math.min(to,new Date(now).getHours()*60+new Date(now).getMinutes());
+  if(date<=today&&day.getDay()!==0&&day.getDay()!==6&&from!==null&&to!==null&&to>from)untracked+=Math.max(0,to-from-union(intervals.map(([a,b])=>[Math.max(from,a),Math.min(to,b)]).filter(([a,b])=>b>a)));
+ }
+ return {categories:[...categories.values()].sort((a,b)=>b.minutes-a.minutes),projects:[...projects.values()].sort((a,b)=>b.minutes-a.minutes),work,away,unconfirmed,untracked,overlap};
+}
+function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDate}) {
+ const h=React.createElement,[workStart,setWorkStart]=useState('08:00'),[workEnd,setWorkEnd]=useState('17:00');
+ const r=timerRangeSummary(state,defs,start,end,workStart,workEnd),sum=r.categories.reduce((n,c)=>n+c.minutes,0);
+ const hm=n=>Math.floor(n/60)+'h '+n%60+'m',choiceLabel=ref=>choices.find(c=>['projectId','projectBucketId','projectItemId','projectMilestoneId'].every(k=>(c.ref[k]??null)===(ref[k]??null)))?.label||'Historical project/task '+ref.projectId;
+ const lines=['Timer report '+start+' – '+end,'Working: '+hm(r.work),'Away: '+hm(r.away),'Unconfirmed: '+hm(r.unconfirmed),'Untracked: '+hm(r.untracked),'Overlapping: '+hm(r.overlap),...r.categories.map(c=>c.label+': '+hm(c.minutes)+(c.unconfirmed?' (review '+hm(c.unconfirmed)+')':'')),...r.projects.map(p=>choiceLabel(p.ref)+': '+hm(p.minutes))];
+ const setRange=type=>{let a=new Date(selectedDate+'T12:00:00'),b=new Date(a);if(type==='week'){a.setDate(a.getDate()-(a.getDay()+6)%7);b=new Date(a);b.setDate(b.getDate()+6);}if(type==='month'){a.setDate(1);b=new Date(a);b.setMonth(b.getMonth()+1);b.setDate(0);}onStart(localISO(a));onEnd(localISO(b));};
+ return h('section',{style:{padding:18,overflowY:'auto',color:C.tx}},h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},['day','week','month'].map(t=>h(Btn,{key:t,onClick:()=>setRange(t)},t)),h('input',{type:'date',value:start,onChange:e=>onStart(e.target.value),'aria-label':'Report start'}),h('input',{type:'date',value:end,onChange:e=>onEnd(e.target.value),'aria-label':'Report end'})),
+  h('div',{style:{marginTop:8}},'Working window (weekdays) ',h('input',{type:'time',value:workStart,onChange:e=>setWorkStart(e.target.value),'aria-label':'Working window start'}),' – ',h('input',{type:'time',value:workEnd,onChange:e=>setWorkEnd(e.target.value),'aria-label':'Working window end'})),
+  h('p',{style:{color:C.mu,fontSize:11}},'Confirmed working and away time use the union of logged intervals. Unconfirmed and overlapping durations are shown separately; running sessions are not included until recorded.'),
+  h('p',null,lines.slice(1,6).join(' · ')),
+  h('h4',null,'By timer'),r.categories.map((c,i)=>h('div',{key:i,style:{display:'flex',justifyContent:'space-between',borderBottom:'1px solid '+C.bo,padding:'4px 0'}},h('span',null,c.label),h('span',null,hm(c.minutes)+' · '+(sum?Math.round(100*c.minutes/sum):0)+'%'+(c.unconfirmed?' · review '+hm(c.unconfirmed):'')))),
+  h('h4',{style:{marginTop:12}},'Project totals'),r.projectTotals.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h('h4',{style:{marginTop:12}},'Project/task allocation'),r.projects.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h(Btn,{onClick:()=>navigator.clipboard.writeText(lines.join('\n'))},'Copy summary'));
+}
+function TimerProjectPicker({choices,value,onChange,label}) {
+ const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId'];
+ const identity=ref=>JSON.stringify(keys.map(k=>ref?.[k]??null));
+ const current=value?.projectId?identity(value):'';
+ return React.createElement('select',{'aria-label':label,value:current,onChange:e=>onChange(choices.find(c=>identity(c.ref)===e.target.value)?.ref||null),style:{maxWidth:'100%',width:'100%',background:C.ca,color:C.tx,padding:4,border:'1px solid '+C.bo}},
+  React.createElement('option',{value:''},'No project/task'),
+  current&&!choices.some(c=>identity(c.ref)===current)&&React.createElement('option',{value:current},'Historical project/task (not available)'),
+  choices.map(c=>React.createElement('option',{key:identity(c.ref),value:identity(c.ref)},c.label)));
+}
 /**
  * TimerLogModal — timer log editor for categorizing tracked time blocks.
  * Displays Away, Training, Watchlist, and Pull timer totals with log entries.
@@ -11298,6 +11372,10 @@ function TimerLogModal({
   todayStr,
   logDate,
   reviewTarget,
+  projectChoices=[],
+  currentAssociation,
+  onChangeAssociation,
+  reportState={},
   onSaveDefs,
   onReset,
 }) {
@@ -11338,10 +11416,14 @@ function TimerLogModal({
   };
   const sortRows = (rs) => [...rs].sort((a, b) => parseT(a.startTime) - parseT(b.startTime));
   const [rows, setRows] = useState(() => sortRows(logs.map(initRow)));
+  const initialLogIds=useRef(new Set(logs.map(r=>r.id)));
   const [saved, setSaved] = useState(true);
   const reviewRef=useRef(null);
   useEffect(()=>{if(reviewTarget)reviewRef.current?.scrollIntoView({block:'center'});},[reviewTarget]);
   const [noteEditIdx, setNoteEditIdx] = useState(null);
+  const [showReport,setShowReport]=useState(false);
+  const [reportStart,setReportStart]=useState(logDate);
+  const [reportEnd,setReportEnd]=useState(logDate);
   const rowTotal = (d) =>
     rows.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
   const [showSettings, setShowSettings] = useState(false);
@@ -11431,6 +11513,12 @@ function TimerLogModal({
     });
     setSaved(false);
   };
+  const splitRow = (i) => {
+    const row=rows[i];if(row.source==='dept'||row.needsReview||row.duration<2)return;
+    const first=Math.floor(row.duration/2);const second={...row,id:nid(),startTime:calcEnd(row.startTime,first),duration:row.duration-first};
+    second.endTime=calcEnd(second.startTime,second.duration);setRows(p=>sortRows([...p.slice(0,i),{...row,duration:first,endTime:second.startTime},second,...p.slice(i+1)]));setSaved(false);
+  };
+  const updateAssociation=(i,ref)=>{setRows(p=>p.map((row,j)=>{if(i!==j)return row;const next={...row};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId'])delete next[k];return {...next,...ref};}));setSaved(false);};
   const add = () => {
     setRows((p) =>
       sortRows([
@@ -11446,11 +11534,15 @@ function TimerLogModal({
     setSaved(false);
   };
   const del = (i) => {
+    if(rows[i]?.needsReview){alert('Resolve this flagged session before deleting it.');return;}
     setRows((p) => p.filter((_, j) => j !== i));
     setSaved(false);
   };
   const save = () => {
-    onSave(rows);
+    const intervals=rows.map(r=>[t2m(r.startTime),t2m(r.startTime)+Math.max(0,Number(r.duration)||0)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+    if(intervals.some(([a],i)=>i>0&&intervals.slice(0,i).some(([,b])=>a<b))&&!window.confirm('Some sessions overlap. Save these records anyway?'))return;
+    onSave(rows,Array.from(initialLogIds.current));
+    initialLogIds.current=new Set(rows.map(r=>r.id));
     setSaved(true);
   };
   const defByLogType = new Map(timerDefs.map((def) => [def.logType, def]));
@@ -11538,9 +11630,10 @@ function TimerLogModal({
         { style: { display: 'flex', gap: 6 } },
         /*#__PURE__*/ React.createElement(
           Btn,
-          { onClick: () => { setRename(null); setShowSettings((v) => !v); }, style: { padding: '4px 10px' } },
+          { onClick: () => { setRename(null); setShowReport(false); setShowSettings((v) => !v); }, style: { padding: '4px 10px' } },
           showSettings ? '← Log' : '⚙ Timers'
         ),
+        h(Btn,{onClick:()=>{setShowSettings(false);setShowReport(v=>!v);}},showReport?'← Log':'Reports'),
         /*#__PURE__*/ React.createElement(
           Btn,
           { onClick: onClose, style: { padding: '4px 10px' } },
@@ -11548,7 +11641,7 @@ function TimerLogModal({
         )
       )
     ),
-    showSettings
+    showReport ? h(TimerReportPanel,{state:reportState,defs:timerDefs,choices:projectChoices,start:reportStart,end:reportEnd,onStart:setReportStart,onEnd:setReportEnd,selectedDate:logDate}) : showSettings
       ? /*#__PURE__*/ React.createElement(
           'div',
           { style: { overflowY: 'auto', flex: 1, padding: '16px 20px' } },
@@ -11557,6 +11650,7 @@ function TimerLogModal({
             { style: { fontFamily: MO, fontSize: 10, color: C.mu, letterSpacing: 1, marginBottom: 8 } },
             'ACTIVE TIMERS \u2014 top to bottom is left to right on the timer bar'
           ),
+          h('label',{style:{display:'block',marginBottom:8,color:C.mu,fontSize:11}},'Default timer for logged employee training',h('select',{style:inp,value:timerDefs.find(d=>d.defaultTraining)?.id||timerDefs.find(d=>d.role==='live')?.id||'training',onChange:e=>onSaveDefs(timerDefs.map(d=>({...d,defaultTraining:d.id===e.target.value})))},activeDefs.map(d=>h('option',{key:d.id,value:d.id},d.label)))),
           activeDefs.map((d, i) =>
             /*#__PURE__*/ React.createElement(
               'div',
@@ -11783,6 +11877,7 @@ function TimerLogModal({
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { padding: '20px 20px 0', flexShrink: 0 } },
+            onChangeAssociation&&h('label',{style:{display:'block',marginBottom:10,color:C.mu,fontSize:11}},'Link active or next timer',h(TimerProjectPicker,{choices:projectChoices,value:currentAssociation,onChange:onChangeAssociation,label:'Link active or next timer'})),
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -12024,7 +12119,11 @@ function TimerLogModal({
                         },
                       },
                       '\u2715'
-                    )
+                    ),
+                h('div',{style:{gridColumn:'1/-1',display:'flex',alignItems:'center',gap:6}},
+                  h(TimerProjectPicker,{choices:projectChoices,value:r,onChange:ref=>updateAssociation(i,ref),label:'Project/task for session '+(i+1)}),
+                  r.source!=='dept'&&h(Btn,{onClick:()=>splitRow(i),disabled:r.needsReview||r.duration<2},'Split'),
+                  h(Btn,{onClick:()=>navigator.clipboard.writeText('- '+labelForLogType(r.type)+'\n- '+(defByLogType.get(r.type)?.description||''))},'Copy'))
               )
             )
           ),
@@ -21714,7 +21813,7 @@ function statsTimerSeries(summaries, defs, today) {
   return builtins.filter(({ id, key }) => {
     const def = defs.find((item) => item.id === id);
     return !def || isCurrent(def) || summaries.some((totals) => totals[key] > 0);
-  }).map((timer) => ({ ...timer, label: timerDisplayLabel(defs, timer.id, timer.label) }))
+  }).map((timer) => ({ ...timer, label: timerDisplayLabel(defs, timer.id, timer.label),color:defs.find(d=>d.id===timer.id)?timerDefColor(defs.find(d=>d.id===timer.id)):timer.color }))
     .concat([...custom.values()]);
 }
 
@@ -27937,7 +28036,7 @@ function trainingTimeSessions(agents) {
         if (!sessions.has(key)) {
           sessions.set(key, {
             key, groupId: session.groupId, date: session.date, start: session.start, end: session.end,
-            duration: session.duration,
+            duration: session.duration,timerChoice:session.timerChoice,
             topic: record.subjectLabel, entries: [],
           });
         }
@@ -27975,7 +28074,7 @@ function changeTrainingSessionAttendees(agents, existing, destinations, visibleI
 }
 
 /** Opens from Department Training or a person's time log and manages both individual and shared sessions. */
-function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onLinkTimer, onClose }) {
+function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onLinkTimer, onClose, plannerState = {} }) {
   const { timerEntry } = target;
   const sessions = trainingTimeSessions(allAgents);
   const initial = sessions.get(target.sessionKey);
@@ -27987,6 +28086,15 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   const [end, setEnd] = useState(timerEntry?.endTime || initial?.end || '');
   const [editingKey, setEditingKey] = useState(initial?.key || null);
   const editing = sessions.get(editingKey);
+  const defs=loadTimerDefs();
+  const priorTimer = session => {
+    const id=session?.entries.find(e=>isTaskId(e.timerLogId))?.timerLogId;
+    const row=(plannerState['timerLogs-'+session?.date]||[]).find(r=>r.id===id);
+    return row?defs.find(d=>d.logType===row.type)?.id||'preserve':null;
+  };
+  const defaultTimer=defs.find(d=>d.defaultTraining&&!d.retiredDate)?.id||defs.find(d=>d.role==='live'&&!d.retiredDate)?.id||'training';
+  const [timerChoice,setTimerChoice]=useState(()=>timerEntry?'preserve':initial?priorTimer(initial)||initial.timerChoice||'none':defaultTimer);
+  const selectedDef=defs.find(d=>d.id===timerChoice);
   const editingIds = new Set(editing?.entries.map(({ agentId }) => agentId));
   const activeAgents = agents.filter((agent) => agent.status !== 'inactive' && agent.status !== 'prehire');
   const activeAgentIds = new Set(activeAgents.map(({ id }) => id));
@@ -28021,6 +28129,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   };
   const beginEdit = (session) => {
     setEditingKey(session.key);
+    setTimerChoice(priorTimer(session)||session.timerChoice||'none');
     setTopic(session.topic || '');
     setDate(session.date || date);
     setStart(session.start || '');
@@ -28033,6 +28142,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
       return;
     }
     setEditingKey(null);
+    setTimerChoice(defaultTimer);
     setTopic('');
     setStart('');
     setEnd('');
@@ -28051,16 +28161,21 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   };
   const handleSubmit = () => {
     if (!valid || (editingKey && !editing)) return;
-    const timerLogId = timerEntry?.id || editing?.entries.find(({ timerLogId }) => isTaskId(timerLogId))?.timerLogId || nid();
+    const matching = !timerEntry && !editing && selectedDef ? (plannerState['timerLogs-'+date]||[]).filter(r=>!r.source&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration) : [];
+    if(matching.length>1){alert('Multiple matching timer sessions. Link the intended session from the Timer Log or choose Do not add.');return;}
+    const timerLogId = timerEntry?.id || matching[0]?.id || editing?.entries.find(({ timerLogId }) => isTaskId(timerLogId))?.timerLogId || nid();
     const groupId = editing?.groupId || nid();
     const changes = changeTrainingSessionAttendees(allAgents, editing, destinations, activeAgentIds, {
-      date, start, end, duration, timerLogId, groupId,
+      date, start, end, duration, timerLogId, groupId,timerChoice,
     });
     if (!changes.length) return;
     if (timerEntry && !onLinkTimer?.(date, timerLogId)) return;
     changes.forEach((agent) => onUpdateAgent(agent));
     if (editing) removeSessionLogs(editing, timerLogId);
-    if (!timerEntry) onUpsertTimerLog?.(timerLogId, start, end, duration, date);
+    if (!timerEntry) {
+      if(timerChoice==='none')onRemoveTimerLog?.(timerLogId,date);
+      else onUpsertTimerLog?.(timerLogId, start, end, duration, date, selectedDef, matching[0]);
+    }
     if (editing) clearEditor();
     else onClose();
   };
@@ -28172,6 +28287,11 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
           })
         )
       ),
+      !timerEntry && React.createElement('label',{style:{display:'block',marginBottom:12,color:C.mu,fontSize:11}},'Add time to timer',
+        React.createElement('select',{value:timerChoice,onChange:e=>setTimerChoice(e.target.value),style:{display:'block',width:'100%',background:C.bg,color:C.tx,padding:6}},
+          editing&&React.createElement('option',{value:'preserve'},'Keep existing category'),
+          defs.filter(d=>!d.retiredDate||d.id===timerChoice).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label)),
+          React.createElement('option',{value:'none'},'Do not add to timer'))),
       !topic && !topics.length && React.createElement(
         'p',
         { style: { color: C.mu, fontSize: 11 } },
@@ -45647,6 +45767,7 @@ function DeptTrainingTab({
           agents: agents,
           allAgents,
           target: sessionTarget,
+          plannerState:sd,
           onUpdateAgent: onUpdateAgent,
           onUpsertTimerLog: onUpsertTimerLog,
           onRemoveTimerLog: onRemoveTimerLog,
@@ -63549,7 +63670,7 @@ function clearExpiredPlannerTimers(state,now=Date.now(),defs=[]) {
       const existing=next[logKey]||[];
       if(elapsed>0 && !existing.some(row=>row.id===id)){
         const dt=new Date(start), fmt=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
-        next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),needsReview:true,autoStoppedAt:end}];
+        next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),needsReview:true,autoStoppedAt:end,...(state[key+'Association-'+day]||{})}];
         const target=new Date(end);while(target.getDay()===0||target.getDay()===6)target.setDate(target.getDate()+1);
         const targetDay=localISO(target), taskKey='tasks-'+targetDay, taskId='review-'+id;
         const tasks=next[taskKey]||[];
@@ -63583,7 +63704,7 @@ function adjustPlannerTimer(state, day, key, delta, now) {
   return {...fresh,[key+'Ms-'+day]:Math.max(0,plannerTimerElapsed(fresh,day,key,now)+delta*60000),
     ...(running?{[key+'Anchor-'+day]:now}:{})};
 }
-function togglePlannerTimer(state, day, def, now, id, defs = [def]) {
+function togglePlannerTimer(state, day, def, now, id, defs = [def], association = null) {
   state=clearExpiredPlannerTimers(state,now,defs);
   if(day!==localISO(new Date(now)))return {state,log:null};
   const key = def.key;
@@ -63595,7 +63716,7 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def]) {
       }
     }
     return { state: { ...state, [key + 'Run-' + day]: true, [key + 'Start-' + day]: now,
-      [key + 'Anchor-' + day]: now, [key+'Definition-'+day]: {id:def.id,logType:def.logType,label:def.label}, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
+      [key + 'Anchor-' + day]: now, [key+'Association-'+day]: association, [key+'Definition-'+day]: {id:def.id,logType:def.logType,label:def.label}, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
   }
   const elapsed = plannerTimerElapsed(state, day, key, now);
   const duration = Math.round(elapsed / 60000);
@@ -63606,10 +63727,10 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def]) {
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   };
   const log = duration > 0 ? { id, type: def.logType, timerId: def.id,
-    startTime: fmt(start), endTime: fmt(now), duration } : null;
+    startTime: fmt(start), endTime: fmt(now), duration, ...(state[key+'Association-'+day]||{}) } : null;
   const logKey = 'timerLogs-' + day;
   return { state: { ...state, [key + 'Ms-' + day]: 0, [key + 'Run-' + day]: false,
-    [key + 'Start-' + day]: null, [key + 'Anchor-' + day]: null,
+    [key + 'Start-' + day]: null, [key + 'Anchor-' + day]: null, [key+'Association-'+day]:null,
     [logKey]: log ? [...(state[logKey] || []), log] : state[logKey] || [] }, log };
 }
 
@@ -66452,6 +66573,7 @@ function DailyPlanner({ onClearSampleSession }) {
   }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
+  const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
@@ -66515,8 +66637,8 @@ function DailyPlanner({ onClearSampleSession }) {
       return Object.assign({}, p, { [key]: nb });
     });
   }, []);
-  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate) => {
-    setSd((current) => saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate));
+  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate, timerDef, matching) => {
+    setSd((current) => matching ? linkRecordedTrainingTimer(current,savedDate,id,timerDef) : saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate,timerDef));
   }, []);
   const removeDeptTimerLog = useCallback((id, savedDate) => {
     setSd((current) => removeLinkedTrainingTimerLog(current, id, savedDate));
@@ -66838,8 +66960,9 @@ function DailyPlanner({ onClearSampleSession }) {
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs);
-    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs).state);
+    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs, nextTimerAssociation);
+    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs, nextTimerAssociation).state);
+    if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
   const timerAdj = (type, delta) => {
@@ -68301,16 +68424,22 @@ function DailyPlanner({ onClearSampleSession }) {
         todayStr: TODAY,
         logDate: ds,
         reviewTarget: timerReviewTarget,
+        projectChoices:timerProjectChoices(projects,deptProjects),
+        reportState:sd,
+        currentAssociation:timerDefs.find(timerRun)?sd[timerDefs.find(timerRun).key+'Association-'+timerToday]:nextTimerAssociation,
+        onChangeAssociation:ref=>{const active=timerDefs.find(timerRun);if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));else setNextTimerAssociation(ref);},
         onSaveDefs: updateTimerDefs,
-        onSave: function (rows) {
+        onSave: function (rows, initialIds=[]) {
           setSd(function (p) {
             var key = 'timerLogs-' + ds;
             var deptEntries = (p[key] || []).filter(function (e) {
               return e.source === 'dept';
-            });
+            }).map(e=>{const edited=rows.find(r=>r.id===e.id);if(!edited)return e;const next={...e};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId']){if(edited[k]!=null)next[k]=edited[k];else delete next[k];}return next;});
             var manualRows = rows.filter(function (r) {
               return r.source !== 'dept';
             });
+            const submittedIds=new Set(rows.map(r=>r.id));
+            manualRows.push(...(p[key]||[]).filter(r=>r.source!=='dept'&&!initialIds.includes(r.id)&&!submittedIds.has(r.id)));
             var t2m = function (t) {
               var pts = (t || '').split(':').map(Number);
               return pts[0] * 60 + (pts[1] || 0);

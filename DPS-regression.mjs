@@ -163,6 +163,26 @@ export async function runDpsRegression(source, fixture = null) {
     assert(!api.plannerTimerIsRunning(switched,t,def.key,start+10*60000));assert(api.plannerTimerIsRunning(switched,t,other.key,start+10*60000));
     equal(api.togglePlannerTimer(switched,t,other,start+20*60000,'c',[def,other]).state['timerLogs-'+t].map(r=>r.duration),[10,10]);
   });
+  await test('Timer definitions keep existing IDs and log types while renaming approved categories',()=>{
+    const roleApi=new Function(constBlock('const TIMER_ROLES =','/** Checks both display names')+'\nreturn applyTimerRoles;')();
+    const prior=[{id:'existing',key:'existing',label:'Queue Training',logType:'Queue Training',color:'#123456'},{id:'coaching',key:'coaching',label:'Call Audit/Coaching',logType:'Call Audit/Coaching'}];
+    const result=roleApi(prior,t);
+    equal(result[0].id,'existing');equal(result[0].logType,'Queue Training');equal(result[0].label,'Live Training');equal(result[0].color,'#123456');equal(result[1].label,'Performance Evaluation & Coaching');
+    equal(roleApi(result,t),result);equal(result.length,10);
+  });
+  await test('Association survives switch and midnight; day/task totals retain original identity',()=>{
+    const other={id:'other',key:'other',logType:'Other'},association={projectId:'p1',projectItemId:'i1'};
+    const started=api.togglePlannerTimer({},t,def,start,'a',[def,other],association).state;
+    const switched=api.togglePlannerTimer(started,t,other,start+10*60000,'b',[def,other]).state;
+    equal(switched['timerLogs-'+t][0].projectId,'p1');equal(switched['timerLogs-'+t][0].projectItemId,'i1');
+    const after=+new Date('2026-12-19T00:01:00');const expired=api.clearExpiredPlannerTimers(started,after,[def]);
+    equal(expired['timerLogs-'+t][0].projectId,'p1');assert(expired['timerLogs-'+t][0].needsReview);
+  });
+  await test('Reports separate overlapping and unconfirmed duration from verified work',()=>{
+    const summary=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+extract('timerRangeSummary')+'\nreturn timerRangeSummary;')();
+    const data={['timerLogs-'+t]:[{type:'Training',startTime:'08:00',duration:60,projectId:'p1'},{type:'Away',startTime:'08:30',duration:30},{type:'Training',startTime:'16:00',duration:60,needsReview:true}]};
+    const r=summary(data,[def],t,t,'08:00','17:00',+new Date('2026-12-19T12:00:00'));equal(r.away,30);equal(r.work,30);equal(r.unconfirmed,60);equal(r.overlap,30);equal(r.untracked,420);equal(r.projects[0].minutes,60);
+  });
   await test('Running timer +5 and -2 adjustments survive JSON reload and stop', () => {
     let s=api.togglePlannerTimer({},t,def,start,'log').state;
     s=api.adjustPlannerTimer(s,t,'train',5,start+3*60000);

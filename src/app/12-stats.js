@@ -70,7 +70,7 @@ function statsTimerSeries(summaries, defs, today) {
   return builtins.filter(({ id, key }) => {
     const def = defs.find((item) => item.id === id);
     return !def || isCurrent(def) || summaries.some((totals) => totals[key] > 0);
-  }).map((timer) => ({ ...timer, label: timerDisplayLabel(defs, timer.id, timer.label) }))
+  }).map((timer) => ({ ...timer, label: timerDisplayLabel(defs, timer.id, timer.label),color:defs.find(d=>d.id===timer.id)?timerDefColor(defs.find(d=>d.id===timer.id)):timer.color }))
     .concat([...custom.values()]);
 }
 

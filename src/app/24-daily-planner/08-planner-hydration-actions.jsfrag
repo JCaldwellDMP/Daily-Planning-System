@@ -157,8 +157,9 @@
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs);
-    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs).state);
+    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs, nextTimerAssociation);
+    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs, nextTimerAssociation).state);
+    if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
   const timerAdj = (type, delta) => {

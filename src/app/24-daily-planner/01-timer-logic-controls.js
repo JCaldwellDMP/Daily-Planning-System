@@ -30,7 +30,7 @@ function clearExpiredPlannerTimers(state,now=Date.now(),defs=[]) {
       const existing=next[logKey]||[];
       if(elapsed>0 && !existing.some(row=>row.id===id)){
         const dt=new Date(start), fmt=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
-        next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),needsReview:true,autoStoppedAt:end}];
+        next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),needsReview:true,autoStoppedAt:end,...(state[key+'Association-'+day]||{})}];
         const target=new Date(end);while(target.getDay()===0||target.getDay()===6)target.setDate(target.getDate()+1);
         const targetDay=localISO(target), taskKey='tasks-'+targetDay, taskId='review-'+id;
         const tasks=next[taskKey]||[];
@@ -64,7 +64,7 @@ function adjustPlannerTimer(state, day, key, delta, now) {
   return {...fresh,[key+'Ms-'+day]:Math.max(0,plannerTimerElapsed(fresh,day,key,now)+delta*60000),
     ...(running?{[key+'Anchor-'+day]:now}:{})};
 }
-function togglePlannerTimer(state, day, def, now, id, defs = [def]) {
+function togglePlannerTimer(state, day, def, now, id, defs = [def], association = null) {
   state=clearExpiredPlannerTimers(state,now,defs);
   if(day!==localISO(new Date(now)))return {state,log:null};
   const key = def.key;
@@ -76,7 +76,7 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def]) {
       }
     }
     return { state: { ...state, [key + 'Run-' + day]: true, [key + 'Start-' + day]: now,
-      [key + 'Anchor-' + day]: now, [key+'Definition-'+day]: {id:def.id,logType:def.logType,label:def.label}, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
+      [key + 'Anchor-' + day]: now, [key+'Association-'+day]: association, [key+'Definition-'+day]: {id:def.id,logType:def.logType,label:def.label}, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
   }
   const elapsed = plannerTimerElapsed(state, day, key, now);
   const duration = Math.round(elapsed / 60000);
@@ -87,10 +87,10 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def]) {
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   };
   const log = duration > 0 ? { id, type: def.logType, timerId: def.id,
-    startTime: fmt(start), endTime: fmt(now), duration } : null;
+    startTime: fmt(start), endTime: fmt(now), duration, ...(state[key+'Association-'+day]||{}) } : null;
   const logKey = 'timerLogs-' + day;
   return { state: { ...state, [key + 'Ms-' + day]: 0, [key + 'Run-' + day]: false,
-    [key + 'Start-' + day]: null, [key + 'Anchor-' + day]: null,
+    [key + 'Start-' + day]: null, [key + 'Anchor-' + day]: null, [key+'Association-'+day]:null,
     [logKey]: log ? [...(state[logKey] || []), log] : state[logKey] || [] }, log };
 }
 

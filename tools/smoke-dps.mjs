@@ -31,6 +31,19 @@ try{
   const {page,seen,clean}=s;
   await seen(version);
   console.log('PASS sample startup and populated Snapshot: '+version);
+  const away=page.getByRole('button',{name:'Start Away',exact:true});
+  await away.waitFor({state:'visible'});
+  await away.click();
+  await page.getByRole('button',{name:'Stop Away',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Start Meetings',exact:true}).click();
+  await page.getByRole('button',{name:'Start Away',exact:true}).waitFor({state:'visible'});
+  const meetingTimer=page.getByRole('button',{name:'Stop Meetings',exact:true});
+  await meetingTimer.waitFor({state:'visible'});
+  assert.equal(await meetingTimer.getAttribute('aria-pressed'),'true');
+  assert.match(await meetingTimer.innerText(),/Current/);assert.match(await meetingTimer.innerText(),/Total/);
+  await meetingTimer.click();
+  await page.getByRole('button',{name:'Start Meetings',exact:true}).waitFor({state:'visible'});
+  clean();console.log('PASS timer squares display Current/Total and switch exclusively');
   async function nav(label){
     const button=page.getByRole('navigation',{name:'DPS views'}).getByRole('button',{name:label,exact:false});
     await button.click();

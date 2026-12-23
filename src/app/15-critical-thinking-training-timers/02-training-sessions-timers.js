@@ -29,7 +29,7 @@ function trainingTimeSessions(agents) {
         if (!sessions.has(key)) {
           sessions.set(key, {
             key, groupId: session.groupId, date: session.date, start: session.start, end: session.end,
-            duration: session.duration,
+            duration: session.duration,timerChoice:session.timerChoice,
             topic: record.subjectLabel, entries: [],
           });
         }
@@ -67,7 +67,7 @@ function changeTrainingSessionAttendees(agents, existing, destinations, visibleI
 }
 
 /** Opens from Department Training or a person's time log and manages both individual and shared sessions. */
-function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onLinkTimer, onClose }) {
+function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onLinkTimer, onClose, plannerState = {} }) {
   const { timerEntry } = target;
   const sessions = trainingTimeSessions(allAgents);
   const initial = sessions.get(target.sessionKey);
@@ -79,6 +79,15 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   const [end, setEnd] = useState(timerEntry?.endTime || initial?.end || '');
   const [editingKey, setEditingKey] = useState(initial?.key || null);
   const editing = sessions.get(editingKey);
+  const defs=loadTimerDefs();
+  const priorTimer = session => {
+    const id=session?.entries.find(e=>isTaskId(e.timerLogId))?.timerLogId;
+    const row=(plannerState['timerLogs-'+session?.date]||[]).find(r=>r.id===id);
+    return row?defs.find(d=>d.logType===row.type)?.id||'preserve':null;
+  };
+  const defaultTimer=defs.find(d=>d.defaultTraining&&!d.retiredDate)?.id||defs.find(d=>d.role==='live'&&!d.retiredDate)?.id||'training';
+  const [timerChoice,setTimerChoice]=useState(()=>timerEntry?'preserve':initial?priorTimer(initial)||initial.timerChoice||'none':defaultTimer);
+  const selectedDef=defs.find(d=>d.id===timerChoice);
   const editingIds = new Set(editing?.entries.map(({ agentId }) => agentId));
   const activeAgents = agents.filter((agent) => agent.status !== 'inactive' && agent.status !== 'prehire');
   const activeAgentIds = new Set(activeAgents.map(({ id }) => id));
@@ -113,6 +122,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   };
   const beginEdit = (session) => {
     setEditingKey(session.key);
+    setTimerChoice(priorTimer(session)||session.timerChoice||'none');
     setTopic(session.topic || '');
     setDate(session.date || date);
     setStart(session.start || '');
@@ -125,6 +135,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
       return;
     }
     setEditingKey(null);
+    setTimerChoice(defaultTimer);
     setTopic('');
     setStart('');
     setEnd('');
@@ -143,16 +154,21 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   };
   const handleSubmit = () => {
     if (!valid || (editingKey && !editing)) return;
-    const timerLogId = timerEntry?.id || editing?.entries.find(({ timerLogId }) => isTaskId(timerLogId))?.timerLogId || nid();
+    const matching = !timerEntry && !editing && selectedDef ? (plannerState['timerLogs-'+date]||[]).filter(r=>!r.source&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration) : [];
+    if(matching.length>1){alert('Multiple matching timer sessions. Link the intended session from the Timer Log or choose Do not add.');return;}
+    const timerLogId = timerEntry?.id || matching[0]?.id || editing?.entries.find(({ timerLogId }) => isTaskId(timerLogId))?.timerLogId || nid();
     const groupId = editing?.groupId || nid();
     const changes = changeTrainingSessionAttendees(allAgents, editing, destinations, activeAgentIds, {
-      date, start, end, duration, timerLogId, groupId,
+      date, start, end, duration, timerLogId, groupId,timerChoice,
     });
     if (!changes.length) return;
     if (timerEntry && !onLinkTimer?.(date, timerLogId)) return;
     changes.forEach((agent) => onUpdateAgent(agent));
     if (editing) removeSessionLogs(editing, timerLogId);
-    if (!timerEntry) onUpsertTimerLog?.(timerLogId, start, end, duration, date);
+    if (!timerEntry) {
+      if(timerChoice==='none')onRemoveTimerLog?.(timerLogId,date);
+      else onUpsertTimerLog?.(timerLogId, start, end, duration, date, selectedDef, matching[0]);
+    }
     if (editing) clearEditor();
     else onClose();
   };
@@ -264,6 +280,11 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
           })
         )
       ),
+      !timerEntry && React.createElement('label',{style:{display:'block',marginBottom:12,color:C.mu,fontSize:11}},'Add time to timer',
+        React.createElement('select',{value:timerChoice,onChange:e=>setTimerChoice(e.target.value),style:{display:'block',width:'100%',background:C.bg,color:C.tx,padding:6}},
+          editing&&React.createElement('option',{value:'preserve'},'Keep existing category'),
+          defs.filter(d=>!d.retiredDate||d.id===timerChoice).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label)),
+          React.createElement('option',{value:'none'},'Do not add to timer'))),
       !topic && !topics.length && React.createElement(
         'p',
         { style: { color: C.mu, fontSize: 11 } },

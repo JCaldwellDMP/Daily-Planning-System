@@ -207,7 +207,7 @@ const loadTimerDefs = function () {
     }
   } catch (e) {}
   return applyTimerRoles(DEFAULT_TIMER_DEFS.map(function (d) {
-    return { ...d };
+    return { ...d, ...(d.id==='away'?{}:{retiredDate:localISO()}) };
   }),localISO());
 };
 const saveTimerDefs = function (defs) {

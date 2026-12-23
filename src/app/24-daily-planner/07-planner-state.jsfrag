@@ -425,6 +425,7 @@ function DailyPlanner({ onClearSampleSession }) {
   }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
+  const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
@@ -488,8 +489,8 @@ function DailyPlanner({ onClearSampleSession }) {
       return Object.assign({}, p, { [key]: nb });
     });
   }, []);
-  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate) => {
-    setSd((current) => saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate));
+  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate, timerDef, matching) => {
+    setSd((current) => matching ? linkRecordedTrainingTimer(current,savedDate,id,timerDef) : saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate,timerDef));
   }, []);
   const removeDeptTimerLog = useCallback((id, savedDate) => {
     setSd((current) => removeLinkedTrainingTimerLog(current, id, savedDate));
