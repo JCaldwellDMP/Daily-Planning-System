@@ -687,6 +687,8 @@ export async function runDpsRegression(source, fixture = null) {
     const row=task('origin','Sample',{projectId:'p1',projectItemId:'s1',projectBucketId:'bucket'});
     const summary={dateKey:p,snapshot:{tasks:[row]}};
     const state={['tasks-'+p]:[row]};
+    const carried=api.carryOpenPlannerTasks(state,t)['tasks-'+t][0];
+    equal(resolve(carried).type,'department');
     const copied=planning.restorePlannerHistory(state,summary,t,'copy')['tasks-'+t][0];
     equal(resolve(copied).type,'department');assert(!copied.projectId&&!copied.projectBucketId);equal(state['tasks-'+p],[row]);
   });

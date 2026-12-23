@@ -69,6 +69,12 @@ try{
   await page.getByRole('button',{name:'Save backup and export planner day'}).click();
   await seen('Sample data stays out of folder backups.');
   await page.getByText('Sample data stays out of folder backups.',{exact:false}).waitFor({state:'hidden',timeout:8000});
+  await page.evaluate(()=>{window.__originalCreateObjectURL=URL.createObjectURL;URL.createObjectURL=()=>{throw new Error('Fictional export failure');};});
+  await page.getByRole('button',{name:'Save backup and export planner day'}).click();
+  await seen('Planner export failed.');
+  await page.waitForTimeout(4500);
+  assert.ok(await page.getByText('Planner export failed.',{exact:false}).isVisible(),'Save failure must remain visible');
+  await page.evaluate(()=>{URL.createObjectURL=window.__originalCreateObjectURL;delete window.__originalCreateObjectURL;});
   console.log('PASS move selector and auto-dismissed save success');
   await nav('Training');
   await page.getByRole('button',{name:'👥 New Hire Training',exact:true}).click();
@@ -171,7 +177,7 @@ try{
   await page.getByText('Sample Technician',{exact:true}).first().click();
   await page.getByRole('button',{name:'+ New Training',exact:true}).click();
   await page.getByRole('button',{name:'Create',exact:true}).click();
-  await page.getByRole('button',{name:'Show Time Log',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:/Show Time Log/}).waitFor({state:'visible'});
   await page.getByRole('button',{name:/Log Training Session/}).first().click();
   const log=page.getByRole('dialog',{name:'Log Training Session'});
   await log.getByRole('combobox',{name:'Training topic'}).selectOption({index:1});
@@ -179,13 +185,13 @@ try{
   await log.getByLabel('Training session start').fill('09:00');
   await log.getByLabel('Training session end').fill('09:30');
   await log.getByRole('button',{name:'Save session'}).click();
-  await page.getByRole('button',{name:'Hide Time Log',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:/Hide Time Log/}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Edit session',exact:true}).waitFor({state:'visible'});
   console.log('PASS logging training time reveals the existing profile time log');
   await nav('Department');
   await nav('Projects');await seen('Prepare a coaching guide');
   await page.getByText('Prepare a coaching guide',{exact:true}).first().click();
-  await page.getByTitle('Send "Draft two practice scenarios" to a date').click();
+  await page.getByTitle('Send "Prepare a coaching guide: Draft two practice scenarios" to a date').click();
   await page.getByRole('button',{name:/Send$/}).click();
   await nav('To-Do');
   await page.getByRole('button',{name:'Open project Prepare a coaching guide'}).click();

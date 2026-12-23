@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-ZvdJv7wYu8Kwq+/FOMB4+q35Q6AS84ydd+Y38ddpsWM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Igzo6vXS4yLVDWhfaNgt7C3EYlFeZ/+UHsv27gu1e94='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -17269,14 +17269,23 @@ function resolveTodoOrigin(task, projects, buckets, meetings) {
 /** In-page selector: no operating-system popup, so the list stays in the DPS browser window. */
 function MainTaskSelector({ options, value, onChange, style }) {
   const [open,setOpen]=useState(false);
+  const trigger=useRef(null), list=useRef(null);
+  useEffect(()=>{
+    if (open) (list.current?.querySelector('[aria-selected="true"]') || list.current?.querySelector('[role="option"]'))?.focus();
+  },[open]);
+  const close=()=>{setOpen(false);trigger.current?.focus();};
   const selected=options.find(o=>plannerTaskKey(o.day,o.item.id)===value);
   const h=React.createElement;
-  return h('div',{style:{position:'relative',minWidth:0,maxWidth:'100%',flex:'1 1 220px'},onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);}}},
-    h('button',{type:'button','aria-label':'Main task','aria-expanded':open,onClick:()=>setOpen(v=>!v),style:{...style,width:'100%',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'}},(selected?.item.text || 'Choose a main task')+' ▾'),
+  return h('div',{style:{position:'relative',minWidth:0,maxWidth:'100%',flex:'1 1 220px'},onKeyDown:e=>{if(e.key==='Escape'&&open){e.stopPropagation();close();}}},
+    h('button',{ref:trigger,type:'button','aria-label':'Main task','aria-haspopup':'listbox','aria-expanded':open,onClick:()=>setOpen(v=>!v),onKeyDown:e=>{if(e.key==='ArrowDown'){e.preventDefault();setOpen(true);}},style:{...style,width:'100%',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'}},(selected?.item.text || 'Choose a main task')+' ▾'),
     open && h('div',{style:{maxHeight:'min(440px,55vh)',overflowY:'auto',overflowX:'hidden',marginTop:4,border:'1px solid '+C.bo,borderRadius:5,background:C.ca}},
-      h('div',{role:'listbox','aria-label':'Main task options'},options.length ? options.map(({day,item})=>{
+      h('div',{ref:list,role:'listbox','aria-label':'Main task options',onKeyDown:e=>{
+        const rows=Array.from(list.current?.querySelectorAll('[role="option"]')||[]), index=rows.indexOf(e.target);
+        const next=e.key==='ArrowDown'?index+1:e.key==='ArrowUp'?index-1:e.key==='Home'?0:e.key==='End'?rows.length-1:null;
+        if(next!==null){e.preventDefault();rows[Math.max(0,Math.min(rows.length-1,next))]?.focus();}
+      }},options.length ? options.map(({day,item})=>{
         const key=plannerTaskKey(day,item.id);
-        return h('button',{key,type:'button',role:'option','aria-selected':value===key,onClick:()=>{onChange({target:{value:key}});setOpen(false);},style:{...style,display:'block',minHeight:28,width:'100%',border:0,borderRadius:0,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',background:value===key?C.su:C.ca}},item.text);
+        return h('button',{key,type:'button',role:'option','aria-selected':value===key,onClick:()=>{onChange({target:{value:key}});close();},style:{...style,display:'block',minHeight:28,width:'100%',border:0,borderRadius:0,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',background:value===key?C.su:C.ca}},item.text);
       }) : h('div',{style:{padding:8,color:C.mu}},'No other main tasks available'))));
 }
 
@@ -17955,6 +17964,7 @@ function CollectTab({
       key: group.id, style: { border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, marginBottom: 6 },
     }, React.createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 } },
       React.createElement('strong', { style: { flex: 1, fontSize: 12, color: C.tx } }, todoTaskTitle(group.parent.text)),
+      renderProjectLink(group.parent),
       view === 'deferred' && !batch && React.createElement('button', {
         type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
         'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',
