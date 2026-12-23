@@ -10,7 +10,7 @@ function plannerTimerIsRunning(state,day,key,now=Date.now()) {
   // Legacy sessions may have only a start or an anchor, but neither may point to a different day.
   return (valid(start)||valid(anchor))&&(start==null||valid(start))&&(anchor==null||valid(anchor));
 }
-function clearExpiredPlannerTimers(state,now=Date.now()) {
+function clearExpiredPlannerTimers(state,now=Date.now(),defs=[]) {
   let next=state;
   for(const [storageKey,running] of Object.entries(state)){
     const match=/^(.+)Run-(\d{4}-\d{2}-\d{2})$/.exec(storageKey);
@@ -18,7 +18,25 @@ function clearExpiredPlannerTimers(state,now=Date.now()) {
     const [,key,day]=match;
     if(plannerTimerIsRunning(state,day,key,now))continue;
     if(next===state)next={...state};
-    // Discard only the unclosed timer, never previously recorded logs or other daily fields.
+    const started=state[key+'Start-'+day], anchored=state[key+'Anchor-'+day];
+    const start=Number.isFinite(started)&&localISO(new Date(started))===day?started:Number.isFinite(anchored)&&localISO(new Date(anchored))===day?anchored:null;
+    const today=localISO(new Date(now));
+    if(day<today && start!==null) {
+      const midnight=new Date(start); midnight.setHours(24,0,0,0);
+      const end=+midnight, elapsed=end-start;
+      const legacy={away:{id:'away',logType:'Away'},train:{id:'training',logType:'Training'},watch:{id:'watching',logType:'Watching'},pull:{id:'pull',logType:'Pull Calls'}};
+      const def=defs.find(d=>d.key===key)||state[key+'Definition-'+day]||legacy[key]||{id:key,logType:key};
+      const id='midnight-'+key+'-'+day, logKey='timerLogs-'+day;
+      const existing=next[logKey]||[];
+      if(elapsed>0 && !existing.some(row=>row.id===id)){
+        const dt=new Date(start), fmt=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
+        next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),elapsedMs:elapsed,startedAt:start,endedAt:end,needsReview:true,autoStoppedAt:end,...(state[key+'Association-'+day]||{})}];
+        const target=new Date(end);while(target.getDay()===0||target.getDay()===6)target.setDate(target.getDate()+1);
+        const targetDay=localISO(target), taskKey='tasks-'+targetDay, taskId='review-'+id;
+        const tasks=next[taskKey]||[];
+        if(!tasks.some(task=>task.id===taskId))next[taskKey]=[...tasks,{id:taskId,text:'Review unfinished '+(def.label||def.logType)+' timer',source:'timer-review',priority:'High',timerReview:{date:day,id}}];
+      }
+    }
     next[storageKey]=false;next[key+'Ms-'+day]=0;
     next[key+'Start-'+day]=null;next[key+'Anchor-'+day]=null;
   }
@@ -46,13 +64,19 @@ function adjustPlannerTimer(state, day, key, delta, now) {
   return {...fresh,[key+'Ms-'+day]:Math.max(0,plannerTimerElapsed(fresh,day,key,now)+delta*60000),
     ...(running?{[key+'Anchor-'+day]:now}:{})};
 }
-function togglePlannerTimer(state, day, def, now, id) {
-  state=clearExpiredPlannerTimers(state,now);
+function togglePlannerTimer(state, day, def, now, id, defs = [def], association = null) {
+  state=clearExpiredPlannerTimers(state,now,defs);
   if(day!==localISO(new Date(now)))return {state,log:null};
   const key = def.key;
   if (!plannerTimerIsRunning(state,day,key,now)) {
+    // A switch is a single state update; finish every other active timer before starting this one.
+    for (const other of defs) {
+      if (other.key !== key && plannerTimerIsRunning(state,day,other.key,now)) {
+        state=togglePlannerTimer(state,day,other,now,id+'-'+other.id,[]).state;
+      }
+    }
     return { state: { ...state, [key + 'Run-' + day]: true, [key + 'Start-' + day]: now,
-      [key + 'Anchor-' + day]: now, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
+      [key + 'Anchor-' + day]: now, [key+'Association-'+day]: association, [key+'Definition-'+day]: {id:def.id,logType:def.logType,label:def.label}, [key + 'Ms-' + day]: plannerTimerElapsed(state, day, key, now) }, log: null };
   }
   const elapsed = plannerTimerElapsed(state, day, key, now);
   const duration = Math.round(elapsed / 60000);
@@ -62,11 +86,11 @@ function togglePlannerTimer(state, day, def, now, id) {
     const d = new Date(ts);
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   };
-  const log = duration > 0 ? { id, type: def.logType, timerId: def.id,
-    startTime: fmt(start), endTime: fmt(now), duration } : null;
+  const log = elapsed > 0 ? { id, type: def.logType, timerId: def.id,
+    startTime: fmt(start), endTime: fmt(now), duration,elapsedMs:elapsed,startedAt:start,endedAt:now, ...(state[key+'Association-'+day]||{}) } : null;
   const logKey = 'timerLogs-' + day;
   return { state: { ...state, [key + 'Ms-' + day]: 0, [key + 'Run-' + day]: false,
-    [key + 'Start-' + day]: null, [key + 'Anchor-' + day]: null,
+    [key + 'Start-' + day]: null, [key + 'Anchor-' + day]: null, [key+'Association-'+day]:null,
     [logKey]: log ? [...(state[logKey] || []), log] : state[logKey] || [] }, log };
 }
 
@@ -86,97 +110,19 @@ function togglePlannerTimer(state, day, def, now, id) {
  * @param {boolean} isCompact - Compact layout mode flag.
  * @param {Function} fmtMs - Millisecond formatter (passed from parent scope).
  */
-function TimerCtrl({
-  type,
-  label,
-  ms,
-  running,
-  color,
-  timerToggle,
-  timerAdj,
-  flash,
-  isCompact,
-  fmtMs,
-  runningDay,
-}) {
-  return /*#__PURE__*/ React.createElement(
-    'div',
-    { style: { display: 'flex', alignItems: 'center' } },
-    /*#__PURE__*/ React.createElement(
-      'button',
-      {
-        onClick: function (e) {
-          flash(e);
-          timerAdj(type, -1);
-        },
-        style: {
-          width: 20,
-          height: 26,
-          background: C.ca,
-          border: '1px solid ' + C.bo,
-          borderRadius: '4px 0 0 4px',
-          color: C.tx,
-          cursor: 'pointer',
-          fontFamily: MO,
-          fontSize: 13,
-          padding: 0,
-        },
-      },
-      '-'
-    ),
-    /*#__PURE__*/ React.createElement(
-      'button',
-      {
-        onClick: function (e) {
-          flash(e);
-          timerToggle(type);
-        },
-        style: {
-          height: 26,
-          padding: '0 8px',
-          background: running ? color + '22' : C.ca,
-          border: '1px solid ' + (running ? color : C.bo),
-          borderLeft: 'none',
-          borderRight: 'none',
-          color: running ? color : C.tx,
-          cursor: 'pointer',
-          fontFamily: MO,
-          fontSize: isCompact ? 10 : 11,
-          minWidth: isCompact ? 90 : 110,
-          transition: 'all .2s',
-          whiteSpace: 'nowrap',
-        },
-        title: runningDay ? 'Stop and log today’s timer' : 'Start timer for today',
-      },
-      isCompact
-        ? (label || type).slice(0, 3).toUpperCase()
-        : label || type.charAt(0).toUpperCase() + type.slice(1),
-      ': ',
-      fmtMs(ms)
-    ),
-    /*#__PURE__*/ React.createElement(
-      'button',
-      {
-        onClick: function (e) {
-          flash(e);
-          timerAdj(type, 1);
-        },
-        style: {
-          width: 20,
-          height: 26,
-          background: C.ca,
-          border: '1px solid ' + C.bo,
-          borderRadius: '0 4px 4px 0',
-          borderLeft: 'none',
-          color: C.tx,
-          cursor: 'pointer',
-          fontFamily: MO,
-          fontSize: 13,
-          padding: 0,
-        },
-      },
-      '+'
-    )
-  );
+function TimerCtrl({type,label,fullName,ms,currentMs,running,color,timerToggle,flash,isCompact,fmtMs,runningDay,totalDate}) {
+  const rgb = /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1),16) : 0x444444;
+  const light = (299*((rgb>>16)&255)+587*((rgb>>8)&255)+114*(rgb&255))/1000 > 150;
+  const ink=light?'#121212':'#ffffff';
+  const h=React.createElement, size=isCompact?76:94;
+  return h('button',{
+    type:'button', onClick:e=>{flash(e);timerToggle(type);}, 'aria-label':(running?'Stop ':'Start ')+(fullName||label||type),
+    'aria-pressed':running,
+    title:(fullName||label||type)+' · '+(runningDay?'Stop current session':'Start timer')+' · Total '+totalDate,
+    style:{width:size,height:size,flex:'0 0 auto',padding:4,background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
+      borderRadius:7,display:'flex',flexDirection:'column',justifyContent:'space-between',alignItems:'center',fontFamily:MO,cursor:'pointer',overflow:'hidden',boxSizing:'border-box'}
+  },h('span',{style:{fontSize:isCompact?10:11,fontWeight:700,overflowWrap:'anywhere',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+(label||fullName||type)),
+    h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Current',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(currentMs||0))),
+    h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Total',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(ms||0))));
 }
 /** Tests a calendar day against a routine’s active dates and weekly or monthly recurrence. */

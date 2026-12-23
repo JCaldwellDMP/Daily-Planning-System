@@ -25,8 +25,13 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.3.1';
+const DPS_VERSION = 'v35.4.0';
 const DPS_CHANGELOG = [
+  {v:'35.4.0',d:'2026-12-23',items:[
+    'Configure timer names, shorthand, descriptions and historical colors; show Current and Total in compact controls.',
+    'Switch timers automatically, link elapsed time to projects and tasks, and review automatically stopped midnight sessions.',
+    'Categorize logged training time, prevent matching-session duplicates, correct sessions and review category time reports.'
+  ]},
   {v:'35.3.1',d:'2026-12-23',items:[
     'Automatically reveal training time logs when a session is recorded or edited.',
     'Use an in-window, taller main-task selector for To-Do grouping and moves.',

@@ -35,15 +35,15 @@ function WrapUpTab({
   const undoItems = activeTasks.filter((i) => !doneSet.has(i.id));
   const pct = activeTasks.length > 0 ? Math.round((compItems.length / activeTasks.length) * 100) : 0;
   const logAway =
-    timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) * 60000;
+    timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) * 60000;
   const logTrain =
-    timerLogs.filter((r) => r.type === 'Training').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    timerLogs.filter((r) => r.type === 'Training').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const logWatch =
-    timerLogs.filter((r) => r.type === 'Watching').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    timerLogs.filter((r) => r.type === 'Watching').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const logPull =
-    timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+    timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const saveSummary = () => {
     onSaveSummary({
@@ -92,7 +92,7 @@ function WrapUpTab({
     .map((d) => {
       const ms =
         (timerMsMap[d.id] || 0) +
-        timerLogs.filter((r) => r.type === d.logType).reduce((s, r) => s + (parseInt(r.duration) || 0), 0) *
+        timerLogs.filter((r) => r.type === d.logType).reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
           60000;
       return { def: d, label: d.label, color: timerDefColor(d), ms: ms };
     })

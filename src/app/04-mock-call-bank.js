@@ -144,12 +144,38 @@ const DEFAULT_TIMER_DEFS = [
 const TIMER_COLOR_PRESETS = [
   ['Red', C.rd], ['Orange', C.or], ['Yellow', C.yl], ['Green', C.gr],
   ['Teal', C.te], ['Blue', C.bl], ['Purple', C.pu], ['Gray', C.mu],
+  ['Rose', '#EC4899'], ['Lavender', '#C084FC'], ['Cyan', '#06B6D4'], ['Slate', '#94A3B8'],
 ];
 
+// Stable role keys permit future labels to change without changing saved timer identity.
+const TIMER_ROLES = [
+ ['away','Away','Away','#EF4444','Breaks, lunch and personal time.'],
+ ['newHire','New-Hire Training','New Hire','#A855F7','Active onboarding classroom and at-desk training, mock and buddy calls, and assessments.'],
+ ['live','Live Training','Live Training','#C084FC','Active employee training across departments, excluding onboarding.','Queue Training'],
+ ['development','Training Development','Training Dev','#3B82F6','Research, evaluation, design and improvement of training programs, materials and processes.'],
+ ['coaching','Performance Evaluation & Coaching','Eval/Coaching','#F97316','Individual performance observations, audits, evaluations and coaching.','Call Audit/Coaching'],
+ ['tsSupport','TS Support','TS Support','#22C55E','Operational Technical Support assistance.'],
+ ['meetings','Meetings','Meetings','#EAB308','Work-related meetings and collaboration.'],
+ ['professional','Professional Development','Prof. Dev','#06B6D4','Own learning, cross-training, shadowing and professional development.'],
+ ['admin','Administration','Admin','#94A3B8','Routine coordination, planning, communications and records.'],
+ ['special','Special Projects','Special Projects','#EC4899','Special assignments, tools, and initiatives outside other categories.']
+];
+function applyTimerRoles(defs, date) {
+ const next=defs.map(d=>({...d}));
+ for(const [role,label,short,color,description,alias] of TIMER_ROLES) {
+   if(next.some(d=>d.role===role))continue;
+   const match=next.find(d=>!d.role && [label,alias].filter(Boolean).some(n=>n===d.label));
+   if(match){match.role=role;if(alias&&match.label===alias){match.label=label;match.barLabel=short;}if(match.description==null)match.description=description;continue;}
+   // Never change any existing timer's key or logType. Avoid a collision with legacy names.
+   const id='role-'+role;
+   if(next.some(d=>d.id===id||d.logType===label))continue;
+   next.push({id,key:id,role,label,barLabel:short,logType:label,color,description,addedDate:date,retiredDate:null});
+ }
+ return next;
+}
 /** Checks both display names and saved log types so new names cannot collide with older logs. */
 function timerNameError(defs, name, ownId) {
   if (!name) return 'Enter a name.';
-  if (name.length > 20) return 'Use 20 characters or fewer.';
   const normalized = name.toLowerCase();
   return defs.some((def) => def.id !== ownId && [def.label, def.logType].some((label) =>
     typeof label === 'string' && label.toLowerCase() === normalized
@@ -170,19 +196,19 @@ const loadTimerDefs = function () {
         a.forEach(function (d) {
           ids[d.id] = true;
         }); // built-ins can be retired but never removed from the list, so their keys always keep ticking
-        return a.concat(
+        return applyTimerRoles(a.concat(
           DEFAULT_TIMER_DEFS.filter(function (d) {
             return !ids[d.id];
           }).map(function (d) {
             return { ...d };
           })
-        );
+        ),localISO());
       }
     }
   } catch (e) {}
-  return DEFAULT_TIMER_DEFS.map(function (d) {
-    return { ...d };
-  });
+  return applyTimerRoles(DEFAULT_TIMER_DEFS.map(function (d) {
+    return { ...d, ...(d.id==='away'?{}:{retiredDate:localISO()}) };
+  }),localISO());
 };
 const saveTimerDefs = function (defs) {
   try {
@@ -212,7 +238,7 @@ const buildCustomTimerTotals = function (defs, msById, logs) {
           return r.type === d.logType;
         })
         .reduce(function (s, r) {
-          return s + (parseInt(r.duration) || 0);
+          return s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0));
         }, 0) * 60000;
     var ms = ((msById || {})[d.id] || 0) + logMs;
     if (ms > 0) {
