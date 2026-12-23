@@ -506,12 +506,15 @@
   const quickSave = async () => {
     if (quickSavePending) return;
     setQuickSavePending(true);
+    setQuickSaveSucceeded(false);
     setQuickSaveStatus('Saving…');
+    let success=true;
     // Start the download while the browser still has the click's user activation.
     let downloadResult = 'Planner download started.';
     try {
       exportPlannerDay();
     } catch (error) {
+      success=false;
       downloadResult = 'Planner export failed. ' + folderErrText(error);
     }
     let backupResult = 'All pending folder changes saved; backup created.';
@@ -519,9 +522,11 @@
       if (onClearSampleSession) backupResult = 'Sample data stays out of folder backups.';
       else await backupToDataFolder();
     } catch (error) {
+      success=false;
       backupResult = 'Save/backup incomplete. ' + folderErrText(error);
     } finally {
       setQuickSaveStatus(backupResult + ' ' + downloadResult);
+      setQuickSaveSucceeded(success);
       setQuickSavePending(false);
     }
   };

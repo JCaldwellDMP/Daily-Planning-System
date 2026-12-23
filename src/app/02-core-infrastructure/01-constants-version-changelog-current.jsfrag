@@ -25,8 +25,14 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.3.0';
+const DPS_VERSION = 'v35.3.1';
 const DPS_CHANGELOG = [
+  {v:'35.3.1',d:'2026-12-23',items:[
+    'Automatically reveal training time logs when a session is recorded or edited.',
+    'Use an in-window, taller main-task selector for To-Do grouping and moves.',
+    'Open verified project, meeting and standup origins from To-Do; retain provenance in historical copies.',
+    'Dismiss successful quick-save notifications after four seconds; keep incomplete saves and failures visible.'
+  ]},
   {v:'35.3.0',d:'2026-12-21',items:[
     'Archive the current training outline as an immutable historical version, verify the archive is saved, then start a blank Day 1 without inherited steps, materials or quiz links.',
     'Create a new curriculum from scratch or reuse archived days; keep assigned trainee snapshots and grades intact.',

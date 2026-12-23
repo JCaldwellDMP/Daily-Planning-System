@@ -450,8 +450,9 @@ function DeptAuditLog({ log }) {
  * @param {Function} setAllBuckets - Update the full bucket map.
  * @param {Object[]} deptLog - Department audit log entries.
  */
-function DeptProjectsIndexTab({ allBuckets, setAllBuckets, deptLog, setDeptLog, setSd, isCompact }) {
-  const [activeView, setActiveView] = useState('overview');
+function DeptProjectsIndexTab({ allBuckets, setAllBuckets, deptLog, setDeptLog, setSd, isCompact, initialOrigin }) {
+  const [activeView, setActiveView] = useState(initialOrigin?.bucket || 'overview');
+  const [initialProjectId] = useState(initialOrigin?.id);
   const setBucket = (bucketId, next) => {
     setAllBuckets((prev) => {
       const updated = { ...prev };
@@ -546,6 +547,7 @@ function DeptProjectsIndexTab({ allBuckets, setAllBuckets, deptLog, setDeptLog, 
         return /*#__PURE__*/ React.createElement(DeptBucketTab, {
           key: r.id,
           projects: allBuckets[r.id] || [],
+          initialProjectId: initialOrigin?.bucket === r.id ? initialProjectId : undefined,
           setProjects: (next) => setBucket(r.id, next),
           onAudit: addAudit,
           bucketLabel: r.label,

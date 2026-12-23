@@ -612,6 +612,7 @@
       role: 'status', style: {
         padding: quickSaveStatus ? '5px 12px' : 0,
         fontFamily: MO, fontSize: 11, color: C.tx, textAlign: 'right',
+        ...(quickSaveSucceeded && quickSaveStatus ? {position:'fixed',top:12,right:12,zIndex:1200,maxWidth:'calc(100vw - 24px)',background:C.su,border:'1px solid '+C.gr,borderRadius:6,boxShadow:'0 4px 18px #0008',pointerEvents:'none'} : {}),
       },
     }, quickSaveStatus),
     React.createElement('nav', {
@@ -707,10 +708,13 @@
                   focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : null,
                   onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
-                  onOpenProject: features.projects ? (id) => {
-                    setProjectToOpen(id);
-                    setTab('projects');
-                  } : undefined,
+                  departmentProjects: deptProjects,
+                  meetings,
+                  onOpenOrigin: origin => {
+                    if (origin.type==='project') { setProjectToOpen(origin.id); setTab('projects'); }
+                    else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
+                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
+                  },
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
@@ -880,6 +884,7 @@
                   plannerState: sd,
                   plannerDate: ds,
                   meetings: meetings,
+                  initialMeetingId: meetingToOpen,
                   setMeetings: setMeetings,
                   meetingTeams, setMeetingTeams, meetingRoster,
                   upcomingStandups: upcomingRoutineStandups(routines, sd, meetingTeams, meetingRoster, TODAY),
@@ -892,6 +897,7 @@
               tab === 'dept-projects' && features.deptProjects &&
                 /*#__PURE__*/ React.createElement(DeptProjectsIndexTab, {
                   allBuckets: deptProjects,
+                  initialOrigin: departmentOrigin,
                   setAllBuckets: setDeptProjects,
                   deptLog: deptLog,
                   setDeptLog: setDeptLog,

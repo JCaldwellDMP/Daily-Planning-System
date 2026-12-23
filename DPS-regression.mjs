@@ -504,7 +504,7 @@ export async function runDpsRegression(source, fixture = null) {
   const planningNames=['plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
     'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
-    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
+    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','todoOriginReference','resolveTodoOrigin','isStandupType','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
     'plannerTasksForDate','scheduleBlockTaskOptions','meetingTodoImportOptions','importPlannerTaskToMeeting','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
@@ -673,6 +673,42 @@ export async function runDpsRegression(source, fixture = null) {
     const next=planning.restorePlannerHistory(s,summary,t,'restore');equal(next['tasks-'+t],s['tasks-'+t]);equal(next['tasks-'+p],[original]);
     equal(next['deferred-'+p],{a:mon});equal(next['notes-'+p],[{text:'note'}]);equal(next['focusMs-'+p],60000);equal(next['focusRun-'+p],false);equal(next['timerLogs-'+p],[{duration:12}]);
     equal(planning.plannerDaySnapshot(next,p).timerLogs,[{duration:12}]);
+  });
+  await test('Verified source links use actual IDs, support personal and department projects, meetings and standups, and reject stale or text-only references',()=>{
+    const project={id:'p1',title:'Sample project',items:[{id:'m1',steps:[{id:'s1'}]}]};
+    const meeting={id:'meet',type:'Stand-up',title:'Sample standup',routineId:'r1',routineDate:t,topics:[{actionItems:[{id:'a1'}]}]};
+    const resolve=task=>planning.resolveTodoOrigin(task,[project],{bucket:[{...project,title:'Department project'}]},[meeting]);
+    equal(resolve({projectId:'p1',projectItemId:'s1'}).type,'project');
+    equal(resolve({projectId:'p1',projectMilestoneId:'m1'}).id,'p1');
+    equal(resolve({projectId:'p1',projectBucketId:'bucket',projectItemId:'s1'}).type,'department');
+    equal(resolve({meetingId:'meet',meetingActionId:'a1'}).label,'Standup');
+    equal(resolve({routineId:'r1',routineDate:t,routineRole:'main'}).id,'meet');
+    for(const row of [{text:'Sample project'},{projectId:'missing'},{projectId:'p1',projectItemId:'stale'},{meetingId:'meet',meetingActionId:'stale'},{routineId:'r1',routineDate:p,routineRole:'main'}])equal(resolve(row),null);
+    const row=task('origin','Sample',{projectId:'p1',projectItemId:'s1',projectBucketId:'bucket'});
+    const summary={dateKey:p,snapshot:{tasks:[row]}};
+    const state={['tasks-'+p]:[row]};
+    const copied=planning.restorePlannerHistory(state,summary,t,'copy')['tasks-'+t][0];
+    equal(resolve(copied).type,'department');assert(!copied.projectId&&!copied.projectBucketId);equal(state['tasks-'+p],[row]);
+  });
+  await test('Training session logging exposes new and edited time logs without deleting prior session fields',()=>{
+    const fn=new Function('nid','trainingSessionKey',extract('changeTrainingSessionAttendees')+'\nreturn changeTrainingSessionAttendees;')(()=> 'new-session', (a,r,s)=>s.groupId||s.id);
+    const record={id:'record',timeLogEnabled:false,timeSessions:[{id:'old',date:p,notes:'Keep'}]};
+    const agent={id:'trainee',extTraining:[record,{id:'other',timeLogEnabled:false,timeSessions:[]}]};
+    const [changed]=fn([agent],null,new Map([['trainee','record']]),new Set(['trainee']),{groupId:'new',date:t,start:'08:00',end:'09:00',duration:60});
+    assert(changed.extTraining[0].timeLogEnabled);equal(changed.extTraining[0].timeSessions[0],record.timeSessions[0]);assert(changed.extTraining[1]===agent.extTraining[1]);
+    const existing={key:'old',entries:[{agentId:'trainee'}]};
+    const [edited]=fn([agent],existing,new Map([['trainee','record']]),new Set(['trainee']),{date:t,duration:30});
+    assert(edited.extTraining[0].timeLogEnabled);equal(edited.extTraining[0].timeSessions[0].notes,'Keep');
+    const [removed]=fn([agent],existing,new Map(),new Set(['trainee']),null);
+    assert(!removed.extTraining[0].timeLogEnabled);equal(removed.extTraining[0].timeSessions,[]);
+  });
+  await test('Both selectors render in-window and save notifications dismiss only on success',()=>{
+    assert(source.includes('React.createElement(MainTaskSelector, { options: targets'));
+    assert(source.includes('React.createElement(MainTaskSelector, { options: parentOptions'));
+    assert(extract('MainTaskSelector').includes("maxHeight:'min(440px,55vh)'"));
+    assert(source.includes('if (!quickSaveSucceeded || quickSavePending || !quickSaveStatus) return;'));
+    assert(source.includes("setTimeout(()=>setQuickSaveStatus(''),4000)"));
+    assert(source.includes('setQuickSaveSucceeded(success)'));
   });
   await test('History copy creates an independent open task once; completed sibling and source day unchanged',()=>{
     const snapshot={tasks:[parent,{...child,subtaskMovedTo:undefined},sibling],done:['d']},summary={dateKey:p,snapshot};

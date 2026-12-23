@@ -12,9 +12,9 @@
  * @param {Function} setSd - DPS state setter (for day-level task injection).
  * @param {boolean} isCompact - Compact layout mode flag.
  */
-function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, setSd, isCompact }) {
-  const [filter, setFilter] = useState('active');
-  const [selectedId, setSelectedId] = useState(null);
+function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, setSd, isCompact, initialProjectId }) {
+  const [filter, setFilter] = useState(()=>projects.some(p=>p.id===initialProjectId&&p.archived)?'archived':projects.some(p=>p.id===initialProjectId&&p.status!=='active')?'all':'active');
+  const [selectedId, setSelectedId] = useState(initialProjectId ?? null);
   const [showNew, setShowNew] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');

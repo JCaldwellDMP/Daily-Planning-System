@@ -2,6 +2,7 @@ function MeetingsTab({
   plannerState,
   plannerDate,
   meetings,
+  initialMeetingId,
   setMeetings,
   upcomingStandups,
   meetingTeams,
@@ -13,7 +14,7 @@ function MeetingsTab({
   setSd,
   isCompact,
 }) {
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialMeetingId ?? null);
   const [showNew, setShowNew] = useState(false);
   const [showTeams, setShowTeams] = useState(false);
   const [showEmptyStandups, setShowEmptyStandups] = useState(false);

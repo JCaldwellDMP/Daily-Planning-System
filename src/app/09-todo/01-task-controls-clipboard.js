@@ -1053,7 +1053,56 @@ function PlannerDateControl({ buttonText, fieldLabel, context, initialDate, min,
 }
 
 /** Renders a collapsible main task and its progress without adding a daily completion. */
-function MainTaskCard({ group, children, editor, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyContext }) {
+/** Explicit origin metadata only; copied tasks retain provenance without inheriting operational links. */
+function todoOriginReference(task) {
+  if (isTaskId(task.meetingId)) return { meetingId: task.meetingId, meetingActionId: task.meetingActionId };
+  if (isTaskId(task.projectId)) return { projectId: task.projectId, projectBucketId: task.projectBucketId, projectMilestoneId: task.projectMilestoneId, projectItemId: task.projectItemId };
+  if (isTaskId(task.routineId) && isPlannerDate(task.routineDate) && task.routineRole === 'main')
+    return { routineId: task.routineId, routineDate: task.routineDate };
+  return task.todoOrigin || null;
+}
+/** Resolve only existing, unambiguous source records, not matching text. */
+function resolveTodoOrigin(task, projects, buckets, meetings) {
+  const ref = todoOriginReference(task);
+  if (!ref) return null;
+  const same = (a,b) => isTaskId(a) && isTaskId(b) && String(a) === String(b);
+  if (isTaskId(ref.meetingId) || (isTaskId(ref.routineId) && isPlannerDate(ref.routineDate))) {
+    const matches = meetings.filter(m => !m.cancelled && (isTaskId(ref.meetingId)
+      ? same(m.id,ref.meetingId)
+      : same(m.routineId,ref.routineId) && m.routineDate === ref.routineDate && isStandupType(m.type)));
+    if (matches.length !== 1) return null;
+    const meeting=matches[0];
+    if (isTaskId(ref.meetingActionId) && !(meeting.topics || []).some(t => (t.actionItems || []).some(a => same(a.id,ref.meetingActionId)))) return null;
+    return { type: 'meeting', id: meeting.id, label: isStandupType(meeting.type) ? 'Standup' : 'Meeting', title: meeting.title || meeting.type };
+  }
+  if (!isTaskId(ref.projectId)) return null;
+  const list = isTaskId(ref.projectBucketId) ? (buckets[ref.projectBucketId] || []) : projects;
+  const matches = list.filter(p => same(p.id,ref.projectId));
+  if (matches.length !== 1) return null;
+  const project = matches[0];
+  let items = project.items || [];
+  if (isTaskId(ref.projectMilestoneId)) {
+    items = items.filter(i => same(i.id,ref.projectMilestoneId));
+    if (items.length !== 1) return null;
+  }
+  if (isTaskId(ref.projectItemId) && !items.some(i => same(i.id,ref.projectItemId) || (i.steps || []).some(s => same(s.id,ref.projectItemId)))) return null;
+  return { type: isTaskId(ref.projectBucketId) ? 'department' : 'project', id: project.id, bucket: ref.projectBucketId, label:'Project', title:project.title };
+}
+/** In-page selector: no operating-system popup, so the list stays in the DPS browser window. */
+function MainTaskSelector({ options, value, onChange, style }) {
+  const [open,setOpen]=useState(false);
+  const selected=options.find(o=>plannerTaskKey(o.day,o.item.id)===value);
+  const h=React.createElement;
+  return h('div',{style:{position:'relative',minWidth:0,maxWidth:'100%',flex:'1 1 220px'},onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);}}},
+    h('button',{type:'button','aria-label':'Main task','aria-expanded':open,onClick:()=>setOpen(v=>!v),style:{...style,width:'100%',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'}},(selected?.item.text || 'Choose a main task')+' ▾'),
+    open && h('div',{style:{maxHeight:'min(440px,55vh)',overflowY:'auto',overflowX:'hidden',marginTop:4,border:'1px solid '+C.bo,borderRadius:5,background:C.ca}},
+      h('div',{role:'listbox','aria-label':'Main task options'},options.length ? options.map(({day,item})=>{
+        const key=plannerTaskKey(day,item.id);
+        return h('button',{key,type:'button',role:'option','aria-selected':value===key,onClick:()=>{onChange({target:{value:key}});setOpen(false);},style:{...style,display:'block',minHeight:28,width:'100%',border:0,borderRadius:0,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',background:value===key?C.su:C.ca}},item.text);
+      }) : h('div',{style:{padding:8,color:C.mu}},'No other main tasks available'))));
+}
+
+function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyContext }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -1091,6 +1140,7 @@ function MainTaskCard({ group, children, editor, deferControl, deferredCount, on
         onChange: selectingTasks ? null : onUpdatePriority,
       }),
       React.createElement(TaskWebLink, { task: parent, onUpdate: selectingTasks ? null : onUpdateTaskWebUrl }),
+      originControl,
       !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
       !selectingTasks && !isComplete && onPin && React.createElement(TodoPinControl, { task: parent, onToggle: onPin }),
