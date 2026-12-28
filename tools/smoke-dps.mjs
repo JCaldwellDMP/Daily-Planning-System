@@ -137,6 +137,30 @@ try{
   await page.getByRole('combobox',{name:'Select tasks by label'}).selectOption('Fictional IT');
   await page.getByRole('button',{name:'Defer 2 selected',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Cancel',exact:true}).first().click();
+  await page.getByRole('button',{name:/TIMER LOG/i}).click();
+  const addedIds=[];
+  const sessionRows=page.locator('.dps-timer-log-row[data-session-id]');
+  for(const label of ['Meetings','Training Development']){
+    const before=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
+    await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
+    const after=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
+    const id=after.find(id=>!before.includes(id));assert.ok(id);addedIds.push(id);
+    await page.locator('[data-session-id="'+id+'"]').locator('select').first().selectOption({label});
+  }
+  const allowAwayWarning=dialog=>dialog.accept();page.on('dialog',allowAwayWarning);
+  await page.getByRole('button',{name:/Save Changes/}).click();page.off('dialog',allowAwayWarning);
+  await page.getByRole('button',{name:'Close timer log'}).click();
+  await nav('Schedule');
+  const meetingBar=page.locator('button[data-timer-session="'+addedIds[0]+'"]');
+  const trainingBar=page.locator('button[data-timer-session="'+addedIds[1]+'"]');
+  await meetingBar.waitFor({state:'visible'});await trainingBar.waitFor({state:'visible'});
+  assert.notEqual(await meetingBar.getAttribute('data-timer-lane'),await trainingBar.getAttribute('data-timer-lane'));
+  assert.equal(Number(await meetingBar.getAttribute('data-timer-overlap')),30);
+  await meetingBar.click();
+  await page.locator('[data-session-id="'+addedIds[0]+'"]').waitFor({state:'visible'});
+  assert.match(await page.locator('[data-session-id="'+addedIds[0]+'"]').getAttribute('style'),/outline/);
+  await page.getByRole('button',{name:'Close timer log'}).click();
+  console.log('PASS Schedule concurrent lanes, overlap detail and direct log navigation');
   await nav('Schedule');await seen('Confirm morning coverage');
   await nav('To-Do');await seen('Fictional IT: Check test connection');clean();
   console.log('PASS tagged task sidebar and batch selection; Schedule and To-Do remain usable');

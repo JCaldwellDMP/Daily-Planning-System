@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-2wnZ9/9kjE7PlnxRsk2EnPHa2qTT6Bur+YzpNUcH7QQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-kgstwaoS0cnH9yb0DJcNe0KPIbEblYlifyJD5VczCps='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -20793,7 +20793,7 @@ function ScheduleTab({
             overlays.map((o) =>
               React.createElement('button',{
                 key:o.key,type:'button','aria-label':o.details,title:o.details,
-                'data-timer-lane':o.lane,'data-timer-overlap':o.overlap,
+                'data-timer-lane':o.lane,'data-timer-overlap':o.overlap,'data-timer-session':o.id,
                 onClick:e=>{e.stopPropagation();if(isTaskId(o.id))onOpenTimerLog?.(o.id);},
                 style:{position:'absolute',left:o.lane*9,top:o.top,height:o.height,width:7,
                   background:o.col,border:'none',padding:0,boxShadow:'0 0 6px '+o.col+'88',

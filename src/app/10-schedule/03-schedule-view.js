@@ -563,7 +563,7 @@ function ScheduleTab({
             overlays.map((o) =>
               React.createElement('button',{
                 key:o.key,type:'button','aria-label':o.details,title:o.details,
-                'data-timer-lane':o.lane,'data-timer-overlap':o.overlap,
+                'data-timer-lane':o.lane,'data-timer-overlap':o.overlap,'data-timer-session':o.id,
                 onClick:e=>{e.stopPropagation();if(isTaskId(o.id))onOpenTimerLog?.(o.id);},
                 style:{position:'absolute',left:o.lane*9,top:o.top,height:o.height,width:7,
                   background:o.col,border:'none',padding:0,boxShadow:'0 0 6px '+o.col+'88',
