@@ -1,3 +1,19 @@
+function buildEodReport({date,style,platform,completed,undone,deferredCount,timers,metrics}) {
+ const all=[...completed,...undone],high=all.filter(t=>t.priority==='High').length,highDone=completed.filter(t=>t.priority==='High').length;
+ const pct=all.length?Math.round(100*completed.length/all.length)+'%':'N/A';
+ const hm=m=>fmtMs(Math.round(m*60000));
+ const title='EOD Update — '+date,heading=t=>platform==='teams'?'**'+t+'**':t;
+ const lines=[platform==='email'?'Subject: '+title:heading(title),'',completed.length+'/'+all.length+' tasks completed ('+pct+') · High priority: '+highDone+'/'+high+' · Outstanding: '+undone.length+(deferredCount?' · Deferred: '+deferredCount:'')];
+ const used=timers.filter(t=>t[1]>0).sort((a,b)=>b[1]-a[1]), focus=used.find(t=>t[2]!=='away');
+ lines.push('Unique working time: '+hm(metrics.work)+(metrics.away?' · Away: '+hm(metrics.away):''));
+ if(style==='minimal'){if(focus)lines.push('Largest logged work category: '+focus[0]+' ('+fmtMs(focus[1])+')');return lines.join('\n');}
+ const list=(name,items)=>{if(!items.length)return;lines.push('',heading(name+' ('+items.length+')'));const ordered=[...items].sort((a,b)=>['High','Medium','Low'].indexOf(a.priority)+1-(['High','Medium','Low'].indexOf(b.priority)+1)||0);if(style==='structured')for(const priority of ['High','Medium','Low','None']){const group=items.filter(t=>(t.priority||'None')===priority);if(group.length){lines.push(heading(priority));group.forEach(t=>lines.push('• '+t.text+(t.dueDate?' (due '+t.dueDate+')':'')));}}else items.forEach(t=>lines.push('• '+t.text+(t.dueDate?' (due '+t.dueDate+')':'')));};
+ list(style==='structured'?'Results':'Completed',completed);list('Outstanding',undone);
+ if(used.length){lines.push('',heading('Time allocation'));used.forEach(([label,ms])=>lines.push('• '+label+': '+fmtMs(ms)));lines.push('Category times may overlap; unique working time is not additive.');}
+ if(metrics.unconfirmed)lines.push('Unconfirmed timer time: '+hm(metrics.unconfirmed)+' (needs review).');
+ if(style==='structured'&&metrics.duplicates)lines.push('Suspected duplicate timer pairs: '+metrics.duplicates+' (review required).');
+ return lines.join('\n');
+}
 // ── Section 13: Wrap Up Tab ──
 // Builds an end-of-day summary from tasks and timers. Saved summaries feed Day History and Stats.
 
@@ -22,6 +38,8 @@ function WrapUpTab({
   pullMs,
   timerLogs,
   plannerState={},
+  onOpenTimerLog,
+  workEnd='17:00',
   ds,
   sums,
   onSaveSummary,
@@ -30,7 +48,7 @@ function WrapUpTab({
 }) {
   const [saved, setSaved] = useState(!!sums[ds]);
   const [showUnused,setShowUnused]=useState(false);
-  const combined=timerRangeSummary({...plannerState,['timerLogs-'+ds]:timerLogs},timerDefs,ds,ds);
+  const combined=timerRangeSummary({...plannerState,['timerLogs-'+ds]:timerLogs},timerDefs,ds,ds,'08:00',workEnd);
   const h=React.createElement;
   const doneSet = new Set(done);
   const deferredSet = new Set(Object.keys(deferred).map(String));
@@ -68,6 +86,7 @@ function WrapUpTab({
           return cu ? { custom: cu } : {};
         })()
       ),
+      timerMetrics: {work:combined.work,away:combined.away,concurrent:combined.concurrent,untracked:combined.untracked,unconfirmed:combined.unconfirmed,duplicates:timerDuplicatePairs(timerLogs).length,workStart:'08:00',workEnd},
       snapshot: { tasks: dayTasks, done, timeBlocks: timeBlocks || {}, deferred },
     });
     setSaved(true);
@@ -110,80 +129,9 @@ function WrapUpTab({
     .filter((x) => shown[x[2]])
     .map(([label, ms, id]) => [timerDisplayLabel(timerDefs, id, label), ms])
     .concat(customTimers.map((t) => [t.label, t.ms]));
-  const timerLines = timerList.map(
-    (x) => '  ' + (x[0] + ':').padEnd(Math.max(11, x[0].length + 2)) + fmtMsShort(x[1])
-  );
-  const generateCopy = () => {
-    const dateStr = fmtDate(ds);
-    const pctStr = pct + '%';
-    const priTag = (i) => (i.priority ? '[' + i.priority[0] + '] ' : '');
-    if (copyStyle === 'minimal') {
-      return copyPlatform === 'teams'
-        ? `📅 EOD ${ds}: ✅ ${compItems.length}/${activeTasks.length} (${pctStr}) | 🎓 ${fmtMsShort(trainTotal)} | 👁 ${fmtMsShort(watchTotal)} | 🚶 ${fmtMsShort(awayTotal)}${customTimers.map((t) => ' | ' + t.label + ' ' + fmtMsShort(t.ms)).join('')}`
-        : `EOD Update ${dateStr} — ${compItems.length}/${activeTasks.length} tasks (${pctStr}). ${timerList.map((x) => x[0] + ' ' + fmtMsShort(x[1])).join(', ')}.`;
-    }
-    if (copyStyle === 'plain') {
-      if (copyPlatform === 'teams') {
-        const L = [`📅 **EOD Update — ${dateStr}**`, ''];
-        if (compItems.length) {
-          L.push(`✅ **Completed (${compItems.length}):**`);
-          compItems.forEach((i) => L.push('  • ' + i.text));
-          L.push('');
-        }
-        if (undoItems.length) {
-          L.push(`⏳ **Carrying Forward (${undoItems.length}):**`);
-          undoItems.forEach((i) => L.push('  • ' + i.text));
-          L.push('');
-        }
-        L.push('⏱ ' + timerList.map((x) => x[0] + ': ' + fmtMsShort(x[1])).join(' | '));
-        L.push(`📊 Day completion: ${pctStr}`);
-        return L.join('\n');
-      } else {
-        const L = [
-          `Subject: EOD Update — ${dateStr}`,
-          '',
-          `Here's my end of day update for ${dateStr}:`,
-          '',
-        ];
-        if (compItems.length) {
-          L.push(`Completed (${compItems.length}):`);
-          compItems.forEach((i) => L.push('  ✓ ' + i.text));
-          L.push('');
-        }
-        if (undoItems.length) {
-          L.push(`Left for tomorrow (${undoItems.length}):`);
-          undoItems.forEach((i) => L.push('  · ' + i.text));
-          L.push('');
-        }
-        L.push('Time breakdown:', ...timerLines, '', `Completion: ${pctStr}`);
-        return L.join('\n');
-      }
-    } // structured
-    if (copyPlatform === 'teams') {
-      const L = [`📅 **DAILY WRAP-UP — ${dateStr}**`, ''];
-      L.push(`✅ **COMPLETED ${compItems.length}/${activeTasks.length} — ${pctStr}**`);
-      compItems.forEach((i) => L.push('  [✓] ' + priTag(i) + i.text));
-      if (undoItems.length) {
-        L.push('');
-        L.push(`⏳ **LEFT UNDONE (${undoItems.length})**`);
-        undoItems.forEach((i) => L.push('  [ ] ' + priTag(i) + i.text));
-      }
-      L.push('', '⏱ **TIMER SUMMARY**', ...timerLines);
-      return L.join('\n');
-    } else {
-      const sep = '─'.repeat(42);
-      const L = [`Subject: Daily Wrap-Up — ${dateStr}`, '', sep, `DAILY WRAP-UP — ${dateStr}`, sep, ''];
-      L.push(`COMPLETED (${compItems.length}/${activeTasks.length} — ${pctStr})`);
-      compItems.forEach((i) => L.push('  [✓] ' + priTag(i) + i.text));
-      if (undoItems.length) {
-        L.push('');
-        L.push(`LEFT UNDONE (${undoItems.length})`);
-        undoItems.forEach((i) => L.push('  [ ] ' + priTag(i) + i.text));
-      }
-      L.push('', 'TIMER SUMMARY', ...timerLines, '', sep);
-      return L.join('\n');
-    }
-  };
+  const duplicates=timerDuplicatePairs(timerLogs);
+  const high=activeTasks.filter(t=>t.priority==='High').length,highDone=compItems.filter(t=>t.priority==='High').length;
+  const generateCopy=()=>buildEodReport({date:fmtDate(ds),style:copyStyle,platform:copyPlatform,completed:compItems,undone:undoItems,deferredCount:deferredSet.size,timers:breakdown.map(t=>[t.label,t.ms,t.k]),metrics:{...combined,duplicates:duplicates.length}});
   const doCopy = () => {
     const text = generateCopy();
     navigator.clipboard
@@ -263,7 +211,8 @@ function WrapUpTab({
       {l:'Day completion',v:pct+'%',c:C.bl,items:null}
     ].map(x=>h('div',{key:x.l,className:'dps-wrapup-metric'},h('div',{style:{fontSize:13,color:C.mu}},x.l),h('strong',{style:{fontSize:28,color:x.c}},x.v),x.items?hml(x.items):h('div',{style:{height:6,background:C.bo,borderRadius:3,marginTop:8}},h('div',{style:{height:'100%',width:pct+'%',background:C.bl,borderRadius:3}}))))),
     h('div',{className:'dps-wrapup-totals','aria-label':'Working time totals'},
-      [['Unique working time',combined.work,C.gr],['Away',combined.away,C.rd],['Overlap',combined.overlap,C.yl],...(combined.unconfirmed?[['Needs review',combined.unconfirmed,C.or]]:[])].map(([label,n,color])=>h('div',{key:label},h('span',{style:{color:C.mu,fontSize:12}},label),h('strong',{style:{color,fontSize:20}},dur(n))))),
+      [['Unique working time',combined.work,C.gr],['Away',combined.away,C.rd],['Untracked (weekday 08:00–'+workEnd+')',combined.untracked,C.yl],...(combined.unconfirmed?[['Needs review',combined.unconfirmed,C.or]]:[])].map(([label,n,color])=>h('div',{key:label},h('span',{style:{color:C.mu,fontSize:12}},label),h('strong',{style:{color,fontSize:20}},dur(n))))),
+    h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',margin:'8px 0'}},h('strong',{style:{color:C.gr}},'High-priority completion: '+highDone+'/'+high+(high?' ('+Math.round(highDone*100/high)+'%)':'')),h('span',{style:{color:C.mu}},'Concurrent activity time: '+dur(combined.concurrent)),duplicates.length>0&&h('button',{style:{...snapshotButtonStyle,color:C.yl},onClick:onOpenTimerLog},'Resolve duplicates ('+duplicates.length+')')),
     h('div',{className:'dps-wrapup-breakdown'},
       h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}},h('h3',{style:{margin:0,fontSize:15}},'Time breakdown'),unused>0&&h('button',{type:'button',style:snapshotButtonStyle,'aria-expanded':showUnused,onClick:()=>setShowUnused(v=>!v)},showUnused?'Hide unused timers':'Show '+unused+' unused timers')),
       h('div',{className:'dps-wrapup-timer-grid'},breakdown.filter(x=>showUnused||x.ms>0).map(x=>h('div',{key:x.k,className:'dps-wrapup-timer'},h('span',{style:{color:C.tx,fontSize:13,overflowWrap:'anywhere'}},x.label),h('div',{style:{height:8,background:C.bo,borderRadius:4}},h('div',{style:{height:'100%',width:(100*x.ms/max)+'%',background:x.color,borderRadius:4}})),h('strong',{style:{color:x.color,whiteSpace:'nowrap',fontSize:15,textAlign:'right'}},fmtMs(x.ms))))),
@@ -368,7 +317,8 @@ function WrapUpTab({
           )
         )
       ),
-      /*#__PURE__*/ React.createElement(
+      React.createElement('textarea',{'aria-label':'EOD report preview',readOnly:true,value:generateCopy(),style:{boxSizing:'border-box',width:'100%',minHeight:180,maxHeight:360,resize:'vertical',background:C.bg,color:C.tx,border:'1px solid '+C.bo,borderRadius:6,padding:10,fontFamily:MO,fontSize:12,marginBottom:8}}),
+    /*#__PURE__*/ React.createElement(
         'button',
         {
           onClick: (e) => {

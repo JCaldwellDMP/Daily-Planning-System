@@ -1450,6 +1450,38 @@ export async function runDpsRegression(source, fixture = null) {
     equal(reason({pinned:true,priority:'High',badge:'Past Due'}),'Pinned · Past Due · High priority');
     equal(reason({priority:'Medium',badge:'Due today'}),'Due today');
   });
+  await test('Exact timer duplicates protect linked records and preserve notes and associations',()=>{
+    const api=new Function(extract('timerDuplicatePairs')+extract('resolveTimerDuplicate')+'\nreturn {timerDuplicatePairs,resolveTimerDuplicate};')();
+    const a={id:'manual',type:'Live',startTime:'14:38',endTime:'16:19',duration:101,notes:'fictional manual',projectId:'p'};
+    const b={id:'linked',type:'Special',startTime:'14:38',endTime:'16:19',duration:101,source:'dept',notes:'fictional linked',trainingLinkOnly:true};
+    const rows=[a,b],pair=api.timerDuplicatePairs(rows)[0];assert(pair);
+    const merged=api.resolveTimerDuplicate(rows,pair.signature,'merge').rows;
+    equal(merged.length,1);equal(merged[0].id,'linked');assert(merged[0].trainingLinkOnly);equal(merged[0].projectId,'p');equal(merged[0].notes,'fictional linked\n\nfictional manual');equal(rows.length,2);
+    const dismissed=api.resolveTimerDuplicate(rows,pair.signature,'keep-both').rows;equal(dismissed.length,2);equal(api.timerDuplicatePairs(dismissed),[]);
+    assert(api.timerDuplicatePairs(dismissed.map(r=>({...r,startTime:'14:39'}))).length===1);
+    equal(api.timerDuplicatePairs([a,{...b,source:undefined}]),[]);
+    const two=[{...a,source:'dept'},b];assert(api.resolveTimerDuplicate(two,api.timerDuplicatePairs(two)[0].signature,'merge').error);
+    const conflicts=[a,{...b,projectId:'different'}];assert(api.resolveTimerDuplicate(conflicts,api.timerDuplicatePairs(conflicts)[0].signature,'merge').error);
+  });
+  await test('Concurrent working time excludes same-category duplicates and Away',()=>{
+    const summarize=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+extract('timerRangeSummary')+'\nreturn timerRangeSummary;')();
+    const result=summarize({['timerLogs-'+t]:[{type:'A',startTime:'08:00',duration:60},{type:'A',startTime:'08:00',duration:60},{type:'B',startTime:'08:15',duration:30},{type:'Away',startTime:'08:20',duration:10}]},[],t,t);
+    equal(result.work,50);equal(result.concurrent,20);equal(result.away,10);
+  });
+  await test('Observation history includes inactive roster entries and replies with search filters',()=>{
+    const history=new Function(extract('observationHistory')+'\nreturn observationHistory;')();
+    const agents=[{id:'a',name:'Fictional A',status:'inactive',notes:[{id:'1',date:'2026-12-17',tag:'positive',body:'older'},{id:'2',date:'2026-12-18',tag:'coaching',body:'newer',parentId:'1'}]}];
+    equal(history(agents,'','','','','').map(x=>x.note.id),['2','1']);
+    equal(history(agents,'a','2026-12-18','','coaching','newer').map(x=>x.note.id),['2']);
+  });
+  await test('EOD variants are readable, omit zero timers, and export only aggregate statistics',()=>{
+    const build=new Function('const fmtMs=x=>String(x/60000)+"m";'+extract('buildEodReport')+extract('buildStatsExport')+'\nreturn {buildEodReport,buildStatsExport};')();
+    const input={date:t,platform:'email',completed:[{text:'Fictional private task',priority:'High'}],undone:[{text:'Other fictional task',priority:'Low'}],deferredCount:2,timers:[['Live',60000,'live'],['Unused',0,'unused']],metrics:{work:1,away:0}};
+    const plain=build.buildEodReport({...input,style:'plain'}),structured=build.buildEodReport({...input,style:'structured'}),minimal=build.buildEodReport({...input,style:'minimal'});
+    assert(plain.includes('Fictional private task')&&structured.includes('High')&&!minimal.includes('Fictional private task'));assert(!plain.includes('Unused'));assert(minimal.length<plain.length);
+    const report=build.buildStatsExport({days:[{d:t,comp:1,total:2,_comp:input.completed,_undo:input.undone}],series:[],intervals:{covered:0,daily:{}},taskMetrics:{totalComp:1,totalTasks:2,totalCarried:1},highDone:1,highTotal:1,rangeLabel:'Selected'});
+    assert(report.includes('Unavailable')&&report.includes('1/2')&&!report.includes('Fictional private task')&&!report.includes('Other fictional task'));
+  });
   return results;
 }
 

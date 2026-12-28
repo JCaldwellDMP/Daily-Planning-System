@@ -1,3 +1,29 @@
+function statsIntervalMetrics(days,state,defs,sums) {
+ const totals={work:0,away:0,concurrent:0,untracked:0,unconfirmed:0,covered:0,duplicates:0};
+ const daily={};
+ for(const d of days){
+  const snapshot=sums[d.d]?.timerMetrics;
+  const rows=state['timerLogs-'+d.d];
+  if(!snapshot&&!Array.isArray(rows))continue;
+  const r=Array.isArray(rows)?timerRangeSummary(state,defs,d.d,d.d,snapshot?.workStart||'08:00',snapshot?.workEnd||'17:00'):snapshot;
+  daily[d.d]=r;totals.covered++;
+  for(const k of ['work','away','concurrent','untracked','unconfirmed'])totals[k]+=Number(r[k])||0;
+  totals.duplicates+=Array.isArray(rows)?timerDuplicatePairs(rows).length:Number(r.duplicates)||0;
+ }
+ return {...totals,daily};
+}
+function buildStatsExport({days,series,intervals,taskMetrics,highDone,highTotal,rangeLabel}) {
+ const hm=m=>fmtMs(Math.round(m*60000)),pct=(n,d)=>d?Math.round(100*n/d)+'%':'N/A';
+ const totals=series.map(s=>({label:s.label,role:s.role,minutes:days.reduce((n,d)=>n+(Number(d[s.key])||0),0)})).filter(s=>s.minutes>0).sort((a,b)=>b.minutes-a.minutes);
+ const training=totals.filter(s=>['training','newHire','live','development'].includes(s.role)).reduce((n,s)=>n+s.minutes,0);
+ const support=totals.filter(s=>['tsSupport','pull'].includes(s.role)).reduce((n,s)=>n+s.minutes,0);
+ const L=['# DPS statistics review','Selected range: '+rangeLabel,'Saved days: '+days.length,'','## Task outcomes','Completion: '+taskMetrics.totalComp+'/'+taskMetrics.totalTasks+' ('+pct(taskMetrics.totalComp,taskMetrics.totalTasks)+')','High priority: '+highDone+'/'+highTotal+' ('+pct(highDone,highTotal)+')','Carried task appearances: '+taskMetrics.totalCarried+' ('+pct(taskMetrics.totalCarried,taskMetrics.totalTasks)+')','','## Time allocation (category totals, may overlap)',...totals.map(s=>'- '+String(s.label).replace(/[\r\n]/g,' ')+': '+hm(s.minutes)),'Training / development categories: '+hm(training),'Operational support / call pulling categories: '+hm(support),'Only recognized timer roles are grouped; other categories remain separate.','','## Interval-based metrics','Coverage: '+intervals.covered+'/'+days.length+' saved days with interval data or a saved interval summary.'];
+ if(intervals.covered)L.push('Unique working time: '+hm(intervals.work),'Away: '+hm(intervals.away),'Concurrent activity time: '+hm(intervals.concurrent),'Untracked time (weekday 08:00–17:00 unless saved window differs): '+hm(intervals.untracked),'Unconfirmed: '+hm(intervals.unconfirmed),'Suspected duplicate pairs: '+intervals.duplicates);
+ L.push('Missing interval data is not treated as zero. Untracked time is an estimate, not a productivity judgment. Category totals may contain duplicates or concurrent activity.','','## Daily trend','Date | Completed / total | High priority | Unique working time','--- | --- | --- | ---');
+ for(const d of days){const h=d._comp.filter(t=>t.priority==='High').length,ht=h+d._undo.filter(t=>t.priority==='High').length;L.push(d.d+' | '+d.comp+'/'+d.total+' | '+h+'/'+ht+' | '+(intervals.daily[d.d]?hm(intervals.daily[d.d].work):'Unavailable'));}
+ L.push('','## Analysis request','Evaluate strengths, improvement opportunities, trends, high-priority completion, carryover, and time allocation. Consider my transition from Technical Support Trainer toward company-wide onboarding: current focus is evaluating and improving Tech Support training before expanding across departments. Distinguish evidence from assumptions; do not treat concurrency or untracked time as poor performance. Recommend practical next steps and identify missing data.');
+ return L.join('\n');
+}
 // ── Section 15: Stats Tab ──
 // Summarizes saved day history for completion, timer totals, streaks, and task carry-forward.
 
@@ -81,7 +107,7 @@ function statsTimerSeries(summaries, defs, today) {
  * @param {string} today - Current local date, independent of the work day being viewed.
  * @param {boolean} isMobile - Mobile layout mode flag.
  */
-function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] }) {
+function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], plannerState={} }) {
   const [range, setRange] = useState('7');
   const [soloTimer, setSoloTimer] = useState(null);
   const [customFrom, setCustomFrom] = useState('');
@@ -131,6 +157,12 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
   });
   const {avgPct,totalComp,totalTasks,avgTasks,bestStreak,curStreak,totalCarried,carryRate,taskDays}=statsTaskMetrics(dayData);
   const timerSeries = statsTimerSeries(filtered.map((day) => sums[day]?.timerTotals || {}), timerDefs, today);
+  const intervals=statsIntervalMetrics(dayData,plannerState,timerDefs,sums);
+  const seriesWithRole=timerSeries.map(t=>({...t,role:t.key==='training'?'training':t.key==='pulling'?'pull':timerDefs.find(d=>'c_'+d.id===t.key)?.role}));
+  const [exportStatus,setExportStatus]=useState('');
+  const exportText=()=>buildStatsExport({days:dayData,series:seriesWithRole,intervals,taskMetrics:statsTaskMetrics(dayData),highDone:priComp.High,highTotal:priComp.High+priUndo.High,rangeLabel:range==='custom'?customFrom+' – '+customTo:range==='all'?'All saved days': 'Last '+range+' days through '+today});
+  const copyStats=async()=>{try{await navigator.clipboard.writeText(exportText());setExportStatus('Copied. Paste into ChatGPT after reviewing timer labels.');}catch{setExportStatus('Clipboard unavailable. Use Download Markdown.');}};
+  const downloadStats=()=>{const url=URL.createObjectURL(new Blob([exportText()],{type:'text/markdown;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='DPS-Stats-'+today+'.md';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   const visibleSoloTimer = timerSeries.some(({ key }) => key === soloTimer) ? soloTimer : null;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const dowMap = {};
@@ -394,6 +426,8 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [] })
           },
         })
       ),
+    filtered.length>0&&React.createElement('section',{style:{background:C.ca,border:'1px solid '+C.bo,borderRadius:8,padding:12,marginBottom:14}},React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},React.createElement('strong',null,'Export for ChatGPT'),React.createElement(Btn,{onClick:copyStats},'Copy for ChatGPT'),React.createElement(Btn,{onClick:downloadStats},'Download Markdown')),React.createElement('p',{style:{color:C.mu,fontSize:11,margin:'6px 0'}},'Selected date range only. No task titles, trainee names or observation details; timer labels are included. Nothing is sent automatically.'),exportStatus&&React.createElement('span',{role:'status'},exportStatus)),
+    filtered.length>0&&React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:14}},React.createElement(StatCard,{label:'HIGH PRIORITY COMPLETION',value:priComp.High+priUndo.High?Math.round(100*priComp.High/(priComp.High+priUndo.High))+'%':'—'}),...['work','untracked','concurrent'].map((key,i)=>React.createElement(StatCard,{key,label:['UNIQUE WORKING TIME','UNTRACKED WORKDAY TIME','CONCURRENT ACTIVITY TIME'][i],value:intervals.covered?fmtMs(Math.round(intervals[key]*60000)):'—',sub:intervals.covered+'/'+filtered.length+' days with interval data'}))),
     !filtered.length ? React.createElement('div', {
       style: { textAlign: 'center', padding: '64px 0', fontFamily: MO, color: C.mu, fontSize: 13 },
     }, 'No saved daily summaries in this range.') : React.createElement(React.Fragment, null,

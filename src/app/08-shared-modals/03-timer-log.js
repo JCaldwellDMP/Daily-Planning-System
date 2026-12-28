@@ -1,3 +1,31 @@
+
+// Exact displayed intervals only; concurrent distinct manual activities are not presumed duplicates.
+function timerDuplicatePairs(rows) {
+ const out=[];
+ for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
+  const a=rows[i],b=rows[j];
+  if(a.id==null||b.id==null||a.id===b.id||!a.startTime||!a.endTime||!(Number(a.duration)>0)||a.startTime!==b.startTime||a.endTime!==b.endTime||Number(a.duration)!==Number(b.duration))continue;
+  if(a.type!==b.type&&a.source!=='dept'&&b.source!=='dept')continue;
+  const signature=JSON.stringify([a,b].map(r=>[String(r.id),r.type,r.startTime,r.endTime,Number(r.duration),r.source||'']).sort((x,y)=>x[0].localeCompare(y[0])));
+  if([a,b].some(r=>Array.isArray(r.reviewedDuplicates)&&r.reviewedDuplicates.includes(signature)))continue;
+  out.push({a,b,signature});
+ }
+ return out;
+}
+function resolveTimerDuplicate(rows,signature,action) {
+ const pair=timerDuplicatePairs(rows).find(p=>p.signature===signature);
+ if(!pair)return {error:'This pair has changed. Review it again.'};
+ const {a,b}=pair;
+ if(action==='keep-both')return {rows:rows.map(r=>r===a?{...r,reviewedDuplicates:[...new Set([...(r.reviewedDuplicates||[]),signature])]}:r)};
+ const keep=a.source==='dept'?a:b.source==='dept'?b:a,drop=keep===a?b:a;
+ if(action!=='merge'||drop.source==='dept'||keep.needsReview||drop.needsReview)return {error:'Protected records cannot be merged. Keep both or review the source records.'};
+ const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId'];
+ if(keep.projectId&&drop.projectId&&keys.some(k=>(keep[k]??null)!==(drop[k]??null)))return {error:'Project/task associations differ. Review both associations before merging.'};
+ const notes=[keep.notes,drop.notes].filter(n=>typeof n==='string'&&n.trim());
+ const merged={...keep,notes:[...new Set(notes)].join('\n\n')};
+ if(!keep.projectId&&drop.projectId)for(const k of keys)if(drop[k]!=null)merged[k]=drop[k];
+ return {rows:rows.filter(r=>r!==drop).map(r=>r===keep?merged:r)};
+}
 function timerRowsAfterReset(rows, logType) {
   return rows.filter((row) => row.type !== logType || row.source === 'dept' || row.needsReview);
 }
@@ -71,12 +99,12 @@ function timerProjectChoices(projects, buckets) {
 function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='17:00', now=Date.now()) {
  const t2m=t=>{const [h,m]=String(t||'').split(':').map(Number);return Number.isFinite(h)&&Number.isFinite(m)?h*60+m:null;};
  const categories=new Map(),projects=new Map();
- let work=0,away=0,unconfirmed=0,untracked=0,overlap=0;
- if(!isPlannerDate(start)||!isPlannerDate(end)||start>end)return {categories:[],projects:[],projectTotals:[],work,away,unconfirmed,untracked,overlap};
+ let work=0,away=0,unconfirmed=0,untracked=0,overlap=0,concurrent=0;
+ if(!isPlannerDate(start)||!isPlannerDate(end)||start>end)return {categories:[],projects:[],projectTotals:[],work,away,unconfirmed,untracked,overlap,concurrent};
  const stop=new Date(end+'T12:00:00'),day=new Date(start+'T12:00:00');
  const union=intervals=>{let total=0,last=-Infinity;for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])){total+=Math.max(0,b-Math.max(a,last));last=Math.max(last,b);}return total;};
  for(let guard=0;day<=stop&&guard<3660;guard++,day.setDate(day.getDate()+1)){
-  const date=localISO(day),rows=[...(state['timerLogs-'+date]||[])],intervals=[],confirmed=[],awayIntervals=[];
+  const date=localISO(day),rows=[...(state['timerLogs-'+date]||[])],intervals=[],confirmed=[],awayIntervals=[],activities=[];
   for(const d of defs){if(!d.key||state[d.key+'Run-'+date]!==true||date!==localISO(new Date(now)))continue;const start=state[d.key+'Start-'+date]??state[d.key+'Anchor-'+date],anchor=state[d.key+'Anchor-'+date];if(!Number.isFinite(start)||start>now||localISO(new Date(start))!==date||(anchor!=null&&(!Number.isFinite(anchor)||anchor>now||localISO(new Date(anchor))!==date)))continue;const elapsed=Number.isFinite(anchor)?Math.max(0,Number(state[d.key+'Ms-'+date])||0)+now-anchor:Math.max(Number(state[d.key+'Ms-'+date])||0,now-start);const dt=new Date(start);rows.push({type:d.logType,timerId:d.id,startTime:String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0'),startedAt:start,elapsedMs:elapsed,...(state[d.key+'Association-'+date]||{})});}
   for(const row of rows){
     const duration=Number.isFinite(row.elapsedMs)&&row.elapsedMs>=0?row.elapsedMs/60000:Number(row.duration);if(!Number.isFinite(duration)||duration<=0)continue;
@@ -86,10 +114,11 @@ function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='
     if(a!==null&&b>a)intervals.push([a,b]);
     if(row.needsReview){category.unconfirmed+=duration;unconfirmed+=duration;continue;}
     category.minutes+=duration;
-    if(a!==null&&b>a)(d?.role==='away'||row.type==='Away'?awayIntervals:confirmed).push([a,b]);
+    if(a!==null&&b>a){const isAway=d?.role==='away'||row.type==='Away';(isAway?awayIntervals:confirmed).push([a,b]);if(!isAway)activities.push([a,b,key]);}
     if(row.projectId){const ref={projectId:row.projectId,projectBucketId:row.projectBucketId,projectItemId:row.projectItemId,projectMilestoneId:row.projectMilestoneId},id=JSON.stringify(ref);const prior=projects.get(id)||{ref,minutes:0};prior.minutes+=duration;projects.set(id,prior);}
   }
   const events=intervals.flatMap(([a,b])=>[[a,1],[b,-1]]).sort((a,b)=>a[0]-b[0]);let active=0,last=0;for(const [t,delta] of events){if(active>=2)overlap+=t-last;active+=delta;last=t;}
+  const boundaries=[...new Set([...activities,...awayIntervals].flatMap(([a,b])=>[a,b]))].sort((a,b)=>a-b);for(let i=1;i<boundaries.length;i++){const a=boundaries[i-1],b=boundaries[i];if(!awayIntervals.some(([x,y])=>x<b&&y>a)&&new Set(activities.filter(([x,y])=>x<b&&y>a).map(r=>r[2])).size>=2)concurrent+=b-a;}
   const awayMinutes=union(awayIntervals),confirmedUnion=union([...confirmed,...awayIntervals]);away+=awayMinutes;work+=Math.max(0,confirmedUnion-awayMinutes);
   let from=t2m(workStart),to=t2m(workEnd);
   const today=localISO(new Date(now));if(date===today)to=Math.min(to,new Date(now).getHours()*60+new Date(now).getMinutes());
@@ -97,7 +126,7 @@ function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='
  }
  const projectTotals=new Map();
  for(const p of projects.values()){const ref={projectId:p.ref.projectId,projectBucketId:p.ref.projectBucketId},key=JSON.stringify(ref),prior=projectTotals.get(key)||{ref,minutes:0};prior.minutes+=p.minutes;projectTotals.set(key,prior);}
- return {categories:[...categories.values()].sort((a,b)=>b.minutes-a.minutes),projects:[...projects.values()].sort((a,b)=>b.minutes-a.minutes),projectTotals:[...projectTotals.values()].sort((a,b)=>b.minutes-a.minutes),work,away,unconfirmed,untracked,overlap};
+ return {categories:[...categories.values()].sort((a,b)=>b.minutes-a.minutes),projects:[...projects.values()].sort((a,b)=>b.minutes-a.minutes),projectTotals:[...projectTotals.values()].sort((a,b)=>b.minutes-a.minutes),work,away,unconfirmed,untracked,overlap,concurrent};
 }
 function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDate}) {
  const h=React.createElement,[workStart,setWorkStart]=useState('08:00'),[workEnd,setWorkEnd]=useState('17:00');
@@ -107,11 +136,11 @@ function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDa
  prevEnd.setDate(prevEnd.getDate()-1);prevStart.setDate(prevStart.getDate()-Math.max(1,rangeDays));
  const previous=timerRangeSummary(state,defs,localISO(prevStart),localISO(prevEnd),workStart,workEnd);
  const hm=n=>fmtMs(Math.round(n*60000)),choiceLabel=ref=>choices.find(c=>['projectId','projectBucketId','projectItemId','projectMilestoneId'].every(k=>(c.ref[k]??null)===(ref[k]??null)))?.label||'Historical project/task '+ref.projectId;
- const lines=['Timer report '+start+' – '+end,'Working: '+hm(r.work),'Away: '+hm(r.away),'Unconfirmed: '+hm(r.unconfirmed),'Untracked: '+hm(r.untracked),'Overlapping: '+hm(r.overlap),...r.categories.map(c=>c.label+': '+hm(c.minutes)+(c.unconfirmed?' (review '+hm(c.unconfirmed)+')':'')),...r.projects.map(p=>choiceLabel(p.ref)+': '+hm(p.minutes))];
+ const lines=['Timer report '+start+' – '+end,'Working: '+hm(r.work),'Away: '+hm(r.away),'Unconfirmed: '+hm(r.unconfirmed),'Untracked: '+hm(r.untracked),'Concurrent activity time: '+hm(r.concurrent),...r.categories.map(c=>c.label+': '+hm(c.minutes)+(c.unconfirmed?' (review '+hm(c.unconfirmed)+')':'')),...r.projects.map(p=>choiceLabel(p.ref)+': '+hm(p.minutes))];
  const setRange=type=>{let a=new Date(selectedDate+'T12:00:00'),b=new Date(a);if(type==='week'){a.setDate(a.getDate()-(a.getDay()+6)%7);b=new Date(a);b.setDate(b.getDate()+6);}if(type==='month'){a.setDate(1);b=new Date(a);b.setMonth(b.getMonth()+1);b.setDate(0);}onStart(localISO(a));onEnd(localISO(b));};
  return h('section',{style:{padding:18,overflowY:'auto',color:C.tx}},h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},['day','week','month'].map(t=>h(Btn,{key:t,onClick:()=>setRange(t)},t)),h('input',{type:'date',value:start,onChange:e=>onStart(e.target.value),'aria-label':'Report start'}),h('input',{type:'date',value:end,onChange:e=>onEnd(e.target.value),'aria-label':'Report end'})),
   h('div',{style:{marginTop:8}},'Working window (weekdays) ',h('input',{type:'time',value:workStart,onChange:e=>setWorkStart(e.target.value),'aria-label':'Working window start'}),' – ',h('input',{type:'time',value:workEnd,onChange:e=>setWorkEnd(e.target.value),'aria-label':'Working window end'})),
-  h('p',{style:{color:C.mu,fontSize:11}},'Confirmed working and away time use the union of logged and active intervals. Unconfirmed and overlapping durations are shown separately. Category totals can exceed working time when activities overlap.'),
+  h('p',{style:{color:C.mu,fontSize:11}},'Confirmed working and away time use the union of logged and active intervals. Unconfirmed and concurrent working activities are shown separately. Category totals can exceed working time when activities overlap.'),
   h('p',null,lines.slice(1,6).join(' · ')),
   h('p',{style:{color:C.mu,fontSize:11}},'Prior comparable period: '+hm(previous.work)+' working · change '+(r.work>=previous.work?'+':'−')+hm(Math.abs(r.work-previous.work))),
   h('h4',null,'By timer'),r.categories.map((c,i)=>h('div',{key:i,style:{display:'flex',justifyContent:'space-between',borderBottom:'1px solid '+C.bo,padding:'4px 0'}},h('span',null,c.label),h('span',null,hm(c.minutes)+' · '+(sum?Math.round(100*c.minutes/sum):0)+'%'+(c.unconfirmed?' · review '+hm(c.unconfirmed):'')))),
@@ -200,6 +229,9 @@ function TimerLogModal({
     rows.filter((r) => r.type === d.logType).reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) * 60000;
   const [showSettings, setShowSettings] = useState(false);
   const [showTotals,setShowTotals]=useState(true);
+  const [showDuplicates,setShowDuplicates]=useState(true);
+  const duplicates=timerDuplicatePairs(rows);
+  const reviewDuplicate=(pair,action)=>{const result=resolveTimerDuplicate(rows,pair.signature,action);if(result.error){alert(result.error);return;}if(action==='merge'&&!window.confirm('Merge these exact timer entries? The linked training record (if present) and combined notes are retained. Save Changes to apply.'))return;setRows(result.rows);setSaved(false);};
   const combined=timerRangeSummary({...reportState,['timerLogs-'+logDate]:rows},timerDefs,logDate,logDate);
   const [associationTimerId,setAssociationTimerId]=useState(()=>associationTargets[0]?.id||'next');
   const associationId=associationTargets.some(d=>d.id===associationTimerId)?associationTimerId:'next';
@@ -655,7 +687,7 @@ function TimerLogModal({
             'div',
             { style: { padding: '10px 14px 0', flexShrink: 0 } },
             onChangeAssociation&&h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:8}},h('label',{style:{color:C.mu,fontSize:11}},'Link timer ',h('select',{style:{...inp,width:'auto'},value:associationId,onChange:e=>setAssociationTimerId(e.target.value),'aria-label':'Timer to link'},h('option',{value:'next'},'Next timer'),associationTargets.map(d=>h('option',{key:d.id,value:d.id},d.label)))),h('div',{style:{flex:1,minWidth:180}},h(TimerProjectPicker,{choices:projectChoices,value:currentAssociation,onChange:ref=>onChangeAssociation(ref,associationId),label:'Link active or next timer'}))),
-            h('div',{style:{display:'flex',gap:15,flexWrap:'wrap',fontSize:12,marginBottom:6},'aria-label':'Daily combined timer totals'},h('span',null,'Working: '+fmtMs(Math.round(combined.work*60000))),h('span',null,'Away: '+fmtMs(Math.round(combined.away*60000))),h('span',null,'Overlap: '+fmtMs(Math.round(combined.overlap*60000)))),
+            h('div',{style:{display:'flex',gap:15,flexWrap:'wrap',fontSize:12,marginBottom:6},'aria-label':'Daily combined timer totals'},h('span',null,'Working: '+fmtMs(Math.round(combined.work*60000))),h('span',null,'Away: '+fmtMs(Math.round(combined.away*60000))),h('span',null,'Concurrent activity time: '+fmtMs(Math.round(combined.concurrent*60000)))),
             h('button',{type:'button',onClick:()=>setShowTotals(v=>!v),'aria-expanded':showTotals,style:{...inp,width:'auto',padding:'3px 7px',marginBottom:5,cursor:'pointer'}},showTotals?'Hide totals':'Show totals'),
             showTotals&&React.createElement(
               'div',
@@ -743,6 +775,7 @@ function TimerLogModal({
             )
           ),
           React.createElement('div',{className:'dps-timer-log-scroll'},
+            duplicates.length>0&&h('section',{style:{padding:8,background:C.ca,border:'1px solid '+C.yl,borderRadius:6,marginBottom:8}},h('button',{style:snapshotButtonStyle,onClick:()=>setShowDuplicates(v=>!v),'aria-expanded':showDuplicates},'Resolve duplicates ('+duplicates.length+')'),showDuplicates&&duplicates.map(pair=>h('div',{key:pair.signature,style:{padding:6,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h('span',null,[pair.a,pair.b].map(r=>labelForLogType(r.type)+(r.source==='dept'?' (linked training)':' (manual)')).join(' / ')+' · '+pair.a.startTime+'–'+pair.a.endTime),(!(pair.a.source==='dept'&&pair.b.source==='dept')&&!pair.a.needsReview&&!pair.b.needsReview)&&h(Btn,{onClick:()=>reviewDuplicate(pair,'merge')},pair.a.source==='dept'||pair.b.source==='dept'?'Keep linked & merge':'Merge entries'),h(Btn,{onClick:()=>reviewDuplicate(pair,'keep-both')},'Keep both')))),
             React.createElement('div',{className:'dps-timer-log-row dps-timer-log-heading'},
               ['TIMER','START','END','DUR (MIN)','STATUS','','','PROJECT / TASK'].map((label,i)=>React.createElement('div',{key:i},label))),
             rows.map((r, i) =>
@@ -820,7 +853,7 @@ function TimerLogModal({
                   { style: { fontFamily: MO, fontSize: 10, color: C.mu } },
                   r.source === 'dept' ? 'Dept. Log' : r.needsReview ? h('button',{type:'button',onClick:()=>upField(i,'needsReview',false),title:'Confirm corrected session, then Save Changes',style:{...inp,color:C.yl,padding:2,fontSize:10}},'Needs Review · Confirm') : 'Completed'
                 ),
-                r.source === 'dept'
+                r.source === 'dept' && !r.notes
                   ? /*#__PURE__*/ React.createElement('span', null)
                   : /*#__PURE__*/ React.createElement(
                       'button',

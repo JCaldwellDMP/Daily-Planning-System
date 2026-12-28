@@ -17,7 +17,33 @@
  * Writes directly onto the agent's existing `notes` array (same schema used by the
  * Agent Detail Notes tab), so everything stays in sync across both entry points.
  */
- function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
+function observationHistory(agents,person,from,to,tag,query) {
+ const q=query.trim().toLowerCase();
+ return agents.flatMap(a=>(a.notes||[]).filter(n=>n&&typeof n.body==='string').map(n=>({agent:a,note:n}))).filter(({agent,note})=>(!person||String(agent.id)===person)&&(!from||note.date>=from)&&(!to||note.date<=to)&&(!tag||note.tag===tag)&&(!q||(agent.name+' '+note.body).toLowerCase().includes(q))).sort((a,b)=>String(b.note.date||'').concat(b.note.time||'').localeCompare(String(a.note.date||'').concat(a.note.time||'')));
+}
+function ObservationHistoryPanel({agents,onUpdateAgent,onBack,onClose}) {
+ const h=React.createElement,[person,setPerson]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[tag,setTag]=useState(''),[query,setQuery]=useState(''),[edit,setEdit]=useState(null);
+ const tags=[['positive','Positive'],['coaching','Coaching'],['improvement','Growth Area'],['milestone','Milestone']];
+ const rows=observationHistory(agents,person,from,to,tag,query);
+ const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:7,fontFamily:MO,maxWidth:'100%'};
+ const save=()=>{const a=agents.find(a=>a.id===edit.agentId),n=a?.notes?.find(n=>n.id===edit.id);if(!n||!edit.body.trim()||!isPlannerDate(edit.date))return;const {body,date,time,tag}=edit;onUpdateAgent({...a,notes:a.notes.map(r=>r.id===n.id?{...r,body:body.trim(),date,time:time||null,tag}:r)});setEdit(null);};
+ return h(Modal,{onClose,width:1050},h('div',{style:{padding:16,maxHeight:'82vh',overflowY:'auto'}},
+ h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}},h('h3',{style:{margin:0}},'Observation Log'),h(Btn,{onClick:onBack},'New observation'),h(Btn,{onClick:onClose},'Close')),
+ h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,margin:'12px 0'}},
+ h('input',{style:field,value:query,onChange:e=>setQuery(e.target.value),placeholder:'Search observations','aria-label':'Search observations'}),
+ h('select',{style:field,value:person,onChange:e=>setPerson(e.target.value),'aria-label':'Observation person'},h('option',{value:''},'All people'),agents.map(a=>h('option',{key:a.id,value:String(a.id)},a.name))),
+ h('select',{style:field,value:tag,onChange:e=>setTag(e.target.value),'aria-label':'Observation type'},h('option',{value:''},'All types'),tags.map(([k,l])=>h('option',{key:k,value:k},l))),
+ h('label',null,'From ',h('input',{style:field,type:'date',value:from,onChange:e=>setFrom(e.target.value),'aria-label':'Observation from'})),h('label',null,'To ',h('input',{style:field,type:'date',value:to,onChange:e=>setTo(e.target.value),'aria-label':'Observation to'}))),
+ h('p',{style:{color:C.mu}},rows.length+' observations · newest first'),
+ rows.map(({agent:a,note:n})=>h('article',{key:String(a.id)+'/'+String(n.id),style:{padding:10,border:'1px solid '+C.bo,borderRadius:6,marginBottom:6,background:C.ca}},
+ h('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}},h('strong',null,a.name),h('span',{style:{color:C.mu}},n.date+' '+(n.time||'')+' · '+(tags.find(t=>t[0]===n.tag)?.[1]||n.tag||'Note')+(n.parentId?' · Reply':'')),h(Btn,{onClick:()=>setEdit({agentId:a.id,id:n.id,body:n.body,date:n.date,time:n.time||'',tag:n.tag})},'Edit observation')),
+ edit?.agentId===a.id&&edit?.id===n.id?h('div',{style:{display:'grid',gap:6,marginTop:8}},
+ h('select',{style:field,value:edit.tag,onChange:e=>setEdit({...edit,tag:e.target.value}),'aria-label':'Edit observation type'},[...tags,...(!tags.some(t=>t[0]===edit.tag)?[[edit.tag,edit.tag||'Note']]:[])].map(([k,l])=>h('option',{key:k,value:k},l))),
+ h('input',{style:field,type:'date',value:edit.date,onChange:e=>setEdit({...edit,date:e.target.value}),'aria-label':'Edit observation date'}),h('input',{style:field,type:'time',value:edit.time,onChange:e=>setEdit({...edit,time:e.target.value}),'aria-label':'Edit observation time'}),
+ h('textarea',{style:{...field,minHeight:90},value:edit.body,onChange:e=>setEdit({...edit,body:e.target.value}),'aria-label':'Edit observation details'}),h('div',null,h(Btn,{onClick:save,disabled:!edit.body.trim()||!isPlannerDate(edit.date)},'Save observation'),h(Btn,{onClick:()=>setEdit(null)},'Cancel'))):h('p',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'6px 0'}},n.body)))));
+}
+function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
+  const [history,setHistory]=useState(false);
   const [agentId, setAgentId] = useState(null);
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState('list'); // 'list' | 'new' | 'reply'
@@ -77,6 +103,7 @@
     setReplyTo(null);
     setMode('list');
   };
+  if(history)return React.createElement(ObservationHistoryPanel,{agents,onUpdateAgent,onBack:()=>setHistory(false),onClose});
   return /*#__PURE__*/ React.createElement(
     Modal,
     { onClose: onClose, width: 520 },
@@ -98,6 +125,7 @@
           { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: C.pu, letterSpacing: 1 } },
           '\uD83D\uDCDD LOG OBSERVATION'
         ),
+        React.createElement(Btn,{onClick:()=>setHistory(true)},'View all observations'),
         /*#__PURE__*/ React.createElement(
           'button',
           {
