@@ -131,9 +131,9 @@ function CollectTab({
   const workItems = plannerWorkItems(tasks);
   const openItems = workItems.filter((item) => !doneSet.has(String(item.id)));
   const isDeferred = (item) => deferredSet.has(String(item.id)) || item.subtaskMovedTo;
-  const deferredItems = openItems.filter(isDeferred).sort(compareTodoTasks);
+  const deferredItems = openItems.filter(isDeferred).sort((a,b)=>compareTodoTasks(a,b,ds));
   const completedItems = workItems.filter((item) => doneSet.has(String(item.id)));
-  const activeItems = openItems.filter((item) => !isDeferred(item)).sort(compareTodoTasks);
+  const activeItems = openItems.filter((item) => !isDeferred(item)).sort((a,b)=>compareTodoTasks(a,b,ds));
   const visibleGroupIds = new Set(taskGroups.map((group) => group.id));
   const standaloneCompleted = completedItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
   const completedHere = new Map(completedItems.filter((item) => item.subtaskId).map((item) => [item.subtaskId, item]));
@@ -165,10 +165,10 @@ function CollectTab({
       .map((group) => ({ item: group.parent, group, needsPriority: groupNeedsPriority(group),
         pinned: group.parent.pinned === true || group.members.some(({ item, completed }) =>
           !completed && activeSubtasks.get(item.subtaskId)?.pinned === true) })),
-  ].sort((a, b) => compareTodoTasks(a.item, b.item));
+  ].sort((a, b) => compareTodoTasks(a.item, b.item,ds));
   const openSections = [
     { title: 'New – Assign Priority', needsPriority: true, rows: openRows.filter(({ needsPriority }) => needsPriority) },
-    { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ needsPriority }) => !needsPriority).sort(comparePinnedTodoRows) },
+    { title: 'Prioritized', needsPriority: false, rows: openRows.filter(({ needsPriority }) => !needsPriority).sort((a,b)=>comparePinnedTodoRows(a,b,ds)) },
   ];
   const nextBatchDay = new Date((ds > today ? ds : today) + 'T12:00:00');
   nextBatchDay.setDate(nextBatchDay.getDate() + 1);
@@ -452,9 +452,9 @@ function CollectTab({
         item, day, completed, completion, deferred: !completed && !!movedTo,
         date: completion?.day || movedTo || day,
       };
-    }).sort((a, b) => compareTodoTasks(a.item, b.item));
+    }).sort((a, b) => compareTodoTasks(a.item, b.item,ds));
     const unfinished = members.filter(({ completed }) => !completed).sort((a, b) =>
-      Number(Boolean(b.active && b.item.pinned && b.item.priority)) - Number(Boolean(a.active && a.item.pinned && a.item.priority)) || compareTodoTasks(a.item, b.item));
+      Number(Boolean(b.active && b.item.pinned && b.item.priority)) - Number(Boolean(a.active && a.item.pinned && a.item.priority)) || compareTodoTasks(a.item, b.item,ds));
     const renderMember = ({ item, day, active, completed, completion, deferred: moved, date }) => {
       if (active) return renderTask(item);
       const doneItem = completed && completedHere.get(item.subtaskId);

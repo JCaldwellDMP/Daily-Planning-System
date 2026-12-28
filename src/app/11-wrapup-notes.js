@@ -21,6 +21,7 @@ function WrapUpTab({
   watchMs,
   pullMs,
   timerLogs,
+  plannerState={},
   ds,
   sums,
   onSaveSummary,
@@ -28,6 +29,9 @@ function WrapUpTab({
   deferred = {},
 }) {
   const [saved, setSaved] = useState(!!sums[ds]);
+  const [showUnused,setShowUnused]=useState(false);
+  const combined=timerRangeSummary({...plannerState,['timerLogs-'+ds]:timerLogs},timerDefs,ds,ds);
+  const h=React.createElement;
   const doneSet = new Set(done);
   const deferredSet = new Set(Object.keys(deferred).map(String));
   const activeTasks = tasks.filter((i) => !deferredSet.has(String(i.id)) && !i.subtaskMovedTo);
@@ -212,7 +216,7 @@ function WrapUpTab({
       { style: { display: 'flex', justifyContent: 'center', gap: 8, marginTop: 5 } },
       /*#__PURE__*/ React.createElement(
         'span',
-        { style: { fontFamily: MO, fontSize: 9, color: C.rd } },
+        { style: { fontFamily: MO, fontSize: 12, color: C.rd } },
         h,
         'H'
       ),
@@ -223,7 +227,7 @@ function WrapUpTab({
       ),
       /*#__PURE__*/ React.createElement(
         'span',
-        { style: { fontFamily: MO, fontSize: 9, color: C.yl } },
+        { style: { fontFamily: MO, fontSize: 12, color: C.yl } },
         m,
         'M'
       ),
@@ -234,199 +238,39 @@ function WrapUpTab({
       ),
       /*#__PURE__*/ React.createElement(
         'span',
-        { style: { fontFamily: MO, fontSize: 9, color: C.gr } },
+        { style: { fontFamily: MO, fontSize: 12, color: C.gr } },
         l,
         'L'
       )
     );
   };
-  return /*#__PURE__*/ React.createElement(
-    'div',
-    null,
-    /*#__PURE__*/ React.createElement(
-      'h2',
-      { style: { fontFamily: MO, fontSize: 20, color: C.tx, margin: '0 0 6px' } },
-      'Wrap Up'
-    ),
-    /*#__PURE__*/ React.createElement(
-      'p',
-      { style: { fontFamily: MO, fontSize: 13, color: C.mu, margin: '0 0 20px' } },
-      'Review your day, save a summary, and carry unfinished work forward.'
-    ),
-    deferredSet.size > 0 &&
-      /*#__PURE__*/ React.createElement(
-        'div',
-        {
-          style: {
-            fontFamily: MO,
-            fontSize: 11,
-            color: C.bl,
-            background: '#0d1520',
-            border: '1px solid ' + C.bl + '44',
-            borderRadius: 6,
-            padding: '8px 14px',
-            marginBottom: 14,
-          },
-        },
-        '\u23ED ',
-        deferredSet.size,
-        ' deferred task',
-        deferredSet.size !== 1 ? 's' : '',
-        " excluded from today's counts and summary."
-      ),
-    /*#__PURE__*/ React.createElement(
-      'div',
-      {
-        style: {
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(3,1fr)',
-          gap: 10,
-          marginBottom: 16,
-        },
-      },
-      [
-        { l: 'STARTED WITH', v: activeTasks.length, c: C.or, items: activeTasks },
-        { l: 'COMPLETED', v: compItems.length, c: C.gr, items: compItems },
-        { l: 'LEFT UNDONE', v: undoItems.length, c: AM, items: undoItems },
-      ].map((x) =>
-        /*#__PURE__*/ React.createElement(
-          'div',
-          {
-            key: x.l,
-            style: {
-              background: C.ca,
-              border: '1px solid ' + (x.l === 'LEFT UNDONE' ? AM + '55' : C.bo),
-              borderRadius: 8,
-              padding: '14px 8px 10px',
-              textAlign: 'center',
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { fontFamily: MO, fontSize: isMobile ? 22 : 28, color: x.c, fontWeight: 'bold' } },
-            x.v
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            {
-              style: {
-                fontFamily: MO,
-                fontSize: isMobile ? 8 : 9,
-                color: x.l === 'LEFT UNDONE' ? AM : C.mu,
-                letterSpacing: isMobile ? 1 : 2,
-                marginTop: 4,
-              },
-            },
-            x.l
-          ),
-          hml(x.items)
-        )
-      )
-    ),
-    [
-      { label: 'TRAINING TIME', ms: trainMs + logTrain, color: C.pu, k: 'training' },
-      { label: 'WATCHING DEPT', ms: watchMs + logWatch, color: C.bl, k: 'watching' },
-      { label: 'PULL CALLS', ms: pullMs + logPull, color: C.yl, k: 'pull' },
-      { label: 'TIME AWAY', ms: awayMs + logAway, color: C.rd, k: 'away' },
-    ]
-      .filter((x) => shown[x.k])
-      .map((x) => ({ ...x, label: timerDisplayLabel(timerDefs, x.k, x.label).toUpperCase() }))
-      .concat(customTimers.map((t) => ({ label: t.label.toUpperCase(), ms: t.ms, color: t.color })))
-      .map((x) =>
-        /*#__PURE__*/ React.createElement(
-          'div',
-          {
-            key: x.label,
-            style: {
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              background: C.ca,
-              border: `1px solid ${C.bo}`,
-              borderRadius: 6,
-              padding: '11px 16px',
-              marginBottom: 8,
-              flexWrap: 'wrap',
-              gap: 6,
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            'span',
-            { style: { fontFamily: MO, fontSize: 11, color: C.tx, letterSpacing: 1 } },
-            x.label
-          ),
-          /*#__PURE__*/ React.createElement(
-            'span',
-            { style: { fontFamily: MO, fontSize: 13, color: x.color, fontWeight: 'bold' } },
-            fmtMs(x.ms)
-          )
-        )
-      ),
-    /*#__PURE__*/ React.createElement(
-      'div',
-      { style: { display: 'flex', justifyContent: 'space-between', marginBottom: 6, marginTop: 4 } },
-      /*#__PURE__*/ React.createElement(
-        'span',
-        { style: { fontFamily: MO, fontSize: 12, color: C.tx } },
-        'Day completion'
-      ),
-      /*#__PURE__*/ React.createElement(
-        'span',
-        { style: { fontFamily: MO, fontSize: 12, color: C.or } },
-        pct,
-        '%'
-      )
-    ),
-    /*#__PURE__*/ React.createElement(
-      'div',
-      { style: { height: 4, background: C.bo, borderRadius: 2, marginBottom: 20 } },
-      /*#__PURE__*/ React.createElement('div', {
-        style: {
-          height: '100%',
-          width: `${pct}%`,
-          background: C.or,
-          borderRadius: 2,
-          transition: 'width .5s',
-        },
-      })
-    ),
-    /*#__PURE__*/ React.createElement(
-      'button',
-      {
-        onClick: (e) => {
-          flash(e);
-          saveSummary();
-        },
-        style: {
-          display: 'block',
-          width: '100%',
-          fontFamily: MO,
-          fontSize: 14,
-          fontWeight: 'bold',
-          padding: '15px',
-          border: 'none',
-          borderRadius: 8,
-          cursor: 'pointer',
-          marginBottom: 8,
-          background: saved ? C.gr : C.or,
-          color: '#fff',
-          transition: 'all .3s',
-        },
-      },
-      saved ? '☑ SAVED — Click to Overwrite' : "💾 SAVE TODAY'S SUMMARY"
-    ),
-    saved &&
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { fontFamily: MO, fontSize: 11, color: C.mu, textAlign: 'center', marginBottom: 8 } },
-        'Last saved at ',
-        new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-        ' \xB7 ',
-        compItems.length,
-        ' task',
-        compItems.length !== 1 ? 's' : '',
-        ' complete'
-      ),
+  const breakdown=[
+    {label:timerDisplayLabel(timerDefs,'training','Training'),ms:trainTotal,color:C.pu,k:'training'},
+    {label:timerDisplayLabel(timerDefs,'watching','Watching'),ms:watchTotal,color:C.bl,k:'watching'},
+    {label:timerDisplayLabel(timerDefs,'pull','Pull Calls'),ms:pullTotal,color:C.yl,k:'pull'},
+    {label:timerDisplayLabel(timerDefs,'away','Away'),ms:awayTotal,color:C.rd,k:'away'},
+  ].filter(x=>shown[x.k]).concat(customTimers.map(t=>({label:t.label,ms:t.ms,color:t.color,k:t.def.id}))).sort((a,b)=>b.ms-a.ms||a.label.localeCompare(b.label));
+  const unused=breakdown.filter(x=>x.ms<=0).length, max=Math.max(1,...breakdown.map(x=>x.ms));
+  const dur=minutes=>fmtMs(Math.round(minutes*60000));
+  const saveTime=sums[ds]?.savedAt?new Date(sums[ds].savedAt):null;
+  return h('div',{className:'dps-wrapup'},
+    h('h2',{style:{fontSize:20,margin:'0 0 8px'}},'Wrap Up'),
+    deferredSet.size>0&&h('div',{style:{color:C.bl,fontSize:12,marginBottom:8}},deferredSet.size+' deferred tasks excluded from today’s counts and summary.'),
+    h('div',{className:'dps-wrapup-metrics'},[
+      {l:'Started with',v:activeTasks.length,c:C.or,items:activeTasks},
+      {l:'Completed',v:compItems.length,c:C.gr,items:compItems},
+      {l:'Left undone',v:undoItems.length,c:AM,items:undoItems},
+      {l:'Day completion',v:pct+'%',c:C.bl,items:null}
+    ].map(x=>h('div',{key:x.l,className:'dps-wrapup-metric'},h('div',{style:{fontSize:13,color:C.mu}},x.l),h('strong',{style:{fontSize:28,color:x.c}},x.v),x.items?hml(x.items):h('div',{style:{height:6,background:C.bo,borderRadius:3,marginTop:8}},h('div',{style:{height:'100%',width:pct+'%',background:C.bl,borderRadius:3}}))))),
+    h('div',{className:'dps-wrapup-totals','aria-label':'Working time totals'},
+      [['Unique working time',combined.work,C.gr],['Away',combined.away,C.rd],['Overlap',combined.overlap,C.yl],...(combined.unconfirmed?[['Needs review',combined.unconfirmed,C.or]]:[])].map(([label,n,color])=>h('div',{key:label},h('span',{style:{color:C.mu,fontSize:12}},label),h('strong',{style:{color,fontSize:20}},dur(n))))),
+    h('div',{className:'dps-wrapup-breakdown'},
+      h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}},h('h3',{style:{margin:0,fontSize:15}},'Time breakdown'),unused>0&&h('button',{type:'button',style:snapshotButtonStyle,'aria-expanded':showUnused,onClick:()=>setShowUnused(v=>!v)},showUnused?'Hide unused timers':'Show '+unused+' unused timers')),
+      h('div',{className:'dps-wrapup-timer-grid'},breakdown.filter(x=>showUnused||x.ms>0).map(x=>h('div',{key:x.k,className:'dps-wrapup-timer'},h('span',{style:{color:C.tx,fontSize:13,overflowWrap:'anywhere'}},x.label),h('div',{style:{height:8,background:C.bo,borderRadius:4}},h('div',{style:{height:'100%',width:(100*x.ms/max)+'%',background:x.color,borderRadius:4}})),h('strong',{style:{color:x.color,whiteSpace:'nowrap',fontSize:15,textAlign:'right'}},fmtMs(x.ms))))),
+      h('div',{style:{fontSize:11,color:C.mu,marginTop:6}},'Category durations can overlap; unique working time counts each minute once.')),
+    h('div',{className:'dps-wrapup-save'},
+      h('div',null,saved?h('strong',{style:{color:C.gr}},'Summary saved'):h('span',{style:{color:C.mu}},'Summary not yet saved'),saved&&saveTime&&Number.isFinite(saveTime.getTime())&&h('div',{style:{color:C.mu,fontSize:12}},'Last saved at '+saveTime.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}))),
+      h('button',{type:'button',onClick:e=>{flash(e);saveSummary();},style:{...snapshotButtonStyle,background:saved?C.gr+'22':C.or,color:saved?C.gr:'#fff',padding:'10px 14px',fontSize:13,fontWeight:'bold'}},saved?'☑ SAVED — Click to Overwrite':"💾 SAVE TODAY'S SUMMARY")),
     /*#__PURE__*/ React.createElement(
       'div',
       {

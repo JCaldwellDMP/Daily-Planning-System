@@ -15,7 +15,7 @@ function linkRecordedTrainingTimer(state, date, id, timerDef) {
   const entry = timerDef ? (state['timerLogs-'+date]||[]).find(row=>row.id===id&&row.type===timerDef.logType&&!row.source) : recordedTrainingTimer(state, date, id);
   if (!entry) return state;
   const key = 'timerLogs-' + date;
-  return { ...state, [key]: state[key].map((row) => row === entry ? { ...row, source: 'dept' } : row) };
+  return { ...state, [key]: state[key].map((row) => row === entry ? { ...row, source: 'dept', trainingLinkOnly:true } : row) };
 }
 
 /** Removes a session’s row from its saved day and cleans up any older copies with the same ID. */
@@ -26,8 +26,9 @@ function removeLinkedTrainingTimerLog(state, id, savedDate) {
   for (const key of keys) {
     const rows = state[key];
     if (!Array.isArray(rows)) continue;
-    const remaining = rows.filter((row) => row.source !== 'dept' || String(row.id) !== String(id));
-    if (remaining.length === rows.length) continue;
+    let changed=false;
+    const remaining = rows.flatMap(row=>{if(row.source!=='dept'||String(row.id)!==String(id))return [row];changed=true;if(!row.trainingLinkOnly)return [];const {source,trainingLinkOnly,...manual}=row;return [manual];});
+    if (!changed) continue;
     if (next === state) next = { ...state };
     next[key] = remaining;
   }
@@ -426,7 +427,7 @@ function TimerLogModal({
             { style: { fontFamily: MO, fontSize: 10, color: C.mu, letterSpacing: 1, marginBottom: 8 } },
             'ACTIVE TIMERS \u2014 top to bottom is left to right on the timer bar'
           ),
-          h('label',{style:{display:'block',marginBottom:8,color:C.mu,fontSize:11}},'Default timer for logged employee training',h('select',{style:inp,value:timerDefs.find(d=>d.defaultTraining)?.id||timerDefs.find(d=>d.role==='live')?.id||'training',onChange:e=>onSaveDefs(timerDefs.map(d=>({...d,defaultTraining:d.id===e.target.value})))},activeDefs.map(d=>h('option',{key:d.id,value:d.id},d.label)))),
+          h('div',{style:{marginBottom:8,color:C.mu,fontSize:11}},'Training defaults: Department → '+(timerDefs.find(d=>d.id===trainingContextTimer(timerDefs,'department'))?.label||'Do not add')+' · New Hire → '+(timerDefs.find(d=>d.id===trainingContextTimer(timerDefs,'newHire'))?.label||'Do not add')+'. Choose another timer in the session form when needed.'),
           activeDefs.map((d, i) =>
             /*#__PURE__*/ React.createElement(
               'div',

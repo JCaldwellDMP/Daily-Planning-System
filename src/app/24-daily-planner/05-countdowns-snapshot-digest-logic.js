@@ -238,7 +238,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
   const scheduleByDay = new Map(dates.map((date) => [date, snapshotSchedule(forecast['time-' + date])]));
   const tasks = snapshotOpenTasks(forecast, today, through);
   const todayTasks = tasks.filter(({ item, scheduled }) => scheduled === today || item.dueDate === today)
-    .sort((a, b) => compareTodoTasks(a.item, b.item));
+    .sort((a, b) => compareTodoTasks(a.item, b.item,today));
   const groups = plannerTaskGroupsForDate(state, today, today);
   const done = new Set((state['done-' + today] || []).map(String));
   const currentItems = (state['tasks-' + today] || []).filter((item) => !item.isMainTask && !done.has(String(item.id)));
@@ -246,7 +246,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
     .map((row) => ({
       ...row, returnDate: row.item.subtaskMovedTo || state['deferred-' + row.day]?.[row.item.id],
     }))
-    .sort((a, b) => compareTodoTasks(a.item, b.item));
+    .sort((a, b) => compareTodoTasks(a.item, b.item,today));
   const completedChildren = new Set(groups.flatMap((group) => group.completedSubtaskIds));
   const priorityTasks = snapshotPriorities(todayTasks, pastDue, completedChildren, today, groups);
   const hires = agents.filter((agent) => agent.status === 'trainee' &&
@@ -354,7 +354,7 @@ function snapshotPriorities(todayTasks, pastDue, completedChildren, today, group
     if (!distinct.has(key)) distinct.set(key, { ...record, pinned: activePins.has(key) });
   }
   return [...distinct.values()].sort((a, b) =>
-    Number(b.pinned) - Number(a.pinned) || rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item));
+    Number(b.pinned) - Number(a.pinned) || rank(a.item) - rank(b.item) || compareTodoTasks(a.item, b.item,today));
 }
 
 /** Explain why a row qualified without changing its ranking. */

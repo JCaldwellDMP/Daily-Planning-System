@@ -1,16 +1,17 @@
 // ── Section 11: Collect Tab ──
 // Captures, prioritizes, defers, and completes daily tasks. Its task list feeds Schedule and Wrap Up.
 
-/** Sorts dated tasks first, then uses the planner's existing priority and title order. */
-function compareTodoTasks(a, b) {
+/** Overdue and due-today tasks come first; future dates break ties within priority. */
+function compareTodoTasks(a, b, date=localISO()) {
   const first = isPlannerDate(a.dueDate) ? a.dueDate : '9999-99-99';
   const second = isPlannerDate(b.dueDate) ? b.dueDate : '9999-99-99';
-  return first.localeCompare(second) || priSort(a, b);
+  const rank=(item,due)=>due<date?0:due===date?1:({High:2,Medium:3,Low:4}[item.priority]??5);
+  return rank(a,first)-rank(b,second)||first.localeCompare(second)||({High:0,Medium:1,Low:2}[a.priority]??3)-({High:0,Medium:1,Low:2}[b.priority]??3)||(a.text||'').localeCompare(b.text||'');
 }
 
 /** Prioritized rows: pinning changes display order only. */
-function comparePinnedTodoRows(a, b) {
-  return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || compareTodoTasks(a.item, b.item);
+function comparePinnedTodoRows(a, b, date=localISO()) {
+  return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || compareTodoTasks(a.item, b.item,date);
 }
 
 function TodoPinControl({ task, onToggle }) {
@@ -1267,8 +1268,8 @@ function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSub
   const included=status=>format==='detailed'||(format==='completed'?status==='done':status!=='done'&&status!=='archived');
   const completionDate=(item,day)=>isPlannerDate(item.completedOn)?item.completedOn:day;
   const append=(item,indent,status,day)=>lines.push(...formatTodoClipboardItem(item,indent,status,day,format));
-  const order=(a,b)=>Number(a.status==='done')-Number(b.status==='done')||compareTodoTasks(a.item,b.item);
-  for(const group of [...groups].sort((a,b)=>compareTodoTasks(a.parent,b.parent))){
+  const order=(a,b)=>Number(a.status==='done')-Number(b.status==='done')||compareTodoTasks(a.item,b.item,date);
+  for(const group of [...groups].sort((a,b)=>compareTodoTasks(a.parent,b.parent,date))){
     const members=group.members.map(member=>{
       const active=activeSubtasks.get(member.item.subtaskId);
       const item=member.completed?member.completion?.item||member.item:active||member.item;

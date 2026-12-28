@@ -140,7 +140,7 @@ try{
   await page.getByRole('button',{name:/TIMER LOG/i}).click();
   const addedIds=[];
   const sessionRows=page.locator('.dps-timer-log-row[data-session-id]');
-  for(const label of ['Meetings & Planning','Training Development']){
+  for(const label of ['Meetings & Planning','Training Development','Live Training']){
     const before=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
     await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
     const after=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
@@ -190,6 +190,11 @@ try{
   console.log('PASS move selector and auto-dismissed save success');
   await nav('Training');
   await page.getByRole('button',{name:'👥 New Hire Training',exact:true}).click();
+  await page.getByRole('button',{name:/Log Training Session/}).click();
+  const hireLog=page.getByRole('dialog',{name:'Log Training Session'});
+  assert.equal(await hireLog.getByLabel('Add time to timer').locator('option:checked').textContent(),'New-Hire Training');
+  await hireLog.getByRole('button',{name:'Close training session form'}).click();
+  console.log('PASS new hire training uses its contextual timer default');
   await page.getByText('Sample Trainee',{exact:true}).first().click();
   await page.getByRole('button',{name:/Days \d+\/\d+/}).first().waitFor({state:'visible',timeout:10000});
   const daysButton=()=>page.getByRole('button',{name:/Days \d+\/\d+/}).first();
@@ -292,14 +297,36 @@ try{
   await page.getByRole('button',{name:/Show Time Log/}).waitFor({state:'visible'});
   await page.getByRole('button',{name:/Log Training Session/}).first().click();
   const log=page.getByRole('dialog',{name:'Log Training Session'});
+  assert.equal(await log.getByLabel('Add time to timer').locator('option:checked').textContent(),'Live Training');
   await log.getByRole('combobox',{name:'Training topic'}).selectOption({index:1});
   await log.getByRole('button',{name:'Sample Technician',exact:true}).click();
-  await log.getByLabel('Training session start').fill('09:00');
-  await log.getByLabel('Training session end').fill('09:30');
+  await log.getByLabel('Training session start').fill('08:00');
+  await log.getByLabel('Training session end').fill('08:30');
   await log.getByRole('button',{name:'Save session'}).click();
   await page.getByRole('button',{name:/Hide Time Log/}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Edit session',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:/TIMER LOG/i}).click();
+  const linkedRow=page.locator('[data-session-id="'+addedIds[2]+'"]');
+  await linkedRow.getByText('Dept. Log',{exact:true}).waitFor({state:'visible'});
+  assert.equal(await page.locator('.dps-timer-log-row[data-session-id]').filter({hasText:'Dept. Log'}).count(),1);
+  await page.getByRole('button',{name:'Close timer log'}).click();
+  console.log('PASS department training matches existing timer without duplication');
   console.log('PASS logging training time reveals the existing profile time log');
+  await page.getByText('Sample Trainee',{exact:true}).first().click();
+  await page.getByRole('button',{name:'+ New Training',exact:true}).click();
+  await page.getByRole('button',{name:'Create',exact:true}).click();
+  await page.getByRole('button',{name:'👥 New Hire Training',exact:true}).click();
+  await page.getByRole('button',{name:/Log Training Session/}).click();
+  const newHireSession=page.getByRole('dialog',{name:'Log Training Session'});
+  await newHireSession.getByRole('combobox',{name:'Training topic'}).selectOption({index:1});
+  await newHireSession.getByRole('button',{name:'Sample Trainee',exact:true}).click();
+  await newHireSession.getByLabel('Training session start').fill('10:00');
+  await newHireSession.getByLabel('Training session end').fill('10:30');
+  await newHireSession.getByRole('button',{name:'Save session'}).click();
+  await page.getByRole('button',{name:/TIMER LOG/i}).click();
+  await page.locator('.dps-timer-log-row[data-session-id]').filter({hasText:'Dept. Log'}).filter({hasText:'New-Hire Training'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close timer log'}).click();
+  console.log('PASS new hire training records session against New-Hire Training timer');
   await nav('Department');
   await nav('Projects');await seen('Prepare a coaching guide');
   await page.getByText('Prepare a coaching guide',{exact:true}).first().click();
@@ -328,6 +355,20 @@ try{
   console.log('PASS project origin navigates to the actual source project');
   await nav('Standup & Meetings');
   await nav('Stats');
+  await nav('Wrap Up');
+  await page.getByText('Unique working time',{exact:true}).waitFor({state:'visible'});
+  const beforeWrap=await page.locator('.dps-wrapup-timer').count();
+  await page.getByRole('button',{name:/Show \d+ unused timers/}).click();
+  assert.ok(await page.locator('.dps-wrapup-timer').count()>beforeWrap);
+  await page.getByRole('button',{name:'Hide unused timers'}).click();
+  assert.equal(await page.locator('.dps-wrapup-timer').count(),beforeWrap);
+  for(const [width,height] of [[1366,768],[1920,1080]]){
+    await page.setViewportSize({width,height});
+    const wrap=await page.locator('.dps-wrapup').boundingBox();
+    assert.ok(wrap.width<=width&&wrap.width>600);
+    await page.getByRole('button',{name:/SAVE TODAY'S SUMMARY|SAVED — Click to Overwrite/}).waitFor({state:'visible'});
+  }
+  console.log('PASS compact Wrap Up timer metrics and responsive unused-timer toggle');
   await nav('Snapshot');await seen('Confirm morning coverage');
   clean();
   console.log('PASS Chromium smoke; no page/console errors');

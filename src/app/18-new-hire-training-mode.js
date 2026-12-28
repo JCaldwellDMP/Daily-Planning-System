@@ -282,6 +282,10 @@ function QuizScoresPanel({ agents, onClose }) {
 function NewHireTraining({
   trainees,
   agents,
+  allAgents=agents,
+  sd={},
+  onUpsertTimerLog,
+  onRemoveTimerLog,
   onUpdateAgent,
   onAddAgent,
   onGraduateAgent,
@@ -291,6 +295,7 @@ function NewHireTraining({
   const [selectedShowTraining, setSelectedShowTraining] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showQuizScores, setShowQuizScores] = useState(false);
+  const [showTrainingLog,setShowTrainingLog]=useState(false);
   const [newName, setNewName] = useState('');
   const [newStart, setNewStart] = useState(localISO());
   const [newSup, setNewSup] = useState('');
@@ -373,6 +378,8 @@ function NewHireTraining({
         ' Quiz Score History'
       )
     ),
+    trainees.length>0&&React.createElement('button',{type:'button',onClick:()=>setShowTrainingLog(true),style:{...snapshotButtonStyle,marginBottom:12,color:C.pu}},'⏱ Log Training Session'),
+    showTrainingLog&&React.createElement(LogTrainingSessionModal,{agents:trainees,allAgents,target:{date:localISO()},trainingContext:'newHire',plannerState:sd,onUpdateAgent,onUpsertTimerLog,onRemoveTimerLog,onClose:()=>setShowTrainingLog(false)}),
     showQuizScores &&
       /*#__PURE__*/ React.createElement(QuizScoresPanel, {
         agents: agents,
@@ -1135,6 +1142,7 @@ function TrainingMode({
         key: departmentId,
         trainees: trainees,
         agents: roster,
+        allAgents: agents,sd,onUpsertTimerLog,onRemoveTimerLog,
         onUpdateAgent: onUpdateAgent,
         onAddAgent: addTrainingHire,
         onGraduateAgent: onGraduateAgent,

@@ -847,6 +847,7 @@
                   watchMs: watchMs,
                   pullMs: pullMs,
                   timerLogs: timerLogs,
+                  plannerState: sd,
                   ds: ds,
                   sums: sums,
                   onSaveSummary: saveSummary,

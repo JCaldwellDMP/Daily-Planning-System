@@ -506,7 +506,7 @@
                 ? React.createElement(
                     'ul',
                     { style: { listStyle: 'none', margin: 0, padding: 0 } },
-                    pastDueRows.sort((a, b) => compareTodoTasks(a.item, b.item)).map(renderPastDueTask)
+                    pastDueRows.sort((a, b) => compareTodoTasks(a.item, b.item,ds)).map(renderPastDueTask)
                   )
                 : React.createElement(
                     'div',

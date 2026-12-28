@@ -66,8 +66,18 @@ function changeTrainingSessionAttendees(agents, existing, destinations, visibleI
   });
 }
 
+/** Resolve contextual defaults by stable role, never a custom timer's historical default flag. */
+function trainingContextTimer(defs,context) {
+  const role=context==='newHire'?'newHire':'live';
+  return defs.find(d=>d.role===role&&!d.retiredDate)?.id||'none';
+}
+/** A reliable match must have the same date, category, start, end and duration. */
+function matchingTrainingTimerRows(state,date,def,start,end,duration) {
+  if(!def)return [];
+  return (state['timerLogs-'+date]||[]).filter(r=>!r.source&&!r.needsReview&&r.type===def.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration);
+}
 /** Opens from Department Training or a person's time log and manages both individual and shared sessions. */
-function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onLinkTimer, onClose, plannerState = {} }) {
+function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onUpsertTimerLog, onRemoveTimerLog, onLinkTimer, onClose, plannerState = {}, trainingContext='department' }) {
   const { timerEntry } = target;
   const sessions = trainingTimeSessions(allAgents);
   const initial = sessions.get(target.sessionKey);
@@ -85,7 +95,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
     const row=(plannerState['timerLogs-'+session?.date]||[]).find(r=>r.id===id);
     return row?defs.find(d=>d.logType===row.type)?.id||'preserve':null;
   };
-  const defaultTimer=defs.find(d=>d.defaultTraining&&!d.retiredDate)?.id||defs.find(d=>d.role==='live'&&!d.retiredDate)?.id||'training';
+  const defaultTimer=trainingContextTimer(defs,trainingContext);
   const [timerChoice,setTimerChoice]=useState(()=>timerEntry?'preserve':initial?priorTimer(initial)||initial.timerChoice||'none':defaultTimer);
   const selectedDef=defs.find(d=>d.id===timerChoice);
   const editingIds = new Set(editing?.entries.map(({ agentId }) => agentId));
@@ -154,9 +164,13 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   };
   const handleSubmit = () => {
     if (!valid || (editingKey && !editing)) return;
-    const matching = !timerEntry && !editing && selectedDef ? (plannerState['timerLogs-'+date]||[]).filter(r=>!r.source&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration) : [];
-    if(matching.length>1){alert('Multiple matching timer sessions. Link the intended session from the Timer Log or choose Do not add.');return;}
-    const timerLogId = timerEntry?.id || matching[0]?.id || editing?.entries.find(({ timerLogId }) => isTaskId(timerLogId))?.timerLogId || nid();
+    const previousId=editing?.entries.find(({timerLogId})=>isTaskId(timerLogId))?.timerLogId;
+    const priorRow=previousId?(plannerState['timerLogs-'+editing.date]||[]).find(r=>r.id===previousId):null;
+    const priorUnchanged=priorRow&&editing.date===date&&priorRow.startTime===start&&priorRow.endTime===end&&Number(priorRow.duration)===duration&&(!selectedDef||priorRow.type===selectedDef.logType);
+    const matching = !timerEntry && selectedDef && !(priorRow?.trainingLinkOnly&&priorUnchanged) ? matchingTrainingTimerRows(plannerState,date,selectedDef,start,end,duration) : [];
+    if(matching.length>1){alert('Multiple matching timer sessions. Choose Do not add or adjust the intended records first.');return;}
+    if(!timerEntry&&selectedDef&&(plannerState['timerLogs-'+date]||[]).some(r=>r.source==='dept'&&r.id!==previousId&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration)){alert('This timer already has a linked training session for the same time. Edit that session to add attendees, or choose Do not add to timer for a separate trainee record.');return;}
+    const timerLogId = timerEntry?.id || matching[0]?.id || (priorRow?.trainingLinkOnly&&!priorUnchanged?nid():previousId) || nid();
     const groupId = editing?.groupId || nid();
     const changes = changeTrainingSessionAttendees(allAgents, editing, destinations, activeAgentIds, {
       date, start, end, duration, timerLogId, groupId,timerChoice,
@@ -167,7 +181,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
     if (editing) removeSessionLogs(editing, timerLogId);
     if (!timerEntry) {
       if(timerChoice==='none')onRemoveTimerLog?.(timerLogId,date);
-      else onUpsertTimerLog?.(timerLogId, start, end, duration, date, selectedDef, matching[0]);
+      else if(!(priorRow?.trainingLinkOnly&&priorUnchanged&&!matching.length)) onUpsertTimerLog?.(timerLogId, start, end, duration, date, selectedDef, matching[0]);
     }
     if (editing) clearEditor();
     else onClose();
@@ -281,7 +295,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
         )
       ),
       !timerEntry && React.createElement('label',{style:{display:'block',marginBottom:12,color:C.mu,fontSize:11}},'Add time to timer',
-        React.createElement('select',{value:timerChoice,onChange:e=>setTimerChoice(e.target.value),style:{display:'block',width:'100%',background:C.bg,color:C.tx,padding:6}},
+        React.createElement('select',{'aria-label':'Add time to timer',value:timerChoice,onChange:e=>setTimerChoice(e.target.value),style:{display:'block',width:'100%',background:C.bg,color:C.tx,padding:6}},
           editing&&React.createElement('option',{value:'preserve'},'Keep existing category'),
           defs.filter(d=>!d.retiredDate||d.id===timerChoice).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label)),
           React.createElement('option',{value:'none'},'Do not add to timer'))),

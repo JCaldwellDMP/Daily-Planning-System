@@ -257,6 +257,31 @@ export async function runDpsRegression(source, fixture = null) {
     const before=JSON.stringify(rows),r=lanes(rows);
     equal(r.map(x=>x.lane),[0,1,2,0]);equal(r.map(x=>x.overlap),[20,20,10,0]);equal(JSON.stringify(rows),before);
   });
+  await test('Todo order pins then overdue and today before priority, with future due dates only breaking ties',()=>{
+    const sort=new Function(extract('isPlannerDate')+extract('compareTodoTasks')+extract('comparePinnedTodoRows')+'\nreturn comparePinnedTodoRows;')();
+    const date='2026-12-28',rows=[
+      {item:{text:'1109',priority:'Low',dueDate:'2026-12-29'}},
+      {item:{text:'High undated',priority:'High'}},
+      {item:{text:'High dated',priority:'High',dueDate:'2026-12-30'}},
+      {item:{text:'Medium',priority:'Medium'}},
+      {item:{text:'Due today',priority:'Low',dueDate:date}},
+      {item:{text:'Overdue',priority:'Low',dueDate:'2026-12-27'}},
+      {pinned:true,item:{text:'Pinned',priority:'Low'}}
+    ];
+    equal(rows.sort((a,b)=>sort(a,b,date)).map(r=>r.item.text),['Pinned','Overdue','Due today','High dated','High undated','Medium','1109']);
+  });
+  await test('Training defaults are contextual and ignore stale custom defaults; exact manual links are retained on unlink',()=>{
+    const defs=[{id:'special',role:'special',defaultTraining:true,logType:'Special Projects'},{id:'live',role:'live',logType:'Live Training'},{id:'hire',role:'newHire',logType:'New-Hire Training'}];
+    const defaults=new Function(extract('trainingContextTimer')+'\nreturn trainingContextTimer;')();
+    equal(defaults(defs,'department'),'live');equal(defaults(defs,'newHire'),'hire');
+    const match=new Function(extract('matchingTrainingTimerRows')+'\nreturn matchingTrainingTimerRows;')();
+    const row={id:'manual',type:'Live Training',startTime:'14:38',endTime:'16:19',duration:101,notes:'Keep',elapsedMs:6060000};
+    const state={['timerLogs-'+t]:[row,{...row,id:'wrong',type:'Special Projects'},{...row,id:'linked',source:'dept'}]};
+    equal(match(state,t,defs[1],'14:38','16:19',101),[row]);
+    const links=new Function(extract('isTaskId')+extract('isPlannerDate')+extract('recordedTrainingTimer')+extract('linkRecordedTrainingTimer')+extract('removeLinkedTrainingTimerLog')+'\nreturn {linkRecordedTrainingTimer,removeLinkedTrainingTimerLog};')();
+    const linked=links.linkRecordedTrainingTimer(state,t,'manual',defs[1]);equal(linked['timerLogs-'+t].length,3);assert(linked['timerLogs-'+t][0].trainingLinkOnly);
+    equal(links.removeLinkedTrainingTimerLog(linked,'manual',t),state);
+  });
   await test('Project completion stamps transitions without inventing legacy dates',()=>{
     const update=new Function(extract('projectCompletionUpdate')+'\nreturn projectCompletionUpdate;')();
     const at='2026-12-18T14:00:00.000Z',item=update({done:false},{done:true},at);
