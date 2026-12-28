@@ -135,3 +135,21 @@
       @page { size: 17in 11in; margin: 0.25in; }
     }
   
+    /* Timer Log: compact summary, independently scrollable session table and sticky heading. */
+    .dps-timer-log-modal { container: timer-log / inline-size; }
+    .dps-timer-log-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:5px; margin-bottom:8px; max-height:min(24vh,160px); overflow-y:auto; }
+    .dps-timer-log-scroll { flex:1; min-height:0; overflow:auto; padding:0 14px 8px; scrollbar-gutter:stable; }
+    .dps-timer-log-row { display:grid; grid-template-columns:minmax(110px,1.3fr) minmax(98px,1fr) minmax(98px,1fr) minmax(58px,.6fr) minmax(82px,.8fr) 26px 30px; gap:6px; align-items:center; margin-bottom:5px; min-width:548px; padding:5px 0; border-bottom:1px solid #252836; }
+    .dps-timer-log-row > * { min-width:0; }
+    .dps-timer-log-row > select, .dps-timer-log-row > input { width:100%; }
+    .dps-timer-log-heading { position:sticky; top:0; z-index:3; background:#181b24; color:#8b90a8; font-size:9px; letter-spacing:1px; padding:8px 0; }
+    .dps-timer-log-heading > :last-child { display:none; }
+    .dps-timer-log-association { grid-column:1/-1; display:flex; align-items:center; min-width:0; gap:4px; }
+    .dps-timer-log-association > select { min-width:0; flex:1; }
+    .dps-timer-log-association > button { flex-shrink:0; }
+    @container timer-log (min-width: 870px) {
+      .dps-timer-log-row { grid-template-columns:minmax(110px,1.2fr) minmax(98px,1fr) minmax(98px,1fr) minmax(60px,.6fr) minmax(82px,.8fr) 26px 30px minmax(185px,2fr); }
+      .dps-timer-log-association { grid-column:auto; }
+      .dps-timer-log-heading > :last-child { display:block; }
+    }
+    @media (max-height:650px) { .dps-timer-log-totals { max-height:18vh; } }

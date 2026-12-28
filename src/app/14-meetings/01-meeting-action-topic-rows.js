@@ -268,6 +268,7 @@ function MeetingTopicRow({
   const [dueDraft, setDueDraft] = useState(topic.dueDate || '');
   const [addingItem, setAddingItem] = useState(false);
   const [itemInp, setItemInp] = useState('');
+  const itemEntryRef=useRef(null);
   const [showNotes, setShowNotes] = useState(false);
   const [notesVal, setNotesVal] = useState(topic.notes || '');
   const commitNotes = () => {
@@ -306,6 +307,7 @@ function MeetingTopicRow({
     if (!itemInp.trim()) return;
     onUpdate({ actionItems: [...items, { id: nid(), text: itemInp.trim(), owner: '', done: false }] });
     setItemInp('');
+    itemEntryRef.current?.focus();
   };
   const updateActionItem = (iid, changes) => {
     onUpdate({
@@ -748,12 +750,13 @@ function MeetingTopicRow({
               { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 },
                 onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingItem(false);setItemInp('');}} },
               /*#__PURE__*/ React.createElement('input', {
+                ref:itemEntryRef,
                 autoFocus: true,
                 placeholder: 'Action item\u2026',
                 value: itemInp,
                 onChange: (e) => setItemInp(e.target.value),
                 onKeyDown: (e) => {
-                  if (e.key === 'Enter') addActionItem();
+                  submitRapidEntry(e,addActionItem);
                   if (e.key === 'Escape') {
                     setAddingItem(false);
                     setItemInp('');

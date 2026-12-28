@@ -8,6 +8,49 @@
  * @param {boolean} isCompact - Compact layout mode flag.
  * @param {string} date - Current date string (YYYY-MM-DD).
  */
+/**
+ * Plan independent lanes for logged timer intervals, using actual durations (including sub-minute
+ * precision) and union coverage when several other sessions overlap the same session.
+ */
+function scheduleTimerLanes(logs) {
+  const parse=value=>{
+    if(typeof value!=='string')return null;
+    const m=value.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if(!m)return null;
+    let h=Number(m[1]),minutes=Number(m[2]);
+    if(minutes>59||h>23||(m[3]&&(h<1||h>12)))return null;
+    if(m[3])h=h%12+(m[3].toUpperCase()==='PM'?12:0);
+    return h*60+minutes;
+  };
+  const intervals=(logs||[]).flatMap((log,index)=>{
+    let start=parse(log.startTime);
+    if(start===null)return [];
+    if(Number.isFinite(log.startedAt)){
+      const at=new Date(log.startedAt);
+      if(Number.isFinite(at.getTime())&&Math.floor(start)===at.getHours()*60+at.getMinutes())start+=at.getSeconds()/60+at.getMilliseconds()/60000;
+    }
+    const duration=Number.isFinite(log.elapsedMs)?log.elapsedMs/60000:Number(log.duration);
+    if(!Number.isFinite(duration)||duration<=0)return [];
+    return [{log,index,start,end:start+duration,duration}];
+  }).sort((a,b)=>a.start-b.start||a.end-b.end||a.index-b.index);
+  const laneEnds=[];
+  return intervals.map(current=>{
+    let lane=laneEnds.findIndex(end=>end<=current.start);
+    if(lane<0)lane=laneEnds.length;
+    laneEnds[lane]=current.end;
+    const intersections=intervals.filter(x=>x.index!==current.index&&x.start<current.end&&x.end>current.start)
+      .map(x=>({log:x.log,start:Math.max(x.start,current.start),end:Math.min(x.end,current.end)}));
+    let overlap=0,mergedEnd=-Infinity;
+    for(const piece of intersections.sort((a,b)=>a.start-b.start)){
+      overlap+=Math.max(0,piece.end-Math.max(piece.start,mergedEnd));mergedEnd=Math.max(mergedEnd,piece.end);
+    }
+    return {...current,lane,overlap,intersections};
+  });
+}
+function scheduleTimerDuration(minutes) {
+  const seconds=Math.round(minutes*60),h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+  return (h?h+'h ':'')+(m?m+'m ':'')+(s||!h&&!m?s+'s':'');
+}
 function ScheduleTab({
   timeBlocks,
   tasks,
@@ -17,6 +60,7 @@ function ScheduleTab({
   dismissed = [],
   timerLogs,
   timerDefs = [],
+  onOpenTimerLog,
   deferred = {},
   agents = [],
   blockDefaults,
@@ -61,25 +105,6 @@ function ScheduleTab({
     };
   }, []);
   const deferredTaskIds = new Set(Object.keys(deferred).map(String));
-  const pMin = (t) => {
-    if (!t) return null;
-    const m12 = t.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-    if (m12) {
-      let h = parseInt(m12[1]),
-        mn = parseInt(m12[2]);
-      const ap = m12[3].toUpperCase();
-      if (ap === 'PM' && h !== 12) h += 12;
-      if (ap === 'AM' && h === 12) h = 0;
-      return h * 60 + mn;
-    }
-    const m24 = t.match(/^(\d{1,2}):(\d{2})$/);
-    if (m24) {
-      let h = parseInt(m24[1]);
-      if (h >= 1 && h <= 7) h += 12;
-      return h * 60 + parseInt(m24[2]);
-    }
-    return null;
-  };
   const timerColor = (type) => {
     const d = timerDefs.find((x) => x.logType === type);
     if (d) return timerDefColor(d);
@@ -91,7 +116,7 @@ function ScheduleTab({
           ? C.bl
           : type === 'Pull Calls'
             ? C.yl
-            : null;
+            : C.mu;
   };
   const legendDefs = timerDefs.filter((d) =>
     timerVisibleOn(
@@ -100,38 +125,37 @@ function ScheduleTab({
       (timerLogs || []).some((r) => r.type === d.logType)
     )
   );
-  useEffect(() => {
-    const out = [];
-    (timerLogs || []).forEach((log, li) => {
-      const ls = pMin(log.startTime);
-      if (ls === null) return;
-      const le = ls + (Number.isFinite(log.elapsedMs)&&log.elapsedMs>=0?log.elapsedMs/60000:(parseInt(log.duration)||0));
-      const col = timerColor(log.type);
-      if (!col) return;
-      let fi = -1,
-        la = -1;
-      SCHEDULE_GRID_SLOTS.forEach((s, i) => {
-        const sm = slotToMin(s);
-        if (ls < sm + 15 && le > sm) {
-          if (fi === -1) fi = i;
-          la = i;
-        }
-      });
-      if (fi === -1) return;
-      const firstEl = slotRefs.current[SCHEDULE_GRID_SLOTS[fi]];
-      const lastEl = slotRefs.current[SCHEDULE_GRID_SLOTS[la]];
-      if (!firstEl || !lastEl) return;
-      const fsm = slotToMin(SCHEDULE_GRID_SLOTS[fi]);
-      const lsm = slotToMin(SCHEDULE_GRID_SLOTS[la]);
-      const fh = firstEl.offsetHeight;
-      const lh = lastEl.offsetHeight;
-      const topPx = firstEl.offsetTop + Math.max(0, ((ls - fsm) / 15) * fh);
-      var botFrac = le >= lsm + 15 ? 1 : Math.min(1, (le - lsm) / 15);
-      const botPx = lastEl.offsetTop + botFrac * lh;
-      out.push({ col, top: topPx, height: Math.max(6, botPx - topPx), key: li });
-    });
-    setOverlays(out);
-  }, [timerLogs, timerDefs, timeBlocks]);
+  useLayoutEffect(()=>{
+    const measure=()=>{
+      const out=[];
+      for(const interval of scheduleTimerLanes(timerLogs)){
+        const {start:ls,end:le,log,index}=interval;
+        let fi=-1,la=-1;
+        SCHEDULE_GRID_SLOTS.forEach((slot,i)=>{const sm=slotToMin(slot);if(ls<sm+15&&le>sm){if(fi<0)fi=i;la=i;}});
+        if(fi<0)continue;
+        const first=slotRefs.current[SCHEDULE_GRID_SLOTS[fi]],last=slotRefs.current[SCHEDULE_GRID_SLOTS[la]];
+        if(!first||!last)continue;
+        const fsm=slotToMin(SCHEDULE_GRID_SLOTS[fi]),lsm=slotToMin(SCHEDULE_GRID_SLOTS[la]);
+        const top=first.offsetTop+Math.max(0,(ls-fsm)/15)*first.offsetHeight;
+        const bottom=last.offsetTop+Math.min(1,(le-lsm)/15)*last.offsetHeight;
+        const height=Math.max(3,bottom-top);
+        // Tiny neighboring sessions can touch visually even without a time overlap.
+        let lane=interval.lane;while(out.some(o=>o.lane===lane&&o.top+o.height>top&&o.top<top+height))lane++;
+        const def=timerDefs.find(d=>d.id===log.timerId)||timerDefs.find(d=>d.logType===log.type);
+        const label=def?.label||log.type||'Timer',col=def?timerDefColor(def):timerColor(log.type);
+        const details=label+' · '+(log.startTime||'')+'–'+(log.endTime||'')+' · '+scheduleTimerDuration(interval.duration)
+          +(interval.overlap>0?' · Overlap '+scheduleTimerDuration(interval.overlap)+': '+interval.intersections.map(x=>(timerDefs.find(d=>d.id===x.log.timerId||d.logType===x.log.type)?.label||x.log.type)+' '+scheduleTimerDuration(x.end-x.start)).join(', '):' · No overlap');
+        out.push({col,top,height,key:index,lane,details,id:log.id,overlap:interval.overlap});
+      }
+      setOverlays(out);
+    };
+    measure();
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;
+    if(observer)Object.values(slotRefs.current).filter(Boolean).forEach(el=>observer.observe(el));
+    window.addEventListener('resize',measure);
+    return ()=>{observer?.disconnect();window.removeEventListener('resize',measure);};
+  },[timerLogs,timerDefs,timeBlocks]);
+  const timerGutter=features.timers===false?0:overlays.reduce((width,o)=>Math.max(width,(o.lane+1)*9),0);
   const removeSlotItem = (slot, idx, e) => {
     e.stopPropagation();
     const cur = slotArr(timeBlocks[slot]),
@@ -321,7 +345,7 @@ function ScheduleTab({
                   style: {
                     position: 'absolute',
                     top: -9,
-                    left: 8,
+                    left: Math.max(8,timerGutter+3),
                     fontFamily: MO,
                     fontSize: 10,
                     color: C.mu,
@@ -338,7 +362,7 @@ function ScheduleTab({
                 'div',
                 {
                   style: {
-                    marginLeft: 78,
+                    marginLeft: 78+Math.max(0,timerGutter-6),
                     paddingTop: 4,
                     paddingBottom: 4,
                     minHeight: 36,
@@ -537,20 +561,13 @@ function ScheduleTab({
           }),
           features.timers !== false &&
             overlays.map((o) =>
-              /*#__PURE__*/ React.createElement('div', {
-                key: o.key,
-                style: {
-                  position: 'absolute',
-                  left: 0,
-                  top: o.top,
-                  height: o.height,
-                  width: 5,
-                  background: o.col,
-                  boxShadow: '0 0 8px ' + o.col + 'cc',
-                  borderRadius: '0 2px 2px 0',
-                  zIndex: 4,
-                  pointerEvents: 'none',
-                },
+              React.createElement('button',{
+                key:o.key,type:'button','aria-label':o.details,title:o.details,
+                'data-timer-lane':o.lane,'data-timer-overlap':o.overlap,
+                onClick:e=>{e.stopPropagation();if(isTaskId(o.id))onOpenTimerLog?.(o.id);},
+                style:{position:'absolute',left:o.lane*9,top:o.top,height:o.height,width:7,
+                  background:o.col,border:'none',padding:0,boxShadow:'0 0 6px '+o.col+'88',
+                  borderRadius:2,zIndex:4,cursor:isTaskId(o.id)&&onOpenTimerLog?'pointer':'default'},
               })
             )
         ),

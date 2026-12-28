@@ -813,6 +813,7 @@
                   dismissed: dismissed,
                   timerLogs: timerLogs,
                   timerDefs: timerDefs,
+                  onOpenTimerLog: id=>{setTimerReviewTarget(id);setShowTL(true);},
                   deferred: deferred,
                   agents: coverageRosterForDepartment(agents,ds,TECH_SUPPORT_ID,departmentConfig.departments),
                   blockDefaults: blockDefaults,
@@ -951,8 +952,9 @@
         reviewTarget: timerReviewTarget,
         projectChoices:timerProjectChoices(projects,deptProjects),
         reportState:sd,
-        currentAssociation:timerDefs.find(timerRun)?sd[timerDefs.find(timerRun).key+'Association-'+timerToday]:nextTimerAssociation,
-        onChangeAssociation:ref=>{const active=timerDefs.find(timerRun);if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));else setNextTimerAssociation(ref);},
+        associationTargets:timerDefs.filter(timerRun).map(d=>({id:d.id,label:d.label,ref:sd[d.key+'Association-'+timerToday]})),
+        nextAssociation:nextTimerAssociation,
+        onChangeAssociation:(ref,id)=>{if(id==='next')setNextTimerAssociation(ref);else {const active=timerDefs.find(d=>d.id===id&&timerRun(d));if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));}},
         onSaveDefs: updateTimerDefs,
         onSave: function (rows, initialIds=[]) {
           setSd(function (p) {

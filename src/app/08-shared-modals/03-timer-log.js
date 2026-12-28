@@ -75,19 +75,20 @@ function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='
  const stop=new Date(end+'T12:00:00'),day=new Date(start+'T12:00:00');
  const union=intervals=>{let total=0,last=-Infinity;for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])){total+=Math.max(0,b-Math.max(a,last));last=Math.max(last,b);}return total;};
  for(let guard=0;day<=stop&&guard<3660;guard++,day.setDate(day.getDate()+1)){
-  const date=localISO(day),rows=state['timerLogs-'+date]||[],intervals=[],confirmed=[],awayIntervals=[];
+  const date=localISO(day),rows=[...(state['timerLogs-'+date]||[])],intervals=[],confirmed=[],awayIntervals=[];
+  for(const d of defs){if(!d.key||state[d.key+'Run-'+date]!==true||date!==localISO(new Date(now)))continue;const start=state[d.key+'Start-'+date]??state[d.key+'Anchor-'+date],anchor=state[d.key+'Anchor-'+date];if(!Number.isFinite(start)||start>now||localISO(new Date(start))!==date||(anchor!=null&&(!Number.isFinite(anchor)||anchor>now||localISO(new Date(anchor))!==date)))continue;const elapsed=Number.isFinite(anchor)?Math.max(0,Number(state[d.key+'Ms-'+date])||0)+now-anchor:Math.max(Number(state[d.key+'Ms-'+date])||0,now-start);const dt=new Date(start);rows.push({type:d.logType,timerId:d.id,startTime:String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0'),startedAt:start,elapsedMs:elapsed,...(state[d.key+'Association-'+date]||{})});}
   for(const row of rows){
     const duration=Number.isFinite(row.elapsedMs)&&row.elapsedMs>=0?row.elapsedMs/60000:Number(row.duration);if(!Number.isFinite(duration)||duration<=0)continue;
     const d=defs.find(d=>d.logType===row.type),key=d?.id||row.type,label=d?.label||row.type;
     const category=categories.get(key)||{label,minutes:0,unconfirmed:0};categories.set(key,category);
-    const a=t2m(row.startTime),b=a===null?null:Math.min(1440,a+duration);
+    let a=t2m(row.startTime);if(a!==null&&Number.isFinite(row.startedAt)){const dt=new Date(row.startedAt);if(localISO(dt)===date&&Math.floor(a)===dt.getHours()*60+dt.getMinutes())a+=(dt.getSeconds()+dt.getMilliseconds()/1000)/60;}const b=a===null?null:Math.min(1440,a+duration);
     if(a!==null&&b>a)intervals.push([a,b]);
     if(row.needsReview){category.unconfirmed+=duration;unconfirmed+=duration;continue;}
     category.minutes+=duration;
     if(a!==null&&b>a)(d?.role==='away'||row.type==='Away'?awayIntervals:confirmed).push([a,b]);
     if(row.projectId){const ref={projectId:row.projectId,projectBucketId:row.projectBucketId,projectItemId:row.projectItemId,projectMilestoneId:row.projectMilestoneId},id=JSON.stringify(ref);const prior=projects.get(id)||{ref,minutes:0};prior.minutes+=duration;projects.set(id,prior);}
   }
-  const minutes=union(intervals),sum=intervals.reduce((n,[a,b])=>n+b-a,0);overlap+=Math.max(0,sum-minutes);
+  const events=intervals.flatMap(([a,b])=>[[a,1],[b,-1]]).sort((a,b)=>a[0]-b[0]);let active=0,last=0;for(const [t,delta] of events){if(active>=2)overlap+=t-last;active+=delta;last=t;}
   const awayMinutes=union(awayIntervals),confirmedUnion=union([...confirmed,...awayIntervals]);away+=awayMinutes;work+=Math.max(0,confirmedUnion-awayMinutes);
   let from=t2m(workStart),to=t2m(workEnd);
   const today=localISO(new Date(now));if(date===today)to=Math.min(to,new Date(now).getHours()*60+new Date(now).getMinutes());
@@ -109,7 +110,7 @@ function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDa
  const setRange=type=>{let a=new Date(selectedDate+'T12:00:00'),b=new Date(a);if(type==='week'){a.setDate(a.getDate()-(a.getDay()+6)%7);b=new Date(a);b.setDate(b.getDate()+6);}if(type==='month'){a.setDate(1);b=new Date(a);b.setMonth(b.getMonth()+1);b.setDate(0);}onStart(localISO(a));onEnd(localISO(b));};
  return h('section',{style:{padding:18,overflowY:'auto',color:C.tx}},h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},['day','week','month'].map(t=>h(Btn,{key:t,onClick:()=>setRange(t)},t)),h('input',{type:'date',value:start,onChange:e=>onStart(e.target.value),'aria-label':'Report start'}),h('input',{type:'date',value:end,onChange:e=>onEnd(e.target.value),'aria-label':'Report end'})),
   h('div',{style:{marginTop:8}},'Working window (weekdays) ',h('input',{type:'time',value:workStart,onChange:e=>setWorkStart(e.target.value),'aria-label':'Working window start'}),' – ',h('input',{type:'time',value:workEnd,onChange:e=>setWorkEnd(e.target.value),'aria-label':'Working window end'})),
-  h('p',{style:{color:C.mu,fontSize:11}},'Confirmed working and away time use the union of logged intervals. Unconfirmed and overlapping durations are shown separately; running sessions are not included until recorded.'),
+  h('p',{style:{color:C.mu,fontSize:11}},'Confirmed working and away time use the union of logged and active intervals. Unconfirmed and overlapping durations are shown separately. Category totals can exceed working time when activities overlap.'),
   h('p',null,lines.slice(1,6).join(' · ')),
   h('p',{style:{color:C.mu,fontSize:11}},'Prior comparable period: '+hm(previous.work)+' working · change '+(r.work>=previous.work?'+':'−')+hm(Math.abs(r.work-previous.work))),
   h('h4',null,'By timer'),r.categories.map((c,i)=>h('div',{key:i,style:{display:'flex',justifyContent:'space-between',borderBottom:'1px solid '+C.bo,padding:'4px 0'}},h('span',null,c.label),h('span',null,hm(c.minutes)+' · '+(sum?Math.round(100*c.minutes/sum):0)+'%'+(c.unconfirmed?' · review '+hm(c.unconfirmed):'')))),
@@ -142,7 +143,8 @@ function TimerLogModal({
   logDate,
   reviewTarget,
   projectChoices=[],
-  currentAssociation,
+  associationTargets=[],
+  nextAssociation,
   onChangeAssociation,
   reportState={},
   onSaveDefs,
@@ -196,6 +198,11 @@ function TimerLogModal({
   const rowTotal = (d) =>
     rows.filter((r) => r.type === d.logType).reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) * 60000;
   const [showSettings, setShowSettings] = useState(false);
+  const [showTotals,setShowTotals]=useState(true);
+  const combined=timerRangeSummary({...reportState,['timerLogs-'+logDate]:rows},timerDefs,logDate,logDate);
+  const [associationTimerId,setAssociationTimerId]=useState(()=>associationTargets[0]?.id||'next');
+  const associationId=associationTargets.some(d=>d.id===associationTimerId)?associationTimerId:'next';
+  const currentAssociation=associationId==='next'?nextAssociation:associationTargets.find(d=>d.id===associationId)?.ref;
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState(C.te);
   const [newShorthand, setNewShorthand] = useState('');
@@ -308,8 +315,8 @@ function TimerLogModal({
     setSaved(false);
   };
   const save = () => {
-    const intervals=rows.map(r=>[t2m(r.startTime),t2m(r.startTime)+Math.max(0,Number(r.duration)||0)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
-    if(intervals.some(([a],i)=>i>0&&intervals.slice(0,i).some(([,b])=>a<b))&&!window.confirm('Some sessions overlap. Save these records anyway?'))return;
+    const intervals=rows.map(r=>[t2m(r.startTime),t2m(r.startTime)+Math.max(0,Number.isFinite(r.elapsedMs)?r.elapsedMs/60000:Number(r.duration)||0),r.type==='Away'||timerDefs.some(d=>d.logType===r.type&&d.role==='away')]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+    if(intervals.some(([a,,away],i)=>i>0&&intervals.slice(0,i).some(([,b,priorAway])=>a<b&&away!==priorAway))&&!window.confirm('Away overlaps working time. Save these records anyway?'))return;
     onSave(rows,Array.from(initialLogIds.current));
     initialLogIds.current=new Set(rows.map(r=>r.id));
     setSaved(true);
@@ -367,12 +374,12 @@ function TimerLogModal({
     rename.error && h('div', { role: 'alert', style: { flexBasis: '100%', color: C.rd, fontSize: 11 } }, rename.error));
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 680, maxH: '95vh', flex: true },
+    { onClose: onClose, width:'min(1400px, 95vw)', height:'min(92vh, 900px)', maxH:'95vh', flex:true,contentClassName:'dps-timer-log-modal' },
     /*#__PURE__*/ React.createElement(
       'div',
       {
         style: {
-          padding: '16px 20px',
+          padding: '12px 14px',
           borderBottom: '1px solid ' + C.bo,
           display: 'flex',
           justifyContent: 'space-between',
@@ -528,7 +535,7 @@ function TimerLogModal({
                 setSetErr('');
               },
               onKeyDown: (e) => {
-                if (e.key === 'Enter') addDef();
+                submitRapidEntry(e,addDef);
               },
               placeholder: 'Timer name',
               style: {
@@ -645,21 +652,16 @@ function TimerLogModal({
           null,
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: { padding: '20px 20px 0', flexShrink: 0 } },
-            onChangeAssociation&&h('label',{style:{display:'block',marginBottom:10,color:C.mu,fontSize:11}},'Link active or next timer',h(TimerProjectPicker,{choices:projectChoices,value:currentAssociation,onChange:onChangeAssociation,label:'Link active or next timer'})),
-            /*#__PURE__*/ React.createElement(
+            { style: { padding: '10px 14px 0', flexShrink: 0 } },
+            onChangeAssociation&&h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:8}},h('label',{style:{color:C.mu,fontSize:11}},'Link timer ',h('select',{style:{...inp,width:'auto'},value:associationId,onChange:e=>setAssociationTimerId(e.target.value),'aria-label':'Timer to link'},h('option',{value:'next'},'Next timer'),associationTargets.map(d=>h('option',{key:d.id,value:d.id},d.label)))),h('div',{style:{flex:1,minWidth:180}},h(TimerProjectPicker,{choices:projectChoices,value:currentAssociation,onChange:ref=>onChangeAssociation(ref,associationId),label:'Link active or next timer'}))),
+            h('div',{style:{display:'flex',gap:15,flexWrap:'wrap',fontSize:12,marginBottom:6},'aria-label':'Daily combined timer totals'},h('span',null,'Working: '+fmtMs(Math.round(combined.work*60000))),h('span',null,'Away: '+fmtMs(Math.round(combined.away*60000))),h('span',null,'Overlap: '+fmtMs(Math.round(combined.overlap*60000)))),
+            h('button',{type:'button',onClick:()=>setShowTotals(v=>!v),'aria-expanded':showTotals,style:{...inp,width:'auto',padding:'3px 7px',marginBottom:5,cursor:'pointer'}},showTotals?'Hide totals':'Show totals'),
+            showTotals&&React.createElement(
               'div',
-              {
-                style: {
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))',
-                  gap: 10,
-                  marginBottom: 20,
-                },
-              },
+              {className:'dps-timer-log-totals'},
               visibleDefs
                 .map((d) => ({
-                  label: d.label.toUpperCase() + ' TOTAL',
+                  label: d.barLabel || d.label,
                   ms: (timerMsMap[d.id] || 0) + rowTotal(d),
                   color: timerDefColor(d),
                   type: d.id,
@@ -670,18 +672,18 @@ function TimerLogModal({
                   /*#__PURE__*/ React.createElement(
                     'div',
                     {
-                      key: x.type,
+                      key: x.type,title:x.name,
                       style: {
                         background: C.ca,
                         border: '1px solid ' + x.color + '44',
                         borderRadius: 8,
-                        padding: '12px 0 8px',
-                        textAlign: 'center',
+                        padding: '5px 7px',
+                        display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',columnGap:5,
                       },
                     },
                     /*#__PURE__*/ React.createElement(
                       'div',
-                      { style: { fontFamily: MO, fontSize: 18, fontWeight: 'bold', color: x.color } },
+                      { style: {fontFamily:MO,fontSize:13,fontWeight:'bold',color:x.color,gridColumn:1,gridRow:2} },
                       fmtMs(x.ms)
                     ),
                     /*#__PURE__*/ React.createElement(
@@ -689,11 +691,9 @@ function TimerLogModal({
                       {
                         style: {
                           fontFamily: MO,
-                          fontSize: 9,
-                          color: C.mu,
-                          letterSpacing: 2,
-                          marginTop: 4,
-                          marginBottom: 8,
+                          fontSize: 10,
+                          color: C.tx,
+                          gridColumn:1,gridRow:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',
                         },
                       },
                       x.label
@@ -713,10 +713,11 @@ function TimerLogModal({
                             onReset(x.type);
                           }
                         },
+                        title:'Reset '+x.name,'aria-label':'Reset '+x.name,
                         style: {
                           fontFamily: MO,
-                          fontSize: 10,
-                          padding: '3px 10px',
+                          fontSize: 11,
+                          gridColumn:2,gridRow:'1 / 3',padding:'3px 5px',
                           background: 'transparent',
                           border: '1px solid ' + C.bo,
                           borderRadius: 4,
@@ -734,46 +735,23 @@ function TimerLogModal({
                           e.currentTarget.style.background = 'transparent';
                         },
                       },
-                      '\u21BA Reset'
+                      '\u21BA'
                     )
                   )
                 )
-            ),
-            /*#__PURE__*/ React.createElement(
-              'div',
-              {
-                style: {
-                  display: 'grid',
-                  gridTemplateColumns: '110px 1fr 1fr 80px 80px 28px 30px',
-                  gap: 6,
-                  paddingBottom: 6,
-                  borderBottom: '1px solid ' + C.bo,
-                },
-              },
-              ['TIMER', 'START', 'END', 'DUR (MIN)', 'STATUS', '', ''].map((h, hi) =>
-                /*#__PURE__*/ React.createElement(
-                  'div',
-                  { key: h + hi, style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
-                  h
-                )
-              )
             )
           ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { overflowY: 'auto', flex: 1, padding: '8px 20px 0' } },
+          React.createElement('div',{className:'dps-timer-log-scroll'},
+            React.createElement('div',{className:'dps-timer-log-row dps-timer-log-heading'},
+              ['TIMER','START','END','DUR (MIN)','STATUS','','','PROJECT / TASK'].map((label,i)=>React.createElement('div',{key:i},label))),
             rows.map((r, i) =>
               /*#__PURE__*/ React.createElement(
                 'div',
                 {
                   key: r.id,
                   ref:r.id===reviewTarget?reviewRef:undefined,
+                  className:'dps-timer-log-row','data-session-id':r.id,
                   style: {
-                    display: 'grid',
-                    gridTemplateColumns: '110px 1fr 1fr 80px 80px 28px 30px',
-                    gap: 6,
-                    alignItems: 'center',
-                    marginBottom: 7,
                     opacity: r.source === 'dept' ? 0.75 : 1,
                     outline:r.id===reviewTarget?'2px solid '+C.yl:undefined,
                   },
@@ -889,7 +867,7 @@ function TimerLogModal({
                       },
                       '\u2715'
                     ),
-                h('div',{style:{gridColumn:'1/-1',display:'flex',alignItems:'center',gap:6}},
+                h('div',{className:'dps-timer-log-association'},
                   h(TimerProjectPicker,{choices:projectChoices,value:r,onChange:ref=>updateAssociation(i,ref),label:'Project/task for session '+(i+1)}),
                   r.source!=='dept'&&h(Btn,{onClick:()=>splitRow(i),disabled:r.needsReview||r.duration<2},'Split'),
                   h(Btn,{onClick:()=>navigator.clipboard.writeText('- '+labelForLogType(r.type)+'\n- '+(defByLogType.get(r.type)?.description||''))},'Copy'))
@@ -903,7 +881,8 @@ function TimerLogModal({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                padding: '12px 20px',
+                padding: '10px 14px',
+                flexWrap:'wrap',gap:6,
                 borderTop: '1px solid ' + C.bo,
                 flexShrink: 0,
               },

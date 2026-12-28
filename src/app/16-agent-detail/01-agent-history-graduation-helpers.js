@@ -75,7 +75,7 @@ function AgentHistoryModal({ agent, onClose, onUpdate }) {
             setManualText(e.target.value);
           },
           onKeyDown: function (e) {
-            if (e.key === 'Enter') addEntry();
+            submitRapidEntry(e,addEntry);
           },
           placeholder: 'Add manual note\u2026',
           style: {

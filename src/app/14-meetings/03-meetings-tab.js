@@ -31,6 +31,7 @@ function MeetingsTab({
   const [importKey,setImportKey] = useState('');
   const [importStatus,setImportStatus] = useState('');
   const [topicInp, setTopicInp] = useState('');
+  const topicEntryRef=useRef(null);
   const [notesVal, setNotesVal] = useState('');
   const selected = meetings.find((m) => m.id === selectedId && !m.cancelled) || null;
   useEffect(() => {
@@ -145,6 +146,7 @@ function MeetingsTab({
       ],
     });
     setTopicInp('');
+    topicEntryRef.current?.focus();
   };
   const sendActionItemToDate = (date, meeting, item, topic) => {
     if(!item?.text)return;
@@ -692,12 +694,13 @@ function MeetingsTab({
                 { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 },
                   onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingTopic(false);setTopicInp('');}} },
                 /*#__PURE__*/ React.createElement('input', {
+                  ref:topicEntryRef,
                   autoFocus: true,
                   placeholder: 'Topic\u2026',
                   value: topicInp,
                   onChange: (e) => setTopicInp(e.target.value),
                   onKeyDown: (e) => {
-                    if (e.key === 'Enter') addTopic();
+                    submitRapidEntry(e,addTopic);
                     if (e.key === 'Escape') {
                       setAddingTopic(false);
                       setTopicInp('');

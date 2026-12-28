@@ -155,13 +155,19 @@ export async function runDpsRegression(source, fixture = null) {
     equal(stopped.log.duration,10); equal(stopped.state['trainRun-'+t],false);
     equal(stopped.state['timerLogs-'+t].length,1);
   });
-  await test('Switching timer finishes previous session and starts only the selected timer',()=>{
-    const other={id:'custom',key:'custom',logType:'Reading'};
-    const started=api.togglePlannerTimer({},t,def,start,'a',[def,other]).state;
-    const switched=api.togglePlannerTimer(started,t,other,start+10*60000,'b',[def,other]).state;
-    equal(switched['timerLogs-'+t][0].duration,10);equal(switched['timerLogs-'+t][0].timerId,def.id);
-    assert(!api.plannerTimerIsRunning(switched,t,def.key,start+10*60000));assert(api.plannerTimerIsRunning(switched,t,other.key,start+10*60000));
-    equal(api.togglePlannerTimer(switched,t,other,start+20*60000,'c',[def,other]).state['timerLogs-'+t].map(r=>r.duration),[10,10]);
+  await test('Work timers run independently; Away stops all and work stops Away',()=>{
+    const other={id:'custom',key:'custom',logType:'Reading'},away={id:'away',key:'away',role:'away',logType:'Away'},defs=[def,other,away];
+    let state=api.togglePlannerTimer({},t,def,start,'a',defs).state;
+    state=api.togglePlannerTimer(state,t,other,start+600000,'b',defs).state;
+    assert(api.plannerTimerIsRunning(state,t,def.key,start+600000));assert(api.plannerTimerIsRunning(state,t,other.key,start+600000));
+    state=api.togglePlannerTimer(state,t,other,start+1200000,'c',defs).state;
+    assert(api.plannerTimerIsRunning(state,t,def.key,start+1200000));equal(state['timerLogs-'+t][0].duration,10);
+    state=api.togglePlannerTimer(state,t,other,start+1260000,'d',defs).state;
+    state=api.togglePlannerTimer(state,t,away,start+1800000,'e',defs).state;
+    assert(!state[def.key+'Run-'+t]&&!state[other.key+'Run-'+t]&&state['awayRun-'+t]);
+    equal(state['timerLogs-'+t].map(r=>r.duration),[10,30,9]);
+    state=api.togglePlannerTimer(state,t,def,start+1860000,'f',defs).state;
+    assert(!state['awayRun-'+t]&&state[def.key+'Run-'+t]);equal(state['timerLogs-'+t].at(-1).duration,1);
   });
   await test('Timer definitions keep existing IDs and log types while renaming approved categories',()=>{
     const roleApi=new Function(constBlock('const TIMER_ROLES =','/** Checks both display names')+'\nreturn applyTimerRoles;')();
@@ -230,10 +236,33 @@ export async function runDpsRegression(source, fixture = null) {
   await test('Association survives switch and midnight; day/task totals retain original identity',()=>{
     const other={id:'other',key:'other',logType:'Other'},association={projectId:'p1',projectItemId:'i1'};
     const started=api.togglePlannerTimer({},t,def,start,'a',[def,other],association).state;
-    const switched=api.togglePlannerTimer(started,t,other,start+10*60000,'b',[def,other]).state;
+    const concurrent=api.togglePlannerTimer(started,t,other,start+10*60000,'b',[def,other]).state;
+    const switched=api.togglePlannerTimer(concurrent,t,def,start+11*60000,'c',[def,other]).state;
     equal(switched['timerLogs-'+t][0].projectId,'p1');equal(switched['timerLogs-'+t][0].projectItemId,'i1');
     const after=+new Date('2026-12-19T00:01:00');const expired=api.clearExpiredPlannerTimers(started,after,[def]);
     equal(expired['timerLogs-'+t][0].projectId,'p1');assert(expired['timerLogs-'+t][0].needsReview);
+  });
+  await test('Three concurrent working timers count unique minutes once, including active sessions',()=>{
+    const summary=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+extract('timerRangeSummary')+'\nreturn timerRangeSummary;')();
+    const other={id:'other',key:'other',logType:'Other'},third={id:'third',key:'third',logType:'Third'},defs=[def,other,third];
+    let state=api.togglePlannerTimer({},t,def,start,'a',defs).state;
+    state=api.togglePlannerTimer(state,t,other,start+600000,'b',defs).state;
+    state=api.togglePlannerTimer(state,t,third,start+1200000,'c',defs).state;
+    const r=summary(state,defs,t,t,'08:00','17:00',start+1800000);
+    equal(r.work,30);equal(r.overlap,20);equal(r.categories.reduce((n,x)=>n+x.minutes,0),60);
+  });
+  await test('Schedule uses separate lanes for overlapping bars with accurate per-session overlap',()=>{
+    const lanes=new Function(extract('scheduleTimerLanes')+'\nreturn scheduleTimerLanes;')();
+    const rows=[{id:'a',startTime:'08:00',duration:30},{id:'b',startTime:'08:10',duration:30},{id:'c',startTime:'08:20',duration:10},{id:'d',startTime:'08:40',duration:10}];
+    const before=JSON.stringify(rows),r=lanes(rows);
+    equal(r.map(x=>x.lane),[0,1,2,0]);equal(r.map(x=>x.overlap),[20,20,10,0]);equal(JSON.stringify(rows),before);
+  });
+  await test('Project completion stamps transitions without inventing legacy dates',()=>{
+    const update=new Function(extract('projectCompletionUpdate')+'\nreturn projectCompletionUpdate;')();
+    const at='2026-12-18T14:00:00.000Z',item=update({done:false},{done:true},at);
+    equal(item.completedAt,at);equal(update(item,{notes:'updated'},'later').completedAt,at);
+    const reopened=update(item,{done:false},'later');equal(reopened.completedAt,null);equal(reopened.completionHistory,[at]);
+    equal(update({done:true},{notes:'legacy'},at).completedAt,undefined);
   });
   await test('Reports separate overlapping and unconfirmed duration from verified work',()=>{
     const summary=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+extract('timerRangeSummary')+'\nreturn timerRangeSummary;')();
@@ -242,7 +271,8 @@ export async function runDpsRegression(source, fixture = null) {
   });
   await test('Sub-minute switches preserve precise elapsed time and timestamps',()=>{
     const other={id:'other',key:'other',logType:'Other'},begun=api.togglePlannerTimer({},t,def,start,'a',[def,other]).state;
-    const switched=api.togglePlannerTimer(begun,t,other,start+12000,'b',[def,other]).state;
+    const concurrent=api.togglePlannerTimer(begun,t,other,start+6000,'b',[def,other]).state;
+    const switched=api.togglePlannerTimer(concurrent,t,def,start+12000,'c',[def,other]).state;
     const row=switched['timerLogs-'+t][0];equal(row.elapsedMs,12000);equal(row.startedAt,start);equal(row.endedAt,start+12000);
   });
   await test('Flagged midnight logs survive timer reset alongside linked training logs',()=>{

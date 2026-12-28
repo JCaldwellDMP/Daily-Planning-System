@@ -313,7 +313,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
               setCustom(e.target.value);
               setSelTaskId(null);
             },
-            onKeyDown: (e) => e.key === 'Enter' && addItem(),
+            onKeyDown: (e) => submitRapidEntry(e,()=>addItem()),
             placeholder: 'Type custom and press Enter or +',
             style: {
               flex: 1,
@@ -331,7 +331,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
           /*#__PURE__*/ React.createElement(
             'button',
             {
-              onClick: () => addItem(),
+              onClick: e=>{addItem();e.currentTarget.parentElement.querySelector('input')?.focus();},
               disabled: !custom.trim(),
               style: {
                 fontFamily: MO,

@@ -178,7 +178,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
             setNewVal(e.target.value);
           },
           onKeyDown: function (e) {
-            if (e.key === 'Enter') addItem();
+            submitRapidEntry(e,addItem);
           },
           placeholder: 'New default label...',
           style: {

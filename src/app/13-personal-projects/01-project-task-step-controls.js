@@ -187,7 +187,7 @@ function StepRow({
       },
       /*#__PURE__*/ React.createElement('input', {
         type: 'checkbox',
-        checked: !!step.done,
+        checked: !!step.done,'aria-label':'Complete '+step.text,
         onChange: onToggle,
         style: { accentColor: C.te, flexShrink: 0, cursor: 'pointer' },
       }),
@@ -235,6 +235,7 @@ function StepRow({
             todoTaskTitle(step.text)
           ),
       React.createElement(SharedTaskDetails,{task:step,completed:!!step.done,onUpdate:onEditDetails}),
+      React.createElement(ProjectCompletionControl,{item:step,onChange:onEditDetails}),
       /*#__PURE__*/ React.createElement(
         'button',
         {
@@ -461,7 +462,7 @@ function TaskRow({
       },
       /*#__PURE__*/ React.createElement('input', {
         type: 'checkbox',
-        checked: !!task.done,
+        checked: !!task.done,'aria-label':'Complete '+task.text,
         onChange: onToggle,
         style: { accentColor: C.te, flexShrink: 0, cursor: 'pointer' },
       }),
@@ -509,6 +510,7 @@ function TaskRow({
             todoTaskTitle(task.text)
           ),
       React.createElement(SharedTaskDetails,{task:task,completed:!!task.done,onUpdate:onEditDetails}),
+      React.createElement(ProjectCompletionControl,{item:task,onChange:onEditDetails}),
       onEditDateCreated && React.createElement(ProjectCreatedControl, { item: task, onChange: onEditDateCreated }),
       /*#__PURE__*/ React.createElement(
         'button',

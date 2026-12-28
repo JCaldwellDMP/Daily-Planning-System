@@ -16,6 +16,39 @@ function projectCreatedDate(item) {
   }
   return '';
 }
+/** Capture a real completion instant only on an incomplete-to-complete transition. */
+function projectCompletionUpdate(item, changes, now=new Date().toISOString()) {
+  const next={...item,...changes};
+  const before=Boolean(item.done||item.status==='done'),after=Boolean(next.done||next.status==='done');
+  if(!before&&after)next.completedAt=now;
+  if(before&&!after){const original=item.completedAt||item.completeDate||item.completedOn||item.completedDate;if(original)next.completionHistory=[...(Array.isArray(item.completionHistory)?item.completionHistory:[]),original];next.completedAt=null;delete next.completeDate;delete next.completedOn;delete next.completedDate;}
+  return next;
+}
+/** Preserve legacy completion dates without inventing a clock time. */
+function projectCompletionRecord(item) {
+  const dateOnly=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&isPlannerDate(value);
+  const precise=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)&&Number.isFinite(new Date(value).getTime());
+  for(const value of [item.completedAt,item.completeDate,item.completedOn,item.completedDate]){
+    if(precise(value))return {instant:value,date:localISO(new Date(value))};
+    if(dateOnly(value))return {instant:null,date:value};
+  }
+  return {instant:null,date:null};
+}
+function ProjectCompletionControl({item,onChange}) {
+  const [editing,setEditing]=useState(false),[draft,setDraft]=useState('');
+  if(!(item.done||item.status==='done')||!onChange)return null;
+  const record=projectCompletionRecord(item),instant=record.instant?new Date(record.instant):null;
+  const startEdit=()=>{setDraft(instant?localISO(instant)+'T'+String(instant.getHours()).padStart(2,'0')+':'+String(instant.getMinutes()).padStart(2,'0')+':'+String(instant.getSeconds()).padStart(2,'0'):'');setEditing(true);};
+  const h=React.createElement,title=item.title||item.text||'project item';
+  const save=()=>{if(!draft)return;const date=new Date(draft);if(!Number.isFinite(date.getTime()))return;onChange({completedAt:date.toISOString()});setEditing(false);};
+  const style={...snapshotButtonStyle,fontSize:10,padding:'3px 6px',color:C.gr};
+  if(!editing)return h('button',{type:'button',style,onClick:e=>{e.stopPropagation();startEdit();},'aria-label':'Edit completion time for '+title,title:'Edit completion date and time'},
+    instant?'Completed '+inputFmt(record.date)+' '+instant.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):record.date?'Completed '+inputFmt(record.date)+' (time unknown)':'Set completion date/time');
+  return h('span',{onClick:e=>e.stopPropagation(),style:{display:'inline-flex',alignItems:'center',gap:4,flexWrap:'wrap'}},
+    h('input',{type:'datetime-local',step:1,value:draft,onChange:e=>setDraft(e.target.value),autoFocus:true,'aria-label':'Completion date and time for '+title,style:{...style,color:C.tx,maxWidth:'100%'},onKeyDown:e=>{if(e.key==='Enter'&&!e.nativeEvent?.isComposing){e.preventDefault();save();}else if(e.key==='Escape'){e.stopPropagation();setEditing(false);}}}),
+    h('button',{type:'button',style,disabled:!draft,onClick:save},'Save completion'),
+    h('button',{type:'button',style:{...style,color:C.mu},onClick:()=>setEditing(false)},'Cancel'));
+}
 function projectMatchesFilter(project, filter) {
   if (filter === 'archived') return project.archived === true;
   return project.archived !== true && (filter === 'all' || project.status === filter);
@@ -258,6 +291,7 @@ function copyProjectItems(items, selectedIds, keepDates, keepProgress) {
     ...(typeof item.webUrl === 'string' && { webUrl: item.webUrl }),
     ...(projectCreatedDate(item) && { dateCreated: projectCreatedDate(item) }),
     ...(Object.hasOwn(priOrder, item.priority) && { priority: item.priority }),
+    ...(keepDates && keepProgress && (item.done||item.status==='done') && (()=>{const r=projectCompletionRecord(item);return r.instant?{completedAt:r.instant}:r.date?{completeDate:r.date}:{};})()),
     ...(keepDates && isPlannerDate(item.dueDate) && { dueDate: item.dueDate }),
     ...(keepDates && isPlannerDate(item.plannedDate) && { plannedDate: item.plannedDate }),
   });

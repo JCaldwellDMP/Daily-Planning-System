@@ -69,9 +69,9 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def], association 
   if(day!==localISO(new Date(now)))return {state,log:null};
   const key = def.key;
   if (!plannerTimerIsRunning(state,day,key,now)) {
-    // A switch is a single state update; finish every other active timer before starting this one.
+    // Work timers are independent; Away alone is exclusive.
     for (const other of defs) {
-      if (other.key !== key && plannerTimerIsRunning(state,day,other.key,now)) {
+      if (other.key !== key && (def.role==='away'||def.id==='away'||def.key==='away'||other.role==='away'||other.id==='away'||other.key==='away') && plannerTimerIsRunning(state,day,other.key,now)) {
         state=togglePlannerTimer(state,day,other,now,id+'-'+other.id,[]).state;
       }
     }

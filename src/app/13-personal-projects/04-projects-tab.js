@@ -23,6 +23,9 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
   const [addingType, setAddingType] = useState(null); // 'milestone' | 'task' | null
   const [addInp, setAddInp] = useState('');
   const [addDue, setAddDue] = useState('');
+  const addTitleRef=useRef(null);
+  const closeRapidEntry=()=>{setAddingType(null);setAddInp('');setAddDue('');};
+  const addFormRef=useRapidEntryDismiss(!!addingType,closeRapidEntry);
   const [sortBy, setSortBy] = useState('created');
   const [showGroupSent, setShowGroupSent] = useState(false);
   const [showCopyProject, setShowCopyProject] = useState(false);
@@ -77,7 +80,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     updateItems(selected.id, [...items]);
     setAddInp('');
     setAddDue('');
-    setAddingType(null);
+    addTitleRef.current?.focus();
   };
   const sendItemToDate = (date, project, item, taskText) => {
     setSd(prev=>sendLinkedPlannerTask(prev,date,{projectId:project.id,projectItemId:item.id},item,taskText,'project',project.priority));
@@ -796,6 +799,9 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
               ? /*#__PURE__*/ React.createElement(
                   'div',
                   {
+                    ref:addFormRef,
+                    onBlur:e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))closeRapidEntry();},
+                    onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();closeRapidEntry();}},
                     style: {
                       display: 'flex',
                       gap: 6,
@@ -805,12 +811,13 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                     },
                   },
                   /*#__PURE__*/ React.createElement('input', {
+                    ref:addTitleRef,
                     autoFocus: true,
                     placeholder: addingType === 'milestone' ? 'Milestone title…' : 'Task text…',
                     value: addInp,
                     onChange: (e) => setAddInp(e.target.value),
                     onKeyDown: (e) => {
-                      if (e.key === 'Enter') addItem();
+                      submitRapidEntry(e,addItem);
                       if (e.key === 'Escape') {
                         setAddingType(null);
                         setAddInp('');
@@ -982,7 +989,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       onUpdate: (changes) =>
                         updateItems(
                           selected.id,
-                          allItems.map((i) => (i.id === item.id ? { ...i, ...changes } : i))
+                          allItems.map((i) => (i.id === item.id ? projectCompletionUpdate(i,changes) : i))
                         ),
                       onDelete: () => {
                         if (confirmPlannerDeletion('milestone',item.title,'Includes all steps. Existing copies sent to To-Do are retained.'))
@@ -1013,7 +1020,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       onToggle: () =>
                         updateItems(
                           selected.id,
-                          allItems.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i))
+                          allItems.map((i) => (i.id === item.id ? projectCompletionUpdate(i,{done:!i.done}) : i))
                         ),
                       onEditText: (text) =>
                         updateItems(
@@ -1021,7 +1028,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                           allItems.map((i) => (i.id === item.id ? { ...i, text } : i))
                         ),
                       onEditDateCreated: (dateCreated) => updateItems(selected.id, allItems.map((i) => i.id === item.id ? { ...i, dateCreated } : i)),
-                      onEditDetails:changes=>updateItems(selected.id,allItems.map(i=>i.id===item.id?{...i,...changes}:i)),
+                      onEditDetails:changes=>updateItems(selected.id,allItems.map(i=>i.id===item.id?projectCompletionUpdate(i,changes):i)),
                       onEditNotes: (notes) =>
                         updateItems(
                           selected.id,

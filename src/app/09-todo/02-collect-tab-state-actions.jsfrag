@@ -239,6 +239,7 @@ function CollectTab({
       if (action === 'add') {
         onAssignSubtask(day, item.id, null, title);
         setSubtaskEditor({ ...subtaskEditor, value: '' });
+        event.currentTarget.querySelector('input')?.focus();
       } else if (action === 'edit') {
         onEditMainTask(item.id, day, title, priority);
         setSubtaskEditor(null);
@@ -257,6 +258,7 @@ function CollectTab({
       'form',
       {
         onSubmit: submit,
+        onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();setSubtaskEditor(null);}else if(action==='add'&&e.key==='Enter'&&(e.repeat||e.nativeEvent?.isComposing)){e.preventDefault();}},
         'aria-label': action === 'move' ? 'Move sub-task' : action === 'edit' ? 'Edit main task' : 'Add sub-task',
         style: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 0 8px', alignItems: 'center' },
       },
@@ -378,6 +380,7 @@ function CollectTab({
     else onBatchDefer(ids, batch.date);
     setBatch(null);
   };
+  const brainEntryRef=useRef(null);
   const addTask = function () {
     if (!brainInp.trim() || (dueDate && !isPlannerDate(dueDate)) ||
       (effectiveDate && !isPlannerDate(effectiveDate))) return;
@@ -388,6 +391,7 @@ function CollectTab({
     setBrainInp('');
     setEffectiveDate(null);
     setDueDate('');
+    brainEntryRef.current?.focus();
   };
   const toggleShowSchedule = function (v) {
     setShowSchedule(v);

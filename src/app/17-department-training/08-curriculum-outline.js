@@ -1341,7 +1341,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
                   var v = e.target.value;
                   setNewStep((p) => ({ ...p, [d.id]: v }));
                 },
-                onKeyDown: (e) => e.key === 'Enter' && addStep(d.id),
+                onKeyDown: (e) => submitRapidEntry(e,()=>{if((newStep[d.id]||'').trim())addStep(d.id);}),
                 placeholder: (function () {
                   var pr = STEP_PRESETS.find(function (x) {
                     return x.k === (newStepType[d.id] || 'checkbox');
@@ -1355,7 +1355,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
-                  onClick: () => addStep(d.id),
+                  onClick: e=>{addStep(d.id);e.currentTarget.parentElement.querySelector('input')?.focus();},
                   style: {
                     fontFamily: MO,
                     fontSize: 11,

@@ -769,7 +769,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
                         setErr('');
                       },
                       onKeyDown: function (e) {
-                        if (e.key === 'Enter') addItem();
+                        submitRapidEntry(e,addItem);
                       },
                       placeholder: 'Add scenario #',
                       inputMode: 'numeric',

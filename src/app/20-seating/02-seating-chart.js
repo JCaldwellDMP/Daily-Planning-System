@@ -1137,7 +1137,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName, department, onCha
                   'aria-label': department ? 'Seat name' : 'Seat ID',
                   maxLength: department ? 80 : undefined,
                   onChange: (e) => setNewSeatId(e.target.value),
-                  onKeyDown: (e) => e.key === 'Enter' && addSeat(),
+                  onKeyDown: (e) => submitRapidEntry(e,addSeat),
                   placeholder: department ? 'Name or number' : 'seat-id',
                   style: {
                     fontFamily: MO,

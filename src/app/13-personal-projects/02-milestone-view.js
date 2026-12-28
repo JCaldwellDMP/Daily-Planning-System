@@ -25,6 +25,7 @@ function MilestoneRow({
   const [dueDraft, setDueDraft] = useState(milestone.dueDate || '');
   const [addingStep, setAddingStep] = useState(false);
   const [stepInp, setStepInp] = useState('');
+  const stepEntryRef=useRef(null);
   const [showNotes, setShowNotes] = useState(false);
   const [notesVal, setNotesVal] = useState(milestone.notes || '');
   const commitNotes = () => {
@@ -42,7 +43,7 @@ function MilestoneRow({
   }; // Checkbox done toggle: check → done, uncheck → in-progress
   const toggleDone = (e) => {
     e.stopPropagation();
-    onUpdate({ done: !milestone.done, status: !milestone.done ? 'done' : 'in-progress' });
+    onUpdate({ done: !isDone, status: !isDone ? 'done' : 'in-progress' });
   };
   const steps = milestone.steps || [];
   const deleteStep = (sid) => {
@@ -64,8 +65,9 @@ function MilestoneRow({
     if (!text) return;
     onUpdate({ steps: [...steps, { id: nid(), text, done: false, notes: '' }] });
     setStepInp('');
+    stepEntryRef.current?.focus();
   };
-  const isDone = !!milestone.done;
+  const isDone = Boolean(milestone.done||milestone.status==='done');
   const effStatus = isDone ? 'done' : milestone.status || 'not-started';
   const col = MS_STATUS_COLOR[effStatus] || C.mu;
   const stepsDone = steps.filter((s) => s.done).length;
@@ -83,17 +85,17 @@ function MilestoneRow({
   });
   const updateStep = (sid, changes) => {
     var newSteps = steps.map(function (s) {
-      return s.id === sid ? { ...s, ...changes } : s;
+      return s.id === sid ? projectCompletionUpdate(s,changes) : s;
     });
     var allDone =
       newSteps.length > 0 &&
       newSteps.every(function (s) {
         return s.done;
       });
-    if (allDone && !isDone) {
+    if (Object.hasOwn(changes,'done')&&allDone && !isDone) {
       onUpdate({ steps: newSteps, done: true, status: 'done' });
       setExpanded(false);
-    } else if (!allDone && isDone) {
+    } else if (Object.hasOwn(changes,'done')&&!allDone && isDone) {
       onUpdate({ steps: newSteps, done: false, status: 'in-progress' });
     } else {
       onUpdate({ steps: newSteps });
@@ -163,6 +165,7 @@ function MilestoneRow({
       ),
       React.createElement(SharedTaskDetails,{task:{...milestone,text:milestone.title},completed:isDone,onUpdate}),
       React.createElement(ProjectCreatedControl, { item: milestone, onChange: (dateCreated) => onUpdate({ dateCreated }) }),
+      React.createElement(ProjectCompletionControl,{item:milestone,onChange:onUpdate}),
       /*#__PURE__*/ React.createElement(
         'select',
         {
@@ -567,12 +570,13 @@ function MilestoneRow({
                   }
                 } },
               /*#__PURE__*/ React.createElement('input', {
+                ref:stepEntryRef,
                 autoFocus: true,
                 placeholder: 'Step text\u2026',
                 value: stepInp,
                 onChange: (e) => setStepInp(e.target.value),
                 onKeyDown: (e) => {
-                  if (e.key === 'Enter') addStep();
+                  submitRapidEntry(e,addStep);
                   if (e.key === 'Escape') {
                     setAddingStep(false);
                     setStepInp('');

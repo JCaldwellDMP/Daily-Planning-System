@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-d2NsFVgGCB6kRPas9o1t3uv7Z4F7b4x+dtyYCU8Bwv4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-2wnZ9/9kjE7PlnxRsk2EnPHa2qTT6Bur+YzpNUcH7QQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -141,7 +141,26 @@
       .no-print { display: none !important; }
       @page { size: 17in 11in; margin: 0.25in; }
     }
-  </style>
+  
+    /* Timer Log: compact summary, independently scrollable session table and sticky heading. */
+    .dps-timer-log-modal { container: timer-log / inline-size; }
+    .dps-timer-log-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:5px; margin-bottom:8px; max-height:min(24vh,160px); overflow-y:auto; }
+    .dps-timer-log-scroll { flex:1; min-height:0; overflow:auto; padding:0 14px 8px; scrollbar-gutter:stable; }
+    .dps-timer-log-row { display:grid; grid-template-columns:minmax(110px,1.3fr) minmax(98px,1fr) minmax(98px,1fr) minmax(58px,.6fr) minmax(82px,.8fr) 26px 30px; gap:6px; align-items:center; margin-bottom:5px; min-width:548px; padding:5px 0; border-bottom:1px solid #252836; }
+    .dps-timer-log-row > * { min-width:0; }
+    .dps-timer-log-row > select, .dps-timer-log-row > input { width:100%; }
+    .dps-timer-log-heading { position:sticky; top:0; z-index:3; background:#181b24; color:#8b90a8; font-size:9px; letter-spacing:1px; padding:8px 0; }
+    .dps-timer-log-heading > :last-child { display:none; }
+    .dps-timer-log-association { grid-column:1/-1; display:flex; align-items:center; min-width:0; gap:4px; }
+    .dps-timer-log-association > select { min-width:0; flex:1; }
+    .dps-timer-log-association > button { flex-shrink:0; }
+    @container timer-log (min-width: 870px) {
+      .dps-timer-log-row { grid-template-columns:minmax(110px,1.2fr) minmax(98px,1fr) minmax(98px,1fr) minmax(60px,.6fr) minmax(82px,.8fr) 26px 30px minmax(185px,2fr); }
+      .dps-timer-log-association { grid-column:auto; }
+      .dps-timer-log-heading > :last-child { display:block; }
+    }
+    @media (max-height:650px) { .dps-timer-log-totals { max-height:18vh; } }
+</style>
 
 </head>
 <body>
@@ -2808,8 +2827,15 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.4.2';
+const DPS_VERSION = 'v35.5.0';
 const DPS_CHANGELOG = [
+  {v:'35.5.0',d:'2026-12-28',items:[
+    'Display independent schedule timer lanes with precise overlap details and direct access to the logged session.',
+    'Capture and edit project milestone, task and step completion timestamps; preserve legacy unknown completion times.',
+    'Keep repeat-entry fields open and focused after adding project items, and improve keyboard entry across task, meeting, training and Schedule workflows.',
+    'Expand the Timer Log with compact collapsible totals, responsive rows and scrolling session history.',
+    'Run work timers independently; Away stops every work timer and any work timer ends Away. Combined working time counts overlapping minutes only once.'
+  ]},
   {v:'35.4.2',d:'2026-12-28',items:[
     'Show the full timer name and saved description in a viewport-bounded, color-accented hover or keyboard-focus tooltip.',
     'Keep shorthand, color and description when changing a timer title; explain active, retired and historical-name conflicts without changing saved timer identities.'
@@ -9013,7 +9039,22 @@ function Collapser({ title, count, color, items = [], defaultOpen = false }) {
  * @param {string} [maxH='90vh'] - Maximum modal panel height CSS value.
  * @param {boolean} [flex=false] - Use flex layout for the inner panel.
  */
-function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false }) {
+/** Ignore repeated keydowns and IME composition during rapid data entry. */
+function submitRapidEntry(event, submit) {
+  if(event.key!=='Enter'||event.repeat||event.isComposing||event.nativeEvent?.isComposing)return;
+  event.preventDefault();submit();
+}
+function useRapidEntryDismiss(open, close) {
+  const ref=useRef(null),closeRef=useRef(close);closeRef.current=close;
+  useEffect(()=>{
+    if(!open)return;
+    const dismiss=e=>{if(ref.current&&!ref.current.contains(e.target))closeRef.current();};
+    document.addEventListener('pointerdown',dismiss);
+    return ()=>document.removeEventListener('pointerdown',dismiss);
+  },[open]);
+  return ref;
+}
+function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false, height, contentClassName }) {
   return /*#__PURE__*/ React.createElement(
     'div',
     {
@@ -9034,12 +9075,14 @@ function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false }) 
       'div',
       {
         onClick: (e) => e.stopPropagation(),
+        className:contentClassName,
         style: {
           background: C.su,
           border: `1px solid ${C.bo}`,
           borderRadius: 10,
           width,
           maxWidth: '100%',
+          height,
           maxHeight: '100%',
           overflow: flex ? 'hidden' : 'auto',
           display: flex ? 'flex' : 'block',
@@ -11434,19 +11477,20 @@ function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='
  const stop=new Date(end+'T12:00:00'),day=new Date(start+'T12:00:00');
  const union=intervals=>{let total=0,last=-Infinity;for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])){total+=Math.max(0,b-Math.max(a,last));last=Math.max(last,b);}return total;};
  for(let guard=0;day<=stop&&guard<3660;guard++,day.setDate(day.getDate()+1)){
-  const date=localISO(day),rows=state['timerLogs-'+date]||[],intervals=[],confirmed=[],awayIntervals=[];
+  const date=localISO(day),rows=[...(state['timerLogs-'+date]||[])],intervals=[],confirmed=[],awayIntervals=[];
+  for(const d of defs){if(!d.key||state[d.key+'Run-'+date]!==true||date!==localISO(new Date(now)))continue;const start=state[d.key+'Start-'+date]??state[d.key+'Anchor-'+date],anchor=state[d.key+'Anchor-'+date];if(!Number.isFinite(start)||start>now||localISO(new Date(start))!==date||(anchor!=null&&(!Number.isFinite(anchor)||anchor>now||localISO(new Date(anchor))!==date)))continue;const elapsed=Number.isFinite(anchor)?Math.max(0,Number(state[d.key+'Ms-'+date])||0)+now-anchor:Math.max(Number(state[d.key+'Ms-'+date])||0,now-start);const dt=new Date(start);rows.push({type:d.logType,timerId:d.id,startTime:String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0'),startedAt:start,elapsedMs:elapsed,...(state[d.key+'Association-'+date]||{})});}
   for(const row of rows){
     const duration=Number.isFinite(row.elapsedMs)&&row.elapsedMs>=0?row.elapsedMs/60000:Number(row.duration);if(!Number.isFinite(duration)||duration<=0)continue;
     const d=defs.find(d=>d.logType===row.type),key=d?.id||row.type,label=d?.label||row.type;
     const category=categories.get(key)||{label,minutes:0,unconfirmed:0};categories.set(key,category);
-    const a=t2m(row.startTime),b=a===null?null:Math.min(1440,a+duration);
+    let a=t2m(row.startTime);if(a!==null&&Number.isFinite(row.startedAt)){const dt=new Date(row.startedAt);if(localISO(dt)===date&&Math.floor(a)===dt.getHours()*60+dt.getMinutes())a+=(dt.getSeconds()+dt.getMilliseconds()/1000)/60;}const b=a===null?null:Math.min(1440,a+duration);
     if(a!==null&&b>a)intervals.push([a,b]);
     if(row.needsReview){category.unconfirmed+=duration;unconfirmed+=duration;continue;}
     category.minutes+=duration;
     if(a!==null&&b>a)(d?.role==='away'||row.type==='Away'?awayIntervals:confirmed).push([a,b]);
     if(row.projectId){const ref={projectId:row.projectId,projectBucketId:row.projectBucketId,projectItemId:row.projectItemId,projectMilestoneId:row.projectMilestoneId},id=JSON.stringify(ref);const prior=projects.get(id)||{ref,minutes:0};prior.minutes+=duration;projects.set(id,prior);}
   }
-  const minutes=union(intervals),sum=intervals.reduce((n,[a,b])=>n+b-a,0);overlap+=Math.max(0,sum-minutes);
+  const events=intervals.flatMap(([a,b])=>[[a,1],[b,-1]]).sort((a,b)=>a[0]-b[0]);let active=0,last=0;for(const [t,delta] of events){if(active>=2)overlap+=t-last;active+=delta;last=t;}
   const awayMinutes=union(awayIntervals),confirmedUnion=union([...confirmed,...awayIntervals]);away+=awayMinutes;work+=Math.max(0,confirmedUnion-awayMinutes);
   let from=t2m(workStart),to=t2m(workEnd);
   const today=localISO(new Date(now));if(date===today)to=Math.min(to,new Date(now).getHours()*60+new Date(now).getMinutes());
@@ -11468,7 +11512,7 @@ function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDa
  const setRange=type=>{let a=new Date(selectedDate+'T12:00:00'),b=new Date(a);if(type==='week'){a.setDate(a.getDate()-(a.getDay()+6)%7);b=new Date(a);b.setDate(b.getDate()+6);}if(type==='month'){a.setDate(1);b=new Date(a);b.setMonth(b.getMonth()+1);b.setDate(0);}onStart(localISO(a));onEnd(localISO(b));};
  return h('section',{style:{padding:18,overflowY:'auto',color:C.tx}},h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},['day','week','month'].map(t=>h(Btn,{key:t,onClick:()=>setRange(t)},t)),h('input',{type:'date',value:start,onChange:e=>onStart(e.target.value),'aria-label':'Report start'}),h('input',{type:'date',value:end,onChange:e=>onEnd(e.target.value),'aria-label':'Report end'})),
   h('div',{style:{marginTop:8}},'Working window (weekdays) ',h('input',{type:'time',value:workStart,onChange:e=>setWorkStart(e.target.value),'aria-label':'Working window start'}),' – ',h('input',{type:'time',value:workEnd,onChange:e=>setWorkEnd(e.target.value),'aria-label':'Working window end'})),
-  h('p',{style:{color:C.mu,fontSize:11}},'Confirmed working and away time use the union of logged intervals. Unconfirmed and overlapping durations are shown separately; running sessions are not included until recorded.'),
+  h('p',{style:{color:C.mu,fontSize:11}},'Confirmed working and away time use the union of logged and active intervals. Unconfirmed and overlapping durations are shown separately. Category totals can exceed working time when activities overlap.'),
   h('p',null,lines.slice(1,6).join(' · ')),
   h('p',{style:{color:C.mu,fontSize:11}},'Prior comparable period: '+hm(previous.work)+' working · change '+(r.work>=previous.work?'+':'−')+hm(Math.abs(r.work-previous.work))),
   h('h4',null,'By timer'),r.categories.map((c,i)=>h('div',{key:i,style:{display:'flex',justifyContent:'space-between',borderBottom:'1px solid '+C.bo,padding:'4px 0'}},h('span',null,c.label),h('span',null,hm(c.minutes)+' · '+(sum?Math.round(100*c.minutes/sum):0)+'%'+(c.unconfirmed?' · review '+hm(c.unconfirmed):'')))),
@@ -11501,7 +11545,8 @@ function TimerLogModal({
   logDate,
   reviewTarget,
   projectChoices=[],
-  currentAssociation,
+  associationTargets=[],
+  nextAssociation,
   onChangeAssociation,
   reportState={},
   onSaveDefs,
@@ -11555,6 +11600,11 @@ function TimerLogModal({
   const rowTotal = (d) =>
     rows.filter((r) => r.type === d.logType).reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) * 60000;
   const [showSettings, setShowSettings] = useState(false);
+  const [showTotals,setShowTotals]=useState(true);
+  const combined=timerRangeSummary({...reportState,['timerLogs-'+logDate]:rows},timerDefs,logDate,logDate);
+  const [associationTimerId,setAssociationTimerId]=useState(()=>associationTargets[0]?.id||'next');
+  const associationId=associationTargets.some(d=>d.id===associationTimerId)?associationTimerId:'next';
+  const currentAssociation=associationId==='next'?nextAssociation:associationTargets.find(d=>d.id===associationId)?.ref;
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState(C.te);
   const [newShorthand, setNewShorthand] = useState('');
@@ -11667,8 +11717,8 @@ function TimerLogModal({
     setSaved(false);
   };
   const save = () => {
-    const intervals=rows.map(r=>[t2m(r.startTime),t2m(r.startTime)+Math.max(0,Number(r.duration)||0)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
-    if(intervals.some(([a],i)=>i>0&&intervals.slice(0,i).some(([,b])=>a<b))&&!window.confirm('Some sessions overlap. Save these records anyway?'))return;
+    const intervals=rows.map(r=>[t2m(r.startTime),t2m(r.startTime)+Math.max(0,Number.isFinite(r.elapsedMs)?r.elapsedMs/60000:Number(r.duration)||0),r.type==='Away'||timerDefs.some(d=>d.logType===r.type&&d.role==='away')]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+    if(intervals.some(([a,,away],i)=>i>0&&intervals.slice(0,i).some(([,b,priorAway])=>a<b&&away!==priorAway))&&!window.confirm('Away overlaps working time. Save these records anyway?'))return;
     onSave(rows,Array.from(initialLogIds.current));
     initialLogIds.current=new Set(rows.map(r=>r.id));
     setSaved(true);
@@ -11726,12 +11776,12 @@ function TimerLogModal({
     rename.error && h('div', { role: 'alert', style: { flexBasis: '100%', color: C.rd, fontSize: 11 } }, rename.error));
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 680, maxH: '95vh', flex: true },
+    { onClose: onClose, width:'min(1400px, 95vw)', height:'min(92vh, 900px)', maxH:'95vh', flex:true,contentClassName:'dps-timer-log-modal' },
     /*#__PURE__*/ React.createElement(
       'div',
       {
         style: {
-          padding: '16px 20px',
+          padding: '12px 14px',
           borderBottom: '1px solid ' + C.bo,
           display: 'flex',
           justifyContent: 'space-between',
@@ -11887,7 +11937,7 @@ function TimerLogModal({
                 setSetErr('');
               },
               onKeyDown: (e) => {
-                if (e.key === 'Enter') addDef();
+                submitRapidEntry(e,addDef);
               },
               placeholder: 'Timer name',
               style: {
@@ -12004,21 +12054,16 @@ function TimerLogModal({
           null,
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: { padding: '20px 20px 0', flexShrink: 0 } },
-            onChangeAssociation&&h('label',{style:{display:'block',marginBottom:10,color:C.mu,fontSize:11}},'Link active or next timer',h(TimerProjectPicker,{choices:projectChoices,value:currentAssociation,onChange:onChangeAssociation,label:'Link active or next timer'})),
-            /*#__PURE__*/ React.createElement(
+            { style: { padding: '10px 14px 0', flexShrink: 0 } },
+            onChangeAssociation&&h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:8}},h('label',{style:{color:C.mu,fontSize:11}},'Link timer ',h('select',{style:{...inp,width:'auto'},value:associationId,onChange:e=>setAssociationTimerId(e.target.value),'aria-label':'Timer to link'},h('option',{value:'next'},'Next timer'),associationTargets.map(d=>h('option',{key:d.id,value:d.id},d.label)))),h('div',{style:{flex:1,minWidth:180}},h(TimerProjectPicker,{choices:projectChoices,value:currentAssociation,onChange:ref=>onChangeAssociation(ref,associationId),label:'Link active or next timer'}))),
+            h('div',{style:{display:'flex',gap:15,flexWrap:'wrap',fontSize:12,marginBottom:6},'aria-label':'Daily combined timer totals'},h('span',null,'Working: '+fmtMs(Math.round(combined.work*60000))),h('span',null,'Away: '+fmtMs(Math.round(combined.away*60000))),h('span',null,'Overlap: '+fmtMs(Math.round(combined.overlap*60000)))),
+            h('button',{type:'button',onClick:()=>setShowTotals(v=>!v),'aria-expanded':showTotals,style:{...inp,width:'auto',padding:'3px 7px',marginBottom:5,cursor:'pointer'}},showTotals?'Hide totals':'Show totals'),
+            showTotals&&React.createElement(
               'div',
-              {
-                style: {
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))',
-                  gap: 10,
-                  marginBottom: 20,
-                },
-              },
+              {className:'dps-timer-log-totals'},
               visibleDefs
                 .map((d) => ({
-                  label: d.label.toUpperCase() + ' TOTAL',
+                  label: d.barLabel || d.label,
                   ms: (timerMsMap[d.id] || 0) + rowTotal(d),
                   color: timerDefColor(d),
                   type: d.id,
@@ -12029,18 +12074,18 @@ function TimerLogModal({
                   /*#__PURE__*/ React.createElement(
                     'div',
                     {
-                      key: x.type,
+                      key: x.type,title:x.name,
                       style: {
                         background: C.ca,
                         border: '1px solid ' + x.color + '44',
                         borderRadius: 8,
-                        padding: '12px 0 8px',
-                        textAlign: 'center',
+                        padding: '5px 7px',
+                        display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',columnGap:5,
                       },
                     },
                     /*#__PURE__*/ React.createElement(
                       'div',
-                      { style: { fontFamily: MO, fontSize: 18, fontWeight: 'bold', color: x.color } },
+                      { style: {fontFamily:MO,fontSize:13,fontWeight:'bold',color:x.color,gridColumn:1,gridRow:2} },
                       fmtMs(x.ms)
                     ),
                     /*#__PURE__*/ React.createElement(
@@ -12048,11 +12093,9 @@ function TimerLogModal({
                       {
                         style: {
                           fontFamily: MO,
-                          fontSize: 9,
-                          color: C.mu,
-                          letterSpacing: 2,
-                          marginTop: 4,
-                          marginBottom: 8,
+                          fontSize: 10,
+                          color: C.tx,
+                          gridColumn:1,gridRow:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',
                         },
                       },
                       x.label
@@ -12072,10 +12115,11 @@ function TimerLogModal({
                             onReset(x.type);
                           }
                         },
+                        title:'Reset '+x.name,'aria-label':'Reset '+x.name,
                         style: {
                           fontFamily: MO,
-                          fontSize: 10,
-                          padding: '3px 10px',
+                          fontSize: 11,
+                          gridColumn:2,gridRow:'1 / 3',padding:'3px 5px',
                           background: 'transparent',
                           border: '1px solid ' + C.bo,
                           borderRadius: 4,
@@ -12093,46 +12137,23 @@ function TimerLogModal({
                           e.currentTarget.style.background = 'transparent';
                         },
                       },
-                      '\u21BA Reset'
+                      '\u21BA'
                     )
                   )
                 )
-            ),
-            /*#__PURE__*/ React.createElement(
-              'div',
-              {
-                style: {
-                  display: 'grid',
-                  gridTemplateColumns: '110px 1fr 1fr 80px 80px 28px 30px',
-                  gap: 6,
-                  paddingBottom: 6,
-                  borderBottom: '1px solid ' + C.bo,
-                },
-              },
-              ['TIMER', 'START', 'END', 'DUR (MIN)', 'STATUS', '', ''].map((h, hi) =>
-                /*#__PURE__*/ React.createElement(
-                  'div',
-                  { key: h + hi, style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 1 } },
-                  h
-                )
-              )
             )
           ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { overflowY: 'auto', flex: 1, padding: '8px 20px 0' } },
+          React.createElement('div',{className:'dps-timer-log-scroll'},
+            React.createElement('div',{className:'dps-timer-log-row dps-timer-log-heading'},
+              ['TIMER','START','END','DUR (MIN)','STATUS','','','PROJECT / TASK'].map((label,i)=>React.createElement('div',{key:i},label))),
             rows.map((r, i) =>
               /*#__PURE__*/ React.createElement(
                 'div',
                 {
                   key: r.id,
                   ref:r.id===reviewTarget?reviewRef:undefined,
+                  className:'dps-timer-log-row','data-session-id':r.id,
                   style: {
-                    display: 'grid',
-                    gridTemplateColumns: '110px 1fr 1fr 80px 80px 28px 30px',
-                    gap: 6,
-                    alignItems: 'center',
-                    marginBottom: 7,
                     opacity: r.source === 'dept' ? 0.75 : 1,
                     outline:r.id===reviewTarget?'2px solid '+C.yl:undefined,
                   },
@@ -12248,7 +12269,7 @@ function TimerLogModal({
                       },
                       '\u2715'
                     ),
-                h('div',{style:{gridColumn:'1/-1',display:'flex',alignItems:'center',gap:6}},
+                h('div',{className:'dps-timer-log-association'},
                   h(TimerProjectPicker,{choices:projectChoices,value:r,onChange:ref=>updateAssociation(i,ref),label:'Project/task for session '+(i+1)}),
                   r.source!=='dept'&&h(Btn,{onClick:()=>splitRow(i),disabled:r.needsReview||r.duration<2},'Split'),
                   h(Btn,{onClick:()=>navigator.clipboard.writeText('- '+labelForLogType(r.type)+'\n- '+(defByLogType.get(r.type)?.description||''))},'Copy'))
@@ -12262,7 +12283,8 @@ function TimerLogModal({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                padding: '12px 20px',
+                padding: '10px 14px',
+                flexWrap:'wrap',gap:6,
                 borderTop: '1px solid ' + C.bo,
                 flexShrink: 0,
               },
@@ -15738,7 +15760,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
                         setErr('');
                       },
                       onKeyDown: function (e) {
-                        if (e.key === 'Enter') addItem();
+                        submitRapidEntry(e,addItem);
                       },
                       placeholder: 'Add scenario #',
                       inputMode: 'numeric',
@@ -15997,7 +16019,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
             setNewVal(e.target.value);
           },
           onKeyDown: function (e) {
-            if (e.key === 'Enter') addItem();
+            submitRapidEntry(e,addItem);
           },
           placeholder: 'New default label...',
           style: {
@@ -17977,6 +17999,7 @@ function CollectTab({
       if (action === 'add') {
         onAssignSubtask(day, item.id, null, title);
         setSubtaskEditor({ ...subtaskEditor, value: '' });
+        event.currentTarget.querySelector('input')?.focus();
       } else if (action === 'edit') {
         onEditMainTask(item.id, day, title, priority);
         setSubtaskEditor(null);
@@ -17995,6 +18018,7 @@ function CollectTab({
       'form',
       {
         onSubmit: submit,
+        onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();setSubtaskEditor(null);}else if(action==='add'&&e.key==='Enter'&&(e.repeat||e.nativeEvent?.isComposing)){e.preventDefault();}},
         'aria-label': action === 'move' ? 'Move sub-task' : action === 'edit' ? 'Edit main task' : 'Add sub-task',
         style: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 0 8px', alignItems: 'center' },
       },
@@ -18116,6 +18140,7 @@ function CollectTab({
     else onBatchDefer(ids, batch.date);
     setBatch(null);
   };
+  const brainEntryRef=useRef(null);
   const addTask = function () {
     if (!brainInp.trim() || (dueDate && !isPlannerDate(dueDate)) ||
       (effectiveDate && !isPlannerDate(effectiveDate))) return;
@@ -18126,6 +18151,7 @@ function CollectTab({
     setBrainInp('');
     setEffectiveDate(null);
     setDueDate('');
+    brainEntryRef.current?.focus();
   };
   const toggleShowSchedule = function (v) {
     setShowSchedule(v);
@@ -18483,9 +18509,9 @@ function CollectTab({
             'div',
             { style: { display: 'flex', gap: 8, marginBottom: 8 } },
             /*#__PURE__*/ React.createElement('input', {
-              value: brainInp,
+              ref:brainEntryRef,value: brainInp,
               onChange: (e) => setBrainInp(e.target.value),
-              onKeyDown: (e) => e.key === 'Enter' && addTask(),
+              onKeyDown: (e) => submitRapidEntry(e,addTask),
               placeholder: 'Type a task\u2026 press Enter to add',
               style: {
                 fontFamily: MO,
@@ -19418,7 +19444,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
               setCustom(e.target.value);
               setSelTaskId(null);
             },
-            onKeyDown: (e) => e.key === 'Enter' && addItem(),
+            onKeyDown: (e) => submitRapidEntry(e,()=>addItem()),
             placeholder: 'Type custom and press Enter or +',
             style: {
               flex: 1,
@@ -19436,7 +19462,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
           /*#__PURE__*/ React.createElement(
             'button',
             {
-              onClick: () => addItem(),
+              onClick: e=>{addItem();e.currentTarget.parentElement.querySelector('input')?.focus();},
               disabled: !custom.trim(),
               style: {
                 fontFamily: MO,
@@ -20212,6 +20238,49 @@ function CoverageAlertPanel({ agents, date, nowMin }) {
  * @param {boolean} isCompact - Compact layout mode flag.
  * @param {string} date - Current date string (YYYY-MM-DD).
  */
+/**
+ * Plan independent lanes for logged timer intervals, using actual durations (including sub-minute
+ * precision) and union coverage when several other sessions overlap the same session.
+ */
+function scheduleTimerLanes(logs) {
+  const parse=value=>{
+    if(typeof value!=='string')return null;
+    const m=value.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if(!m)return null;
+    let h=Number(m[1]),minutes=Number(m[2]);
+    if(minutes>59||h>23||(m[3]&&(h<1||h>12)))return null;
+    if(m[3])h=h%12+(m[3].toUpperCase()==='PM'?12:0);
+    return h*60+minutes;
+  };
+  const intervals=(logs||[]).flatMap((log,index)=>{
+    let start=parse(log.startTime);
+    if(start===null)return [];
+    if(Number.isFinite(log.startedAt)){
+      const at=new Date(log.startedAt);
+      if(Number.isFinite(at.getTime())&&Math.floor(start)===at.getHours()*60+at.getMinutes())start+=at.getSeconds()/60+at.getMilliseconds()/60000;
+    }
+    const duration=Number.isFinite(log.elapsedMs)?log.elapsedMs/60000:Number(log.duration);
+    if(!Number.isFinite(duration)||duration<=0)return [];
+    return [{log,index,start,end:start+duration,duration}];
+  }).sort((a,b)=>a.start-b.start||a.end-b.end||a.index-b.index);
+  const laneEnds=[];
+  return intervals.map(current=>{
+    let lane=laneEnds.findIndex(end=>end<=current.start);
+    if(lane<0)lane=laneEnds.length;
+    laneEnds[lane]=current.end;
+    const intersections=intervals.filter(x=>x.index!==current.index&&x.start<current.end&&x.end>current.start)
+      .map(x=>({log:x.log,start:Math.max(x.start,current.start),end:Math.min(x.end,current.end)}));
+    let overlap=0,mergedEnd=-Infinity;
+    for(const piece of intersections.sort((a,b)=>a.start-b.start)){
+      overlap+=Math.max(0,piece.end-Math.max(piece.start,mergedEnd));mergedEnd=Math.max(mergedEnd,piece.end);
+    }
+    return {...current,lane,overlap,intersections};
+  });
+}
+function scheduleTimerDuration(minutes) {
+  const seconds=Math.round(minutes*60),h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+  return (h?h+'h ':'')+(m?m+'m ':'')+(s||!h&&!m?s+'s':'');
+}
 function ScheduleTab({
   timeBlocks,
   tasks,
@@ -20221,6 +20290,7 @@ function ScheduleTab({
   dismissed = [],
   timerLogs,
   timerDefs = [],
+  onOpenTimerLog,
   deferred = {},
   agents = [],
   blockDefaults,
@@ -20265,25 +20335,6 @@ function ScheduleTab({
     };
   }, []);
   const deferredTaskIds = new Set(Object.keys(deferred).map(String));
-  const pMin = (t) => {
-    if (!t) return null;
-    const m12 = t.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-    if (m12) {
-      let h = parseInt(m12[1]),
-        mn = parseInt(m12[2]);
-      const ap = m12[3].toUpperCase();
-      if (ap === 'PM' && h !== 12) h += 12;
-      if (ap === 'AM' && h === 12) h = 0;
-      return h * 60 + mn;
-    }
-    const m24 = t.match(/^(\d{1,2}):(\d{2})$/);
-    if (m24) {
-      let h = parseInt(m24[1]);
-      if (h >= 1 && h <= 7) h += 12;
-      return h * 60 + parseInt(m24[2]);
-    }
-    return null;
-  };
   const timerColor = (type) => {
     const d = timerDefs.find((x) => x.logType === type);
     if (d) return timerDefColor(d);
@@ -20295,7 +20346,7 @@ function ScheduleTab({
           ? C.bl
           : type === 'Pull Calls'
             ? C.yl
-            : null;
+            : C.mu;
   };
   const legendDefs = timerDefs.filter((d) =>
     timerVisibleOn(
@@ -20304,38 +20355,37 @@ function ScheduleTab({
       (timerLogs || []).some((r) => r.type === d.logType)
     )
   );
-  useEffect(() => {
-    const out = [];
-    (timerLogs || []).forEach((log, li) => {
-      const ls = pMin(log.startTime);
-      if (ls === null) return;
-      const le = ls + (Number.isFinite(log.elapsedMs)&&log.elapsedMs>=0?log.elapsedMs/60000:(parseInt(log.duration)||0));
-      const col = timerColor(log.type);
-      if (!col) return;
-      let fi = -1,
-        la = -1;
-      SCHEDULE_GRID_SLOTS.forEach((s, i) => {
-        const sm = slotToMin(s);
-        if (ls < sm + 15 && le > sm) {
-          if (fi === -1) fi = i;
-          la = i;
-        }
-      });
-      if (fi === -1) return;
-      const firstEl = slotRefs.current[SCHEDULE_GRID_SLOTS[fi]];
-      const lastEl = slotRefs.current[SCHEDULE_GRID_SLOTS[la]];
-      if (!firstEl || !lastEl) return;
-      const fsm = slotToMin(SCHEDULE_GRID_SLOTS[fi]);
-      const lsm = slotToMin(SCHEDULE_GRID_SLOTS[la]);
-      const fh = firstEl.offsetHeight;
-      const lh = lastEl.offsetHeight;
-      const topPx = firstEl.offsetTop + Math.max(0, ((ls - fsm) / 15) * fh);
-      var botFrac = le >= lsm + 15 ? 1 : Math.min(1, (le - lsm) / 15);
-      const botPx = lastEl.offsetTop + botFrac * lh;
-      out.push({ col, top: topPx, height: Math.max(6, botPx - topPx), key: li });
-    });
-    setOverlays(out);
-  }, [timerLogs, timerDefs, timeBlocks]);
+  useLayoutEffect(()=>{
+    const measure=()=>{
+      const out=[];
+      for(const interval of scheduleTimerLanes(timerLogs)){
+        const {start:ls,end:le,log,index}=interval;
+        let fi=-1,la=-1;
+        SCHEDULE_GRID_SLOTS.forEach((slot,i)=>{const sm=slotToMin(slot);if(ls<sm+15&&le>sm){if(fi<0)fi=i;la=i;}});
+        if(fi<0)continue;
+        const first=slotRefs.current[SCHEDULE_GRID_SLOTS[fi]],last=slotRefs.current[SCHEDULE_GRID_SLOTS[la]];
+        if(!first||!last)continue;
+        const fsm=slotToMin(SCHEDULE_GRID_SLOTS[fi]),lsm=slotToMin(SCHEDULE_GRID_SLOTS[la]);
+        const top=first.offsetTop+Math.max(0,(ls-fsm)/15)*first.offsetHeight;
+        const bottom=last.offsetTop+Math.min(1,(le-lsm)/15)*last.offsetHeight;
+        const height=Math.max(3,bottom-top);
+        // Tiny neighboring sessions can touch visually even without a time overlap.
+        let lane=interval.lane;while(out.some(o=>o.lane===lane&&o.top+o.height>top&&o.top<top+height))lane++;
+        const def=timerDefs.find(d=>d.id===log.timerId)||timerDefs.find(d=>d.logType===log.type);
+        const label=def?.label||log.type||'Timer',col=def?timerDefColor(def):timerColor(log.type);
+        const details=label+' · '+(log.startTime||'')+'–'+(log.endTime||'')+' · '+scheduleTimerDuration(interval.duration)
+          +(interval.overlap>0?' · Overlap '+scheduleTimerDuration(interval.overlap)+': '+interval.intersections.map(x=>(timerDefs.find(d=>d.id===x.log.timerId||d.logType===x.log.type)?.label||x.log.type)+' '+scheduleTimerDuration(x.end-x.start)).join(', '):' · No overlap');
+        out.push({col,top,height,key:index,lane,details,id:log.id,overlap:interval.overlap});
+      }
+      setOverlays(out);
+    };
+    measure();
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;
+    if(observer)Object.values(slotRefs.current).filter(Boolean).forEach(el=>observer.observe(el));
+    window.addEventListener('resize',measure);
+    return ()=>{observer?.disconnect();window.removeEventListener('resize',measure);};
+  },[timerLogs,timerDefs,timeBlocks]);
+  const timerGutter=features.timers===false?0:overlays.reduce((width,o)=>Math.max(width,(o.lane+1)*9),0);
   const removeSlotItem = (slot, idx, e) => {
     e.stopPropagation();
     const cur = slotArr(timeBlocks[slot]),
@@ -20525,7 +20575,7 @@ function ScheduleTab({
                   style: {
                     position: 'absolute',
                     top: -9,
-                    left: 8,
+                    left: Math.max(8,timerGutter+3),
                     fontFamily: MO,
                     fontSize: 10,
                     color: C.mu,
@@ -20542,7 +20592,7 @@ function ScheduleTab({
                 'div',
                 {
                   style: {
-                    marginLeft: 78,
+                    marginLeft: 78+Math.max(0,timerGutter-6),
                     paddingTop: 4,
                     paddingBottom: 4,
                     minHeight: 36,
@@ -20741,20 +20791,13 @@ function ScheduleTab({
           }),
           features.timers !== false &&
             overlays.map((o) =>
-              /*#__PURE__*/ React.createElement('div', {
-                key: o.key,
-                style: {
-                  position: 'absolute',
-                  left: 0,
-                  top: o.top,
-                  height: o.height,
-                  width: 5,
-                  background: o.col,
-                  boxShadow: '0 0 8px ' + o.col + 'cc',
-                  borderRadius: '0 2px 2px 0',
-                  zIndex: 4,
-                  pointerEvents: 'none',
-                },
+              React.createElement('button',{
+                key:o.key,type:'button','aria-label':o.details,title:o.details,
+                'data-timer-lane':o.lane,'data-timer-overlap':o.overlap,
+                onClick:e=>{e.stopPropagation();if(isTaskId(o.id))onOpenTimerLog?.(o.id);},
+                style:{position:'absolute',left:o.lane*9,top:o.top,height:o.height,width:7,
+                  background:o.col,border:'none',padding:0,boxShadow:'0 0 6px '+o.col+'88',
+                  borderRadius:2,zIndex:4,cursor:isTaskId(o.id)&&onOpenTimerLog?'pointer':'default'},
               })
             )
         ),
@@ -22768,7 +22811,7 @@ function StepRow({
       },
       /*#__PURE__*/ React.createElement('input', {
         type: 'checkbox',
-        checked: !!step.done,
+        checked: !!step.done,'aria-label':'Complete '+step.text,
         onChange: onToggle,
         style: { accentColor: C.te, flexShrink: 0, cursor: 'pointer' },
       }),
@@ -22816,6 +22859,7 @@ function StepRow({
             todoTaskTitle(step.text)
           ),
       React.createElement(SharedTaskDetails,{task:step,completed:!!step.done,onUpdate:onEditDetails}),
+      React.createElement(ProjectCompletionControl,{item:step,onChange:onEditDetails}),
       /*#__PURE__*/ React.createElement(
         'button',
         {
@@ -23042,7 +23086,7 @@ function TaskRow({
       },
       /*#__PURE__*/ React.createElement('input', {
         type: 'checkbox',
-        checked: !!task.done,
+        checked: !!task.done,'aria-label':'Complete '+task.text,
         onChange: onToggle,
         style: { accentColor: C.te, flexShrink: 0, cursor: 'pointer' },
       }),
@@ -23090,6 +23134,7 @@ function TaskRow({
             todoTaskTitle(task.text)
           ),
       React.createElement(SharedTaskDetails,{task:task,completed:!!task.done,onUpdate:onEditDetails}),
+      React.createElement(ProjectCompletionControl,{item:task,onChange:onEditDetails}),
       onEditDateCreated && React.createElement(ProjectCreatedControl, { item: task, onChange: onEditDateCreated }),
       /*#__PURE__*/ React.createElement(
         'button',
@@ -23270,6 +23315,7 @@ function MilestoneRow({
   const [dueDraft, setDueDraft] = useState(milestone.dueDate || '');
   const [addingStep, setAddingStep] = useState(false);
   const [stepInp, setStepInp] = useState('');
+  const stepEntryRef=useRef(null);
   const [showNotes, setShowNotes] = useState(false);
   const [notesVal, setNotesVal] = useState(milestone.notes || '');
   const commitNotes = () => {
@@ -23287,7 +23333,7 @@ function MilestoneRow({
   }; // Checkbox done toggle: check → done, uncheck → in-progress
   const toggleDone = (e) => {
     e.stopPropagation();
-    onUpdate({ done: !milestone.done, status: !milestone.done ? 'done' : 'in-progress' });
+    onUpdate({ done: !isDone, status: !isDone ? 'done' : 'in-progress' });
   };
   const steps = milestone.steps || [];
   const deleteStep = (sid) => {
@@ -23309,8 +23355,9 @@ function MilestoneRow({
     if (!text) return;
     onUpdate({ steps: [...steps, { id: nid(), text, done: false, notes: '' }] });
     setStepInp('');
+    stepEntryRef.current?.focus();
   };
-  const isDone = !!milestone.done;
+  const isDone = Boolean(milestone.done||milestone.status==='done');
   const effStatus = isDone ? 'done' : milestone.status || 'not-started';
   const col = MS_STATUS_COLOR[effStatus] || C.mu;
   const stepsDone = steps.filter((s) => s.done).length;
@@ -23328,17 +23375,17 @@ function MilestoneRow({
   });
   const updateStep = (sid, changes) => {
     var newSteps = steps.map(function (s) {
-      return s.id === sid ? { ...s, ...changes } : s;
+      return s.id === sid ? projectCompletionUpdate(s,changes) : s;
     });
     var allDone =
       newSteps.length > 0 &&
       newSteps.every(function (s) {
         return s.done;
       });
-    if (allDone && !isDone) {
+    if (Object.hasOwn(changes,'done')&&allDone && !isDone) {
       onUpdate({ steps: newSteps, done: true, status: 'done' });
       setExpanded(false);
-    } else if (!allDone && isDone) {
+    } else if (Object.hasOwn(changes,'done')&&!allDone && isDone) {
       onUpdate({ steps: newSteps, done: false, status: 'in-progress' });
     } else {
       onUpdate({ steps: newSteps });
@@ -23408,6 +23455,7 @@ function MilestoneRow({
       ),
       React.createElement(SharedTaskDetails,{task:{...milestone,text:milestone.title},completed:isDone,onUpdate}),
       React.createElement(ProjectCreatedControl, { item: milestone, onChange: (dateCreated) => onUpdate({ dateCreated }) }),
+      React.createElement(ProjectCompletionControl,{item:milestone,onChange:onUpdate}),
       /*#__PURE__*/ React.createElement(
         'select',
         {
@@ -23812,12 +23860,13 @@ function MilestoneRow({
                   }
                 } },
               /*#__PURE__*/ React.createElement('input', {
+                ref:stepEntryRef,
                 autoFocus: true,
                 placeholder: 'Step text\u2026',
                 value: stepInp,
                 onChange: (e) => setStepInp(e.target.value),
                 onKeyDown: (e) => {
-                  if (e.key === 'Enter') addStep();
+                  submitRapidEntry(e,addStep);
                   if (e.key === 'Escape') {
                     setAddingStep(false);
                     setStepInp('');
@@ -23910,6 +23959,39 @@ function projectCreatedDate(item) {
     if (Number.isFinite(original.getTime())) return localISO(original);
   }
   return '';
+}
+/** Capture a real completion instant only on an incomplete-to-complete transition. */
+function projectCompletionUpdate(item, changes, now=new Date().toISOString()) {
+  const next={...item,...changes};
+  const before=Boolean(item.done||item.status==='done'),after=Boolean(next.done||next.status==='done');
+  if(!before&&after)next.completedAt=now;
+  if(before&&!after){const original=item.completedAt||item.completeDate||item.completedOn||item.completedDate;if(original)next.completionHistory=[...(Array.isArray(item.completionHistory)?item.completionHistory:[]),original];next.completedAt=null;delete next.completeDate;delete next.completedOn;delete next.completedDate;}
+  return next;
+}
+/** Preserve legacy completion dates without inventing a clock time. */
+function projectCompletionRecord(item) {
+  const dateOnly=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&isPlannerDate(value);
+  const precise=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)&&Number.isFinite(new Date(value).getTime());
+  for(const value of [item.completedAt,item.completeDate,item.completedOn,item.completedDate]){
+    if(precise(value))return {instant:value,date:localISO(new Date(value))};
+    if(dateOnly(value))return {instant:null,date:value};
+  }
+  return {instant:null,date:null};
+}
+function ProjectCompletionControl({item,onChange}) {
+  const [editing,setEditing]=useState(false),[draft,setDraft]=useState('');
+  if(!(item.done||item.status==='done')||!onChange)return null;
+  const record=projectCompletionRecord(item),instant=record.instant?new Date(record.instant):null;
+  const startEdit=()=>{setDraft(instant?localISO(instant)+'T'+String(instant.getHours()).padStart(2,'0')+':'+String(instant.getMinutes()).padStart(2,'0')+':'+String(instant.getSeconds()).padStart(2,'0'):'');setEditing(true);};
+  const h=React.createElement,title=item.title||item.text||'project item';
+  const save=()=>{if(!draft)return;const date=new Date(draft);if(!Number.isFinite(date.getTime()))return;onChange({completedAt:date.toISOString()});setEditing(false);};
+  const style={...snapshotButtonStyle,fontSize:10,padding:'3px 6px',color:C.gr};
+  if(!editing)return h('button',{type:'button',style,onClick:e=>{e.stopPropagation();startEdit();},'aria-label':'Edit completion time for '+title,title:'Edit completion date and time'},
+    instant?'Completed '+inputFmt(record.date)+' '+instant.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):record.date?'Completed '+inputFmt(record.date)+' (time unknown)':'Set completion date/time');
+  return h('span',{onClick:e=>e.stopPropagation(),style:{display:'inline-flex',alignItems:'center',gap:4,flexWrap:'wrap'}},
+    h('input',{type:'datetime-local',step:1,value:draft,onChange:e=>setDraft(e.target.value),autoFocus:true,'aria-label':'Completion date and time for '+title,style:{...style,color:C.tx,maxWidth:'100%'},onKeyDown:e=>{if(e.key==='Enter'&&!e.nativeEvent?.isComposing){e.preventDefault();save();}else if(e.key==='Escape'){e.stopPropagation();setEditing(false);}}}),
+    h('button',{type:'button',style,disabled:!draft,onClick:save},'Save completion'),
+    h('button',{type:'button',style:{...style,color:C.mu},onClick:()=>setEditing(false)},'Cancel'));
 }
 function projectMatchesFilter(project, filter) {
   if (filter === 'archived') return project.archived === true;
@@ -24153,6 +24235,7 @@ function copyProjectItems(items, selectedIds, keepDates, keepProgress) {
     ...(typeof item.webUrl === 'string' && { webUrl: item.webUrl }),
     ...(projectCreatedDate(item) && { dateCreated: projectCreatedDate(item) }),
     ...(Object.hasOwn(priOrder, item.priority) && { priority: item.priority }),
+    ...(keepDates && keepProgress && (item.done||item.status==='done') && (()=>{const r=projectCompletionRecord(item);return r.instant?{completedAt:r.instant}:r.date?{completeDate:r.date}:{};})()),
     ...(keepDates && isPlannerDate(item.dueDate) && { dueDate: item.dueDate }),
     ...(keepDates && isPlannerDate(item.plannedDate) && { plannedDate: item.plannedDate }),
   });
@@ -24265,6 +24348,9 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
   const [addingType, setAddingType] = useState(null); // 'milestone' | 'task' | null
   const [addInp, setAddInp] = useState('');
   const [addDue, setAddDue] = useState('');
+  const addTitleRef=useRef(null);
+  const closeRapidEntry=()=>{setAddingType(null);setAddInp('');setAddDue('');};
+  const addFormRef=useRapidEntryDismiss(!!addingType,closeRapidEntry);
   const [sortBy, setSortBy] = useState('created');
   const [showGroupSent, setShowGroupSent] = useState(false);
   const [showCopyProject, setShowCopyProject] = useState(false);
@@ -24319,7 +24405,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
     updateItems(selected.id, [...items]);
     setAddInp('');
     setAddDue('');
-    setAddingType(null);
+    addTitleRef.current?.focus();
   };
   const sendItemToDate = (date, project, item, taskText) => {
     setSd(prev=>sendLinkedPlannerTask(prev,date,{projectId:project.id,projectItemId:item.id},item,taskText,'project',project.priority));
@@ -25038,6 +25124,9 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
               ? /*#__PURE__*/ React.createElement(
                   'div',
                   {
+                    ref:addFormRef,
+                    onBlur:e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))closeRapidEntry();},
+                    onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();closeRapidEntry();}},
                     style: {
                       display: 'flex',
                       gap: 6,
@@ -25047,12 +25136,13 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                     },
                   },
                   /*#__PURE__*/ React.createElement('input', {
+                    ref:addTitleRef,
                     autoFocus: true,
                     placeholder: addingType === 'milestone' ? 'Milestone title…' : 'Task text…',
                     value: addInp,
                     onChange: (e) => setAddInp(e.target.value),
                     onKeyDown: (e) => {
-                      if (e.key === 'Enter') addItem();
+                      submitRapidEntry(e,addItem);
                       if (e.key === 'Escape') {
                         setAddingType(null);
                         setAddInp('');
@@ -25224,7 +25314,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       onUpdate: (changes) =>
                         updateItems(
                           selected.id,
-                          allItems.map((i) => (i.id === item.id ? { ...i, ...changes } : i))
+                          allItems.map((i) => (i.id === item.id ? projectCompletionUpdate(i,changes) : i))
                         ),
                       onDelete: () => {
                         if (confirmPlannerDeletion('milestone',item.title,'Includes all steps. Existing copies sent to To-Do are retained.'))
@@ -25255,7 +25345,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       onToggle: () =>
                         updateItems(
                           selected.id,
-                          allItems.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i))
+                          allItems.map((i) => (i.id === item.id ? projectCompletionUpdate(i,{done:!i.done}) : i))
                         ),
                       onEditText: (text) =>
                         updateItems(
@@ -25263,7 +25353,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                           allItems.map((i) => (i.id === item.id ? { ...i, text } : i))
                         ),
                       onEditDateCreated: (dateCreated) => updateItems(selected.id, allItems.map((i) => i.id === item.id ? { ...i, dateCreated } : i)),
-                      onEditDetails:changes=>updateItems(selected.id,allItems.map(i=>i.id===item.id?{...i,...changes}:i)),
+                      onEditDetails:changes=>updateItems(selected.id,allItems.map(i=>i.id===item.id?projectCompletionUpdate(i,changes):i)),
                       onEditNotes: (notes) =>
                         updateItems(
                           selected.id,
@@ -25586,6 +25676,7 @@ function MeetingTopicRow({
   const [dueDraft, setDueDraft] = useState(topic.dueDate || '');
   const [addingItem, setAddingItem] = useState(false);
   const [itemInp, setItemInp] = useState('');
+  const itemEntryRef=useRef(null);
   const [showNotes, setShowNotes] = useState(false);
   const [notesVal, setNotesVal] = useState(topic.notes || '');
   const commitNotes = () => {
@@ -25624,6 +25715,7 @@ function MeetingTopicRow({
     if (!itemInp.trim()) return;
     onUpdate({ actionItems: [...items, { id: nid(), text: itemInp.trim(), owner: '', done: false }] });
     setItemInp('');
+    itemEntryRef.current?.focus();
   };
   const updateActionItem = (iid, changes) => {
     onUpdate({
@@ -26066,12 +26158,13 @@ function MeetingTopicRow({
               { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 },
                 onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingItem(false);setItemInp('');}} },
               /*#__PURE__*/ React.createElement('input', {
+                ref:itemEntryRef,
                 autoFocus: true,
                 placeholder: 'Action item\u2026',
                 value: itemInp,
                 onChange: (e) => setItemInp(e.target.value),
                 onKeyDown: (e) => {
-                  if (e.key === 'Enter') addActionItem();
+                  submitRapidEntry(e,addActionItem);
                   if (e.key === 'Escape') {
                     setAddingItem(false);
                     setItemInp('');
@@ -26509,6 +26602,7 @@ function MeetingsTab({
   const [importKey,setImportKey] = useState('');
   const [importStatus,setImportStatus] = useState('');
   const [topicInp, setTopicInp] = useState('');
+  const topicEntryRef=useRef(null);
   const [notesVal, setNotesVal] = useState('');
   const selected = meetings.find((m) => m.id === selectedId && !m.cancelled) || null;
   useEffect(() => {
@@ -26623,6 +26717,7 @@ function MeetingsTab({
       ],
     });
     setTopicInp('');
+    topicEntryRef.current?.focus();
   };
   const sendActionItemToDate = (date, meeting, item, topic) => {
     if(!item?.text)return;
@@ -27170,12 +27265,13 @@ function MeetingsTab({
                 { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 },
                   onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingTopic(false);setTopicInp('');}} },
                 /*#__PURE__*/ React.createElement('input', {
+                  ref:topicEntryRef,
                   autoFocus: true,
                   placeholder: 'Topic\u2026',
                   value: topicInp,
                   onChange: (e) => setTopicInp(e.target.value),
                   onKeyDown: (e) => {
-                    if (e.key === 'Enter') addTopic();
+                    submitRapidEntry(e,addTopic);
                     if (e.key === 'Escape') {
                       setAddingTopic(false);
                       setTopicInp('');
@@ -28818,7 +28914,7 @@ function AgentHistoryModal({ agent, onClose, onUpdate }) {
             setManualText(e.target.value);
           },
           onKeyDown: function (e) {
-            if (e.key === 'Enter') addEntry();
+            submitRapidEntry(e,addEntry);
           },
           placeholder: 'Add manual note\u2026',
           style: {
@@ -50624,7 +50720,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
                   var v = e.target.value;
                   setNewStep((p) => ({ ...p, [d.id]: v }));
                 },
-                onKeyDown: (e) => e.key === 'Enter' && addStep(d.id),
+                onKeyDown: (e) => submitRapidEntry(e,()=>{if((newStep[d.id]||'').trim())addStep(d.id);}),
                 placeholder: (function () {
                   var pr = STEP_PRESETS.find(function (x) {
                     return x.k === (newStepType[d.id] || 'checkbox');
@@ -50638,7 +50734,7 @@ function TrainingOutline({ trainees, agents = [], onUpdateAgent, onOutlineChange
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
-                  onClick: () => addStep(d.id),
+                  onClick: e=>{addStep(d.id);e.currentTarget.parentElement.querySelector('input')?.focus();},
                   style: {
                     fontFamily: MO,
                     fontSize: 11,
@@ -56650,7 +56746,7 @@ function SeatingChart({ agents, onUpdateAgent, departmentName, department, onCha
                   'aria-label': department ? 'Seat name' : 'Seat ID',
                   maxLength: department ? 80 : undefined,
                   onChange: (e) => setNewSeatId(e.target.value),
-                  onKeyDown: (e) => e.key === 'Enter' && addSeat(),
+                  onKeyDown: (e) => submitRapidEntry(e,addSeat),
                   placeholder: department ? 'Name or number' : 'seat-id',
                   style: {
                     fontFamily: MO,
@@ -59593,6 +59689,9 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
   const [addingType, setAddingType] = useState(null);
   const [addInp, setAddInp] = useState('');
   const [addDue, setAddDue] = useState('');
+  const addTitleRef=useRef(null);
+  const closeRapidEntry=()=>{setAddingType(null);setAddInp('');setAddDue('');};
+  const addFormRef=useRapidEntryDismiss(!!addingType,closeRapidEntry);
   const [sortBy, setSortBy] = useState('created');
   const save = (next) => setProjects(next);
   const updateItems = (pid, newItems) =>
@@ -59642,7 +59741,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
     if (onAudit) onAudit('added ' + addingType, addInp.trim(), bucketId);
     setAddInp('');
     setAddDue('');
-    setAddingType(null);
+    addTitleRef.current?.focus();
   };
   const sendItemToDate = (date, project, item, step, taskText) => {
     setSd(prev=>sendLinkedPlannerTask(prev,date,{projectBucketId:bucketId,projectId:project.id,projectItemId:(step||item).id},step||item,taskText,'project',item.priority||project.priority));
@@ -60315,6 +60414,9 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
               ? /*#__PURE__*/ React.createElement(
                   'div',
                   {
+                    ref:addFormRef,
+                    onBlur:e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))closeRapidEntry();},
+                    onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();closeRapidEntry();}},
                     style: {
                       display: 'flex',
                       gap: 6,
@@ -60324,12 +60426,13 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     },
                   },
                   /*#__PURE__*/ React.createElement('input', {
+                    ref:addTitleRef,
                     autoFocus: true,
                     placeholder: addingType === 'milestone' ? 'Milestone title...' : 'Task text...',
                     value: addInp,
                     onChange: (e) => setAddInp(e.target.value),
                     onKeyDown: (e) => {
-                      if (e.key === 'Enter') addItem();
+                      submitRapidEntry(e,addItem);
                       if (e.key === 'Escape') {
                         setAddingType(null);
                         setAddInp('');
@@ -60479,7 +60582,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     onUpdate: (changes) =>
                       updateItems(
                         selected.id,
-                        (selected.items || []).map((i) => (i.id === item.id ? { ...i, ...changes } : i))
+                        (selected.items || []).map((i) => (i.id === item.id ? projectCompletionUpdate(i,changes) : i))
                       ),
                     onDelete: () => {
                       if (!confirmPlannerDeletion('milestone',item.title,'Includes all steps. Existing copies sent to To-Do are retained.')) return;
@@ -60511,7 +60614,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     onToggle: () =>
                       updateItems(
                         selected.id,
-                        (selected.items || []).map((i) => (i.id === item.id ? { ...i, done: !i.done } : i))
+                        (selected.items || []).map((i) => (i.id === item.id ? projectCompletionUpdate(i,{done:!i.done}) : i))
                       ),
                     onEditText: (text) =>
                       updateItems(
@@ -60519,7 +60622,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                         (selected.items || []).map((i) => (i.id === item.id ? { ...i, text } : i))
                       ),
                     onEditDateCreated: (dateCreated) => updateItems(selected.id, (selected.items || []).map((i) => i.id === item.id ? { ...i, dateCreated } : i)),
-                    onEditDetails:changes=>updateItems(selected.id,(selected.items||[]).map(i=>i.id===item.id?{...i,...changes}:i)),
+                    onEditDetails:changes=>updateItems(selected.id,(selected.items||[]).map(i=>i.id===item.id?projectCompletionUpdate(i,changes):i)),
                     onEditNotes: (notes) =>
                       updateItems(
                         selected.id,
@@ -63837,9 +63940,9 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def], association 
   if(day!==localISO(new Date(now)))return {state,log:null};
   const key = def.key;
   if (!plannerTimerIsRunning(state,day,key,now)) {
-    // A switch is a single state update; finish every other active timer before starting this one.
+    // Work timers are independent; Away alone is exclusive.
     for (const other of defs) {
-      if (other.key !== key && plannerTimerIsRunning(state,day,other.key,now)) {
+      if (other.key !== key && (def.role==='away'||def.id==='away'||def.key==='away'||other.role==='away'||other.id==='away'||other.key==='away') && plannerTimerIsRunning(state,day,other.key,now)) {
         state=togglePlannerTimer(state,day,other,now,id+'-'+other.id,[]).state;
       }
     }
@@ -68462,6 +68565,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   dismissed: dismissed,
                   timerLogs: timerLogs,
                   timerDefs: timerDefs,
+                  onOpenTimerLog: id=>{setTimerReviewTarget(id);setShowTL(true);},
                   deferred: deferred,
                   agents: coverageRosterForDepartment(agents,ds,TECH_SUPPORT_ID,departmentConfig.departments),
                   blockDefaults: blockDefaults,
@@ -68600,8 +68704,9 @@ function DailyPlanner({ onClearSampleSession }) {
         reviewTarget: timerReviewTarget,
         projectChoices:timerProjectChoices(projects,deptProjects),
         reportState:sd,
-        currentAssociation:timerDefs.find(timerRun)?sd[timerDefs.find(timerRun).key+'Association-'+timerToday]:nextTimerAssociation,
-        onChangeAssociation:ref=>{const active=timerDefs.find(timerRun);if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));else setNextTimerAssociation(ref);},
+        associationTargets:timerDefs.filter(timerRun).map(d=>({id:d.id,label:d.label,ref:sd[d.key+'Association-'+timerToday]})),
+        nextAssociation:nextTimerAssociation,
+        onChangeAssociation:(ref,id)=>{if(id==='next')setNextTimerAssociation(ref);else {const active=timerDefs.find(d=>d.id===id&&timerRun(d));if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));}},
         onSaveDefs: updateTimerDefs,
         onSave: function (rows, initialIds=[]) {
           setSd(function (p) {

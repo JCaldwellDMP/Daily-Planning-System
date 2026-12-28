@@ -168,9 +168,9 @@
             'div',
             { style: { display: 'flex', gap: 8, marginBottom: 8 } },
             /*#__PURE__*/ React.createElement('input', {
-              value: brainInp,
+              ref:brainEntryRef,value: brainInp,
               onChange: (e) => setBrainInp(e.target.value),
-              onKeyDown: (e) => e.key === 'Enter' && addTask(),
+              onKeyDown: (e) => submitRapidEntry(e,addTask),
               placeholder: 'Type a task\u2026 press Enter to add',
               style: {
                 fontFamily: MO,

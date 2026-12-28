@@ -425,7 +425,22 @@ function Collapser({ title, count, color, items = [], defaultOpen = false }) {
  * @param {string} [maxH='90vh'] - Maximum modal panel height CSS value.
  * @param {boolean} [flex=false] - Use flex layout for the inner panel.
  */
-function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false }) {
+/** Ignore repeated keydowns and IME composition during rapid data entry. */
+function submitRapidEntry(event, submit) {
+  if(event.key!=='Enter'||event.repeat||event.isComposing||event.nativeEvent?.isComposing)return;
+  event.preventDefault();submit();
+}
+function useRapidEntryDismiss(open, close) {
+  const ref=useRef(null),closeRef=useRef(close);closeRef.current=close;
+  useEffect(()=>{
+    if(!open)return;
+    const dismiss=e=>{if(ref.current&&!ref.current.contains(e.target))closeRef.current();};
+    document.addEventListener('pointerdown',dismiss);
+    return ()=>document.removeEventListener('pointerdown',dismiss);
+  },[open]);
+  return ref;
+}
+function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false, height, contentClassName }) {
   return /*#__PURE__*/ React.createElement(
     'div',
     {
@@ -446,12 +461,14 @@ function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false }) 
       'div',
       {
         onClick: (e) => e.stopPropagation(),
+        className:contentClassName,
         style: {
           background: C.su,
           border: `1px solid ${C.bo}`,
           borderRadius: 10,
           width,
           maxWidth: '100%',
+          height,
           maxHeight: '100%',
           overflow: flex ? 'hidden' : 'auto',
           display: flex ? 'flex' : 'block',
