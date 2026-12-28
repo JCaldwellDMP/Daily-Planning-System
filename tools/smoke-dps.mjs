@@ -147,6 +147,17 @@ try{
     const id=after.find(id=>!before.includes(id));assert.ok(id);addedIds.push(id);
     await page.locator('[data-session-id="'+id+'"]').locator('select').first().selectOption({label});
   }
+  // Add a same-category exact interval, review it, and keep both intentionally.
+  const beforeDuplicate=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
+  await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
+  const duplicateId=(await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId))).find(id=>!beforeDuplicate.includes(id));
+  await page.locator('[data-session-id="'+duplicateId+'"]').locator('select').first().selectOption({label:'Meetings & Planning'});
+  const duplicatePanel=page.locator('section').filter({has:page.getByRole('button',{name:/Resolve duplicates/})});
+  await duplicatePanel.getByRole('button',{name:'Keep both',exact:true}).first().click();
+  assert.ok(await page.locator('[data-session-id="'+duplicateId+'"]').count());
+  // Delete only the extra fictional test row so subsequent lane expectations are unchanged.
+  await page.locator('[data-session-id="'+duplicateId+'"]').getByRole('button',{name:'✕',exact:true}).click();
+  console.log('PASS suspected exact duplicates can be reviewed without deleting a row');
   const allowAwayWarning=dialog=>dialog.accept();page.on('dialog',allowAwayWarning);
   await page.getByRole('button',{name:/Save Changes/}).click();page.off('dialog',allowAwayWarning);
   await page.getByRole('button',{name:'Close timer log'}).click();
@@ -354,6 +365,8 @@ try{
   await seen('Draft two practice scenarios');
   console.log('PASS project origin navigates to the actual source project');
   await nav('Standup & Meetings');
+  await nav('Wrap Up');
+  await page.getByRole('button',{name:/SAVE TODAY'S SUMMARY|SAVED — Click to Overwrite/}).click();
   await nav('Stats');
   await page.getByRole('button',{name:'Copy for ChatGPT'}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Download Markdown'}).waitFor({state:'visible'});
