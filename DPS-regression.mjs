@@ -170,6 +170,23 @@ export async function runDpsRegression(source, fixture = null) {
     equal(result[0].id,'existing');equal(result[0].logType,'Queue Training');equal(result[0].label,'Live Training');equal(result[0].color,'#123456');equal(result[1].label,'Performance Evaluation & Coaching');
     equal(roleApi(result,t),result);equal(result.length,10);
   });
+  await test('Timer rename conflicts distinguish active, retired and historical names without reserving the current timer name',()=>{
+    const nameError=new Function(extract('timerNameError')+'\nreturn timerNameError;')();
+    const defs=[{id:'pull',label:'Pull Calls',logType:'Pull Calls',retiredDate:p},{id:'active',label:'Operations',logType:'Old Operations'},{id:'custom',label:'Pulling Calls from TS',logType:'Pulling Calls from TS'},{id:'future',label:'Future Retire',retiredDate:'2099-01-01'}];
+    assert(nameError(defs,'pull calls','custom',t).includes('retired timer "Pull Calls"'));
+    assert(nameError(defs,'Operations','custom',t).includes('active timer "Operations"'));
+    assert(nameError(defs,'Old Operations','custom',t).includes('historical log name'));
+    assert(nameError(defs,'Future Retire','custom',t).includes('active timer "Future Retire"'));
+    equal(nameError(defs,'Pulling Calls','custom',t),'');
+    equal(nameError(defs,'Pulling Calls from TS','custom',t),'');
+  });
+  await test('Timer description tooltip positions below or above and remains inside narrow and wide viewports',()=>{
+    const place=new Function(extract('timerTooltipPosition')+'\nreturn timerTooltipPosition;')();
+    equal(place({left:10,top:40,bottom:120,width:80},{width:250,height:100},1000,800),{left:8,top:128});
+    equal(place({left:910,top:680,bottom:760,width:80},{width:250,height:100},1000,800),{left:742,top:572});
+    equal(place({left:240,top:440,bottom:520,width:70},{width:304,height:240},320,560),{left:8,top:192});
+    equal(place({left:10,top:10,bottom:90,width:80},{width:304,height:544},320,560),{left:8,top:8});
+  });
   await test('Personalized timer aliases reconcile generated duplicates without changing originals',()=>{
     const roles=new Function(constBlock('const TIMER_ROLES =','/** Checks both display names')+'\nreturn {applyTimerRoles,timerAliasPairs};')();
     const prior=[

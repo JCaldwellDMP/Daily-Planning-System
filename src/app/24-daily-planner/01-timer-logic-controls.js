@@ -110,21 +110,64 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def], association 
  * @param {boolean} isCompact - Compact layout mode flag.
  * @param {Function} fmtMs - Millisecond formatter (passed from parent scope).
  */
-function TimerCtrl({type,label,fullName,ms,currentMs,running,color,timerToggle,flash,isCompact,fmtMs,runningDay,totalDate}) {
+function timerTooltipPosition(anchor, tooltip, viewportWidth, viewportHeight) {
+  const margin=8,gap=8;
+  const clamp=(value,limit)=>Math.max(margin,Math.min(value,limit));
+  const left=clamp(anchor.left+(anchor.width-tooltip.width)/2,viewportWidth-tooltip.width-margin);
+  const below=anchor.bottom+gap,above=anchor.top-gap-tooltip.height;
+  const preferBelow=below+tooltip.height<=viewportHeight-margin||above<margin;
+  const top=clamp(preferBelow?below:above,viewportHeight-tooltip.height-margin);
+  return {left,top};
+}
+function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,timerToggle,flash,isCompact,fmtMs,runningDay,totalDate}) {
+  const anchorRef=React.useRef(null), tooltipRef=React.useRef(null), delayRef=React.useRef(null);
+  const [showTooltip,setShowTooltip]=React.useState(false);
+  const tooltipId=React.useId();
+  const cancelTooltip=()=>{clearTimeout(delayRef.current);delayRef.current=null;setShowTooltip(false);};
+  const scheduleTooltip=()=>{clearTimeout(delayRef.current);delayRef.current=setTimeout(()=>{delayRef.current=null;setShowTooltip(true);},400);};
+  React.useEffect(()=>()=>clearTimeout(delayRef.current),[]);
+  React.useLayoutEffect(()=>{
+    if(!showTooltip)return;
+    const place=()=>{
+      const anchor=anchorRef.current,tip=tooltipRef.current;
+      if(!anchor||!tip)return;
+      const rect=anchor.getBoundingClientRect();
+      if(!rect.width||!rect.height){cancelTooltip();return;}
+      const viewportWidth=document.documentElement.clientWidth,viewportHeight=document.documentElement.clientHeight;
+      if(rect.bottom<0||rect.top>viewportHeight||rect.right<0||rect.left>viewportWidth){cancelTooltip();return;}
+      const point=timerTooltipPosition(rect,tip.getBoundingClientRect(),viewportWidth,viewportHeight);
+      tip.style.left=point.left+'px';tip.style.top=point.top+'px';tip.style.visibility='visible';
+    };
+    place();
+    window.addEventListener('resize',place);
+    window.addEventListener('scroll',place,true);
+    return ()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
+  },[showTooltip,fullName,label,description]);
   const rgb = /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1),16) : 0x444444;
   const light = (299*((rgb>>16)&255)+587*((rgb>>8)&255)+114*(rgb&255))/1000 > 150;
   const ink=light?'#121212':'#ffffff';
   const h=React.createElement, size=isCompact?76:94;
   const titleText=label||fullName||type,longest=Math.max(...titleText.split(/\s+/).map(word=>word.length));
   const labelSize=Math.min(isCompact?10:11,Math.max(7,(size-12)/Math.max(1,longest)/0.66));
-  return h('button',{
-    type:'button', onClick:e=>{flash(e);timerToggle(type);}, 'aria-label':(running?'Stop ':'Start ')+(fullName||label||type),
-    'aria-pressed':running,
-    title:(fullName||label||type)+' · '+(runningDay?'Stop current session':'Start timer')+' · Total '+totalDate,
+  return h(React.Fragment,null,h('button',{
+    ref:anchorRef,
+    type:'button', onClick:e=>{cancelTooltip();flash(e);timerToggle(type);}, 'aria-label':(running?'Stop ':'Start ')+(fullName||label||type),
+    'aria-pressed':running,'aria-describedby':showTooltip?tooltipId:undefined,
+    onMouseEnter:scheduleTooltip,onMouseLeave:cancelTooltip,
+    onFocus:e=>{if(e.currentTarget.matches(':focus-visible'))scheduleTooltip();},onBlur:cancelTooltip,
+    onKeyDown:e=>{if(e.key==='Escape'&&(showTooltip||delayRef.current!==null)){e.stopPropagation();cancelTooltip();}},
     style:{width:size,height:size,flex:'0 0 auto',padding:4,background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
       borderRadius:7,display:'flex',flexDirection:'column',justifyContent:'space-between',alignItems:'center',fontFamily:MO,cursor:'pointer',overflow:'hidden',boxSizing:'border-box'}
   },h('span',{style:{fontSize:labelSize,fontWeight:700,overflowWrap:'normal',wordBreak:'normal',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+titleText),
     h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Current',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(currentMs||0))),
-    h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Total',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(ms||0))));
+    h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Total',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(ms||0)))),
+    showTooltip&&ReactDOM.createPortal(h('div',{ref:tooltipRef,id:tooltipId,role:'tooltip',
+      style:{position:'fixed',left:0,top:0,visibility:'hidden',zIndex:10000,pointerEvents:'none',
+        width:'max-content',maxWidth:'min(320px, calc(100vw - 16px))',maxHeight:'calc(100vh - 16px)',overflow:'auto',
+        background:C.su,color:C.tx,border:'1px solid '+color,borderRadius:7,padding:'10px 12px',
+        boxShadow:'0 8px 24px #0008',fontFamily:MO,fontSize:12,lineHeight:1.4,overflowWrap:'anywhere'}},
+      h('div',{style:{fontWeight:700,marginBottom:4}},fullName||label||type),
+      h('div',{style:{whiteSpace:'pre-wrap'}},typeof description==='string'&&description.trim()?description:'No description saved.')
+    ),document.body));
 }
 /** Tests a calendar day against a routine’s active dates and weekly or monthly recurrence. */

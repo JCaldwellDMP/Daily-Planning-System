@@ -281,12 +281,17 @@ function reconcileTimerAliasSummaries(summaries,defs){
  return next;
 }
 /** Checks both display names and saved log types so new names cannot collide with older logs. */
-function timerNameError(defs, name, ownId) {
+function timerNameError(defs, name, ownId, date=localISO()) {
   if (!name) return 'Enter a name.';
   const normalized = name.toLowerCase();
-  return defs.some((def) => def.id !== ownId && [def.label, def.logType].some((label) =>
+  const conflict=defs.find((def) => def.id !== ownId && [def.label, def.logType].some((label) =>
     typeof label === 'string' && label.toLowerCase() === normalized
-  )) ? 'A timer with that name already exists (active or retired).' : '';
+  ));
+  if(!conflict)return '';
+  const retired=!!conflict.retiredDate&&conflict.retiredDate<=date;
+  const conflictLabel=conflict.label||conflict.logType||'Unknown timer';
+  const historical=conflictLabel.toLowerCase()!==normalized;
+  return 'Name "'+name+'" is reserved by the '+(retired?'retired':'active')+' timer "'+conflictLabel+'"'+(historical?' (historical log name)':'')+'. Choose a different name to preserve existing records.';
 }
 
 /** Reads a current label for an existing timer or uses the saved label for older summaries. */

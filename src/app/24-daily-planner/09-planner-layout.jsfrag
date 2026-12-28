@@ -457,6 +457,7 @@
                 type: d.id,
                 label: d.barLabel || d.label,
                 fullName: d.label,
+                description: d.description,
                 currentMs: timerRun(d)?plannerTimerElapsed(sd,timerToday,d.key,timerNow):0,
                 totalDate: ds,
                 ms: plannerTimerElapsed(sd,ds,d.key,timerNow)+(sd['timerLogs-'+ds]||[]).filter(row=>row.type===d.logType).reduce((sum,row)=>sum+(Number.isFinite(row.elapsedMs)?row.elapsedMs:(parseInt(row.duration)||0)*60000),0),

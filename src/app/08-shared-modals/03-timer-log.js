@@ -348,7 +348,7 @@ function TimerLogModal({
       'aria-invalid': Boolean(rename.error),
       value: rename.value, autoFocus: true,
       onFocus: (event) => event.target.select(),
-      onChange: (event) => setRename({ id: def.id, value: event.target.value, error: '' }),
+      onChange: (event) => setRename((previous) => ({ ...previous, value: event.target.value, error: '' })),
       onKeyDown: (event) => {
         if (event.key === 'Escape') {
           event.preventDefault();
