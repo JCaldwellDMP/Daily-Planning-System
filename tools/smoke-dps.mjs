@@ -312,7 +312,7 @@ try{
   await page.getByRole('button',{name:'Close timer log'}).click();
   console.log('PASS department training matches existing timer without duplication');
   console.log('PASS logging training time reveals the existing profile time log');
-  await page.getByText('Sample Trainee',{exact:true}).first().click();
+  await page.getByText(/Sample Trainee.*New Hire/).first().click();
   await page.getByRole('button',{name:'+ New Training',exact:true}).click();
   await page.getByRole('button',{name:'Create',exact:true}).click();
   await page.getByRole('button',{name:'👥 New Hire Training',exact:true}).click();
