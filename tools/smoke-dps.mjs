@@ -140,7 +140,7 @@ try{
   await page.getByRole('button',{name:/TIMER LOG/i}).click();
   const addedIds=[];
   const sessionRows=page.locator('.dps-timer-log-row[data-session-id]');
-  for(const label of ['Meetings','Training Development']){
+  for(const label of ['Meetings & Planning','Training Development']){
     const before=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
     await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
     const after=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
