@@ -1,14 +1,13 @@
   return /*#__PURE__*/ React.createElement(
     'div',
     { className: 'dps-daily-layout',
-      style: { minHeight: '100vh', background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
+      style: { background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
     /*#__PURE__*/ React.createElement(
       'div',
       {
         ref: scheduleHeaderRef,
         className: 'dps-planner-header',
-        style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '10px 14px',
-          ...(editBlockSlot && { position: 'sticky', top: 0, zIndex: 499 }) },
+        style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '8px 12px', '--dps-timer-grid-width': (Math.max(1,Math.ceil(headerTimerDefs.length/2))*(compactHeader?82:100)-6)+'px' },
       },
       /*#__PURE__*/ React.createElement(
         'div',
@@ -91,7 +90,7 @@
                 border: `1px solid ${C.bo}`,
                 borderRadius: 4,
                 padding: '3px 8px',
-                width: 86,
+                width: 100,
                 textAlign: 'center',
                 outline: 'none',
               },
@@ -210,7 +209,7 @@
         /*#__PURE__*/ React.createElement(
           'div',
           {
-            role: 'group',
+            className: 'dps-header-cards', role: 'group',
             'aria-label': "Today's countdowns",
             style: { display: 'flex', gap: 6, flex: '1 1 300px', flexWrap: 'wrap' },
           },
@@ -425,22 +424,25 @@
               ),
               /*#__PURE__*/ React.createElement('input', {
                 type: 'time',
+                'aria-label': 'Custom shift end time',
                 value: endTime,
                 onChange: (e) => setShiftEnd(e.target.value),
                 style: {
                   fontFamily: MO,
-                  fontSize: 10,
+                  fontSize: 11,
                   background: C.ca,
-                  border: '1px solid ' + C.bo,
+                  border: '1px solid ' + (['16:00','17:00','18:00','19:00'].includes(endTime)?C.bo:C.bl),
                   borderRadius: 4,
-                  padding: '2px 4px',
+                  padding: '3px 5px',
                   color: C.tx,
-                  outline: 'none',
-                  width: 75,
+                  width: 132, minWidth: 132, maxWidth: '100%', boxSizing: 'border-box',
                   colorScheme: 'dark',
                 },
               })
-            ),
+            )
+          ),
+          React.createElement('div',{className:'dps-header-workday',style:cdBoxStyle},
+            React.createElement('div',{style:{fontSize:compactHeader?9:11,letterSpacing:1,color:C.tx}},'WORKDAY CLOCK'),
             React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
           )
         )
@@ -452,7 +454,7 @@
           /*#__PURE__*/ React.createElement(
             DailyLayoutDisclosure,
             { label: hasRunningTimer ? 'Timers · Running' : 'Timers', className: 'dps-layout-timers' },
-            headerTimerDefs.map((d) =>
+            timerHeaderRows(headerTimerDefs).map((row,i)=>React.createElement('div',{key:i,className:'dps-timer-row'},row.map((d) =>
               /*#__PURE__*/ React.createElement(TimerCtrl, {
                 key: d.id,
                 type: d.id,
@@ -470,7 +472,7 @@
                 isCompact: compactHeader,
                 fmtMs: fmtMs,
               })
-            )
+            )))
           )),
         /*#__PURE__*/ React.createElement(
           'div',
@@ -525,6 +527,7 @@
               'button',
               {
                 onClick: () => setShowTL(true),
+                'aria-label': 'Timer Log',
                 style: {
                   fontFamily: MO,
                   fontSize: compactHeader ? 10 : 11,
@@ -592,6 +595,7 @@
             'button',
             {
               onClick: () => setShowSettings(true),
+              'aria-label': 'Settings',
               style: {
                 fontFamily: MO,
                 fontSize: compactHeader ? 10 : 11,
@@ -637,6 +641,7 @@
         ['snapshot', 'todo', 'schedule', 'training', 'department', ...secondaryPlanningTabs].map(renderPlanningTab)
       )
     ),
+    React.createElement('main',{className:'dps-page-scroll',key:appMode+':'+tab},
     appMode === 'training'
       ? /*#__PURE__*/ React.createElement(TrainingMode, {
           onOutlineChanged: resanitizeAgents,
@@ -919,7 +924,7 @@
                   isCompact: isCompact,
                 })
             )
-          ),
+          )),
     digest && React.createElement(TodayDigestModal, { previews: digest, onClose: () => setDigest(null) }),
     attachableTrainingEntry && React.createElement(LogTrainingSessionModal, {
       agents,

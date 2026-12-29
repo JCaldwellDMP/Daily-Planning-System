@@ -33,6 +33,48 @@ try{
   console.log('PASS sample startup and populated Snapshot: '+version);
   const timerButtons=page.locator('.dps-header-timers button[aria-pressed]');
   assert.ok(await timerButtons.count()>=10,'fresh installation must show all ten role timers');
+  const header=page.locator('.dps-planner-header'), rows=page.locator('.dps-timer-row');
+  const custom=page.getByLabel('Custom shift end time');
+  const originalEnd=await custom.inputValue();
+  await custom.fill('15:00');
+  assert.equal(await custom.inputValue(),'15:00');
+  assert.ok((await custom.boundingBox()).width>=120,'custom shift time must show its full native time');
+  assert.equal(await custom.evaluate(e=>getComputedStyle(e).borderColor),'rgb(59, 130, 246)');
+  const clock=header.locator('.dps-header-workday');
+  await clock.getByRole('button',{name:'Workday Log',exact:true}).click();
+  await page.getByRole('button',{name:'Advanced details',exact:true}).click();
+  assert.equal(await page.getByLabel('Planned shift end',{exact:true}).inputValue(),'15:00');
+  await page.getByRole('button',{name:'Close workday log',exact:true}).click();
+  await header.getByRole('button',{name:'5 PM',exact:true}).click();
+  assert.equal(await custom.inputValue(),'17:00');
+  assert.equal(await header.getByRole('button',{name:'5 PM',exact:true}).getAttribute('aria-pressed'),'true');
+  await custom.fill(originalEnd);
+  for(const [width,height] of [[1920,1080],[1366,768]]){
+    await page.setViewportSize({width,height});
+    const counts=await rows.evaluateAll(els=>els.map(e=>e.querySelectorAll('button[aria-pressed]').length));
+    const n=counts.reduce((a,b)=>a+b,0);
+    assert.deepEqual(counts,[Math.floor(n/2),Math.ceil(n/2)]);
+    const cards=await header.locator('.dps-header-cards').boundingBox(),timers=await header.locator('.dps-header-timers').boundingBox();
+    assert.ok(cards.x>=timers.x+timers.width-1,'countdown cards should be beside timers');
+    assert.ok((await custom.boundingBox()).width>=120);
+    assert.ok((await clock.boundingBox()).width>120);
+    assert.ok(await page.locator('.dps-page-scroll').evaluate(el=>el.clientHeight>height*.32),'header must leave usable body space');
+  }
+  await page.setViewportSize({width:1920,height:1080});
+  const navBar=page.locator('.dps-daily-nav');
+  await navBar.getByRole('button',{name:'Schedule',exact:false}).first().click();
+  const pageBody=page.locator('.dps-page-scroll'),beforeHeader=await header.boundingBox(),beforeNav=await navBar.boundingBox();
+  await pageBody.evaluate(el=>el.scrollTop=el.scrollHeight);
+  assert.ok(await pageBody.evaluate(el=>el.scrollTop>0),'Schedule body should scroll independently');
+  assert.ok(Math.abs((await header.boundingBox()).y-beforeHeader.y)<1);
+  assert.ok(Math.abs((await navBar.boundingBox()).y-beforeNav.y)<1);
+  await navBar.getByRole('button',{name:'Snapshot',exact:false}).first().click();
+  await header.getByTitle('Larger text').click();
+  await page.setViewportSize({width:1366,height:768});
+  assert.ok(await page.locator('.dps-page-scroll').evaluate(el=>el.clientHeight>220),'larger text on laptop should retain usable body');
+  await page.setViewportSize({width:1920,height:1080});
+  await header.getByTitle('Smaller text').click();
+  clean();console.log('PASS full custom shift time and saved plan, separate clock, two-row timers, fixed navigation and scrollable body');
   const migration=await page.evaluate(()=>{
     const base=applyTimerRoles(DEFAULT_TIMER_DEFS.map(d=>({...d})),localISO());
     const defs=base.filter(d=>d.role).map(d=>({...d}));

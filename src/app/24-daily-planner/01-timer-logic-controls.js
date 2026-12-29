@@ -119,6 +119,10 @@ function timerTooltipPosition(anchor, tooltip, viewportWidth, viewportHeight) {
   const top=clamp(preferBelow?below:above,viewportHeight-tooltip.height-margin);
   return {left,top};
 }
+function timerHeaderRows(defs) {
+  const split=Math.floor(defs.length/2);
+  return [defs.slice(0,split),defs.slice(split)];
+}
 function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,timerToggle,flash,isCompact,fmtMs,runningDay,totalDate}) {
   const anchorRef=React.useRef(null), tooltipRef=React.useRef(null), delayRef=React.useRef(null);
   const [showTooltip,setShowTooltip]=React.useState(false);

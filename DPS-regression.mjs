@@ -1589,6 +1589,10 @@ export async function runDpsRegression(source, fixture = null) {
     const empty=model({covered:0,clockDays:0,estimatedDays:0,leaveTotals:{}},{...t,taskDays:0,avgPct:null},0,0,1);equal([empty.unique,empty.combinedUntracked,empty.legacyUntracked,empty.net,empty.missingDays],[null,null,null,null,1]);
     const actual=model({...ints,clockDays:3,estimatedDays:0,untracked:300},t,5,7,3);equal([actual.clockUntracked,actual.legacyUntracked,actual.combinedUntracked],[300,null,300]);
   });
+  await test('Timer header rows keep order and place the extra timer on the bottom',()=>{
+    const rows=new Function(extract('timerHeaderRows')+';return timerHeaderRows')();
+    for(const n of [0,1,2,9,10,11,13,20]){const defs=Array.from({length:n},(_,i)=>({id:i})),before=JSON.stringify(defs),split=rows(defs);equal(split.map(r=>r.length),[Math.floor(n/2),Math.ceil(n/2)]);equal(split.flat(),defs);equal(JSON.stringify(defs),before);}
+  });
   return results;
 }
 

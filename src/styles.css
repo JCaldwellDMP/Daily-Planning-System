@@ -21,35 +21,7 @@
     .dps-snapshot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .dps-todo-labels[data-wide-open="false"], .dps-todo-agenda[data-wide-open="false"],
     .dps-schedule-tasks[data-wide-open="false"] { display: none; }
-    .dps-planner-header { container: planner-header / inline-size; }
-    .dps-header-controls {
-      display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-    }
-    .dps-header-timers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-column: 1; grid-row: 1; min-width: 0; }
-    .dps-header-controls .dps-header-actions {
-      grid-column: 2; grid-row: 1; margin-left: 0 !important; justify-content: flex-end; min-width: 0;
-    }
-
-    @container planner-header (width < 960px) {
-      .dps-header-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-    }
-
-    @container planner-header (width < 480px) {
-      .dps-header-timers { grid-column: 1 / -1; }
-      .dps-header-controls .dps-header-actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
-    }
-
     @container daily-planning (width < 1540px) {
-      .dps-planner-header .dps-heading-row { align-items: center !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] { flex-basis: 540px !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] > div { min-width: 0 !important; }
-      .dps-planner-header .dps-header-controls { margin-top: 4px; }
-      .dps-header-controls .dps-layout-disclosure { display: block; position: relative; }
-      .dps-header-controls .dps-layout-trigger { display: inline-block; }
-      .dps-header-controls .dps-layout-disclosure-panel { display: none; }
-      .dps-header-controls .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
-        display: flex;
-      }
       .dps-todo-capture { padding: 10px 12px !important; margin-bottom: 12px !important; }
       .dps-capture-heading { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
       .dps-capture-heading > div { margin-bottom: 0 !important; }
@@ -61,10 +33,6 @@
     }
 
     @container daily-planning (width < 1100px) {
-      .dps-planner-header .dps-heading-row { flex-wrap: nowrap !important; }
-      .dps-planner-header .dps-header-date { flex: 1 1 240px !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] { flex: 2 1 480px !important; min-width: 0; }
-      .dps-planner-header [aria-label="Today's countdowns"] > div { padding-inline: 8px !important; }
       .dps-daily-content { padding: 16px 12px !important; }
       .dps-todo-divider, .dps-wide-agenda-toggle, .dps-wide-schedule-toggle,
       .dps-todo-agenda[data-auto-open="false"], .dps-schedule-tasks[data-auto-open="false"] { display: none !important; }
@@ -91,36 +59,13 @@
     }
 
     @container daily-planning (width < 700px) {
-      .dps-planner-header .dps-heading-row { flex-wrap: wrap !important; }
-      .dps-planner-header .dps-header-date, .dps-planner-header [aria-label="Today's countdowns"] {
-        flex-basis: 100% !important;
-      }
-      .dps-planner-header [aria-label="Today's countdowns"] > div { flex: 1 1 30% !important; }
-      .dps-planner-header .dps-header-actions { margin-left: 0 !important; position: relative; }
-      .dps-header-actions .dps-layout-disclosure { position: static; }
-      .dps-header-actions .dps-layout-disclosure-panel { inset-inline-start: 0 !important; inset-inline-end: auto !important; }
       .dps-snapshot-grid { grid-template-columns: minmax(0, 1fr); }
     }
 
-    @container daily-planning (width < 460px) {
-      .dps-planner-header [aria-label="Today's countdowns"] > div { flex-basis: 44% !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] > div:first-child { flex-basis: 100% !important; }
-    }
-
-    @container daily-planning (width < 1540px) {
-      .dps-header-controls .dps-layout-disclosure-panel {
-        position: absolute; z-index: 20; inset-block-start: calc(100% + 4px); inset-inline-end: 0;
-        flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(320px, 80cqw);
-        padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
-        box-shadow: 0 8px 20px #0007;
-      }
-      .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start: 0; inset-inline-end: auto; flex-direction: row; max-height: min(70vh,520px); overflow-y: auto; }
-    }
     @media (max-width: 1099px) {
       .dps-block-editor { width: min(480px, calc(100vw - 24px)) !important; right: 12px !important; }
     }
     @media (max-height: 700px) {
-      .dps-daily-layout .dps-planner-header { position: static !important; }
       .dps-block-editor { top: 12px !important; max-height: calc(100dvh - 24px) !important; }
     }
     @media (max-height: 380px) {
@@ -208,4 +153,55 @@
 @container stats-page (max-width: 360px) {
  .dps-stats-primary { grid-template-columns: minmax(0,1fr); }
  .dps-stats-metric-label { min-height: 0; }
+}
+
+/* Fixed planner chrome: only the selected view scrolls. Sample banner is included in the available height. */
+#root:has(> .dps-daily-layout) { display:flex; flex-direction:column; height:100dvh; min-height:0; }
+#root:has(> .dps-daily-layout) > aside { flex:none; }
+.dps-daily-layout { display:flex; flex-direction:column; flex:1 1 0%; min-height:0; min-width:0; }
+.dps-planner-header,.dps-daily-nav,.dps-daily-layout > [role="status"] { flex:none; }
+.dps-planner-header { position:relative; z-index:30; display:grid; grid-template-columns:minmax(0,min(var(--dps-timer-grid-width),52%)) minmax(0,1fr); grid-template-areas:"date actions" "timers cards"; gap:8px 12px; align-items:start; }
+.dps-daily-nav { position:relative; z-index:10; }
+.dps-page-scroll { flex:1 1 0%; min-height:0; min-width:0; overflow:auto; scrollbar-gutter:stable; }
+.dps-heading-row,.dps-header-controls { display:contents !important; }
+.dps-header-date { grid-area:date; }
+.dps-header-timers { grid-area:timers; min-width:0; }
+.dps-header-actions { grid-area:actions; justify-content:flex-end; align-items:center; margin-left:0 !important; }
+.dps-header-cards { grid-area:cards; display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; align-items:stretch; min-width:0; }
+.dps-header-cards > div { min-width:0 !important; overflow-wrap:anywhere; }
+.dps-timer-row { display:flex; gap:6px; align-items:center; min-width:0; width:max-content; }
+.dps-timer-row:empty { display:none; }
+.dps-layout-timers { display:block; }
+.dps-layout-timers > .dps-layout-disclosure-panel { display:flex; flex-direction:column; gap:6px; overflow-x:auto; padding-bottom:2px; }
+.dps-header-workday .dps-payperiod-link { width:100%; gap:4px 8px !important; }
+@container daily-planning (width < 1630px) {
+ .dps-header-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container daily-planning (width < 1050px) {
+ .dps-planner-header { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:"date actions" "timers timers" "cards cards"; }
+ .dps-header-cards { grid-template-columns:repeat(4,minmax(0,1fr)); }
+ .dps-header-controls .dps-layout-disclosure { display:block; position:relative; }
+ .dps-header-controls .dps-layout-trigger { display:inline-block; }
+ .dps-header-controls .dps-layout-disclosure-panel { display:none; position:absolute; z-index:40; inset-block-start:calc(100% + 4px); inset-inline-end:0; flex-wrap:wrap; gap:6px; width:max-content; max-width:min(320px,80cqw); padding:8px; background:#181b24; border:1px solid #252836; border-radius:6px; box-shadow:0 8px 20px #0007; }
+ .dps-header-controls .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel { display:flex; }
+ .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start:0; inset-inline-end:auto; max-width:min(95cqw,720px); max-height:min(60dvh,520px); overflow:auto; flex-wrap:nowrap; }
+}
+@container daily-planning (width < 760px) {
+ .dps-planner-header { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"date date" "timers actions" "cards cards"; }
+ .dps-header-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .dps-header-actions .dps-layout-disclosure { position:static; }
+ .dps-header-actions .dps-layout-disclosure-panel { inset-block-start:auto; inset-inline-end:8px; }
+}
+@container daily-planning (width < 380px) {
+ .dps-header-cards > div { padding:6px !important; }
+}
+@media (max-height:520px), (max-width:520px) {
+ /* Very short/narrow windows must still be able to reach all controls and content. */
+ #root:has(> .dps-daily-layout) { height:auto; min-height:100dvh; }
+ .dps-daily-layout { flex:1 0 auto; }
+ .dps-page-scroll { flex:1 0 auto; overflow:visible; scrollbar-gutter:auto; }
+}
+@media print {
+ #root:has(> .dps-daily-layout) { height:auto; display:block; }
+ .dps-page-scroll { overflow:visible; }
 }

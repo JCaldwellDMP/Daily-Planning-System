@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-xT55UK5YXoVL0XGTq+gfNDiUSMiFyW6XtZxwcj5NuvM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-IOpG9p1it7qaqGXesQXEMdCag1UeYSLGXY4lUAJ02r4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -28,35 +28,7 @@
     .dps-snapshot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .dps-todo-labels[data-wide-open="false"], .dps-todo-agenda[data-wide-open="false"],
     .dps-schedule-tasks[data-wide-open="false"] { display: none; }
-    .dps-planner-header { container: planner-header / inline-size; }
-    .dps-header-controls {
-      display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-    }
-    .dps-header-timers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-column: 1; grid-row: 1; min-width: 0; }
-    .dps-header-controls .dps-header-actions {
-      grid-column: 2; grid-row: 1; margin-left: 0 !important; justify-content: flex-end; min-width: 0;
-    }
-
-    @container planner-header (width < 960px) {
-      .dps-header-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-    }
-
-    @container planner-header (width < 480px) {
-      .dps-header-timers { grid-column: 1 / -1; }
-      .dps-header-controls .dps-header-actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
-    }
-
     @container daily-planning (width < 1540px) {
-      .dps-planner-header .dps-heading-row { align-items: center !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] { flex-basis: 540px !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] > div { min-width: 0 !important; }
-      .dps-planner-header .dps-header-controls { margin-top: 4px; }
-      .dps-header-controls .dps-layout-disclosure { display: block; position: relative; }
-      .dps-header-controls .dps-layout-trigger { display: inline-block; }
-      .dps-header-controls .dps-layout-disclosure-panel { display: none; }
-      .dps-header-controls .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel {
-        display: flex;
-      }
       .dps-todo-capture { padding: 10px 12px !important; margin-bottom: 12px !important; }
       .dps-capture-heading { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
       .dps-capture-heading > div { margin-bottom: 0 !important; }
@@ -68,10 +40,6 @@
     }
 
     @container daily-planning (width < 1100px) {
-      .dps-planner-header .dps-heading-row { flex-wrap: nowrap !important; }
-      .dps-planner-header .dps-header-date { flex: 1 1 240px !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] { flex: 2 1 480px !important; min-width: 0; }
-      .dps-planner-header [aria-label="Today's countdowns"] > div { padding-inline: 8px !important; }
       .dps-daily-content { padding: 16px 12px !important; }
       .dps-todo-divider, .dps-wide-agenda-toggle, .dps-wide-schedule-toggle,
       .dps-todo-agenda[data-auto-open="false"], .dps-schedule-tasks[data-auto-open="false"] { display: none !important; }
@@ -98,36 +66,13 @@
     }
 
     @container daily-planning (width < 700px) {
-      .dps-planner-header .dps-heading-row { flex-wrap: wrap !important; }
-      .dps-planner-header .dps-header-date, .dps-planner-header [aria-label="Today's countdowns"] {
-        flex-basis: 100% !important;
-      }
-      .dps-planner-header [aria-label="Today's countdowns"] > div { flex: 1 1 30% !important; }
-      .dps-planner-header .dps-header-actions { margin-left: 0 !important; position: relative; }
-      .dps-header-actions .dps-layout-disclosure { position: static; }
-      .dps-header-actions .dps-layout-disclosure-panel { inset-inline-start: 0 !important; inset-inline-end: auto !important; }
       .dps-snapshot-grid { grid-template-columns: minmax(0, 1fr); }
     }
 
-    @container daily-planning (width < 460px) {
-      .dps-planner-header [aria-label="Today's countdowns"] > div { flex-basis: 44% !important; }
-      .dps-planner-header [aria-label="Today's countdowns"] > div:first-child { flex-basis: 100% !important; }
-    }
-
-    @container daily-planning (width < 1540px) {
-      .dps-header-controls .dps-layout-disclosure-panel {
-        position: absolute; z-index: 20; inset-block-start: calc(100% + 4px); inset-inline-end: 0;
-        flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(320px, 80cqw);
-        padding: 8px; background: #181b24; border: 1px solid #252836; border-radius: 6px;
-        box-shadow: 0 8px 20px #0007;
-      }
-      .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start: 0; inset-inline-end: auto; flex-direction: row; max-height: min(70vh,520px); overflow-y: auto; }
-    }
     @media (max-width: 1099px) {
       .dps-block-editor { width: min(480px, calc(100vw - 24px)) !important; right: 12px !important; }
     }
     @media (max-height: 700px) {
-      .dps-daily-layout .dps-planner-header { position: static !important; }
       .dps-block-editor { top: 12px !important; max-height: calc(100dvh - 24px) !important; }
     }
     @media (max-height: 380px) {
@@ -215,6 +160,57 @@
 @container stats-page (max-width: 360px) {
  .dps-stats-primary { grid-template-columns: minmax(0,1fr); }
  .dps-stats-metric-label { min-height: 0; }
+}
+
+/* Fixed planner chrome: only the selected view scrolls. Sample banner is included in the available height. */
+#root:has(> .dps-daily-layout) { display:flex; flex-direction:column; height:100dvh; min-height:0; }
+#root:has(> .dps-daily-layout) > aside { flex:none; }
+.dps-daily-layout { display:flex; flex-direction:column; flex:1 1 0%; min-height:0; min-width:0; }
+.dps-planner-header,.dps-daily-nav,.dps-daily-layout > [role="status"] { flex:none; }
+.dps-planner-header { position:relative; z-index:30; display:grid; grid-template-columns:minmax(0,min(var(--dps-timer-grid-width),52%)) minmax(0,1fr); grid-template-areas:"date actions" "timers cards"; gap:8px 12px; align-items:start; }
+.dps-daily-nav { position:relative; z-index:10; }
+.dps-page-scroll { flex:1 1 0%; min-height:0; min-width:0; overflow:auto; scrollbar-gutter:stable; }
+.dps-heading-row,.dps-header-controls { display:contents !important; }
+.dps-header-date { grid-area:date; }
+.dps-header-timers { grid-area:timers; min-width:0; }
+.dps-header-actions { grid-area:actions; justify-content:flex-end; align-items:center; margin-left:0 !important; }
+.dps-header-cards { grid-area:cards; display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; align-items:stretch; min-width:0; }
+.dps-header-cards > div { min-width:0 !important; overflow-wrap:anywhere; }
+.dps-timer-row { display:flex; gap:6px; align-items:center; min-width:0; width:max-content; }
+.dps-timer-row:empty { display:none; }
+.dps-layout-timers { display:block; }
+.dps-layout-timers > .dps-layout-disclosure-panel { display:flex; flex-direction:column; gap:6px; overflow-x:auto; padding-bottom:2px; }
+.dps-header-workday .dps-payperiod-link { width:100%; gap:4px 8px !important; }
+@container daily-planning (width < 1630px) {
+ .dps-header-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container daily-planning (width < 1050px) {
+ .dps-planner-header { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:"date actions" "timers timers" "cards cards"; }
+ .dps-header-cards { grid-template-columns:repeat(4,minmax(0,1fr)); }
+ .dps-header-controls .dps-layout-disclosure { display:block; position:relative; }
+ .dps-header-controls .dps-layout-trigger { display:inline-block; }
+ .dps-header-controls .dps-layout-disclosure-panel { display:none; position:absolute; z-index:40; inset-block-start:calc(100% + 4px); inset-inline-end:0; flex-wrap:wrap; gap:6px; width:max-content; max-width:min(320px,80cqw); padding:8px; background:#181b24; border:1px solid #252836; border-radius:6px; box-shadow:0 8px 20px #0007; }
+ .dps-header-controls .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel { display:flex; }
+ .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start:0; inset-inline-end:auto; max-width:min(95cqw,720px); max-height:min(60dvh,520px); overflow:auto; flex-wrap:nowrap; }
+}
+@container daily-planning (width < 760px) {
+ .dps-planner-header { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"date date" "timers actions" "cards cards"; }
+ .dps-header-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .dps-header-actions .dps-layout-disclosure { position:static; }
+ .dps-header-actions .dps-layout-disclosure-panel { inset-block-start:auto; inset-inline-end:8px; }
+}
+@container daily-planning (width < 380px) {
+ .dps-header-cards > div { padding:6px !important; }
+}
+@media (max-height:520px), (max-width:520px) {
+ /* Very short/narrow windows must still be able to reach all controls and content. */
+ #root:has(> .dps-daily-layout) { height:auto; min-height:100dvh; }
+ .dps-daily-layout { flex:1 0 auto; }
+ .dps-page-scroll { flex:1 0 auto; overflow:visible; scrollbar-gutter:auto; }
+}
+@media print {
+ #root:has(> .dps-daily-layout) { height:auto; display:block; }
+ .dps-page-scroll { overflow:visible; }
 }
 </style>
 
@@ -2907,8 +2903,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.6.3';
+const DPS_VERSION = 'v35.6.4';
 const DPS_CHANGELOG = [
+  {v:'35.6.4',d:'2026-12-29',items:['Show the full custom shift end time and highlight a custom selection.','Arrange timers in two rows, with any extra timer on the bottom, alongside compact countdown cards and a separate Workday Clock.','Keep the header and navigation visible while the active view scrolls; retain compact controls on narrow windows.']},
   {v:'35.6.3',d:'2026-12-28',items:['Redesigned Statistics overview into Task performance, Actual workday hours, and Activity tracking with responsive layouts and readable labels.','Clarified recorded-day coverage, actual untracked hours versus legacy estimates and combined totals; retained existing calculations, charts and privacy-conscious export.']},
   {v:'35.6.2',d:'2026-12-28',items:['Flexible Workday time entry accepts AM/PM and 24-hour times, with field validation and clearer Daily, Batch Entry, Leave and Settings views.','Biweekly personal Timecard with history, weekly totals, leave, review issues, copy and approval status.','Approval and payday reminders with editable holiday exceptions; status and exceptions included in planner backups.']},
   {v:'35.6.1',d:'2026-12-28',items:['Simplified Workday Log with Daily, Batch Entry, Leave and Settings tabs.','Enter and correct historical punches in bulk, apply standard hours, copy a previous row or paste Excel data; preview validation and confirm replacements.','Preserve split shifts, existing leave and exact unchanged punch timestamps.']},
@@ -63974,6 +63971,10 @@ function timerTooltipPosition(anchor, tooltip, viewportWidth, viewportHeight) {
   const top=clamp(preferBelow?below:above,viewportHeight-tooltip.height-margin);
   return {left,top};
 }
+function timerHeaderRows(defs) {
+  const split=Math.floor(defs.length/2);
+  return [defs.slice(0,split),defs.slice(split)];
+}
 function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,timerToggle,flash,isCompact,fmtMs,runningDay,totalDate}) {
   const anchorRef=React.useRef(null), tooltipRef=React.useRef(null), delayRef=React.useRef(null);
   const [showTooltip,setShowTooltip]=React.useState(false);
@@ -68210,14 +68211,13 @@ function DailyPlanner({ onClearSampleSession }) {
   return /*#__PURE__*/ React.createElement(
     'div',
     { className: 'dps-daily-layout',
-      style: { minHeight: '100vh', background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
+      style: { background: C.bg, fontFamily: MO, color: C.tx, zoom: fontScale } },
     /*#__PURE__*/ React.createElement(
       'div',
       {
         ref: scheduleHeaderRef,
         className: 'dps-planner-header',
-        style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '10px 14px',
-          ...(editBlockSlot && { position: 'sticky', top: 0, zIndex: 499 }) },
+        style: { background: C.su, borderBottom: `1px solid ${C.bo}`, padding: '8px 12px', '--dps-timer-grid-width': (Math.max(1,Math.ceil(headerTimerDefs.length/2))*(compactHeader?82:100)-6)+'px' },
       },
       /*#__PURE__*/ React.createElement(
         'div',
@@ -68300,7 +68300,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 border: `1px solid ${C.bo}`,
                 borderRadius: 4,
                 padding: '3px 8px',
-                width: 86,
+                width: 100,
                 textAlign: 'center',
                 outline: 'none',
               },
@@ -68419,7 +68419,7 @@ function DailyPlanner({ onClearSampleSession }) {
         /*#__PURE__*/ React.createElement(
           'div',
           {
-            role: 'group',
+            className: 'dps-header-cards', role: 'group',
             'aria-label': "Today's countdowns",
             style: { display: 'flex', gap: 6, flex: '1 1 300px', flexWrap: 'wrap' },
           },
@@ -68634,22 +68634,25 @@ function DailyPlanner({ onClearSampleSession }) {
               ),
               /*#__PURE__*/ React.createElement('input', {
                 type: 'time',
+                'aria-label': 'Custom shift end time',
                 value: endTime,
                 onChange: (e) => setShiftEnd(e.target.value),
                 style: {
                   fontFamily: MO,
-                  fontSize: 10,
+                  fontSize: 11,
                   background: C.ca,
-                  border: '1px solid ' + C.bo,
+                  border: '1px solid ' + (['16:00','17:00','18:00','19:00'].includes(endTime)?C.bo:C.bl),
                   borderRadius: 4,
-                  padding: '2px 4px',
+                  padding: '3px 5px',
                   color: C.tx,
-                  outline: 'none',
-                  width: 75,
+                  width: 132, minWidth: 132, maxWidth: '100%', boxSizing: 'border-box',
                   colorScheme: 'dark',
                 },
               })
-            ),
+            )
+          ),
+          React.createElement('div',{className:'dps-header-workday',style:cdBoxStyle},
+            React.createElement('div',{style:{fontSize:compactHeader?9:11,letterSpacing:1,color:C.tx}},'WORKDAY CLOCK'),
             React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
           )
         )
@@ -68661,7 +68664,7 @@ function DailyPlanner({ onClearSampleSession }) {
           /*#__PURE__*/ React.createElement(
             DailyLayoutDisclosure,
             { label: hasRunningTimer ? 'Timers · Running' : 'Timers', className: 'dps-layout-timers' },
-            headerTimerDefs.map((d) =>
+            timerHeaderRows(headerTimerDefs).map((row,i)=>React.createElement('div',{key:i,className:'dps-timer-row'},row.map((d) =>
               /*#__PURE__*/ React.createElement(TimerCtrl, {
                 key: d.id,
                 type: d.id,
@@ -68679,7 +68682,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 isCompact: compactHeader,
                 fmtMs: fmtMs,
               })
-            )
+            )))
           )),
         /*#__PURE__*/ React.createElement(
           'div',
@@ -68734,6 +68737,7 @@ function DailyPlanner({ onClearSampleSession }) {
               'button',
               {
                 onClick: () => setShowTL(true),
+                'aria-label': 'Timer Log',
                 style: {
                   fontFamily: MO,
                   fontSize: compactHeader ? 10 : 11,
@@ -68801,6 +68805,7 @@ function DailyPlanner({ onClearSampleSession }) {
             'button',
             {
               onClick: () => setShowSettings(true),
+              'aria-label': 'Settings',
               style: {
                 fontFamily: MO,
                 fontSize: compactHeader ? 10 : 11,
@@ -68846,6 +68851,7 @@ function DailyPlanner({ onClearSampleSession }) {
         ['snapshot', 'todo', 'schedule', 'training', 'department', ...secondaryPlanningTabs].map(renderPlanningTab)
       )
     ),
+    React.createElement('main',{className:'dps-page-scroll',key:appMode+':'+tab},
     appMode === 'training'
       ? /*#__PURE__*/ React.createElement(TrainingMode, {
           onOutlineChanged: resanitizeAgents,
@@ -69128,7 +69134,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   isCompact: isCompact,
                 })
             )
-          ),
+          )),
     digest && React.createElement(TodayDigestModal, { previews: digest, onClose: () => setDigest(null) }),
     attachableTrainingEntry && React.createElement(LogTrainingSessionModal, {
       agents,
