@@ -82,6 +82,10 @@ try{
   await page.getByRole('button',{name:'Save workday',exact:true}).click();
   await page.getByText('Saved',{exact:true}).last().waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close workday log',exact:true}).click();
+  await page.getByRole('button',{name:'Workday Log',exact:true}).click();
+  await page.getByLabel('Workday date').fill('2026-12-21');
+  await page.getByLabel('Edit PTO / Vacation start',{exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close workday log',exact:true}).click();
   console.log('PASS workday automatic clock-in, lunch stops timers, clock-out and historical PTO');
   await page.getByRole('button',{name:/TIMER LOG/i}).click();
   for(const [width,height] of [[1366,768],[1920,1080]]){

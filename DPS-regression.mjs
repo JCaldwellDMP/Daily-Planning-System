@@ -1519,6 +1519,20 @@ export async function runDpsRegression(source, fixture = null) {
     const record={...c.workdayRecord({},day),punches:[{type:'in',at:at('23:00')}]};
     const next=c.clearExpiredWorkdays({[key]:record},at('24:00')+1000);assert(next[key].needsReview);equal(next[key].punches.at(-1),{type:'out',at:at('24:00')});assert(next['tasks-2026-12-28'].some(t=>t.id==='review-workday-'+day));equal(c.clearExpiredWorkdays(next,at('24:00')+1000),next);
   });
+  await test('Task streaks skip configured leave days without counting them as productive days',()=>{
+    const calculate=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('statsTaskMetrics')+'\nreturn statsTaskMetrics;')();
+    const days=[{d:'2026-12-21',total:1,comp:1,_comp:[{}],_undo:[]},{d:'2026-12-23',total:1,comp:1,_comp:[{}],_undo:[]}];
+    equal(calculate(days,['2026-12-22']).bestStreak,2);
+    equal(calculate(days).bestStreak,1);
+  });
+  await test('Workday backup validation preserves records and rejects overlapping leave or invalid punch sequence',()=>{
+    const day='2026-12-28',record={version:1,plan:{start:'08:00',end:'17:00',lunch:60,working:true},punches:[{type:'in',at:100},{type:'out',at:200}],leave:[]};
+    const value={version:2,sd:{['workday-'+day]:record},sums:{},summaryIndex:[]};
+    equal(api.validatePlannerSession(value),value);
+    for(const bad of [{...record,punches:[{type:'out',at:100}]},{...record,leave:[{id:'a',kind:'pto',label:'PTO',start:'08:00',end:'11:00',confirmed:false},{id:'b',kind:'sick',label:'Sick',start:'10:00',end:'12:00',confirmed:false}]}]){
+      let rejected=false;try{api.validatePlannerSession({...value,sd:{['workday-'+day]:bad}});}catch{rejected=true;}assert(rejected);
+    }
+  });
   return results;
 }
 

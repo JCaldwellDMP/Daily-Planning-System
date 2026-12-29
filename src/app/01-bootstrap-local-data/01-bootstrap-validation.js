@@ -532,6 +532,13 @@ function validatePlannerSession(value) {
       const day=key.slice(8),p=records?.plan;
       const time=t=>typeof t==='string'&&(/^([01]\d|2[0-3]):[0-5]\d$/.test(t)||t==='24:00');
       if(!isPlannerDate(day)||!isRecord(records)||records.version!==1||!isRecord(p)||!time(p.start)||!time(p.end)||p.start>=p.end||!Number.isInteger(p.lunch)||p.lunch<0||p.lunch>1440||typeof p.working!=='boolean'||!Array.isArray(records.punches)||!records.punches.every(x=>isRecord(x)&&['in','out','lunch-start','lunch-end'].includes(x.type)&&Number.isFinite(x.at))||!Array.isArray(records.leave)||!records.leave.every(x=>isRecord(x)&&isTaskId(x.id)&&['pto','sick','holiday','day-off','other','unpaid-personal','paid-personal'].includes(x.kind)&&typeof x.label==='string'&&time(x.start)&&time(x.end)&&x.start<x.end&&typeof x.confirmed==='boolean'))throw new Error('Invalid Workday Clock record: '+key);
+      let status='off',last=-Infinity;
+      for(const punch of records.punches){
+        const next=punch.type==='in'&&status==='off'?'work':punch.type==='lunch-start'&&status==='work'?'lunch':punch.type==='lunch-end'&&status==='lunch'?'work':punch.type==='out'&&status==='work'?'off':null;
+        if(next===null||punch.at<last)throw new Error('Invalid Workday Clock punch sequence: '+key);
+        status=next;last=punch.at;
+      }
+      if(new Set(records.leave.map(x=>String(x.id))).size!==records.leave.length||records.leave.some((x,i)=>records.leave.slice(i+1).some(y=>x.start<y.end&&y.start<x.end)))throw new Error('Overlapping or duplicate Workday Clock leave: '+key);
       continue;
     }
     const match = /^(tasks|brain|capture|notes|timerLogs|done|dismissed|rejectedCarries|skippedRoutines|time|deferred)-(\d{4}-\d{2}-\d{2})$/.exec(key);

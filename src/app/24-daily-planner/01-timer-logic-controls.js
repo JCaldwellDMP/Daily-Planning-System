@@ -327,6 +327,14 @@ function workdayToggleActivity(state,date,def,now,id,defs,association) {
  if(!running&&status==='off'&&def.role!=='away'&&def.id!=='away')state=workdayAction(state,date,'in',now,defs,id+'-clock');
  return togglePlannerTimer(state,date,def,now,id,defs,association);
 }
+function workdayDueTasks(state,date) {
+ const ids=new Set();
+ for(const [k,tasks] of Object.entries(state))if(k.startsWith('tasks-')&&Array.isArray(tasks)){
+  const d=k.slice(6),done=new Set((state['done-'+d]||[]).map(String));
+  for(const t of tasks)if(t.dueDate===date&&!done.has(String(t.id))&&!t.subtaskMovedTo)ids.add(String(t.carrySrcId||t.id));
+ }
+ return ids.size;
+}
 function workdayScheduledLunch(state,date) {
  const slots=Object.entries(state['time-'+date]||{}).filter(([,items])=>slotArr(items).some(i=>String(typeof i==='string'?i:i?.text||'').trim().toLowerCase().startsWith('lunch'))).map(([slot])=>slotToMin(slot)).filter(Number.isFinite).sort((a,b)=>a-b);
  if(!slots.length)return null;
@@ -376,7 +384,7 @@ function WorkdayLogModal({state,defs,date,onDate,onSave,onSettings,onClose,now})
  h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},h('select',{style:field,value:newPunch,onChange:e=>setNewPunch(e.target.value),'aria-label':'New punch type'},events.map(([k,l])=>h('option',{key:k,value:k},l))),h('input',{style:field,value:newTime,onChange:e=>setNewTime(e.target.value),placeholder:'HH:MM or 24:00','aria-label':'New punch time'}),h(Btn,{onClick:()=>{const at=workdayAt(date,newTime);if(!Number.isFinite(at)){setErr('Enter a valid time (HH:MM or 24:00).');return;}edit({...draft,punches:[...draft.punches,{type:newPunch,at}].sort((a,b)=>a.at-b.at)});}},'Add punch')),
  scheduled&&h('div',{style:{marginTop:8,color:C.mu}},'Scheduled lunch '+scheduled.join('–')+' (not actual until confirmed) ',h(Btn,{disabled:!canConfirm,onClick:confirmLunch},'Confirm scheduled lunch')),
  h('h3',null,'Leave and nonworking time'),
- (draft.leave.length||!draft.plan.working)&&h('p',{style:{color:C.yl,fontSize:11}},(state['tasks-'+date]||[]).filter(t=>!(state['done-'+date]||[]).includes(t.id)&&t.dueDate===date).length+' open tasks due on this leave / nonworking date. Review due dates in To-Do.'),
+ (draft.leave.length||!draft.plan.working)&&h('p',{style:{color:C.yl,fontSize:11}},workdayDueTasks(state,date)+' open tasks due on this leave / nonworking date. Review due dates in To-Do.'),
  draft.leave.map(l=>h('div',{key:l.id,style:{display:'flex',gap:8,alignItems:'center',marginBottom:5,flexWrap:'wrap'}},h('strong',null,l.label),h('input',{type:'time',style:field,value:l.start,onChange:e=>edit({...draft,leave:draft.leave.map(x=>x.id===l.id?{...x,start:e.target.value}:x)}),'aria-label':'Edit '+l.label+' start'}),h('input',{type:'time',style:field,value:l.end,onChange:e=>edit({...draft,leave:draft.leave.map(x=>x.id===l.id?{...x,end:e.target.value}:x)}),'aria-label':'Edit '+l.label+' end'}),h('label',null,h('input',{type:'checkbox',checked:l.confirmed,onChange:e=>edit({...draft,leave:draft.leave.map(x=>x.id===l.id?{...x,confirmed:e.target.checked}:x)})}),'Actual / confirmed'),h(Btn,{onClick:()=>edit({...draft,leave:draft.leave.filter(x=>x.id!==l.id)})},'Remove leave'))),
  h('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
  h('select',{style:field,value:newKind,onChange:e=>setNewKind(e.target.value),'aria-label':'Leave classification'},kinds.map(([k,l])=>h('option',{key:k,value:k},l)),settings.classes.map(k=>h('option',{key:'custom:'+k,value:'custom:'+k},k))),
