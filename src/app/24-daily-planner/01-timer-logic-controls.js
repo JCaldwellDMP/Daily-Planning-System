@@ -32,7 +32,7 @@ function clearExpiredPlannerTimers(state,now=Date.now(),defs=[]) {
         const dt=new Date(start), fmt=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
         next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),elapsedMs:elapsed,startedAt:start,endedAt:end,needsReview:true,autoStoppedAt:end,...(state[key+'Association-'+day]||{})}];
         const target=new Date(end);while(target.getDay()===0||target.getDay()===6)target.setDate(target.getDate()+1);
-        const targetDay=localISO(target), taskKey='tasks-'+targetDay, taskId='review-'+id;
+        const targetDay=typeof workdayNextWorking==='function'?workdayNextWorking(next,localISO(target)):localISO(target), taskKey='tasks-'+targetDay, taskId='review-'+id;
         const tasks=next[taskKey]||[];
         if(!tasks.some(task=>task.id===taskId))next[taskKey]=[...tasks,{id:taskId,text:'Review unfinished '+(def.label||def.logType)+' timer',source:'timer-review',priority:'High',timerReview:{date:day,id}}];
       }
@@ -171,3 +171,220 @@ function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,t
     ),document.body));
 }
 /** Tests a calendar day against a routine’s active dates and weekly or monthly recurrence. */
+
+
+/* Workday clock: separate from activity timers and payroll. All punches are local timestamps. */
+function workdaySettings(state) {
+ const s=state.workdaySettings||{};
+ return {start:s.start||'08:00',end:s.end||'17:00',lunch:Number.isInteger(s.lunch)?s.lunch:60,days:Array.isArray(s.days)?s.days:[1,2,3,4,5],classes:Array.isArray(s.classes)?s.classes:[]};
+}
+function workdayMinute(text) {
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(text))&&text!=='24:00')return null;
+ const [h,m]=text.split(':').map(Number);return h*60+m;
+}
+function workdayAt(date,time) {
+ const m=workdayMinute(time);if(m===null)return NaN;
+ const d=new Date(date+'T00:00:00');d.setMinutes(m);return +d;
+}
+function workdayTime(date,ts) {
+ const d=new Date(ts);if(localISO(d)!==date)return '24:00';
+ return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+function workdayRecord(state,date) {
+ const existing=state['workday-'+date];if(existing)return existing;
+ const s=workdaySettings(state),weekday=new Date(date+'T12:00:00').getDay();
+ return {version:1,plan:{start:s.start,end:s.end,lunch:s.lunch,working:s.days.includes(weekday)},punches:[],leave:[],needsReview:false};
+}
+function workdayStatus(record) {
+ const last=record.punches.at(-1)?.type;
+ return last==='in'||last==='lunch-end'?'working':last==='lunch-start'?'lunch':'off';
+}
+function workdayValidate(record,date,now=Date.now()) {
+ const lo=workdayAt(date,'00:00'),hi=workdayAt(date,'24:00');
+ const plan=record.plan||{},start=workdayMinute(plan.start),end=workdayMinute(plan.end);
+ if(start===null||end===null||end<=start||!Number.isInteger(plan.lunch)||plan.lunch<0||plan.lunch>end-start||typeof plan.working!=='boolean')return 'Invalid planned shift or lunch duration.';
+ let status='off',last=lo;
+ for(const p of record.punches){
+  if(!Number.isFinite(p.at)||p.at<last||p.at<lo||p.at>hi||p.at>now||p.at===hi&&p.type!=='out'&&p.type!=='lunch-end')return 'Punch times must be chronological, within the selected day, and not in the future.';
+  if(p.type==='in'&&status==='off')status='working';
+  else if(p.type==='lunch-start'&&status==='working')status='lunch';
+  else if(p.type==='lunch-end'&&status==='lunch')status='working';
+  else if(p.type==='out'&&status==='working')status='off';
+  else return 'Invalid punch sequence: use Clock In, Start Lunch, End Lunch, Clock Out.';
+  last=p.at;
+ }
+ if(date<localISO(new Date(now))&&status!=='off')return 'Past days require a clock-out; use 24:00 for midnight.';
+ const seen=new Set();
+ for(const entry of record.leave){
+  const a=workdayMinute(entry.start),b=workdayMinute(entry.end);
+  if(!entry.id||seen.has(entry.id)||!entry.label?.trim()||a===null||b===null||a>=b||typeof entry.confirmed!=='boolean'||!['pto','sick','holiday','day-off','other','unpaid-personal','paid-personal'].includes(entry.kind))return 'Invalid leave entry.';
+  if(entry.confirmed&&workdayAt(date,entry.end)>now)return 'Future leave may be planned, not confirmed.';
+  seen.add(entry.id);
+ }
+ for(let i=0;i<record.leave.length;i++)for(let j=i+1;j<record.leave.length;j++){
+  const a=record.leave[i],b=record.leave[j];
+  if(workdayMinute(a.start)<workdayMinute(b.end)&&workdayMinute(b.start)<workdayMinute(a.end))return 'Leave entries overlap. Adjust the times before saving.';
+ }
+ return '';
+}
+function workdayIntervals(record,date,now=Date.now()) {
+ const hi=Math.min(now,workdayAt(date,'24:00')),work=[],lunch=[],attendance=[];
+ let start=null,meal=null;
+ for(const p of record.punches){
+  if(p.type==='in'){start=p.at;meal=null;}
+  else if(p.type==='lunch-start'&&start!==null){if(p.at>start)work.push([start,p.at]);meal=p.at;start=null;}
+  else if(p.type==='lunch-end'&&meal!==null){if(p.at>meal)lunch.push([meal,p.at]);meal=null;start=p.at;}
+  else if(p.type==='out'&&start!==null){if(p.at>start)work.push([start,p.at]);start=null;}
+ }
+ if(start!==null&&hi>start)work.push([start,hi]);
+ if(meal!==null&&hi>meal)lunch.push([meal,hi]);
+ attendance.push(...work,...lunch);
+ return {work,lunch,attendance};
+}
+function workdayReconcile(state,defs,date,now=Date.now()) {
+ const record=state['workday-'+date];if(!record)return null;
+ const {work,lunch,attendance}=workdayIntervals(record,date,now),plan=record.plan;
+ const leave=record.leave.map(l=>({...l,a:workdayAt(date,l.start),b:workdayAt(date,l.end)}));
+ const plannedA=workdayAt(date,plan.start),plannedB=workdayAt(date,plan.end);
+ const rows=[];
+ for(const row of state['timerLogs-'+date]||[]){
+  const a=Number.isFinite(row.startedAt)&&localISO(new Date(row.startedAt))===date?row.startedAt:workdayAt(date,row.startTime);
+  const duration=Number.isFinite(row.elapsedMs)?row.elapsedMs:Number(row.duration)*60000;
+  if(Number.isFinite(a)&&duration>0)rows.push({a,b:Math.min(workdayAt(date,'24:00'),a+duration),away:row.type==='Away'||defs.some(d=>d.logType===row.type&&d.role==='away'),review:!!row.needsReview,kind:row.timerId||row.type});
+ }
+ for(const def of defs){if(plannerTimerIsRunning(state,date,def.key,now)){const a=state[def.key+'Start-'+date]??state[def.key+'Anchor-'+date];rows.push({a,b:Math.min(now,a+plannerTimerElapsed(state,date,def.key,now)),away:def.role==='away'||def.id==='away',review:false,kind:def.id});}}
+ const hit=(list,a,b)=>list.some(([x,y])=>x<b&&y>a);
+ const boundaries=[...new Set([plannedA,plannedB,...attendance.flat(),...leave.flatMap(l=>[l.a,l.b]),...rows.flatMap(r=>[r.a,r.b])])].filter(Number.isFinite).sort((a,b)=>a-b);
+ const r={clocked:true,net:0,elapsed:0,lunch:0,work:0,away:0,untracked:0,unconfirmed:0,concurrent:0,outside:0,leaveConflict:0,overtime:0,plannedLeave:0,expected:0,leaveTotals:Object.create(null),timeline:[],needsReview:!!record.needsReview,open:workdayStatus(record)!=='off'};
+ let scheduled=0,scheduledLeave=0;
+ const plannedLunch=workdayScheduledLunch(state,date),plannedMeal=plannedLunch?[workdayAt(date,plannedLunch[0]),workdayAt(date,plannedLunch[1])]:null;
+ for(let i=1;i<boundaries.length;i++){
+  const a=boundaries[i-1],b=boundaries[i],min=(b-a)/60000;if(min<=0)continue;
+  const inPlan=plan.working&&a>=plannedA&&b<=plannedB;
+  const abs=leave.find(l=>l.a<b&&l.b>a),confirmedAbs=abs?.confirmed&&abs.kind!=='paid-personal',meal=hit(lunch,a,b),inWork=hit(work,a,b),logged=rows.filter(x=>x.a<b&&x.b>a);
+  if(inPlan){scheduled+=min;if(abs&&abs.kind!=='paid-personal')scheduledLeave+=min;}
+  if(abs?.confirmed){const k=abs.kind==='other'?'Other: '+abs.label:abs.kind;r.leaveTotals[k]=(r.leaveTotals[k]||0)+min;}
+  if(inWork||meal)r.elapsed+=min;
+  if(meal)r.lunch+=min;
+  if((confirmedAbs&&(inWork||logged.some(x=>!x.away)))||(meal&&logged.some(x=>!x.away&&!x.review)))r.leaveConflict+=min;
+  const paidPersonal=abs?.confirmed&&abs.kind==='paid-personal';
+  const actual=inWork&&!confirmedAbs;
+  const active=logged.filter(x=>!x.review),away=active.some(x=>x.away)||paidPersonal,working=active.filter(x=>!x.away);
+  let type='';if(actual){
+   r.net+=min;
+   if(!inPlan)r.overtime+=min;
+   if(away){r.away+=min;type='away';}
+   else if(working.length){r.work+=min;type='work';if(new Set(working.map(x=>x.kind)).size>1)r.concurrent+=min;}
+   else if(logged.some(x=>x.review)){r.unconfirmed+=min;type='review';}
+   else {r.untracked+=min;type='untracked';}
+  }else if(meal){type='lunch';}
+  else if(confirmedAbs){type='leave';}
+  else if(logged.length){r.outside+=min;type='outside';}
+  if(type){const prior=r.timeline.at(-1);if(prior?.type===type&&prior.end===a)prior.end=b;else r.timeline.push({type,start:a,end:b});}
+ }
+ r.plannedLeave=scheduledLeave;
+ // Default lunch is a planned allowance, not a fabricated punch. Full-day leave consumes the shift, not the lunch allowance.
+ const overlapLunch=plannedMeal?leave.filter(l=>l.kind!=='paid-personal').reduce((n,l)=>n+Math.max(0,Math.min(l.b,plannedMeal[1],plannedB)-Math.max(l.a,plannedMeal[0],plannedA))/60000,0):0;
+ r.expected=Math.max(0,scheduled-scheduledLeave-Math.min(Math.max(0,plan.lunch-overlapLunch),Math.max(0,scheduled-scheduledLeave)));
+ for(const l of leave)if(l.confirmed&&l.kind!=='paid-personal'){const k=l.kind==='other'?'Other: '+l.label:l.kind;const deduction=l.a<=plannedA&&l.b>=plannedB?plan.lunch:plannedMeal?Math.max(0,Math.min(l.b,plannedMeal[1])-Math.max(l.a,plannedMeal[0]))/60000:0;r.leaveTotals[k]=Math.max(0,r.leaveTotals[k]-deduction);}
+ r.actualKnown=record.punches.length>0||(!r.expected&&record.leave.some(l=>l.confirmed));
+ return r;
+}
+function workdayNonworking(state,date) {
+ const r=workdayRecord(state,date),p=r.plan;
+ if(!p.working)return true;
+ const a=workdayMinute(p.start),b=workdayMinute(p.end);
+ const covered=r.leave.filter(l=>l.kind!=='paid-personal').reduce((n,l)=>n+Math.max(0,Math.min(b,workdayMinute(l.end))-Math.max(a,workdayMinute(l.start))),0);
+ return covered>=Math.max(1,b-a);
+}
+function workdayNextWorking(state,date) {
+ const d=new Date(date+'T12:00:00');for(let i=0;i<366;i++){if(!workdayNonworking(state,localISO(d)))return localISO(d);d.setDate(d.getDate()+1);}return date;
+}
+function clearExpiredWorkdays(state,now=Date.now()) {
+ const today=localISO(new Date(now));let next=state;
+ for(const [key,record] of Object.entries(state)){
+  if(!key.startsWith('workday-')||!record?.punches?.length)continue;
+  const date=key.slice(8),status=workdayStatus(record);if(!isPlannerDate(date)||date>=today||status==='off')continue;
+  const end=workdayAt(date,'24:00'),punches=[...record.punches,...(status==='lunch'?[{type:'lunch-end',at:end}]:[]),{type:'out',at:end}];
+  next={...next,[key]:{...record,punches,needsReview:true,autoStoppedAt:end}};
+  const target=workdayNextWorking(next,today),taskKey='tasks-'+target,id='review-workday-'+date,tasks=next[taskKey]||[];
+  if(!tasks.some(t=>t.id===id))next[taskKey]=[...tasks,{id,text:'Review unfinished Workday Clock for '+date,priority:'High',source:'workday-review',timerReview:{date,id}}];
+ }
+ return next;
+}
+function workdayAction(state,date,action,now,defs,id) {
+ state=clearExpiredWorkdays(clearExpiredPlannerTimers(state,now,defs),now);
+ if(date!==localISO(new Date(now)))return state;
+ const record=workdayRecord(state,date),status=workdayStatus(record);
+ if(!((action==='in'&&status==='off')||(action==='out'&&status!=='off')||(action==='lunch-start'&&status==='working')||(action==='lunch-end'&&status==='lunch')))return state;
+ const punches=[...record.punches,...(action==='out'&&status==='lunch'?[{type:'lunch-end',at:now}]:[]),{type:action,at:now}];
+ if(action==='out'||action==='lunch-start')for(const def of defs)if(plannerTimerIsRunning(state,date,def.key,now))state=togglePlannerTimer(state,date,def,now,id+'-'+def.id,[]).state;
+ return {...state,['workday-'+date]:{...record,punches}};
+}
+function workdayToggleActivity(state,date,def,now,id,defs,association) {
+ const running=plannerTimerIsRunning(state,date,def.key,now),status=workdayStatus(workdayRecord(state,date));
+ if(!running&&status==='lunch')return {state,log:null};
+ if(!running&&status==='off'&&def.role!=='away'&&def.id!=='away')state=workdayAction(state,date,'in',now,defs,id+'-clock');
+ return togglePlannerTimer(state,date,def,now,id,defs,association);
+}
+function workdayScheduledLunch(state,date) {
+ const slots=Object.entries(state['time-'+date]||{}).filter(([,items])=>slotArr(items).some(i=>String(typeof i==='string'?i:i?.text||'').trim().toLowerCase().startsWith('lunch'))).map(([slot])=>slotToMin(slot)).filter(Number.isFinite).sort((a,b)=>a-b);
+ if(!slots.length)return null;
+ let end=slots[0]+15;for(const s of slots.slice(1)){if(s!==end)break;end+=15;}
+ const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');return [fmt(slots[0]),fmt(end)];
+}
+
+function WorkdayClockHeader({state,date,defs,now,onAction,onOpen}) {
+ const h=React.createElement,r=workdayRecord(state,date),status=workdayStatus(r),m=workdayReconcile(state,defs,date,now);
+ return h('div',{style:{marginTop:5,display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'},'aria-label':'Workday Clock'},
+ h('strong',{style:{color:status==='working'?C.gr:status==='lunch'?C.yl:C.mu,fontSize:11}},status==='working'?'Clocked in':status==='lunch'?'Lunch':'Clocked out'),
+ m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:11}},fmtMs(m.net*60000)+' net'),
+ status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:snapshotButtonStyle,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
+ h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'));
+}
+function WorkdayLogModal({state,defs,date,onDate,onSave,onSettings,onClose,now}) {
+ const h=React.createElement,record=workdayRecord(state,date),[draft,setDraft]=useState(()=>JSON.parse(JSON.stringify(record))),[settings,setSettings]=useState(()=>workdaySettings(state)),[err,setErr]=useState(''),[newKind,setNewKind]=useState('pto'),[label,setLabel]=useState(''),[newStart,setNewStart]=useState(record.plan.start),[newEnd,setNewEnd]=useState(record.plan.end),[newConfirmed,setNewConfirmed]=useState(false),[newPunch,setNewPunch]=useState('in'),[newTime,setNewTime]=useState('08:00'),[custom,setCustom]=useState('');
+ const [showSettings,setShowSettings]=useState(false),[dirty,setDirty]=useState(false);
+ const edit=next=>{setDraft(next);setDirty(true);setErr('');};
+ const changeDate=d=>{if(!isPlannerDate(d))return;if(dirty&&!window.confirm('Discard unsaved workday edits?'))return;onDate(d);};
+ const close=()=>{if(!dirty||window.confirm('Discard unsaved workday edits?'))onClose();};
+ const kinds=[['pto','PTO / Vacation'],['sick','Sick Leave'],['holiday','Holiday'],['day-off','Scheduled Day Off'],['unpaid-personal','Unpaid Personal'],['paid-personal','Paid Personal'],['other','Other Leave']];
+ const events=[['in','Clock In'],['lunch-start','Start Lunch'],['lunch-end','End Lunch'],['out','Clock Out']];
+ const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:6,fontFamily:MO,maxWidth:'100%'};
+ const fmt=m=>fmtMs(Math.round(m*60000));
+ const save=()=>{const result=workdayValidate(draft,date,now);if(result){setErr(result);return;}if(!onSave(date,{...draft,needsReview:false})){setErr('Stop active activity timers before editing today’s punches.');return;}setDirty(false);setErr('Saved');};
+ const m=workdayReconcile({...state,['workday-'+date]:draft},defs,date,now);
+ const scheduled=workdayScheduledLunch(state,date);
+ const canConfirm=scheduled&&workdayAt(date,scheduled[1])<=now;
+ const confirmLunch=()=>{if(!canConfirm)return;const start=workdayAt(date,scheduled[0]),end=workdayAt(date,scheduled[1]);const punches=[...draft.punches,{type:'lunch-start',at:start},{type:'lunch-end',at:end}].sort((a,b)=>a.at-b.at);const next={...draft,punches};const error=workdayValidate(next,date,now);if(error){setErr('Add or correct clock-in/out punches first. '+error);return;}edit(next);};
+ return h(Modal,{onClose:close,width:1100},h('div',{style:{padding:16,maxHeight:'82vh',overflowY:'auto',fontFamily:MO}},
+ h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h('h2',{style:{margin:0,flex:1,fontSize:20}},'Workday Log'),h('input',{type:'date',style:field,value:date,onChange:e=>changeDate(e.target.value),'aria-label':'Workday date'}),h(Btn,{onClick:()=>setShowSettings(v=>!v)},'Workday settings'),h(Btn,{onClick:close},'Close workday log')),
+ h('p',{style:{fontSize:11,color:C.mu}},'Personal planning only; this is not the official company time clock. Historical times without punches remain estimates.'),
+ showSettings&&h('section',{style:{background:C.ca,padding:10,borderRadius:6,marginBottom:10}},h('h3',null,'Default schedule'),
+ h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}},h('label',null,'Start ',h('input',{type:'time',style:field,value:settings.start,onChange:e=>setSettings({...settings,start:e.target.value}),'aria-label':'Default work start'})),h('label',null,'End ',h('input',{type:'time',style:field,value:settings.end,onChange:e=>setSettings({...settings,end:e.target.value}),'aria-label':'Default work end'})),h('label',null,'Lunch minutes ',h('input',{type:'number',min:0,max:480,style:{...field,width:75},value:settings.lunch,onChange:e=>setSettings({...settings,lunch:Number(e.target.value)}),'aria-label':'Default lunch minutes'}))),
+ h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',margin:'8px 0'}},['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>h('label',{key:d},h('input',{type:'checkbox',checked:settings.days.includes(i),onChange:e=>setSettings({...settings,days:e.target.checked?[...settings.days,i]:settings.days.filter(x=>x!==i)})}),d))),
+ h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},h('input',{style:field,placeholder:'Custom leave classification',value:custom,onChange:e=>setCustom(e.target.value)}),h(Btn,{onClick:()=>{if(custom.trim()&&!settings.classes.includes(custom.trim()))setSettings({...settings,classes:[...settings.classes,custom.trim()]});setCustom('');}},'Add classification'),h('span',null,settings.classes.join(' · '))),
+ h(Btn,{onClick:()=>{const a=workdayMinute(settings.start),b=workdayMinute(settings.end);if(a===null||b===null||b<=a||!Number.isInteger(settings.lunch)||settings.lunch<0||settings.lunch>b-a){setErr('Invalid default schedule');return;}onSettings(settings);setErr('Default settings saved. Existing workday plans are unchanged.');}},'Save defaults')),
+ h('section',{style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center',padding:'8px 0'}},h('strong',null,'Planned shift'),h('label',null,h('input',{type:'checkbox',checked:draft.plan.working,onChange:e=>edit({...draft,plan:{...draft.plan,working:e.target.checked}})}),'Working day'),h('label',null,'Start ',h('input',{type:'time',style:field,value:draft.plan.start,onChange:e=>edit({...draft,plan:{...draft.plan,start:e.target.value}}),'aria-label':'Planned shift start'})),h('label',null,'End ',h('input',{type:'time',style:field,value:draft.plan.end,onChange:e=>edit({...draft,plan:{...draft.plan,end:e.target.value}}),'aria-label':'Planned shift end'})),h('label',null,'Lunch min ',h('input',{type:'number',min:0,max:480,style:{...field,width:75},value:draft.plan.lunch,onChange:e=>edit({...draft,plan:{...draft.plan,lunch:Number(e.target.value)}}),'aria-label':'Planned lunch minutes'}))),
+ h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:6,margin:'8px 0'}},[['Expected net',m.expected],['Net clocked time',m.net],['Tracked work',m.work],['Away / paid personal',m.away],['Untracked',m.untracked],['Unpaid lunch',m.lunch],['Outside planned shift',m.overtime]].map(([l,v])=>h('div',{key:l,style:{padding:8,background:C.ca,borderRadius:6}},h('div',{style:{color:C.mu,fontSize:11}},l),h('strong',{style:{fontSize:18}},m.actualKnown||l==='Expected net'?fmt(v):'—')))),
+ (m.outside>0||m.leaveConflict>0||draft.needsReview||m.open&&date!==localISO(new Date(now)))&&h('p',{role:'alert',style:{color:C.yl}},'Review: '+(draft.needsReview?'midnight clock-out needs confirmation. ':'')+(m.outside?'Timer time outside actual punches: '+fmt(m.outside)+'. ':'')+(m.leaveConflict?'Work/leave or lunch conflict: '+fmt(m.leaveConflict)+'.':'') ),
+ h('h3',{style:{marginBottom:4}},'Time reconciliation'),
+ h('div',{style:{position:'relative',height:18,background:C.bo,borderRadius:4}},m.timeline.map((t,i)=>{const base=workdayAt(date,'00:00'),span=workdayAt(date,'24:00')-base;return h('div',{key:i,title:t.type+' '+workdayTime(date,t.start)+'–'+workdayTime(date,t.end),style:{position:'absolute',top:0,bottom:0,left:(t.start-base)/span*100+'%',width:(t.end-t.start)/span*100+'%',background:({work:C.gr,away:C.rd,untracked:C.yl,lunch:'#7c879b',leave:C.pu,review:C.or,outside:'#f97316'})[t.type]}})})),
+ h('div',{style:{display:'flex',gap:12,flexWrap:'wrap',fontSize:11,margin:'5px 0'}},Object.entries({Work:C.gr,Away:C.rd,Untracked:C.yl,Lunch:'#7c879b',Leave:C.pu,Review:C.or,'Outside punches':'#f97316'}).map(([k,c])=>h('span',{key:k,style:{color:c}},'■ '+k))),
+ h('h3',null,'Punch history'),
+ draft.punches.map((p,i)=>h('div',{key:i,style:{display:'flex',gap:6,alignItems:'center',marginBottom:4}},h('select',{style:field,value:p.type,onChange:e=>edit({...draft,punches:draft.punches.map((x,j)=>i===j?{...x,type:e.target.value}:x)}),'aria-label':'Punch type '+(i+1)},events.map(([k,l])=>h('option',{key:k,value:k},l))),h('input',{style:field,value:workdayTime(date,p.at),onChange:e=>{const v=workdayAt(date,e.target.value);if(Number.isFinite(v))edit({...draft,punches:draft.punches.map((x,j)=>i===j?{...x,at:v}:x)});},type:workdayTime(date,p.at)==='24:00'?'text':'time','aria-label':'Punch time '+(i+1)}),h('span',{style:{color:C.mu,fontSize:10}},p.at===draft.autoStoppedAt?'Midnight auto-stop':''),h(Btn,{onClick:()=>edit({...draft,punches:draft.punches.filter((_,j)=>j!==i)})},'Remove punch'))),
+ h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},h('select',{style:field,value:newPunch,onChange:e=>setNewPunch(e.target.value),'aria-label':'New punch type'},events.map(([k,l])=>h('option',{key:k,value:k},l))),h('input',{style:field,value:newTime,onChange:e=>setNewTime(e.target.value),placeholder:'HH:MM or 24:00','aria-label':'New punch time'}),h(Btn,{onClick:()=>{const at=workdayAt(date,newTime);if(!Number.isFinite(at)){setErr('Enter a valid time (HH:MM or 24:00).');return;}edit({...draft,punches:[...draft.punches,{type:newPunch,at}].sort((a,b)=>a.at-b.at)});}},'Add punch')),
+ scheduled&&h('div',{style:{marginTop:8,color:C.mu}},'Scheduled lunch '+scheduled.join('–')+' (not actual until confirmed) ',h(Btn,{disabled:!canConfirm,onClick:confirmLunch},'Confirm scheduled lunch')),
+ h('h3',null,'Leave and nonworking time'),
+ (draft.leave.length||!draft.plan.working)&&h('p',{style:{color:C.yl,fontSize:11}},(state['tasks-'+date]||[]).filter(t=>!(state['done-'+date]||[]).includes(t.id)&&t.dueDate===date).length+' open tasks due on this leave / nonworking date. Review due dates in To-Do.'),
+ draft.leave.map(l=>h('div',{key:l.id,style:{display:'flex',gap:8,alignItems:'center',marginBottom:5,flexWrap:'wrap'}},h('strong',null,l.label),h('input',{type:'time',style:field,value:l.start,onChange:e=>edit({...draft,leave:draft.leave.map(x=>x.id===l.id?{...x,start:e.target.value}:x)}),'aria-label':'Edit '+l.label+' start'}),h('input',{type:'time',style:field,value:l.end,onChange:e=>edit({...draft,leave:draft.leave.map(x=>x.id===l.id?{...x,end:e.target.value}:x)}),'aria-label':'Edit '+l.label+' end'}),h('label',null,h('input',{type:'checkbox',checked:l.confirmed,onChange:e=>edit({...draft,leave:draft.leave.map(x=>x.id===l.id?{...x,confirmed:e.target.checked}:x)})}),'Actual / confirmed'),h(Btn,{onClick:()=>edit({...draft,leave:draft.leave.filter(x=>x.id!==l.id)})},'Remove leave'))),
+ h('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+ h('select',{style:field,value:newKind,onChange:e=>setNewKind(e.target.value),'aria-label':'Leave classification'},kinds.map(([k,l])=>h('option',{key:k,value:k},l)),settings.classes.map(k=>h('option',{key:'custom:'+k,value:'custom:'+k},k))),
+ newKind==='other'&&h('input',{style:field,value:label,onChange:e=>setLabel(e.target.value),placeholder:'Leave label'}),
+ h('input',{type:'time',style:field,value:newStart,onChange:e=>setNewStart(e.target.value),'aria-label':'Leave start'}),h('input',{type:'time',style:field,value:newEnd,onChange:e=>setNewEnd(e.target.value),'aria-label':'Leave end'}),
+ h(Btn,{onClick:()=>{setNewStart(draft.plan.start);setNewEnd(draft.plan.end);}},'Full day'),
+ h('label',null,h('input',{type:'checkbox',checked:newConfirmed,onChange:e=>setNewConfirmed(e.target.checked)}),'Actual / confirmed'),
+ h(Btn,{onClick:()=>{const kind=newKind.startsWith('custom:')?'other':newKind,name=newKind.startsWith('custom:')?newKind.slice(7):newKind==='other'?label.trim():kinds.find(x=>x[0]===newKind)?.[1];if(!name){setErr('Enter a leave label.');return;}edit({...draft,leave:[...draft.leave,{id:nid(),kind,label:name,start:newStart,end:newEnd,confirmed:newConfirmed}]});}},'Add leave')),
+ h('p',{style:{color:C.mu,fontSize:11}},'Planned leave adjusts expected hours; confirmed leave contributes to usage. No PTO balance is calculated. Work timers do not run during lunch.'),
+ h('div',{style:{position:'sticky',bottom:0,background:C.su,padding:'8px 0',display:'flex',gap:8,alignItems:'center'}},h(Btn,{onClick:save},'Save workday'),h('span',{role:'status',style:{color:err==='Saved'?C.gr:C.yl}},err),dirty&&h('span',{style:{color:C.mu}},'Unsaved changes'))));
+}

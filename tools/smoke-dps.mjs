@@ -64,6 +64,25 @@ try{
   await page.getByRole('button',{name:'Start Training Development',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Stop Away',exact:true}).click();
   clean();console.log('PASS independent work timers and exclusive Away');
+  await page.getByRole('button',{name:'Start Meetings',exact:true}).click();
+  await page.getByRole('button',{name:'Start Training Development',exact:true}).click();
+  await page.getByRole('button',{name:'Start Lunch',exact:true}).click();
+  await page.getByRole('button',{name:'Start Meetings',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Start Training Development',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'End Lunch',exact:true}).click();
+  await page.getByRole('button',{name:'Start Meetings',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Clock Out',exact:true}).click();
+  await page.getByRole('button',{name:'Clock In',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Workday Log',exact:true}).click();
+  await page.getByRole('heading',{name:'Workday Log',exact:true}).waitFor({state:'visible'});
+  await page.getByLabel('Workday date').fill('2026-12-21');
+  await page.getByRole('button',{name:'Full day',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Actual / confirmed',exact:true}).check();
+  await page.getByRole('button',{name:'Add leave',exact:true}).click();
+  await page.getByRole('button',{name:'Save workday',exact:true}).click();
+  await page.getByText('Saved',{exact:true}).last().waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close workday log',exact:true}).click();
+  console.log('PASS workday automatic clock-in, lunch stops timers, clock-out and historical PTO');
   await page.getByRole('button',{name:/TIMER LOG/i}).click();
   for(const [width,height] of [[1366,768],[1920,1080]]){
     await page.setViewportSize({width,height});
@@ -366,7 +385,8 @@ try{
   console.log('PASS project origin navigates to the actual source project');
   await nav('Standup & Meetings');
   await nav('Wrap Up');
-  await page.getByRole('button',{name:/SAVE TODAY'S SUMMARY|SAVED — Click to Overwrite/}).click();
+  const allowWrapWarning=dialog=>dialog.accept();page.on('dialog',allowWrapWarning);
+  await page.getByRole('button',{name:/SAVE TODAY'S SUMMARY|SAVED — Click to Overwrite/}).click();page.off('dialog',allowWrapWarning);
   await nav('Stats');
   await page.getByRole('button',{name:'Copy for ChatGPT'}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Download Markdown'}).waitFor({state:'visible'});

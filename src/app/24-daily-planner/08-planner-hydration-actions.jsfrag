@@ -4,7 +4,7 @@
       const raw = store.getItem('dps-v2');
       if (raw) {
         const sv = JSON.parse(raw);
-        if (sv.sd) setSd(() => reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs()),loadTimerDefs()));
+        if (sv.sd) setSd(() => clearExpiredWorkdays(reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs()),loadTimerDefs())));
         if (sv.sums) setSums(() => reconcileTimerAliasSummaries(sv.sums,loadTimerDefs()));
         if (sv.summaryIndex) setIdx(sv.summaryIndex);
         setStorOk(true);
@@ -16,7 +16,7 @@
   // Midnight rollover (or wake from sleep) closes abandoned sessions without logging imaginary time.
   useEffect(()=>{
     if(!storageReady||plannerPersistencePausedRef.current)return;
-    setSd(current=>clearExpiredPlannerTimers(current,Date.now(),timerDefs));
+    setSd(current=>clearExpiredWorkdays(clearExpiredPlannerTimers(current,Date.now(),timerDefs)));
   },[storageReady,timerToday]);
   // Queue committed planner edits immediately, before paint. FolderIO performs bounded batching.
   // No second debounce and no side effects inside a React state updater.
@@ -151,14 +151,31 @@
   };
   const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
     ? findDeptTrainingTask(sd, todoJump.id) : null;
+  const clockAction=action=>{const now=Date.now(),date=localISO(new Date(now)),id=nid();setSd(current=>workdayAction(current,date,action,now,timerDefs,id));};
+  const saveWorkday=(date,record)=>{
+    if(date===localISO()&&timerDefs.some(timerRun))return false;
+    if(workdayValidate(record,date))return false;
+    setSd(current=>{
+      const next={...current,['workday-'+date]:record};
+      const id='review-workday-'+date;
+      for(const [key,rows] of Object.entries(current))if(key.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>t.id===id)){
+        const day=key.slice(6);
+        next['done-'+day]=[...new Set([...(current['done-'+day]||[]),id])];
+      }
+      return next;
+    });
+    return true;
+  };
+  const setShiftEnd=time=>{if(workdayMinute(time)===null||workdayMinute(time)<=workdayMinute(workdayRecord(sd,TODAY).plan.start))return;setEndTime(time);setSd(current=>{const r=workdayRecord(current,TODAY);return {...current,['workday-'+TODAY]:{...r,plan:{...r.plan,end:time,lunch:Math.min(r.plan.lunch,workdayMinute(time)-workdayMinute(r.plan.start))}}};});};
   const timerToggle = (type) => {
     const def = timerDefs.find((x) => x.id === type);
     if (!def) return;
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    const result = togglePlannerTimer(sd, day, def, now, id, timerDefs, nextTimerAssociation);
-    setSd(current => togglePlannerTimer(current, day, def, now, id, timerDefs, nextTimerAssociation).state);
+    if(!plannerTimerIsRunning(sd,day,def.key,now)&&workdayStatus(workdayRecord(sd,day))==='lunch'){alert('End lunch before starting an activity timer.');return;}
+    const result = workdayToggleActivity(sd, day, def, now, id, timerDefs, nextTimerAssociation);
+    setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, nextTimerAssociation).state);
     if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
@@ -410,7 +427,7 @@
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if (data.sd) setSd(() => reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs()));
+    if (data.sd) setSd(() => clearExpiredWorkdays(reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs())));
     if (data.sums) setSums(() => reconcileTimerAliasSummaries(data.sums,loadTimerDefs()));
     if (data.summaryIndex) setIdx(data.summaryIndex);
     if (data.sd) {

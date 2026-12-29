@@ -524,6 +524,16 @@ function validatePlannerSession(value) {
     throw new Error('The planner snapshot has an invalid structure.');
   }
   for (const [key, records] of Object.entries(value.sd)) {
+    if(key==='workdaySettings'){
+      if(!isRecord(records)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.end)||records.start>=records.end||!Number.isInteger(records.lunch)||records.lunch<0||records.lunch>1440||!Array.isArray(records.days)||!records.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6)||!Array.isArray(records.classes)||!records.classes.every(c=>typeof c==='string'&&c.trim()))throw new Error('Invalid Workday Clock settings.');
+      continue;
+    }
+    if(key.startsWith('workday-')){
+      const day=key.slice(8),p=records?.plan;
+      const time=t=>typeof t==='string'&&(/^([01]\d|2[0-3]):[0-5]\d$/.test(t)||t==='24:00');
+      if(!isPlannerDate(day)||!isRecord(records)||records.version!==1||!isRecord(p)||!time(p.start)||!time(p.end)||p.start>=p.end||!Number.isInteger(p.lunch)||p.lunch<0||p.lunch>1440||typeof p.working!=='boolean'||!Array.isArray(records.punches)||!records.punches.every(x=>isRecord(x)&&['in','out','lunch-start','lunch-end'].includes(x.type)&&Number.isFinite(x.at))||!Array.isArray(records.leave)||!records.leave.every(x=>isRecord(x)&&isTaskId(x.id)&&['pto','sick','holiday','day-off','other','unpaid-personal','paid-personal'].includes(x.kind)&&typeof x.label==='string'&&time(x.start)&&time(x.end)&&x.start<x.end&&typeof x.confirmed==='boolean'))throw new Error('Invalid Workday Clock record: '+key);
+      continue;
+    }
     const match = /^(tasks|brain|capture|notes|timerLogs|done|dismissed|rejectedCarries|skippedRoutines|time|deferred)-(\d{4}-\d{2}-\d{2})$/.exec(key);
     if (!match) continue;
     const kind = match[1];

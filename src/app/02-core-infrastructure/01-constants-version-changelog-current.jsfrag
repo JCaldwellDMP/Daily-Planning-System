@@ -25,8 +25,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.5.2';
+const DPS_VERSION = 'v35.6.0';
 const DPS_CHANGELOG = [
+  {v:'35.6.0',d:'2026-12-28',items:['Personal Workday Clock with editable punches, split shifts and activity-driven clock-in.','Lunch stops activity timers and is excluded from clocked work; confirm scheduled lunch without inventing records.','Plan and confirm PTO, sick leave, holidays and other nonworking periods; track usage without a balance.','Reconcile tracked and untracked hours against actual punches, flag forgotten clock-outs, and report workday metrics separately from legacy estimates.']},
   {v:'35.5.2',d:'2026-12-28',items:['Export selected Stats as a local privacy-conscious Markdown review.','Browse and edit all existing observations in one place.','Review suspected duplicate timers while protecting linked training records; show concurrent activity separately.','Preview revised Plain, Structured and Minimal end-of-day reports.']},
   {v:'35.5.1',d:'2026-12-28',items:['Prioritize pinned, overdue and due-today tasks, then High, Medium and Low priority; future due dates break ties.','Compact Wrap Up with readable task, timer and unique working-time totals, and collapsible unused categories.','Default Department Training to Live Training and New Hire sessions to New-Hire Training; reuse exact matching timer records and retain manually recorded time on unlink.']},
   {v:'35.5.0',d:'2026-12-28',items:[

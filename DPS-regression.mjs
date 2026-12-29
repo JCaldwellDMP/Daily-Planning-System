@@ -986,7 +986,7 @@ export async function runDpsRegression(source, fixture = null) {
   await test('Hydration, restored sessions and local-day transitions all invoke expiry cleanup',()=>{
     assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...sv.sd })),Date.now(),loadTimerDefs())'));
     assert(source.includes('clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs())'));
-    assert(source.includes('setSd(current=>clearExpiredPlannerTimers(current,Date.now(),timerDefs));\n  },[storageReady,timerToday]);'));
+    assert(source.includes('setSd(current=>clearExpiredWorkdays(clearExpiredPlannerTimers(current,Date.now(),timerDefs)));\n  },[storageReady,timerToday]);'));
   });
   await test('Linked project and meeting sends retain metadata and never duplicate destination or deferred target',()=>{
     const identity={projectId:'p1',projectItemId:'i1'},details={...original,webUrl:'https://example.com/'};
@@ -1481,6 +1481,43 @@ export async function runDpsRegression(source, fixture = null) {
     assert(plain.includes('Fictional private task')&&structured.includes('High')&&!minimal.includes('Fictional private task'));assert(!plain.includes('Unused'));assert(minimal.length<plain.length);
     const report=build.buildStatsExport({days:[{d:t,comp:1,total:2,_comp:input.completed,_undo:input.undone}],series:[],intervals:{covered:0,daily:{}},taskMetrics:{totalComp:1,totalTasks:2,totalCarried:1},highDone:1,highTotal:1,rangeLabel:'Selected'});
     assert(report.includes('Unavailable')&&report.includes('1/2')&&!report.includes('Fictional private task')&&!report.includes('Other fictional task'));
+  });
+  await test('Workday Clock starts on first work activity, stops all timers for lunch, and leaves them stopped',()=>{
+    const names=['workdaySettings','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayAction','workdayToggleActivity','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','togglePlannerTimer'];
+    const clock=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
+    const day='2026-12-28',at=time=>clock.workdayAt(day,time),a={id:'a',key:'a',logType:'A',role:'live'},b={id:'b',key:'b',logType:'B',role:'development'},defs=[a,b];
+    let st=clock.workdayToggleActivity({},day,a,at('08:00'),'a',defs).state;
+    equal(clock.workdayStatus(st['workday-'+day]),'working');
+    st=clock.workdayToggleActivity(st,day,b,at('09:00'),'b',defs).state;
+    st=clock.workdayAction(st,day,'lunch-start',at('12:00'),defs,'l');
+    assert(!st['aRun-'+day]&&!st['bRun-'+day]);equal(clock.workdayStatus(st['workday-'+day]),'lunch');
+    equal(clock.workdayToggleActivity(st,day,a,at('12:15'),'blocked',defs).state,st);
+    st=clock.workdayAction(st,day,'lunch-end',at('13:00'),defs,'e');assert(!st['aRun-'+day]&&!st['bRun-'+day]);
+    st=clock.workdayToggleActivity(st,day,a,at('14:00'),'c',defs).state;
+    st=clock.workdayAction(st,day,'out',at('17:00'),defs,'o');
+    let r=clock.workdayReconcile(st,defs,day,at('17:00'));equal([r.net,r.lunch,r.work,r.untracked,r.concurrent],[480,60,420,60,180]);
+    equal(clock.workdayValidate(st['workday-'+day],day,at('17:00')),'');
+    st=clock.workdayAction(st,day,'in',at('18:00'),defs,'split');st=clock.workdayAction(st,day,'out',at('19:00'),defs,'split-end');
+    r=clock.workdayReconcile(st,defs,day,at('19:00'));equal([r.net,r.overtime,r.untracked],[540,60,120]);
+  });
+  await test('Workday reconciliation excludes recorded lunch and avoids duplicate counting; confirmed full-day PTO is usage only',()=>{
+    const names=['workdaySettings','workdayMinute','workdayAt','workdayRecord','workdayStatus','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','plannerTimerIsRunning','plannerTimerElapsed'];
+    const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
+    const day='2026-12-28',at=t=>c.workdayAt(day,t),key='workday-'+day;
+    let record=c.workdayRecord({},day);
+    record={...record,punches:[{type:'in',at:at('08:00')},{type:'lunch-start',at:at('12:15')},{type:'lunch-end',at:at('13:15')},{type:'out',at:at('17:00')}]};
+    const st={[key]:record,['timerLogs-'+day]:[{type:'Work',startTime:'08:00',duration:240},{type:'Work',startTime:'08:00',duration:240},{type:'Away',startTime:'12:15',duration:60}]};
+    const r=c.workdayReconcile(st,[],day,at('17:00'));equal([r.net,r.work,r.away,r.lunch,r.untracked],[480,240,0,60,240]);
+    const pto={...c.workdayRecord({},day),leave:[{kind:'pto',label:'PTO',start:'08:00',end:'17:00',confirmed:true,id:'pto'}]};
+    const leave=c.workdayReconcile({[key]:pto},[],day,at('17:00'));equal([leave.expected,leave.net,leave.leaveTotals.pto],[0,0,480]);assert(c.workdayNonworking({[key]:pto},day));
+    assert(c.workdayReconcile({},[],day,at('17:00'))===null);
+  });
+  await test('Clock hard-stops at midnight and schedules one review on the next working day',()=>{
+    const names=['workdaySettings','workdayMinute','workdayAt','workdayRecord','workdayStatus','workdayNonworking','workdayNextWorking','clearExpiredWorkdays'];
+    const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
+    const day='2026-12-25',key='workday-'+day,at=t=>c.workdayAt(day,t);
+    const record={...c.workdayRecord({},day),punches:[{type:'in',at:at('23:00')}]};
+    const next=c.clearExpiredWorkdays({[key]:record},at('24:00')+1000);assert(next[key].needsReview);equal(next[key].punches.at(-1),{type:'out',at:at('24:00')});assert(next['tasks-2026-12-28'].some(t=>t.id==='review-workday-'+day));equal(c.clearExpiredWorkdays(next,at('24:00')+1000),next);
   });
   return results;
 }

@@ -406,7 +406,7 @@
                   {
                     key: time,
                     type: 'button',
-                    onClick: () => setEndTime(time),
+                    onClick: () => setShiftEnd(time),
                     'aria-pressed': endTime === time,
                     style: {
                       fontFamily: MO,
@@ -426,7 +426,7 @@
               /*#__PURE__*/ React.createElement('input', {
                 type: 'time',
                 value: endTime,
-                onChange: (e) => setEndTime(e.target.value),
+                onChange: (e) => setShiftEnd(e.target.value),
                 style: {
                   fontFamily: MO,
                   fontSize: 10,
@@ -440,7 +440,8 @@
                   colorScheme: 'dark',
                 },
               })
-            )
+            ),
+            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onOpen:()=>setWorkdayLogDate(timerToday)})
           )
         )
       ),
@@ -719,7 +720,7 @@
                     else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
                     else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
                   },
-                  onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
+                  onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;if(String(ref.id).startsWith('review-workday-')){setWorkdayLogDate(ref.date);return;}setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
@@ -849,6 +850,7 @@
                   timerLogs: timerLogs,
                   plannerState: sd,
                   workEnd:ds===TODAY?endTime:'17:00',
+                  onOpenWorkday:()=>setWorkdayLogDate(ds),
                   onOpenTimerLog:()=>{setTimerReviewTarget(null);setShowTL(true);},
                   ds: ds,
                   sums: sums,
@@ -945,6 +947,7 @@
         onUpdateAgent: updateAgent,
         onClose: () => setShowObsLog(false),
       }),
+    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow}),
     showTL &&
       /*#__PURE__*/ React.createElement(TimerLogModal, {
         logs: timerLogs,

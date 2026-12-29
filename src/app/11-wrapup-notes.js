@@ -6,6 +6,7 @@ function buildEodReport({date,style,platform,completed,undone,deferredCount,time
  const lines=[platform==='email'?'Subject: '+title:heading(title),'',completed.length+'/'+all.length+' tasks completed ('+pct+') · High priority: '+highDone+'/'+high+' · Outstanding: '+undone.length+(deferredCount?' · Deferred: '+deferredCount:'')];
  const used=timers.filter(t=>t[1]>0).sort((a,b)=>b[1]-a[1]), focus=used.find(t=>t[2]!=='away');
  lines.push('Unique working time: '+hm(metrics.work)+(metrics.away?' · Away: '+hm(metrics.away):''));
+ if(metrics.workday){const w=metrics.workday;lines.push('Net clocked time: '+hm(w.net)+' · Planned net: '+hm(w.expected)+' · Unpaid lunch: '+hm(w.lunch)+' · Untracked: '+hm(w.untracked));if(w.overtime)lines.push('Outside scheduled shift: '+hm(w.overtime));if(Object.keys(w.leaveTotals).length)lines.push('Confirmed leave: '+Object.entries(w.leaveTotals).map(([k,v])=>k+': '+hm(v)).join(' · '));if(w.needsReview||w.open||w.outside||w.leaveConflict)lines.push('Workday requires review (open punch or conflicting time).');}else lines.push('Workday punches unavailable; time totals use historical timer estimates.');
  if(style==='minimal'){if(focus)lines.push('Largest logged work category: '+focus[0]+' ('+fmtMs(focus[1])+')');return lines.join('\n');}
  const list=(name,items)=>{if(!items.length)return;lines.push('',heading(name+' ('+items.length+')'));const ordered=[...items].sort((a,b)=>['High','Medium','Low'].indexOf(a.priority)+1-(['High','Medium','Low'].indexOf(b.priority)+1)||0);if(style==='structured')for(const priority of ['High','Medium','Low','None']){const group=items.filter(t=>(t.priority||'None')===priority);if(group.length){lines.push(heading(priority));group.forEach(t=>lines.push('• '+t.text+(t.dueDate?' (due '+t.dueDate+')':'')));}}else items.forEach(t=>lines.push('• '+t.text+(t.dueDate?' (due '+t.dueDate+')':'')));};
  list(style==='structured'?'Results':'Completed',completed);list('Outstanding',undone);
@@ -39,6 +40,7 @@ function WrapUpTab({
   timerLogs,
   plannerState={},
   onOpenTimerLog,
+  onOpenWorkday,
   workEnd='17:00',
   ds,
   sums,
@@ -48,7 +50,10 @@ function WrapUpTab({
 }) {
   const [saved, setSaved] = useState(!!sums[ds]);
   const [showUnused,setShowUnused]=useState(false);
-  const combined=timerRangeSummary({...plannerState,['timerLogs-'+ds]:timerLogs},timerDefs,ds,ds,'08:00',workEnd);
+  const legacy=timerRangeSummary({...plannerState,['timerLogs-'+ds]:timerLogs},timerDefs,ds,ds,'08:00',workEnd);
+  const clock=workdayReconcile(plannerState,timerDefs,ds);
+  const combined=clock?.actualKnown?{...legacy,...clock}:legacy;
+  const clockIssues=[...(clock?.needsReview?['Unconfirmed midnight clock-out']:[]),...(clock?.open?['Workday is still open']:[]),...(clock?.outside?['Activity outside clocked hours']:[]),...(clock?.leaveConflict?['Work overlaps lunch or leave']:[]),...(!clock?.actualKnown&&legacy.work>0?['No workday punches; time is estimated']:[])];
   const h=React.createElement;
   const doneSet = new Set(done);
   const deferredSet = new Set(Object.keys(deferred).map(String));
@@ -68,6 +73,8 @@ function WrapUpTab({
     timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
   const saveSummary = () => {
+    const warnings=[...clockIssues,...(timerDuplicatePairs(timerLogs).length?['Suspected duplicate entries']:[]),...(timerDefs.some(d=>plannerTimerIsRunning(plannerState,ds,d.key))?['Activity timers still running']:[])];
+    if(warnings.length&&!window.confirm('Review before saving: '+warnings.join('; ')+'. Save summary anyway?'))return;
     onSaveSummary({
       dateKey: ds,
       dateLabel: fmtDate(ds),
@@ -86,7 +93,7 @@ function WrapUpTab({
           return cu ? { custom: cu } : {};
         })()
       ),
-      timerMetrics: {work:combined.work,away:combined.away,concurrent:combined.concurrent,untracked:combined.untracked,unconfirmed:combined.unconfirmed,duplicates:timerDuplicatePairs(timerLogs).length,workStart:'08:00',workEnd},
+      timerMetrics: {work:combined.work,away:combined.away,concurrent:combined.concurrent,untracked:combined.untracked,unconfirmed:combined.unconfirmed,duplicates:timerDuplicatePairs(timerLogs).length,workStart:'08:00',workEnd,workday:clock?.actualKnown?{net:clock.net,expected:clock.expected,lunch:clock.lunch,overtime:clock.overtime,leaveTotals:clock.leaveTotals,needsReview:clock.needsReview}:null},
       snapshot: { tasks: dayTasks, done, timeBlocks: timeBlocks || {}, deferred },
     });
     setSaved(true);
@@ -131,7 +138,7 @@ function WrapUpTab({
     .concat(customTimers.map((t) => [t.label, t.ms]));
   const duplicates=timerDuplicatePairs(timerLogs);
   const high=activeTasks.filter(t=>t.priority==='High').length,highDone=compItems.filter(t=>t.priority==='High').length;
-  const generateCopy=()=>buildEodReport({date:fmtDate(ds),style:copyStyle,platform:copyPlatform,completed:compItems,undone:undoItems,deferredCount:deferredSet.size,timers:breakdown.map(t=>[t.label,t.ms,t.k]),metrics:{...combined,duplicates:duplicates.length}});
+  const generateCopy=()=>buildEodReport({date:fmtDate(ds),style:copyStyle,platform:copyPlatform,completed:compItems,undone:undoItems,deferredCount:deferredSet.size,timers:breakdown.map(t=>[t.label,t.ms,t.k]),metrics:{...combined,workday:clock?.actualKnown?clock:null,duplicates:duplicates.length}});
   const doCopy = () => {
     const text = generateCopy();
     navigator.clipboard
@@ -210,8 +217,10 @@ function WrapUpTab({
       {l:'Left undone',v:undoItems.length,c:AM,items:undoItems},
       {l:'Day completion',v:pct+'%',c:C.bl,items:null}
     ].map(x=>h('div',{key:x.l,className:'dps-wrapup-metric'},h('div',{style:{fontSize:13,color:C.mu}},x.l),h('strong',{style:{fontSize:28,color:x.c}},x.v),x.items?hml(x.items):h('div',{style:{height:6,background:C.bo,borderRadius:3,marginTop:8}},h('div',{style:{height:'100%',width:pct+'%',background:C.bl,borderRadius:3}}))))),
+    h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',margin:'8px 0'}},h('button',{style:snapshotButtonStyle,onClick:onOpenWorkday},'Workday Log'),h('span',{style:{color:clock?.actualKnown?C.gr:C.mu}},clock?.actualKnown?'Actual clocked workday · Net '+dur(clock.net)+' · Expected '+dur(clock.expected)+' · Unpaid lunch '+dur(clock.lunch):'Estimated timer totals — no confirmed workday punches'),clock?.actualKnown&&clock.overtime>0&&h('span',null,'Outside scheduled shift '+dur(clock.overtime))),
+    clockIssues.length>0&&h('p',{style:{color:C.yl,fontSize:12}},clockIssues.join(' · ')),
     h('div',{className:'dps-wrapup-totals','aria-label':'Working time totals'},
-      [['Unique working time',combined.work,C.gr],['Away',combined.away,C.rd],['Untracked (weekday 08:00–'+workEnd+')',combined.untracked,C.yl],...(combined.unconfirmed?[['Needs review',combined.unconfirmed,C.or]]:[])].map(([label,n,color])=>h('div',{key:label},h('span',{style:{color:C.mu,fontSize:12}},label),h('strong',{style:{color,fontSize:20}},dur(n))))),
+      [['Unique working time',combined.work,C.gr],['Away',combined.away,C.rd],[clock?.actualKnown?'Untracked working time':'Estimated untracked (weekday 08:00–'+workEnd+')',combined.untracked,C.yl],...(combined.unconfirmed?[['Needs review',combined.unconfirmed,C.or]]:[])].map(([label,n,color])=>h('div',{key:label},h('span',{style:{color:C.mu,fontSize:12}},label),h('strong',{style:{color,fontSize:20}},dur(n))))),
     h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',margin:'8px 0'}},h('strong',{style:{color:C.gr}},'High-priority completion: '+highDone+'/'+high+(high?' ('+Math.round(highDone*100/high)+'%)':'')),h('span',{style:{color:C.mu}},'Concurrent activity time: '+dur(combined.concurrent)),duplicates.length>0&&h('button',{style:{...snapshotButtonStyle,color:C.yl},onClick:onOpenTimerLog},'Resolve duplicates ('+duplicates.length+')')),
     h('div',{className:'dps-wrapup-breakdown'},
       h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}},h('h3',{style:{margin:0,fontSize:15}},'Time breakdown'),unused>0&&h('button',{type:'button',style:snapshotButtonStyle,'aria-expanded':showUnused,onClick:()=>setShowUnused(v=>!v)},showUnused?'Hide unused timers':'Show '+unused+' unused timers')),

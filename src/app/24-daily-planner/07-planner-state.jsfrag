@@ -424,6 +424,7 @@ function DailyPlanner({ onClearSampleSession }) {
     }
   }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
+  const [workdayLogDate,setWorkdayLogDate]=useState(null);
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
@@ -584,8 +585,8 @@ function DailyPlanner({ onClearSampleSession }) {
     };
   }, []);
   useEffect(() => {
-    setEndTime('17:00');
-  }, [TODAY]); // Ref guard: prevents re-running routine generation for the same date after setRoutines
+    setEndTime(workdayRecord(sd,TODAY).plan.end);
+  }, [TODAY,storageReady,sd['workday-'+TODAY]?.plan.end,sd.workdaySettings?.end]); // Ref guard: prevents re-running routine generation for the same date after setRoutines
   // triggers a re-render (avoids the infinite-loop that would result from routines in deps).
   const routinesGenDateRef = useRef(null);
   useEffect(
@@ -621,8 +622,8 @@ function DailyPlanner({ onClearSampleSession }) {
   const carryDeferred = sd['deferred-' + lastTaskDate];
   useEffect(() => {
     if (!storageReady) return;
-    setSd((state) => carryOpenPlannerTasks(state, TODAY));
-  }, [storageReady, TODAY, lastTaskDate, carryTasks, carryDone, carryDeferred]);
+    setSd((state) => workdayNonworking(state,TODAY)?state:carryOpenPlannerTasks(state, TODAY));
+  }, [storageReady, TODAY, lastTaskDate, carryTasks, carryDone, carryDeferred,sd['workday-'+TODAY],sd.workdaySettings]);
   // Header countdowns use today's schedule even when the planner is showing a different date.
   const todayBlocks = sd[`time-${TODAY}`] || {};
   const getItemText = (i) => (typeof i === 'string' ? i : (i || {}).text || '').trim().toLowerCase();

@@ -406,7 +406,7 @@ function CollectTab({
     } catch (e) {}
   };
   const renderProjectLink = (task) => {
-    if(task.timerReview && onOpenTimerReview) return React.createElement('button',{type:'button',onClick:e=>{e.stopPropagation();onOpenTimerReview(task.timerReview);},style:{...snapshotButtonStyle,color:C.te,padding:'2px 7px'}},'Open Timer Session ↗');
+    if(task.timerReview && onOpenTimerReview) return React.createElement('button',{type:'button',onClick:e=>{e.stopPropagation();onOpenTimerReview(task.timerReview);},style:{...snapshotButtonStyle,color:C.te,padding:'2px 7px'}},String(task.timerReview.id).startsWith('review-workday-')?'Open Workday Log ↗':'Open Timer Session ↗');
     const origin = resolveTodoOrigin(task, personalProjects, departmentProjects, meetings);
     if (!origin || !onOpenOrigin || (origin.type === 'project' && !features.projects) ||
       (origin.type === 'department' && !features.deptProjects) || (origin.type === 'meeting' && !features.meetings)) return null;
