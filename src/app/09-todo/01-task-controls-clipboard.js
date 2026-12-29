@@ -338,6 +338,8 @@ function CollectTaskRow({
   onSkipRoutine,
   onUpdateTaskDueDate,
   onUpdateTaskWebUrl,
+  onUpdateWaiting,
+  onUpdatePriorityOrder,
   projectControl,
   dueDateCompleted,
   missingMaster = false,
@@ -512,6 +514,8 @@ function CollectTaskRow({
           ),
       !isEditing && missingMaster && React.createElement(MissingMasterBadge),
       !isEditing && !isDone && onPinTask && React.createElement(TodoPinControl, { task: item, onToggle: (value) => onPinTask(item.id, value) }),
+      !isEditing&&!isDone&&!onBatchSelect&&onUpdatePriorityOrder&&React.createElement(GrowthPriorityOrder,{task:item,onUpdate:changes=>onUpdatePriorityOrder(item.id,changes.snapshotOrder)}),
+      !isEditing && !isDone && !onBatchSelect && onUpdateWaiting && React.createElement(GrowthWaitingControl,{task:item,onUpdate:value=>onUpdateWaiting(item.id,value)}),
       !isEditing && React.createElement(TaskWebLink, { task: item, onUpdate: onBatchSelect ? null : onUpdateTaskWebUrl }),
       !isEditing && projectControl,
       !isEditing && React.createElement(TaskDueDate, {
@@ -1112,7 +1116,7 @@ function MainTaskSelector({ options, value, onChange, style }) {
       }) : h('div',{style:{padding:8,color:C.mu}},'No other main tasks available'))));
 }
 
-function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyContext }) {
+function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, onUpdateWaiting, onUpdatePriorityOrder, selectingTasks, expanded, onExpand, onPin, copyContext }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -1154,6 +1158,8 @@ function MainTaskCard({ group, children, editor, originControl, deferControl, de
       !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
       !selectingTasks && !isComplete && onPin && React.createElement(TodoPinControl, { task: parent, onToggle: onPin }),
+      !selectingTasks&&!isComplete&&onUpdateWaiting&&React.createElement(GrowthWaitingControl,{task:parent,onUpdate:onUpdateWaiting}),
+      !selectingTasks&&!isComplete&&onUpdatePriorityOrder&&React.createElement(GrowthPriorityOrder,{task:parent,onUpdate:changes=>onUpdatePriorityOrder(changes.snapshotOrder)}),
       !selectingTasks && React.createElement(MainTaskCopyControl, { group, ...copyContext }),
       !selectingTasks && React.createElement(
         'button',

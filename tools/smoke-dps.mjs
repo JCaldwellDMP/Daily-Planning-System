@@ -75,7 +75,7 @@ try{
   await page.setViewportSize({width:1920,height:1080});
   await header.getByTitle('Smaller text').click();
   clean();console.log('PASS full custom shift time and saved plan, separate clock, two-row timers, fixed navigation and scrollable body');
-  const identity=header.locator('.dps-header-identity'),dateGroup=header.locator('.dps-header-date');
+  const identity=header.locator('.dps-header-identity'),dateGroup=header.locator('.dps-floating-date');
   assert.equal(await header.getByText('DMP TECHNICAL SUPPORT',{exact:true}).count(),0);
   assert.equal(await header.getByText('Technical Support Trainer',{exact:true}).count(),0);
   assert.equal(await identity.getByRole('button',{name:'Timer Log',exact:true}).count(),1);
@@ -86,8 +86,10 @@ try{
   const clockRect=await clock.boundingBox(),cardRects=await header.locator('.dps-countdown-card').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};}));
   assert.equal(cardRects.length,3);assert.ok(cardRects.every(r=>Math.abs(r.top-cardRects[0].top)<2));assert.ok(clockRect.y>=cardRects[0].bottom-1);
   assert.ok(headRect.height<250,'compact desktop header target');
+  await dateGroup.getByRole('button',{name:'Planner date navigator'}).click();
   await dateGroup.getByRole('button',{name:'Previous working day'}).click();
-  await dateGroup.getByRole('button',{name:'Today',exact:true}).click();
+  await dateGroup.getByRole('button',{name:'Planner date navigator'}).click();
+  await dateGroup.getByRole('button',{name:'Return to Today',exact:true}).click();
   await clock.getByRole('button',{name:'No Lunch Today',exact:true}).click();
   await clock.getByText('Lunch skipped today',{exact:true}).waitFor({state:'visible'});
   await header.getByText('NO LUNCH TODAY',{exact:false}).first().waitFor({state:'visible'});
@@ -138,6 +140,8 @@ try{
   await clock.getByRole('button',{name:'No Lunch Today',exact:true}).click();
   await clock.getByRole('button',{name:'Restore Lunch',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Stop Meetings',exact:true}).waitFor({state:'visible'});
+  assert.ok(await clock.getByRole('button',{name:'Lunch Exempt',exact:true}).isDisabled());
+  await clock.getByRole('button',{name:'Restore Lunch',exact:true}).click();
   await page.getByRole('button',{name:'Start Lunch',exact:true}).click();
   assert.equal(await clock.getByRole('button',{name:'Restore Lunch',exact:true}).count(),0);
   await page.getByRole('button',{name:'Start Meetings',exact:true}).waitFor({state:'visible'});

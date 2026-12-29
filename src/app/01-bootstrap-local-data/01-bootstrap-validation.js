@@ -531,6 +531,8 @@ function validatePlannerSession(value) {
       if(records.targetDate&&records.deadlineDate&&(records.targetDate>records.deadlineDate||records.targetDate===records.deadlineDate&&records.targetTime&&records.deadlineTime&&records.targetTime>records.deadlineTime))throw new Error('Invalid pay period deadline sequence: '+key);
       continue;
     }
+    if(key==='accountabilityTarget'){if(!Number.isInteger(records)||records<0||records>100)throw new Error('Invalid accountability baseline.');continue;}
+    if(key==='notificationSnoozes'){if(!isRecord(records)||!Object.values(records).every(isPlannerDate))throw new Error('Invalid notification snoozes.');continue;}
     if(key==='workdaySettings'){
       if(!isRecord(records)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.end)||records.start>=records.end||!Number.isInteger(records.lunch)||records.lunch<0||records.lunch>1440||!Array.isArray(records.days)||!records.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6)||!Array.isArray(records.classes)||!records.classes.every(c=>typeof c==='string'&&c.trim()))throw new Error('Invalid Workday Clock settings.');
       continue;

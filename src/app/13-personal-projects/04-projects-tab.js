@@ -8,11 +8,13 @@
  * @param {Function} setSd - Planner state setter for sending and grouping steps.
  * @param {boolean} isCompact - Compact layout mode flag.
  */
-function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialProjectId }) {
+function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialProjectId, onNavigateProject }) {
   const [filter, setFilter] = useState(() =>
     projects.some((project) => project.id === initialProjectId && project.archived === true) ? 'archived' :
     projects.some((project) => project.id === initialProjectId && project.status !== 'active') ? 'all' : 'active');
-  const [selectedId, setSelectedId] = useState(initialProjectId ?? null);
+  const [selectedId, setSelectedIdRaw] = useState(initialProjectId ?? null);
+  const setSelectedId=id=>{setSelectedIdRaw(id);onNavigateProject?.(id);};
+  useEffect(()=>{if(initialProjectId!==undefined)setSelectedIdRaw(initialProjectId);},[initialProjectId]);
   const [showNew, setShowNew] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');

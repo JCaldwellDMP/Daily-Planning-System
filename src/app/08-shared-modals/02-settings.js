@@ -19,6 +19,7 @@ function SettingsModal({
   savedFlash = false,
   features = {},
   onUpdateFeature,
+  onAccountabilityTarget,
 }) {
   const [section, setSection] = React.useState('data');
   var [stripFrom, setStripFrom] = React.useState('2026-04-01');
@@ -184,6 +185,8 @@ function SettingsModal({
       /*#__PURE__*/ React.createElement(
         'div',
         { style: body },
+        section === 'data' && React.createElement('section',{style:{marginBottom:18,padding:12,border:'1px solid '+C.bo,borderRadius:6}},React.createElement('strong',null,'Time accountability baseline'),React.createElement('p',{style:{color:C.mu,fontSize:12}},'A personal reflection guideline, not a productivity grade or pass/fail target.'),
+          React.createElement('label',null,'Minimum baseline: ',React.createElement('select',{value:growthTarget(plannerState),onChange:e=>onAccountabilityTarget(Number(e.target.value)),style:snapshotButtonStyle},Array.from({length:101},(_,i)=>React.createElement('option',{key:i,value:i},i+'%'))))),
         section === 'data' &&
           onClearSampleSession &&
           React.createElement(

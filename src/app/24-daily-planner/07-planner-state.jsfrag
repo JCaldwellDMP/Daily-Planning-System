@@ -15,6 +15,12 @@ function DailyPlanner({ onClearSampleSession }) {
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   const [todoJump, setTodoJump] = useState(null);
   const [tab, setTab] = useState('snapshot');
+  const [navRecord,setNavRecord]=useState(null);
+  const [navTrainingTab,setNavTrainingTab]=useState(()=>store.getItem('dps-training-subtab')||'overview');
+  const [navTrainee,setNavTrainee]=useState(null);
+  const [showPhilosophy,setShowPhilosophy]=useState(false);
+  const [criticalNotice,setCriticalNotice]=useState(null);
+  const seenCritical=useRef(new Set());
   const [projectToOpen, setProjectToOpen] = useState(null);
   const [meetingToOpen,setMeetingToOpen]=useState(null);
   const [departmentOrigin,setDepartmentOrigin]=useState(null);
