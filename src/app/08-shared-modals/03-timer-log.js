@@ -84,17 +84,24 @@ function timerProjectChoices(projects, buckets) {
    if(!isTaskId(project.id))return;
    const base={projectId:project.id,...(bucket?{projectBucketId:bucket}:{})};
    const title=project.title||project.name||'Project';
-   out.push({label:title,ref:base});
+   const inactive=project.archived===true||['complete','completed','done','archived','on-hold'].includes(project.status);
+   out.push({label:title,ref:base,historical:inactive,level:0,project:title});
    for(const item of project.items||[]){
      if(!isTaskId(item.id))continue;
      const ref={...base,projectItemId:item.id};
      const name=item.text||item.title||item.name||'Task';
-     out.push({label:title+' / '+name,ref});
-     for(const step of item.steps||[])if(isTaskId(step.id))out.push({label:title+' / '+name+' / '+(step.text||step.title||'Step'),ref:{...base,projectItemId:step.id,projectMilestoneId:item.id}});
+     const completed=inactive||item.done===true||['done','complete','completed','archived'].includes(item.status)||item.archived===true;
+     out.push({label:title+' / '+name,ref,historical:completed,level:1,project:title});
+     for(const step of item.steps||[])if(isTaskId(step.id))out.push({label:title+' / '+name+' / '+(step.text||step.title||'Step'),ref:{...base,projectItemId:step.id,projectMilestoneId:item.id},historical:completed||step.done===true||['done','complete','completed','archived'].includes(step.status)||step.archived===true,level:2,project:title});
    }
  };
  (projects||[]).forEach(p=>add(p,null));Object.entries(buckets||{}).forEach(([bucket,ps])=>{if(Array.isArray(ps))ps.forEach(p=>add(p,bucket));});
  return out;
+}
+function timerAssociationIsCurrent(ref,projects,buckets) {
+ if(!ref?.projectId)return true;
+ const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId'];
+ return timerProjectChoices(projects,buckets).some(c=>!c.historical&&keys.every(k=>(c.ref[k]??null)===(ref[k]??null)));
 }
 function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='17:00', now=Date.now()) {
  const t2m=t=>{const [h,m]=String(t||'').split(':').map(Number);return Number.isFinite(h)&&Number.isFinite(m)?h*60+m:null;};
@@ -149,13 +156,25 @@ function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDa
   h('h4',{style:{marginTop:12}},'Project totals'),r.projectTotals.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h('h4',{style:{marginTop:12}},'Project/task allocation'),r.projects.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h(Btn,{onClick:()=>navigator.clipboard.writeText([...lines,...(clocks.length?['Actual Workday Clock net: '+hm(clockTotals.net),'Actual tracked: '+hm(clockTotals.work),'Actual untracked: '+hm(clockTotals.untracked),'Actual lunch: '+hm(clockTotals.lunch)]:[])].join('\n'))},'Copy summary'));
 }
 function TimerProjectPicker({choices,value,onChange,label}) {
+ const h=React.createElement,[open,setOpen]=useState(false),[query,setQuery]=useState(''),[project,setProject]=useState('');
  const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId'];
  const identity=ref=>JSON.stringify(keys.map(k=>ref?.[k]??null));
  const current=value?.projectId?identity(value):'';
- return React.createElement('select',{'aria-label':label,value:current,onChange:e=>onChange(choices.find(c=>identity(c.ref)===e.target.value)?.ref||null),style:{maxWidth:'100%',width:'100%',background:C.ca,color:C.tx,padding:4,border:'1px solid '+C.bo}},
-  React.createElement('option',{value:''},'No project/task'),
-  current&&!choices.some(c=>identity(c.ref)===current)&&React.createElement('option',{value:current},'Historical project/task (not available)'),
-  choices.map(c=>React.createElement('option',{key:identity(c.ref),value:identity(c.ref)},c.label)));
+ const selected=choices.find(c=>identity(c.ref)===current);
+ const active=choices.filter(c=>!c.historical);
+ const groupKey=c=>JSON.stringify([c.ref.projectBucketId??null,c.ref.projectId]);
+ const matches=active.filter(c=>(!project||groupKey(c)===project)&&query.toLowerCase().split(/\s+/).every(q=>c.label.toLowerCase().includes(q)));
+ const select=ref=>{onChange(ref);setOpen(false);};
+ return h(React.Fragment,null,
+  h('button',{type:'button','aria-label':label,title:selected?.label||'Choose current project/task',style:{...snapshotButtonStyle,width:'100%',minWidth:0,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'},onClick:()=>{setQuery('');setProject('');setOpen(true);}},current?(selected?.label||'Historical project/task')+(selected?.historical||!selected?' (historical)':''):'No project/task',' ▾'),
+  open&&h(Modal,{width:760,onClose:()=>setOpen(false)},h('section',{className:'dps-timer-project-picker',style:{padding:18,display:'grid',gap:10}},
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},h('h3',{style:{margin:0}},'Link current project or task'),h('button',{type:'button',style:snapshotButtonStyle,onClick:()=>setOpen(false)},'Close')),
+    h('small',{style:{color:C.mu}},'Only active projects and unfinished items are offered. Historical links are preserved unless you explicitly change them.'),
+    h('input',{autoFocus:true,type:'search',value:query,onChange:e=>setQuery(e.target.value),placeholder:'Search projects, milestones and tasks…','aria-label':'Search current project or task',style:{...snapshotButtonStyle,cursor:'text',width:'100%'}}),
+    h('select',{value:project,onChange:e=>setProject(e.target.value),'aria-label':'Filter by project',style:{...snapshotButtonStyle,width:'100%'}},h('option',{value:''},'All active projects'),...active.filter(c=>c.level===0).map(c=>h('option',{key:groupKey(c),value:groupKey(c)},c.label))),
+    h('button',{type:'button',style:snapshotButtonStyle,onClick:()=>select(null)},'No project/task (clear link)'),
+    h('span',{style:{color:C.mu}},matches.length+' current choices'),
+    h('div',{style:{maxHeight:'45vh',overflowY:'auto',display:'grid',gap:4}},...matches.map(c=>h('button',{type:'button',key:identity(c.ref),style:{...snapshotButtonStyle,padding:'8px 10px',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',marginLeft:12*(c.level||0),color:identity(c.ref)===current?C.te:C.tx},'aria-pressed':identity(c.ref)===current,onClick:()=>select(c.ref)},c.label)),!matches.length&&h('p',{style:{color:C.mu}},'No matching current project or task.')))));
 }
 /**
  * TimerLogModal — timer log editor for categorizing tracked time blocks.

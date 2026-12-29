@@ -286,7 +286,7 @@ function workdayReconcile(state,defs,date,now=Date.now()) {
  for(const def of defs){if(plannerTimerIsRunning(state,date,def.key,now)){const a=state[def.key+'Start-'+date]??state[def.key+'Anchor-'+date];rows.push({a,b:Math.min(now,a+plannerTimerElapsed(state,date,def.key,now)),away:def.role==='away'||def.id==='away',review:false,kind:def.id});}}
  const hit=(list,a,b)=>list.some(([x,y])=>x<b&&y>a);
  const boundaries=[...new Set([plannedA,plannedB,...attendance.flat(),...leave.flatMap(l=>[l.a,l.b]),...rows.flatMap(r=>[r.a,r.b])])].filter(Number.isFinite).sort((a,b)=>a-b);
- const r={clocked:true,net:0,elapsed:0,lunch:0,work:0,away:0,untracked:0,unconfirmed:0,concurrent:0,outside:0,leaveConflict:0,overtime:0,plannedLeave:0,expected:0,leaveTotals:Object.create(null),timeline:[],needsReview:!!record.needsReview,open:workdayStatus(record)!=='off'};
+ const r={clocked:true,net:0,elapsed:0,lunch:0,work:0,away:0,untracked:0,unconfirmed:0,concurrent:0,outside:0,leaveConflict:0,overtime:0,plannedLeave:0,expected:0,leaveTotals:Object.create(null),categoryMinutes:Object.create(null),timeline:[],needsReview:!!record.needsReview,open:workdayStatus(record)!=='off'};
  let scheduled=0,scheduledLeave=0;
  const plannedLunch=plan.lunch>0?workdayScheduledLunch(state,date):null,plannedMeal=plannedLunch?[workdayAt(date,plannedLunch[0]),workdayAt(date,plannedLunch[1])]:null;
  for(let i=1;i<boundaries.length;i++){
@@ -308,6 +308,8 @@ function workdayReconcile(state,defs,date,now=Date.now()) {
    else if(working.length){r.work+=min;type='work';if(new Set(working.map(x=>x.kind)).size>1)r.concurrent+=min;}
    else if(logged.some(x=>x.review)){r.unconfirmed+=min;type='review';}
    else {r.untracked+=min;type='untracked';}
+   const category=type==='work'?(new Set(working.map(x=>x.kind)).size>1?'concurrent':working[0].kind):type;
+   r.categoryMinutes[category]=(r.categoryMinutes[category]||0)+min;
   }else if(meal){type='lunch';}
   else if(confirmedAbs){type='leave';}
   else if(logged.length){r.outside+=min;type='outside';}
@@ -347,6 +349,7 @@ function workdayAction(state,date,action,now,defs,id) {
  state=clearExpiredWorkdays(clearExpiredPlannerTimers(state,now,defs),now);
  if(date!==localISO(new Date(now)))return state;
  const record=workdayRecord(state,date),status=workdayStatus(record);
+ if(action==='lunch-start'&&record.lunchBeforeSkip!==undefined)return state;
  if(!((action==='in'&&status==='off')||(action==='out'&&status!=='off')||(action==='lunch-start'&&status==='working')||(action==='lunch-end'&&status==='lunch')))return state;
  const punches=[...record.punches,...(action==='out'&&status==='lunch'?[{type:'lunch-end',at:now}]:[]),{type:action,at:now}];
  if(action==='out'||action==='lunch-start')for(const def of defs)if(plannerTimerIsRunning(state,date,def.key,now))state=togglePlannerTimer(state,date,def,now,id+'-'+def.id,[]).state;
@@ -537,7 +540,7 @@ function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard,onLu
  m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:12}},fmtMs(m.net*60000)+' net'),
  skipped&&h('span',{style:{color:C.te,fontSize:11},role:'status'},'Lunch skipped today')),
  h('div',{className:'dps-clock-buttons'},
- status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:snapshotButtonStyle,title:skipped?'Starting lunch restores the planned lunch allowance':undefined,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
+ status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:{...snapshotButtonStyle,opacity:skipped?0.5:1},disabled:skipped&&status!=='lunch',title:skipped?'Restore Lunch to begin an unpaid lunch':undefined,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':skipped?'Lunch Exempt':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
  (skipped||(!hasLunch&&r.plan.lunch>0&&!workdayNonworking(state,date)))&&h('button',{style:{...snapshotButtonStyle,color:C.te,borderColor:C.te+'88'},onClick:()=>onLunchOverride(!skipped),title:skipped?'Restore the original planned lunch for today':'Set only today’s planned lunch allowance to zero'},skipped?'Restore Lunch':'No Lunch Today'),
  h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'),
  h('button',{style:{...snapshotButtonStyle,color:C.te},onClick:()=>onTimecard(payPeriodStart(date))},'Timecard'),

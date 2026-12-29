@@ -196,8 +196,13 @@
     const id = nid();
     const day = localISO(new Date(now));
     if(!plannerTimerIsRunning(sd,day,def.key,now)&&workdayStatus(workdayRecord(sd,day))==='lunch'){alert('End lunch before starting an activity timer.');return;}
-    const result = workdayToggleActivity(sd, day, def, now, id, timerDefs, nextTimerAssociation);
-    setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, nextTimerAssociation).state);
+    let association=nextTimerAssociation;
+    if(!plannerTimerIsRunning(sd,day,def.key,now)&&!timerAssociationIsCurrent(association,projects,deptProjects)){
+      if(!window.confirm('The selected project/task is no longer current. Start this timer without a project link?'))return;
+      association=null;
+    }
+    const result = workdayToggleActivity(sd, day, def, now, id, timerDefs, association);
+    setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, association).state);
     if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
@@ -646,8 +651,9 @@
       onClick: (event) => {
         flash(event);
         setAppMode(area);
+        setNavRecord(null);
         if (area === 'schedule') {
-          if (target === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
+          setNavRecord(null);
           setTab(target === 'projects' ? projectDestination : target);
         }
       },
@@ -671,7 +677,44 @@
   const logPullMs =
     timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
-  const snapshotData=React.useMemo(()=>storageReady && appMode==='schedule' && tab==='snapshot' ? buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY) : null,[storageReady,appMode,tab,sd,agents,routines,TODAY]);
+  const snapshotData=React.useMemo(()=>storageReady ? buildPlannerSnapshot(sd,agents,routines,loadOutline(),ds) : null,[storageReady,sd,agents,routines,ds]);
+  const currentSnapshot=React.useMemo(()=>storageReady ? (ds===TODAY?snapshotData:buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY)) : null,[storageReady,snapshotData,sd,agents,routines,ds,TODAY]);
+  const waitingRows=React.useMemo(()=>storageReady?growthWaitingRows(sd,projects,ds,deptProjects):[],[storageReady,sd,projects,deptProjects,ds]);
+  const projectItems=React.useMemo(()=>growthProjectItems(projects,deptProjects,ds),[projects,deptProjects,ds]);
+  const allNotices=React.useMemo(()=>currentSnapshot?growthNotifications(sd,currentSnapshot,ds===TODAY?waitingRows:growthWaitingRows(sd,projects,TODAY,deptProjects),TODAY,clock.getTime(),growthProjectItems(projects,deptProjects,TODAY)):[],[sd,currentSnapshot,projects,deptProjects,waitingRows,ds,TODAY,clock]);
+  const notifications=allNotices.filter(n=>n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
+  const snoozeNotice=id=>setSd(p=>({...p,notificationSnoozes:{...Object.fromEntries(Object.entries(p.notificationSnoozes||{}).filter(([,until])=>until>TODAY)),[id]:payPeriodAdd(TODAY,1)}}));
+  useEffect(()=>{if(criticalNotice&&!allNotices.some(n=>n.id===criticalNotice.id))setCriticalNotice(null);},[criticalNotice,allNotices]);
+  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,showPhilosophy]);
+  const openGrowthRow=row=>{
+    const {tab:target,date,record}=row;
+    if(target==='timecard'){setTimecardPeriod(date);return;}
+    if(target==='workday'){setWorkdayLogDate(date);return;}
+    if(target==='timer'){handleDateInput(inputFmt(date));setTimerReviewTarget(record||null);setShowTL(true);return;}
+    if(['todo','schedule','stats','projects','dept-projects'].includes(target)){
+      setAppMode('schedule');setTab(target);if(isPlannerDate(date))handleDateInput(inputFmt(date));
+      setNavRecord(record?{tab:target,date,id:record,bucket:row.bucket||null}:null);
+      if(target==='todo'){setPastDueFilterDate(row.id?.startsWith('overdue:')?date:null);if(record){setTodoJump({id:record,date});setCollapsedGroups(new Set());}}
+      if(target==='projects'&&record)setProjectToOpen(record);
+      if(target==='dept-projects'&&record)setDepartmentOrigin({id:record,bucket:row.bucket});
+    }else{store.setItem('dps-training-subtab',target);setNavTrainingTab(target);setNavTrainee(null);setAppMode('training');setNavRecord(null);}
+  };
+  const route={appMode,tab,ds,record:appMode==='schedule'&&navRecord?.tab===tab&&navRecord?.date===ds?navRecord.id:null,bucket:navRecord?.tab==='dept-projects'&&tab==='dept-projects'?navRecord.bucket:null,trainingTab:appMode==='training'?navTrainingTab:null,trainee:appMode==='training'&&navTrainingTab==='new-hire'?navTrainee:null};
+  useGrowthNavigation(storageReady,route,route=>{
+    setAppMode(route.appMode);setTab(route.tab);setDs(route.ds);setDateInp(inputFmt(route.ds));setSd(p=>openPlannerDay(p,route.ds));
+    setNavRecord(route.record?{tab:route.tab,date:route.ds,id:route.record,bucket:route.bucket}:null);
+    if(route.tab==='todo'&&route.record){setTodoJump({date:route.ds,id:route.record});setCollapsedGroups(new Set());}
+    if(route.tab==='projects'&&route.record)setProjectToOpen(route.record);
+    if(route.tab==='dept-projects'&&route.record)setDepartmentOrigin({id:route.record,bucket:route.bucket});
+    if(route.tab==='meetings'&&route.record)setMeetingToOpen(route.record);
+    if(route.appMode==='training'){setNavTrainingTab(route.trainingTab||'overview');setNavTrainee(route.trainee||null);}
+  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||showPhilosophy||!!criticalNotice);
+  useEffect(()=>{
+    if(appMode!=='schedule'||tab!=='schedule'||navRecord?.date!==ds||!String(navRecord.id).startsWith('slot:'))return;
+    const minute=Number(String(navRecord.id).slice(5)),slot=Array.from(document.querySelectorAll('[data-dps-schedule-minute]')).find(el=>Number(el.dataset.dpsScheduleMinute)===minute);
+    slot?.scrollIntoView({block:'center'});
+  },[appMode,tab,ds,navRecord]);
+
   if (!storageReady)
     return /*#__PURE__*/ React.createElement(
       'div',

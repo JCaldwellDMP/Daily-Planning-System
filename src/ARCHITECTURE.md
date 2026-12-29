@@ -172,6 +172,7 @@ Use exact file names below to locate a change. The original section numbers and 
 - `app/24-daily-planner/04-task-groups-history-schedule-links.js`
 - `app/24-daily-planner/05-countdowns-snapshot-digest-logic.js`
 - `app/24-daily-planner/06-snapshot-digest-ui.js`
+- `app/24-daily-planner/06-growth-snapshot.js` — read-only dashboard, shared notifications and philosophy.
 - `app/24-daily-planner/07-planner-state.jsfrag`
 - `app/24-daily-planner/08-planner-hydration-actions.jsfrag`
 - `app/24-daily-planner/09-planner-layout.jsfrag`

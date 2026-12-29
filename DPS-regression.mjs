@@ -1429,9 +1429,45 @@ export async function runDpsRegression(source, fixture = null) {
     results.length=0;apply({item:{text:'task',dueDate:'2026-12-23'},scheduled:'2026-12-23',returnDate:'2026-12-23'},entry,add);
     equal(results,[['2026-12-23','Deferred · Due']]);
   });
-  await test('Snapshot memoization depends on task, roster, routine, date and active tab state and Stats uses shared tag parsing',()=>{
-    assert(source.includes('[storageReady,appMode,tab,sd,agents,routines,TODAY]'));
+  await test('Snapshot memoization follows selected date and shared current-day notifications remain available across tabs; Stats uses shared tag parsing',()=>{
+    assert(source.includes('[storageReady,sd,agents,routines,ds]'));
+    assert(source.includes('ds===TODAY?snapshotData:buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY)'));
     assert(extract('StatsTab').includes('plannerTaskTag(t.text)'));
+  });
+  await test('Timer picker filters completed, archived and held projects/items but retains historical references and labels',()=>{
+    const choices=new Function('isTaskId',extract('timerProjectChoices')+'\nreturn timerProjectChoices;')(api.isTaskId);
+    const projects=[{id:'active',title:'Active',status:'active',items:[{id:'a',text:'Open'},{id:'b',text:'Complete',done:true},{id:'m',title:'Milestone',steps:[{id:'s',text:'Open step'},{id:'d',text:'Done step',done:true}]}]},{id:'old',title:'Old',status:'complete',items:[{id:'o',text:'Old task'}]},{id:'hold',title:'Held',status:'on-hold'},{id:'archive',title:'Archived',archived:true}];
+    const rows=choices(projects,{dept:[{id:'dept',title:'Department project',status:'active'}]});
+    equal(rows.filter(x=>!x.historical).map(x=>x.ref.projectItemId||x.ref.projectId),['active','a','m','s','dept']);
+    assert(rows.some(x=>x.ref.projectItemId==='o'&&x.historical&&x.label==='Old / Old task'));
+    equal(rows.find(x=>x.ref.projectItemId==='s').ref,{projectId:'active',projectItemId:'s',projectMilestoneId:'m'});
+    assert(!source.includes("Starting lunch restores the planned lunch allowance"));
+  });
+  await test('Growth target defaults to 75 and preserves valid configured targets and unrelated records in backup validation',()=>{
+    const target=new Function(extract('growthTarget')+'\nreturn growthTarget;')();
+    equal([target({}),target({accountabilityTarget:85}),target({accountabilityTarget:101})],[75,85,75]);
+    const sd={accountabilityTarget:75,['tasks-'+t]:[task('a','Wait',{waitingOn:{person:'Fictional reviewer',expected:t,followup:t},notes:'preserved'})]};
+    api.validatePlannerSession({version:2,sd});equal(JSON.parse(JSON.stringify(sd)),sd);
+    let rejected=false;try{api.validatePlannerSession({version:2,sd:{accountabilityTarget:101}})}catch(e){rejected=true;}assert(rejected);
+  });
+  await test('Snapshot schedule totals use unique paid minutes and reserve the planned lunch; overlaps are counted once',()=>{
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayRecord','workdayScheduledLunch','growthScheduleMetrics'];
+    const f=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {growthScheduleMetrics,workdayRecord,workdayAt};')();
+    const day='2026-12-28',now=f.workdayAt(day,'08:00'),events=[{start:480,end:600},{start:540,end:660}];
+    const normal=f.growthScheduleMetrics({},day,events,now);
+    equal([normal.scheduled,normal.available,normal.conflicts],[180,300,1]);
+    const record=f.workdayRecord({},day);record.plan.lunch=0;
+    const skip=f.growthScheduleMetrics({['workday-'+day]:record},day,events,now);
+    equal([skip.scheduled,skip.available,skip.conflicts],[180,360,1]);
+  });
+  await test('Waiting dependencies deduplicate linked task copies, exclude completed work and retain source IDs',()=>{
+    const helpers=['growthWaiting','growthProjectItems','growthWaitingRows','todoOriginReference'];
+    const rows=new Function('api',`const {isTaskId,isPlannerDate,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerTaskGroupsForDate}=api;const plannerTaskKey=(day,id)=>day+':'+String(id); `+helpers.map(extract).join('\n')+'\nreturn growthWaitingRows;')(api);
+    const waitingOn={person:'Reviewer',followup:t,expected:t};
+    const state={['tasks-'+p]:[task('a','Waiting',{waitingOn}),task('b','Complete',{waitingOn})],['done-'+p]:['b'],['tasks-'+t]:[task('c','Waiting copy',{waitingOn,carrySrcId:'a',carrySrcDate:p})]};
+    const projects=[{id:'p',status:'active',title:'Project',items:[{id:'x',text:'Dependency',waitingOn},{id:'y',text:'Done',done:true,waitingOn}]}];
+    const found=rows(state,projects,t);equal(found.length,2);assert(found.some(r=>r.record==='c'&&r.tab==='todo'));assert(found.some(r=>r.record==='p'&&r.tab==='projects'));assert(found.every(r=>r.followup===t));
+    equal(state['tasks-'+p][0].waitingOn,waitingOn);
   });
   await test('Named deletion confirmation preserves cancellation and states scope',()=>{
     let prompt='';
@@ -1508,6 +1544,7 @@ export async function runDpsRegression(source, fixture = null) {
     record={...record,punches:[{type:'in',at:at('08:00')},{type:'lunch-start',at:at('12:15')},{type:'lunch-end',at:at('13:15')},{type:'out',at:at('17:00')}]};
     const st={[key]:record,['timerLogs-'+day]:[{type:'Work',startTime:'08:00',duration:240},{type:'Work',startTime:'08:00',duration:240},{type:'Away',startTime:'12:15',duration:60}]};
     const r=c.workdayReconcile(st,[],day,at('17:00'));equal([r.net,r.work,r.away,r.lunch,r.untracked],[480,240,0,60,240]);
+    equal(Object.values(r.categoryMinutes).reduce((a,b)=>a+b,0),r.net);
     const pto={...c.workdayRecord({},day),leave:[{kind:'pto',label:'PTO',start:'08:00',end:'17:00',confirmed:true,id:'pto'}]};
     const leave=c.workdayReconcile({[key]:pto},[],day,at('17:00'));equal([leave.expected,leave.net,leave.leaveTotals.pto],[0,0,480]);assert(c.workdayNonworking({[key]:pto},day));
     assert(c.workdayReconcile({},[],day,at('17:00'))===null);

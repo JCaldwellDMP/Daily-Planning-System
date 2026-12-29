@@ -33,6 +33,8 @@ function CollectTab({
   onUpdateTasks,
   onUpdateTaskDueDate,
   onUpdateTaskWebUrl,
+  onUpdateWaiting,
+  onUpdatePriorityOrder,
   onRenameTask,
   onUpdateDone,
   onUpdateDismissed,
@@ -422,7 +424,7 @@ function CollectTab({
     React.createElement(CollectTaskRow, {
       item, editId, setEditId, editDraft, setEditDraft, done: doneIds, onToggleDone: toggle,
       deferred, onUpdateDeferred, deferDates, setDeferDates, tasks, onUpdateTasks,
-      onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onUpdateTaskWebUrl, onRenameTask,
+      onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdateWaiting:(id,value)=>onUpdateWaiting?.(id,ds,value),onUpdatePriorityOrder:(id,n)=>onUpdatePriorityOrder?.(id,ds,n), onRenameTask,
       projectControl: renderProjectLink(item),
       dueDateCompleted: completedSubtaskIds.has(item.subtaskId),
       missingMaster: plannerMissingMasterLink(item, visibleGroupIds),
@@ -511,6 +513,8 @@ function CollectTab({
         group,
         originControl: renderProjectLink(group.parent),
         onPin: (value) => onPinTask(group.parent.id, group.parentDay, value),
+        onUpdateWaiting:value=>onUpdateWaiting?.(group.parent.id,group.parentDay,value),
+        onUpdatePriorityOrder:value=>onUpdatePriorityOrder?.(group.parent.id,group.parentDay,value),
         copyContext: { date:ds, activeSubtasks, deferred },
         expanded: !collapsedGroups.has(group.id),
         onExpand: (expanded) => setCollapsedGroups((current) => {

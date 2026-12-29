@@ -126,7 +126,9 @@ function SharedTaskDetails({task,onUpdate,completed=false}) {
       React.createElement('option',{value:''},'Priority'),
       Object.keys(priOrder).map(p=>React.createElement('option',{key:p,value:p},p))),
     React.createElement(TaskDueDate,{task,completed,onUpdate:(_,dueDate)=>onUpdate({dueDate})}),
-    React.createElement(TaskWebLink,{task,onUpdate:(_,webUrl)=>onUpdate({webUrl})}));
+    React.createElement(TaskWebLink,{task,onUpdate:(_,webUrl)=>onUpdate({webUrl})}),
+    !completed&&React.createElement(GrowthWaitingControl,{task,onUpdate:waitingOn=>onUpdate({waitingOn})}),
+    !completed&&React.createElement(GrowthPriorityOrder,{task,onUpdate,allowPin:true}));
 }
 
 function StepRow({

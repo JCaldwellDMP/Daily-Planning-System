@@ -1,0 +1,48 @@
+// Focused isolated UI verification using the bundled Playwright module; no private data.
+import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const {chromium}=await import(process.env.DPS_PLAYWRIGHT_MODULE||'playwright');
+const html=readFileSync('DPS.html');
+const server=process.env.DPS_EXISTING_SERVER?null:createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);});
+if(server)await new Promise((res,rej)=>server.listen(8765,'127.0.0.1',res).on('error',rej));
+let browser;
+try {
+ browser=await chromium.launch({headless:true,...(process.env.DPS_BROWSER_PATH&&{executablePath:process.env.DPS_BROWSER_PATH})});
+ const page=await browser.newPage({viewport:{width:1920,height:1080},timezoneId:'America/Chicago'});
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+ await page.goto('http://127.0.0.1:8765/DPS.html');
+ await page.getByRole('button',{name:'What is DPS?',exact:true}).click({timeout:15000});
+ await page.getByText('Growth Through Intention',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Explore with sample data'}).click();
+ await page.locator('.dps-growth-snapshot').waitFor({timeout:15000});
+ assert.deepEqual(errors,[]);
+ console.log('PASS launch philosophy, sample startup and Snapshot');
+ const nav=page.locator('.dps-daily-nav');
+ await page.locator('.dps-growth-brand').click();
+ await page.getByText('External Calibration',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Planner date navigator'}).click();
+ await page.getByRole('button',{name:'Previous working day'}).click();
+ await page.waitForTimeout(200);
+ await nav.getByRole('button',{name:'To-Do',exact:false}).first().click();
+ await page.goBack();
+ await page.locator('.dps-growth-snapshot').waitFor();
+ await page.goForward();
+ await page.waitForTimeout(200);
+ await nav.getByRole('button',{name:'Snapshot',exact:false}).first().click();
+ await page.locator('.dps-growth-snapshot').waitFor();
+ console.log('PASS floating date and Back/Forward tabs');
+ await page.getByRole('button',{name:'Planner date navigator'}).click();
+ await page.getByRole('button',{name:'Return to Today'}).click();
+ await page.getByRole('button',{name:'Timer Log',exact:true}).first().click();
+ await page.getByRole('button',{name:'Link active or next timer',exact:true}).click();
+ await page.getByRole('searchbox',{name:'Search current project or task'}).fill('no matches abc123');
+ await page.getByText('No matching current project or task.').waitFor();
+ await page.locator('.dps-timer-project-picker').getByRole('button',{name:'Close',exact:true}).click();
+ await page.locator('.dps-timer-project-picker').waitFor({state:'hidden'});
+ console.log('PASS current-project picker search');
+ assert.deepEqual(errors,[]);
+} finally {await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}

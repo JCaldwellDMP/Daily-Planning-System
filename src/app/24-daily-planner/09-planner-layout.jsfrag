@@ -17,20 +17,13 @@
         },
         React.createElement('div',{className:'dps-header-top'},
           React.createElement('div',{className:'dps-header-identity'},
-            React.createElement('div',{className:'dps-header-brand'},React.createElement('strong',null,'Daily Planning System'),React.createElement('span',null,DPS_VERSION)),
+            React.createElement('button',{className:'dps-header-brand dps-growth-brand',type:'button',onClick:()=>setShowPhilosophy(true),title:'What is DPS?'},React.createElement('strong',null,'Daily Planning System'),React.createElement('span',null,DPS_VERSION)),
             features.timers&&React.createElement('button',{type:'button',className:'dps-header-timer-log',style:snapshotButtonStyle,'aria-label':'Timer Log',onClick:()=>setShowTL(true)},'⏱ TIMER LOG')),
-          React.createElement('div',{className:'dps-header-date',role:'group','aria-label':'Planner date'},
-            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Previous working day',onClick:()=>shiftWeekday(-1)},'‹'),
-            React.createElement('span',{className:'dps-header-date-label'},fmtDate(ds)),
-            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Next working day',onClick:()=>shiftWeekday(1)},'›'),
-            React.createElement('div',{style:{position:'relative',display:'inline-flex',flexShrink:0}},
-              React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:14},title:'Jump to any date','aria-label':'Jump to any date',onClick:()=>{if(calRef.current){try{calRef.current.showPicker();}catch(e){calRef.current.click();}}}},'📅'),
-              React.createElement('input',{ref:calRef,type:'date','aria-label':'Select planner date',value:ds,onChange:e=>{const v=e.target.value;if(v){setDs(v);setDateInp(inputFmt(v));setSd(p=>openPlannerDay(p,v));}},style:{position:'absolute',opacity:0,width:1,height:1,pointerEvents:'none',top:0,left:0}})),
-            React.createElement('input',{className:'dps-header-date-input','aria-label':'Enter planner date',value:dateInp,onChange:e=>handleDateInput(e.target.value),style:{...snapshotButtonStyle,width:104,textAlign:'center',fontSize:12,cursor:'text',color:C.tx}}),
-            ds!==TODAY&&React.createElement('button',{type:'button',style:{...snapshotButtonStyle,color:C.or},onClick:()=>{setDs(TODAY);setDateInp(inputFmt(TODAY));setSd(p=>openPlannerDay(p,TODAY));}},'Today')),
+          React.createElement(GrowthDateNavigator,{date:ds,today:TODAY,dateInput:dateInp,onInput:handleDateInput,onSelect:d=>{setDs(d);setDateInp(inputFmt(d));setSd(p=>openPlannerDay(p,d));},onShift:shiftWeekday,routeKey:appMode+':'+tab}),
         /*#__PURE__*/ React.createElement(
           'div',
           { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
+          React.createElement(GrowthNotificationBell,{rows:notifications,onOpen:openGrowthRow,onSnooze:snoozeNotice}),
           React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
             'div',
@@ -447,6 +440,10 @@
     appMode === 'training'
       ? /*#__PURE__*/ React.createElement(TrainingMode, {
           onOutlineChanged: resanitizeAgents,
+          navigationTab:navTrainingTab,
+          onNavigateTab:target=>{setNavTrainingTab(target);setNavTrainee(null);},
+          navigationProfileId:navTrainee,
+          onNavigateProfile:setNavTrainee,
           agents: agents,
           departments: departmentConfig.departments,
           departmentView: trainingDepartmentView,
@@ -489,24 +486,13 @@
             /*#__PURE__*/ React.createElement(
               'div',
               { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
-              ['snapshot','schedule','wrapup'].includes(tab)&&React.createElement(PayPeriodLink,{state:sd,date:tab==='schedule'?ds:timerToday,now:timerNow,onOpen:setTimecardPeriod}),
+              ['schedule','wrapup'].includes(tab)&&React.createElement(PayPeriodLink,{state:sd,date:tab==='schedule'?ds:timerToday,now:timerNow,onOpen:setTimecardPeriod}),
               tab === 'snapshot' && (() => {
-                const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
-                return React.createElement(PlannerSnapshot, {
-                  data, nowMin, isMobile,
-                  onOpen: (target, date, showPastDue = false) => {
-                    if (target === 'todo' || target === 'schedule') {
-                      handleDateInput(inputFmt(date));
-                      setPastDueFilterDate(showPastDue ? date : null);
-                      setTab(target);
-                    } else {
-                      store.setItem('dps-training-subtab', target);
-                      if (target === 'dept-training') setTrainingDepartmentView('training');
-                      setAppMode('training');
-                    }
-                  },
+                const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), ds);
+                return React.createElement(GrowthSnapshot, {
+                  data,state:sd,defs:timerDefs,now:timerNow,waiting:waitingRows,notifications,projectItems,onOpen:openGrowthRow,
                   onDigest: () => {
-                    const projectOutlook = features.projects ? buildProjectOutlook(sd, projects, deptProjects, TODAY) : null;
+                    const projectOutlook = features.projects ? buildProjectOutlook(sd, projects, deptProjects, ds) : null;
                     const digestData = { ...data, projectOutlook };
                     setDigest({
                       withAliases: formatTodayDigest(digestData, sd, agents, endTime),
@@ -519,15 +505,15 @@
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
                   tasks: dayTasks,
-                  focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : null,
+                  focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : todoJump?.date===ds?todoJump.id:null,
                   onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
                   departmentProjects: deptProjects,
                   meetings,
                   onOpenOrigin: origin => {
-                    if (origin.type==='project') { setProjectToOpen(origin.id); setTab('projects'); }
-                    else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
-                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
+                    if (origin.type==='project') { setProjectToOpen(origin.id); setNavRecord({tab:'projects',date:ds,id:origin.id});setTab('projects'); }
+                    else if (origin.type==='department') { setDepartmentOrigin(origin); setNavRecord({tab:'dept-projects',date:ds,id:origin.id,bucket:origin.bucket});setTab('dept-projects'); }
+                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id);setNavRecord({tab:'meetings',date:ds,id:origin.id}); setTab('meetings'); }
                   },
                   onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;if(String(ref.id).startsWith('review-timecard-')){setTimecardPeriod(ref.date);return;}if(String(ref.id).startsWith('review-workday-')){setWorkdayLogDate(ref.date);return;}setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
@@ -568,6 +554,8 @@
                   onRenameTask: (id, title) => updateTaskText(id, ds, title),
                   onUpdateTaskDueDate: (id, value, day = ds) => setSd((p) => setPlannerTaskDueDate(p, day, id, value)),
                   onUpdateTaskWebUrl: (id, value, day = ds) => setSd((p) => setPlannerTaskWebUrl(p, day, id, value)),
+                  onUpdateWaiting:(id,day,value)=>setSd(p=>setLinkedPlannerTaskField(p,day,id,'waitingOn',value)),
+                  onUpdatePriorityOrder:(id,day,value)=>setSd(p=>setLinkedPlannerTaskField(p,day,id,'snapshotOrder',value)),
                   onUpdateDone: (v) => upd('done', v),
                   onUpdateDismissed: (v) => upd('dismissed', v),
                   onUpdateDeferred: (v) => upd('deferred', v),
@@ -694,7 +682,8 @@
                 /*#__PURE__*/ React.createElement(ProjectsTab, {
                   projects: projects,
                   state: sd,
-                  initialProjectId: projectToOpen,
+                  initialProjectId: projectToOpen ?? (navRecord?.tab==='projects'?navRecord.id:null),
+                  onNavigateProject:id=>setNavRecord(id?{tab:'projects',date:ds,id}:null),
                   setProjects: setProjects,
                   setSd: setSd,
                   isCompact: isCompact,
@@ -705,7 +694,7 @@
                   plannerState: sd,
                   plannerDate: ds,
                   meetings: meetings,
-                  initialMeetingId: meetingToOpen,
+                  initialMeetingId: meetingToOpen??(navRecord?.tab==='meetings'?navRecord.id:null),
                   setMeetings: setMeetings,
                   meetingTeams, setMeetingTeams, meetingRoster,
                   upcomingStandups: upcomingRoutineStandups(routines, sd, meetingTeams, meetingRoster, TODAY),
@@ -718,7 +707,7 @@
               tab === 'dept-projects' && features.deptProjects &&
                 /*#__PURE__*/ React.createElement(DeptProjectsIndexTab, {
                   allBuckets: deptProjects,
-                  initialOrigin: departmentOrigin,
+                  initialOrigin: departmentOrigin??(navRecord?.tab==='dept-projects'?{id:navRecord.id,bucket:navRecord.bucket}:null),
                   setAllBuckets: setDeptProjects,
                   deptLog: deptLog,
                   setDeptLog: setDeptLog,
@@ -811,6 +800,8 @@
         onRestore: restoreFullBackup,
         onClose: () => setShowFullBackup(false),
       }),
+    showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)}),
+    criticalNotice&&notifications.some(n=>n.id===criticalNotice.id)&&React.createElement(Modal,{onClose:()=>setCriticalNotice(null),width:460},React.createElement('div',{style:{padding:20}},React.createElement('h2',{style:{color:C.rd}},'Critical notification'),React.createElement('p',null,criticalNotice.text),React.createElement('p',{style:{color:C.mu}},criticalNotice.detail),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>{openGrowthRow(criticalNotice);setCriticalNotice(null);}},'Open source'),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>setCriticalNotice(null)},'Dismiss'))),
     showSettings &&
       /*#__PURE__*/ React.createElement(SettingsModal, {
         onClose: () => setShowSettings(false),
@@ -831,6 +822,7 @@
         savedFlash: savedFlash,
         features: features,
         onUpdateFeature: updateFeature,
+        onAccountabilityTarget:value=>setSd(p=>({...p,accountabilityTarget:value})),
       }),
     showKwEditor &&
       /*#__PURE__*/ React.createElement(KeywordEditorModal, {
