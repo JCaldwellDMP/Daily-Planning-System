@@ -1533,6 +1533,28 @@ export async function runDpsRegression(source, fixture = null) {
       let rejected=false;try{api.validatePlannerSession({...value,sd:{['workday-'+day]:bad}});}catch{rejected=true;}assert(rejected);
     }
   });
+  await test('Bulk historical entry is atomic, preserves exact punches, and guards split shifts and leave',()=>{
+    const names=['workdaySettings','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayValidate','workdayQuickFields','workdayQuickRecord','workdayBatchDates','workdayBatchRows','workdayBatchPlan','workdayBatchPaste'];
+    const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
+    const day='2026-12-17',other='2026-12-18',now=c.workdayAt('2026-12-28','17:00'),at=t=>c.workdayAt(day,t),key='workday-'+day;
+    const original={...c.workdayRecord({},day),punches:[{type:'in',at:at('08:00')+12000,source:'original'},{type:'out',at:at('17:00')+30000}],extra:'preserve'};
+    const st={[key]:original};let rows=c.workdayBatchRows(st,[day,other]);
+    rows[0]={...rows[0],selected:true,fields:['08:00','12:00','13:00','17:00']};
+    rows[1]={...rows[1],selected:true,fields:['08:00','12:00','','17:00']};
+    let p=c.workdayBatchPlan(st,rows,now);equal(p.errors.length,1);equal(p.replacements,[day]);
+    equal(p.records[day].punches[0],original.punches[0]);equal(p.records[day].punches.at(-1),original.punches[1]);equal(p.records[day].extra,'preserve');equal(st[key],original);
+    rows[1].fields[2]='13:00';p=c.workdayBatchPlan(st,rows,now);equal(p.errors,[]);equal(Object.keys(p.records),[day,other]);
+    const split={...original,punches:[...original.punches,{type:'in',at:at('18:00')},{type:'out',at:at('19:00')}]};
+    assert(c.workdayBatchRows({[key]:split},[day])[0].locked);
+    const leave={...c.workdayRecord({},other),leave:[{id:'x',kind:'pto',label:'PTO',start:'08:00',end:'17:00',confirmed:true}]};
+    assert(c.workdayBatchRows({['workday-'+other]:leave},[other])[0].locked);
+    const stale=c.workdayBatchPlan({[key]:split},rows,now);assert(stale.errors.length);
+    const paste=c.workdayBatchPaste('Date\tIn\tLunch out\tLunch in\tOut\n12/18/2026\t8:00 AM\t12:00 PM\t1:00 PM\t5:00 PM',rows);equal(paste.errors,[]);equal(paste.rows[1].fields,['08:00','12:00','13:00','17:00']);
+    assert(c.workdayBatchPaste('1999-01-01\t08:00\t12:00\t13:00\t17:00',rows).errors.length);
+    equal(c.workdayBatchDates(day,other,'2026-12-28'),[day,other]);equal(c.workdayBatchDates(day,'2026-12-28','2026-12-28'),[]);
+    let leaveRows=c.workdayBatchRows({},[other]);leaveRows[0]={...leaveRows[0],selected:true,kind:'pto'};p=c.workdayBatchPlan({},leaveRows,now);equal(p.errors,[]);assert(p.records[other].leave[0].confirmed);
+    rows[0].kind='holiday';assert(c.workdayBatchPlan(st,rows,now).errors.length);
+  });
   return results;
 }
 

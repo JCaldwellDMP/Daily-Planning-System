@@ -76,6 +76,7 @@ try{
   await page.getByRole('button',{name:'Workday Log',exact:true}).click();
   await page.getByRole('heading',{name:'Workday Log',exact:true}).waitFor({state:'visible'});
   await page.getByLabel('Workday date').fill('2026-12-21');
+  await page.getByRole('tab',{name:'Leave',exact:true}).click();
   await page.getByRole('button',{name:'Full day',exact:true}).click();
   await page.getByRole('checkbox',{name:'Actual / confirmed',exact:true}).check();
   await page.getByRole('button',{name:'Add leave',exact:true}).click();
@@ -84,9 +85,34 @@ try{
   await page.getByRole('button',{name:'Close workday log',exact:true}).click();
   await page.getByRole('button',{name:'Workday Log',exact:true}).click();
   await page.getByLabel('Workday date').fill('2026-12-21');
+  await page.getByRole('tab',{name:'Leave',exact:true}).click();
   await page.getByLabel('Edit PTO / Vacation start',{exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close workday log',exact:true}).click();
   console.log('PASS workday automatic clock-in, lunch stops timers, clock-out and historical PTO');
+  await page.getByRole('button',{name:'Workday Log',exact:true}).click();
+  await page.getByRole('tab',{name:'Batch Entry',exact:true}).click();
+  await page.getByLabel('Batch start date').fill('2026-12-14');
+  await page.getByLabel('Batch end date').fill('2026-12-15');
+  await page.getByRole('button',{name:'Load dates',exact:true}).click();
+  await page.getByRole('button',{name:'Select workdays',exact:true}).click();
+  await page.getByRole('button',{name:'Apply standard hours',exact:true}).click();
+  assert.equal(await page.getByLabel('Clock in 2026-12-14',{exact:true}).inputValue(),'08:00');
+  await page.getByText('Paste from Excel (date + four times)',{exact:true}).click();
+  await page.getByLabel('Paste workday rows').fill('2026-12-15\t08:15\t12:00\t13:00\t17:15');
+  await page.getByRole('button',{name:'Apply pasted rows',exact:true}).click();
+  await page.getByRole('button',{name:'Save all changes',exact:true}).click();
+  await page.getByText('Saved 2 workdays.',{exact:true}).waitFor({state:'visible'});
+  await page.getByRole('tab',{name:'Daily',exact:true}).click();
+  await page.getByLabel('Workday date').fill('2026-12-15');
+  assert.equal(await page.getByLabel('Clock in',{exact:true}).inputValue(),'08:15');
+  assert.equal(await page.getByLabel('Clock out',{exact:true}).inputValue(),'17:15');
+  await page.getByRole('button',{name:'Advanced details',exact:true}).click();
+  await page.getByRole('heading',{name:'Punch history',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('tab',{name:'Settings',exact:true}).click();
+  await page.getByLabel('Default work start',{exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close workday log',exact:true}).click();
+  console.log('PASS historical batch entry, standard hours, Excel paste, separate tabs and advanced details');
+
   await page.getByRole('button',{name:/TIMER LOG/i}).click();
   for(const [width,height] of [[1366,768],[1920,1080]]){
     await page.setViewportSize({width,height});

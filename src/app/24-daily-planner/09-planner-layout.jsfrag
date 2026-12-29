@@ -948,7 +948,7 @@
         onUpdateAgent: updateAgent,
         onClose: () => setShowObsLog(false),
       }),
-    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow}),
+    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow}),
     showTL &&
       /*#__PURE__*/ React.createElement(TimerLogModal, {
         logs: timerLogs,

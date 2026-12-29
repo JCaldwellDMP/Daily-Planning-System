@@ -166,6 +166,22 @@
     });
     return true;
   };
+  const saveWorkdayBatch=(records,bases)=>{
+    const dates=Object.keys(records),now=Date.now(),today=localISO(new Date(now));
+    const valid=current=>dates.length>0&&dates.every(date=>isPlannerDate(date)&&date<today&&JSON.stringify(workdayRecord(current,date))===bases[date]&&!workdayValidate(records[date],date,now));
+    if(!valid(sd))return false;
+    setSd(current=>{
+      if(!valid(current))return current;
+      const next={...current};
+      for(const date of dates)next['workday-'+date]=records[date];
+      const ids=new Set(dates.map(d=>'review-workday-'+d));
+      for(const [key,rows] of Object.entries(current))if(key.startsWith('tasks-')&&Array.isArray(rows)){
+        const matched=rows.filter(t=>ids.has(t.id)).map(t=>t.id);if(matched.length){const day=key.slice(6);next['done-'+day]=[...new Set([...(current['done-'+day]||[]),...matched])];}
+      }
+      return next;
+    });
+    return true;
+  };
   const setShiftEnd=time=>{if(workdayMinute(time)===null||workdayMinute(time)<=workdayMinute(workdayRecord(sd,TODAY).plan.start))return;setEndTime(time);setSd(current=>{const r=workdayRecord(current,TODAY);return {...current,['workday-'+TODAY]:{...r,plan:{...r.plan,end:time,lunch:Math.min(r.plan.lunch,workdayMinute(time)-workdayMinute(r.plan.start))}}};});};
   const timerToggle = (type) => {
     const def = timerDefs.find((x) => x.id === type);
