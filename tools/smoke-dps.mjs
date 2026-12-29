@@ -98,7 +98,7 @@ try{
   await page.getByRole('button',{name:'Apply standard hours',exact:true}).click();
   assert.equal(await page.getByLabel('Clock in 2026-12-14',{exact:true}).inputValue(),'08:00');
   await page.getByText('Paste from Excel (date + four times)',{exact:true}).click();
-  await page.getByLabel('Paste workday rows').fill('2026-12-15\t08:15\t12:00\t13:00\t17:15');
+  await page.getByLabel('Paste workday rows').fill('2026-12-15\t8:15 AM\t12:00PM\t1:00 pm\t5:15pm');
   await page.getByRole('button',{name:'Apply pasted rows',exact:true}).click();
   await page.getByRole('button',{name:'Save all changes',exact:true}).click();
   await page.getByText('Saved 2 workdays.',{exact:true}).waitFor({state:'visible'});
@@ -112,6 +112,25 @@ try{
   await page.getByLabel('Default work start',{exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close workday log',exact:true}).click();
   console.log('PASS historical batch entry, standard hours, Excel paste, separate tabs and advanced details');
+  await page.getByRole('button',{name:'Timecard',exact:true}).first().click();
+  await page.getByRole('heading',{name:'Timecard',exact:true}).waitFor({state:'visible'});
+  const card=page.locator('.dps-payperiod-modal');
+  assert.equal(await card.locator('tbody tr').count(),14);
+  await card.getByRole('button',{name:'Previous period',exact:false}).click();
+  await card.getByRole('button',{name:'Current period',exact:true}).click();
+  await card.getByRole('button',{name:'Edit deadline exceptions',exact:true}).click();
+  await card.getByLabel('targetTime',{exact:true}).fill('4:30pm');
+  await card.getByRole('button',{name:'Save exceptions',exact:true}).click();
+  await card.getByText(/16:30/).first().waitFor({state:'visible'});
+  await card.getByRole('button',{name:'Mark submitted',exact:true}).click();
+  await card.getByRole('button',{name:'Close timecard',exact:true}).click();
+  await page.getByRole('button',{name:'Timecard',exact:true}).first().click();
+  await card.getByText('Submitted',{exact:true}).waitFor({state:'visible'});
+  await card.getByRole('button',{name:'Edit day',exact:true}).first().click();
+  await page.getByRole('heading',{name:'Workday Log',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close workday log',exact:true}).click();
+  console.log('PASS dedicated timecard, date navigation, exception normalization, persisted status and day edit');
+
 
   await page.getByRole('button',{name:/TIMER LOG/i}).click();
   for(const [width,height] of [[1366,768],[1920,1080]]){

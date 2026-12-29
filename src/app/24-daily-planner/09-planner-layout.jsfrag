@@ -441,7 +441,7 @@
                 },
               })
             ),
-            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onOpen:()=>setWorkdayLogDate(timerToday)})
+            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
           )
         )
       ),
@@ -682,6 +682,7 @@
             /*#__PURE__*/ React.createElement(
               'div',
               { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
+              ['snapshot','schedule','wrapup'].includes(tab)&&React.createElement(PayPeriodLink,{state:sd,date:tab==='schedule'?ds:timerToday,now:timerNow,onOpen:setTimecardPeriod}),
               tab === 'snapshot' && (() => {
                 const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
                 return React.createElement(PlannerSnapshot, {
@@ -721,7 +722,7 @@
                     else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
                     else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
                   },
-                  onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;if(String(ref.id).startsWith('review-workday-')){setWorkdayLogDate(ref.date);return;}setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
+                  onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;if(String(ref.id).startsWith('review-timecard-')){setTimecardPeriod(ref.date);return;}if(String(ref.id).startsWith('review-workday-')){setWorkdayLogDate(ref.date);return;}setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
                   taskGroups: plannerTaskGroupsForDate(sd, ds, TODAY),
                   getCarryForwardCopies: (items) => plannerCarryForwardCopies(sd, ds, items),
@@ -948,6 +949,7 @@
         onUpdateAgent: updateAgent,
         onClose: () => setShowObsLog(false),
       }),
+    timecardPeriod&&React.createElement(PayPeriodModal,{key:timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:d=>{setTimecardPeriod(null);setWorkdayLogDate(d);},onClose:()=>setTimecardPeriod(null)}),
     workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow}),
     showTL &&
       /*#__PURE__*/ React.createElement(TimerLogModal, {

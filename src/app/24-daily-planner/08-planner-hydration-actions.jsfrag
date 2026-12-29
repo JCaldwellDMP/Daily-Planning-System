@@ -18,6 +18,7 @@
     if(!storageReady||plannerPersistencePausedRef.current)return;
     setSd(current=>clearExpiredWorkdays(clearExpiredPlannerTimers(current,Date.now(),timerDefs)));
   },[storageReady,timerToday]);
+  useEffect(()=>{if(storageReady&&!plannerPersistencePausedRef.current)setSd(current=>payPeriodReminderTasks(current,Date.now()));},[storageReady,timerToday]);
   // Queue committed planner edits immediately, before paint. FolderIO performs bounded batching.
   // No second debounce and no side effects inside a React state updater.
   React.useLayoutEffect(() => {
@@ -152,6 +153,10 @@
   const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
     ? findDeptTrainingTask(sd, todoJump.id) : null;
   const clockAction=action=>{const now=Date.now(),date=localISO(new Date(now)),id=nid();setSd(current=>workdayAction(current,date,action,now,timerDefs,id));};
+  const savePayPeriod=(start,record)=>{
+    if(!isPlannerDate(start)||payPeriodStart(start)!==start)return;
+    setSd(current=>payPeriodReminderTasks({...current,['payperiod-'+start]:record},Date.now()));
+  };
   const saveWorkday=(date,record)=>{
     if(date===localISO()&&timerDefs.some(timerRun))return false;
     if(workdayValidate(record,date))return false;

@@ -25,8 +25,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.6.1';
+const DPS_VERSION = 'v35.6.2';
 const DPS_CHANGELOG = [
+  {v:'35.6.2',d:'2026-12-28',items:['Flexible Workday time entry accepts AM/PM and 24-hour times, with field validation and clearer Daily, Batch Entry, Leave and Settings views.','Biweekly personal Timecard with history, weekly totals, leave, review issues, copy and approval status.','Approval and payday reminders with editable holiday exceptions; status and exceptions included in planner backups.']},
   {v:'35.6.1',d:'2026-12-28',items:['Simplified Workday Log with Daily, Batch Entry, Leave and Settings tabs.','Enter and correct historical punches in bulk, apply standard hours, copy a previous row or paste Excel data; preview validation and confirm replacements.','Preserve split shifts, existing leave and exact unchanged punch timestamps.']},
   {v:'35.6.0',d:'2026-12-28',items:['Personal Workday Clock with editable punches, split shifts and activity-driven clock-in.','Lunch stops activity timers and is excluded from clocked work; confirm scheduled lunch without inventing records.','Plan and confirm PTO, sick leave, holidays and other nonworking periods; track usage without a balance.','Reconcile tracked and untracked hours against actual punches, flag forgotten clock-outs, and report workday metrics separately from legacy estimates.']},
   {v:'35.5.2',d:'2026-12-28',items:['Export selected Stats as a local privacy-conscious Markdown review.','Browse and edit all existing observations in one place.','Review suspected duplicate timers while protecting linked training records; show concurrent activity separately.','Preview revised Plain, Structured and Minimal end-of-day reports.']},

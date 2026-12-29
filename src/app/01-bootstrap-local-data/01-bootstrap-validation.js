@@ -524,6 +524,13 @@ function validatePlannerSession(value) {
     throw new Error('The planner snapshot has an invalid structure.');
   }
   for (const [key, records] of Object.entries(value.sd)) {
+    if(key.startsWith('payperiod-')){
+      const date=key.slice(10),day=Date.parse(date+'T00:00:00Z'),anchor=Date.parse('2026-12-20T00:00:00Z');
+      const time=v=>typeof v==='string'&&(/^([01]\d|2[0-3]):[0-5]\d$/.test(v)||v==='24:00');
+      if(!isPlannerDate(date)||(day-anchor)%1209600000!==0||!isRecord(records)||!['pending','submitted','approved'].includes(records.status)||['targetDate','deadlineDate','payday'].some(k=>records[k]!==undefined&&!isPlannerDate(records[k]))||['targetTime','deadlineTime'].some(k=>records[k]!==undefined&&!time(records[k]))||records.statusAt!==undefined&&!Number.isFinite(records.statusAt))throw new Error('Invalid pay period record: '+key);
+      if(records.targetDate&&records.deadlineDate&&(records.targetDate>records.deadlineDate||records.targetDate===records.deadlineDate&&records.targetTime&&records.deadlineTime&&records.targetTime>records.deadlineTime))throw new Error('Invalid pay period deadline sequence: '+key);
+      continue;
+    }
     if(key==='workdaySettings'){
       if(!isRecord(records)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.end)||records.start>=records.end||!Number.isInteger(records.lunch)||records.lunch<0||records.lunch>1440||!Array.isArray(records.days)||!records.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6)||!Array.isArray(records.classes)||!records.classes.every(c=>typeof c==='string'&&c.trim()))throw new Error('Invalid Workday Clock settings.');
       continue;
