@@ -58,7 +58,7 @@ try{
     assert.ok(cards.x>=timers.x+timers.width-1,'countdown cards should be beside timers');
     assert.ok((await custom.boundingBox()).width>=120);
     assert.ok((await clock.boundingBox()).width>120);
-    assert.ok(await page.locator('.dps-page-scroll').evaluate(el=>el.clientHeight>height*.32),'header must leave usable body space');
+    assert.ok(await page.locator('.dps-page-scroll').evaluate((el,h)=>el.clientHeight>h*.32,height),'header must leave usable body space');
   }
   await page.setViewportSize({width:1920,height:1080});
   const navBar=page.locator('.dps-daily-nav');
