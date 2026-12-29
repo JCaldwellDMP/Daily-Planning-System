@@ -1577,6 +1577,18 @@ export async function runDpsRegression(source, fixture = null) {
     const sess={version:2,sd:{...st,...exception},sums:{},summaryIndex:[]};equal(api.validatePlannerSession(sess),sess);
     let rejected=false;try{api.validatePlannerSession({...sess,sd:{'payperiod-2026-12-21':{status:'approved'}}});}catch{rejected=true;}assert(rejected);
   });
+  await test('Stats overview keeps actual, legacy and mixed scopes distinct without changing aggregates',()=>{
+    const model=new Function(extract('statsOverviewModel')+'\nreturn statsOverviewModel;')();
+    const t={taskDays:2,totalComp:9,totalTasks:12,totalCarried:3,avgPct:75,avgTasks:6,bestStreak:1,curStreak:0,carryRate:25};
+    const ints={covered:3,clockDays:2,estimatedDays:1,expected:960,net:961,lunch:125,overtime:7,clockTracked:601,clockUntracked:300,clockAway:60,work:811,away:90,concurrent:39,untracked:480,leaveTotals:{holiday:480}};
+    const before=JSON.stringify(ints),x=model(ints,t,5,7,5);
+    equal([x.recordedDays,x.taskDays,x.clockDays,x.estimatedDays,x.coveredDays,x.missingDays],[5,2,2,1,3,2]);
+    equal([x.net,x.expected,x.clockUntracked,x.legacyUntracked,x.combinedUntracked,x.unique,x.concurrent,x.highPct],[961,960,300,180,480,811,39,71]);
+    equal(x.leave,[['holiday',480]]);equal(x.task,t);equal(JSON.stringify(ints),before);
+    const old=model({...ints,clockDays:0,clockUntracked:0,estimatedDays:3},t,0,0,5);equal([old.net,old.expected,old.clockUntracked,old.legacyUntracked,old.highPct],[null,null,null,480,null]);
+    const empty=model({covered:0,clockDays:0,estimatedDays:0,leaveTotals:{}},{...t,taskDays:0,avgPct:null},0,0,1);equal([empty.unique,empty.combinedUntracked,empty.legacyUntracked,empty.net,empty.missingDays],[null,null,null,null,1]);
+    const actual=model({...ints,clockDays:3,estimatedDays:0,untracked:300},t,5,7,3);equal([actual.clockUntracked,actual.legacyUntracked,actual.combinedUntracked],[300,null,300]);
+  });
   return results;
 }
 

@@ -30,6 +30,53 @@ function buildStatsExport({days,series,intervals,taskMetrics,highDone,highTotal,
  L.push('','## Analysis request','Evaluate strengths, improvement opportunities, trends, high-priority completion, carryover, and time allocation. Consider my transition from Technical Support Trainer toward company-wide onboarding: current focus is evaluating and improving Tech Support training before expanding across departments. Distinguish evidence from assumptions; do not treat concurrency or untracked time as poor performance. Recommend practical next steps and identify missing data.');
  return L.join('\n');
 }
+
+/** Keeps actual clock coverage and legacy estimates explicit in the display; never changes saved facts. */
+function statsOverviewModel(intervals,taskMetrics,highDone,highTotal,dayCount) {
+ const actual=intervals.clockDays>0,legacy=intervals.estimatedDays>0,covered=intervals.covered>0;
+ const actualValue=key=>actual?(Number(intervals[key])||0):null;
+ const activityValue=key=>covered?(Number(intervals[key])||0):null;
+ return {
+  recordedDays:dayCount,taskDays:taskMetrics.taskDays,clockDays:intervals.clockDays,estimatedDays:intervals.estimatedDays,coveredDays:intervals.covered,missingDays:Math.max(0,dayCount-intervals.covered),
+  highPct:highTotal?Math.round(100*highDone/highTotal):null,highDone,highTotal,
+  task:taskMetrics,actual,legacy,covered,
+  expected:actualValue('expected'),net:actualValue('net'),lunch:actualValue('lunch'),outside:actualValue('overtime'),clockUntracked:actualValue('clockUntracked'),clockTracked:actualValue('clockTracked'),clockAway:actualValue('clockAway'),
+  unique:activityValue('work'),concurrent:activityValue('concurrent'),away:activityValue('away'),combinedUntracked:activityValue('untracked'),
+  legacyUntracked:legacy?Math.max(0,(Number(intervals.untracked)||0)-(Number(intervals.clockUntracked)||0)):null,
+  leave: Object.entries(intervals.leaveTotals||{})
+ };
+}
+function StatsOverview({model}) {
+ const h=React.createElement,m=model,t=m.task;
+ const hm=v=>v==null?'—':fmtMs(Math.round(v*60000)),pct=v=>v==null?'—':v+'%',num=v=>v==null?'—':String(v);
+ const completionColor=v=>v==null?C.mu:v>=75?C.gr:v>=50?C.yl:C.rd;
+ const carryColor=t.carryRate==null?C.mu:t.carryRate>40?C.rd:t.carryRate>20?C.yl:C.gr;
+ const metric=(id,label,value,color,sub,progress)=>h('div',{key:id,className:'dps-stats-metric','data-metric':id},h('div',{className:'dps-stats-metric-label'},label),h('strong',{className:'dps-stats-metric-value',style:{color}},value),sub&&h('div',{className:'dps-stats-sub'},sub),progress!=null&&h('div',{className:'dps-stats-progress',role:'progressbar','aria-label':label,'aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':progress},h('span',{style:{width:Math.max(0,Math.min(100,progress))+'%',background:color}})));
+ const row=(id,label,value,color)=>h('div',{key:id,className:'dps-stats-detail-row','data-metric':id},h('span',null,label),h('strong',{style:{color:color||C.tx}},value));
+ const panel=(id,title,description,primary,details,footer)=>h('section',{className:'dps-stats-panel','aria-label':title,'data-section':id},h('h3',null,title),h('p',{className:'dps-stats-panel-desc'},description),h('div',{className:'dps-stats-primary'},primary),h('div',{className:'dps-stats-details'},details),footer);
+ const leaveLabel=k=>({'pto':'PTO / Vacation','holiday':'Holiday','sick':'Sick leave','day-off':'Day off','paid-personal':'Paid personal','unpaid-personal':'Unpaid personal'})[k]||k;
+ return h('div',{className:'dps-stats-overview','aria-label':'Statistics overview'},
+  h('div',{className:'dps-stats-coverage'},
+   h('span',null,h('strong',null,m.recordedDays),' recorded days'),
+   h('span',null,h('strong',null,m.taskDays),' task days'),
+   h('span',{style:{color:C.te}},h('strong',null,m.clockDays),' actual / confirmed leave'),
+   h('span',{style:{color:C.yl}},h('strong',null,m.estimatedDays),' legacy estimated'),
+   m.missingDays>0&&h('span',null,h('strong',null,m.missingDays),' without interval data')),
+  h('div',{className:'dps-stats-overview-grid'},
+   panel('tasks','Task performance','Saved task appearances, excluding deferred tasks.',
+    [metric('completion','Overall completion',pct(t.avgPct),completionColor(t.avgPct),t.totalTasks?t.totalComp+' of '+t.totalTasks+' completed':'No saved tasks',t.avgPct),metric('high-priority','High-priority completion',pct(m.highPct),completionColor(m.highPct),m.highTotal?m.highDone+' of '+m.highTotal+' completed':'No high-priority tasks',m.highPct)],
+    [row('carry','Carry rate',pct(t.carryRate),carryColor),row('avg-tasks','Avg tasks / active day',num(t.avgTasks),C.bl),row('best-streak','Best streak ≥80%',t.taskDays?num(t.bestStreak)+' days':'—'),row('latest-streak','Latest streak ≥80%',t.taskDays?num(t.curStreak)+' days':'—')],
+    h('p',{className:'dps-stats-panel-foot'},t.totalCarried+' carried appearances (not unique tasks). Weekday gaps reset streaks.')),
+   panel('clock','Actual workday hours',m.actual?m.clockDays+' measured / confirmed leave days; no legacy estimates.':'No measured or confirmed leave days in this range.',
+    [metric('net-clocked','Net clocked',hm(m.net),C.gr,'Excludes unpaid lunch'),metric('expected-net','Expected net',hm(m.expected),C.bl,'After planned leave')],
+    [row('tracked-clock','Tracked within punches',hm(m.clockTracked),C.gr),row('untracked-clock','Untracked within punches',hm(m.clockUntracked),C.yl),row('clock-away','Away / paid personal',hm(m.clockAway)),row('lunch','Unpaid lunch',hm(m.lunch)),row('outside-shift','Outside scheduled shift',hm(m.outside))],
+    h('div',{className:'dps-stats-panel-foot','data-metric':'confirmed-leave'},h('strong',null,'Confirmed leave: '),m.leave.length?m.leave.map(([k,v])=>h('span',{key:k,className:'dps-stats-leave'},leaveLabel(k)+' '+hm(v))):'None recorded')),
+   panel('activity','Activity tracking',m.covered?m.coveredDays+'/'+m.recordedDays+' recorded days with intervals'+(m.legacy?' · includes legacy estimates.':'.'):'No interval records or summaries in this range.',
+    [metric('unique','Unique working time',hm(m.unique),C.te,'Each minute counted once'),metric('concurrent','Concurrent activity',hm(m.concurrent),C.pu,'Multiple categories at once')],
+    [row('activity-away','Away (all covered days)',hm(m.away)),row('untracked-legacy','Estimated untracked (legacy only)',hm(m.legacyUntracked),C.yl),row('untracked-combined','Untracked (actual + legacy)',hm(m.combinedUntracked),C.yl)],
+    h('p',{className:'dps-stats-panel-foot'},'Untracked time is not a performance judgment. Missing data is not counted as zero.'))));
+}
+
 // ── Section 15: Stats Tab ──
 // Summarizes saved day history for completion, timer totals, streaks, and task carry-forward.
 
@@ -162,12 +209,12 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
       ...customMin,
     };
   });
-  const {avgPct,totalComp,totalTasks,avgTasks,bestStreak,curStreak,totalCarried,carryRate,taskDays}=statsTaskMetrics(dayData,fullDaysOff);
+  const taskMetrics=statsTaskMetrics(dayData,fullDaysOff);
   const timerSeries = statsTimerSeries(filtered.map((day) => sums[day]?.timerTotals || {}), timerDefs, today);
   const intervals=statsIntervalMetrics(dayData,plannerState,timerDefs,sums);
   const seriesWithRole=timerSeries.map(t=>({...t,role:t.key==='training'?'training':t.key==='pulling'?'pull':timerDefs.find(d=>'c_'+d.id===t.key)?.role}));
   const [exportStatus,setExportStatus]=useState('');
-  const exportText=()=>buildStatsExport({days:dayData,series:seriesWithRole,intervals,taskMetrics:statsTaskMetrics(dayData,fullDaysOff),highDone:priComp.High,highTotal:priComp.High+priUndo.High,rangeLabel:range==='custom'?customFrom+' – '+customTo:range==='all'?'All saved days': 'Last '+range+' days through '+today});
+  const exportText=()=>buildStatsExport({days:dayData,series:seriesWithRole,intervals,taskMetrics,highDone:priComp.High,highTotal:priComp.High+priUndo.High,rangeLabel:range==='custom'?customFrom+' – '+customTo:range==='all'?'All saved days': 'Last '+range+' days through '+today});
   const copyStats=async()=>{try{await navigator.clipboard.writeText(exportText());setExportStatus('Copied. Paste into ChatGPT after reviewing timer labels.');}catch{setExportStatus('Clipboard unavailable. Use Download Markdown.');}};
   const downloadStats=()=>{const url=URL.createObjectURL(new Blob([exportText()],{type:'text/markdown;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='DPS-Stats-'+today+'.md';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   const visibleSoloTimer = timerSeries.some(({ key }) => key === soloTimer) ? soloTimer : null;
@@ -232,44 +279,6 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
     itemStyle: { color: C.tx },
   };
   const cols = isMobile ? '1fr' : '1fr 1fr';
-  const StatCard = ({ label, value, color, sub }) =>
-    /*#__PURE__*/ React.createElement(
-      'div',
-      {
-        style: {
-          background: C.ca,
-          border: '1px solid ' + C.bo,
-          borderRadius: 8,
-          padding: '14px 16px',
-          flex: 1,
-          minWidth: isMobile ? 'calc(50% - 5px)' : 120,
-        },
-      },
-      /*#__PURE__*/ React.createElement(
-        'div',
-        { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 6 } },
-        label
-      ),
-      /*#__PURE__*/ React.createElement(
-        'div',
-        {
-          style: {
-            fontFamily: MO,
-            fontSize: isMobile ? 18 : 22,
-            fontWeight: 'bold',
-            color: color || C.or,
-            lineHeight: 1,
-          },
-        },
-        value
-      ),
-      sub &&
-        /*#__PURE__*/ React.createElement(
-          'div',
-          { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 4 } },
-          sub
-        )
-    );
   const SHead = ({ title }) =>
     /*#__PURE__*/ React.createElement(
       'div',
@@ -288,15 +297,15 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
     );
   return /*#__PURE__*/ React.createElement(
     'div',
-    null,
+    {className:'dps-stats-page'},
     /*#__PURE__*/ React.createElement(
       'div',
       {
-        style: {
+        className:'dps-stats-toolbar',style: {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: 20,
+          marginBottom: 12,
           flexWrap: 'wrap',
           gap: 10,
         },
@@ -305,15 +314,10 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
         'div',
         null,
         /*#__PURE__*/ React.createElement(
-          'div',
-          { style: { fontFamily: MO, fontSize: 11, color: C.or, letterSpacing: 2, marginBottom: 2 } },
-          'ANALYTICS'
-        ),
-        /*#__PURE__*/ React.createElement(
           'h2',
           { style: { fontFamily: MO, fontSize: 20, color: C.tx, margin: 0 } },
           'Statistics'
-        )
+        ),React.createElement('div',{className:'dps-stats-range-label'},range==='custom'?((customFrom||'—')+' – '+(customTo||'—')):range==='all'?'All saved dates':statsRangeStart(today,Number(range))+' – '+today)
       ),
       /*#__PURE__*/ React.createElement(
         'div',
@@ -334,13 +338,13 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
             'aria-pressed': range === 'custom',
             style: {
               fontFamily: MO,
-              fontSize: 11,
-              padding: '5px 12px',
+              fontSize: 12,
+              padding: '7px 12px',
               borderRadius: 20,
               cursor: 'pointer',
               border: 'none',
               background: range === 'custom' ? C.te : C.ca,
-              color: range === 'custom' ? '#fff' : C.mu,
+              color: range === 'custom' ? '#fff' : '#c3c8d9',
               transition: 'all .15s',
             },
           },
@@ -366,13 +370,13 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
               },
               style: {
                 fontFamily: MO,
-                fontSize: 11,
-                padding: '5px 12px',
+                fontSize: 12,
+                padding: '7px 12px',
                 borderRadius: 20,
                 cursor: 'pointer',
                 border: 'none',
                 background: range === v ? C.or : C.ca,
-                color: range === v ? '#fff' : C.mu,
+                color: range === v ? '#fff' : '#c3c8d9',
                 transition: 'all .15s',
               },
             },
@@ -434,51 +438,12 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
           },
         })
       ),
-    filtered.length>0&&React.createElement('section',{style:{background:C.ca,padding:12,borderRadius:8,marginBottom:12}},React.createElement('strong',null,'Workday Clock — actual time only'),React.createElement('p',{style:{color:C.mu,fontSize:11}},intervals.clockDays+' measured / confirmed leave days · '+intervals.estimatedDays+' legacy estimated days'),React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},...([['EXPECTED NET',intervals.expected],['NET CLOCKED',intervals.net],['UNPAID LUNCH',intervals.lunch],['UNTRACKED WORKDAY',intervals.clockUntracked],['OUTSIDE SCHEDULED SHIFT',intervals.overtime]]).map(([label,n])=>React.createElement(StatCard,{key:label,label,value:intervals.clockDays?fmtMs(n*60000):'—'}))),React.createElement('p',null,'Confirmed leave usage: '+(Object.entries(intervals.leaveTotals).map(([k,v])=>k+': '+fmtMs(v*60000)).join(' · ')||'None'))),
-    filtered.length>0&&React.createElement('section',{style:{background:C.ca,border:'1px solid '+C.bo,borderRadius:8,padding:12,marginBottom:14}},React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},React.createElement('strong',null,'Export for ChatGPT'),React.createElement(Btn,{onClick:copyStats},'Copy for ChatGPT'),React.createElement(Btn,{onClick:downloadStats},'Download Markdown')),React.createElement('p',{style:{color:C.mu,fontSize:11,margin:'6px 0'}},'Selected date range only. No task titles, trainee names or observation details; timer labels are included. Nothing is sent automatically.'),exportStatus&&React.createElement('span',{role:'status'},exportStatus)),
-    filtered.length>0&&React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:14}},React.createElement(StatCard,{label:'HIGH PRIORITY COMPLETION',value:priComp.High+priUndo.High?Math.round(100*priComp.High/(priComp.High+priUndo.High))+'%':'—'}),...['work','untracked','concurrent'].map((key,i)=>React.createElement(StatCard,{key,label:['UNIQUE WORKING TIME','UNTRACKED WORKDAY TIME','CONCURRENT ACTIVITY TIME'][i],value:intervals.covered?fmtMs(Math.round(intervals[key]*60000)):'—',sub:intervals.covered+'/'+filtered.length+' days with interval data'}))),
+
+    filtered.length>0&&React.createElement('div',{className:'dps-stats-export'},React.createElement('strong',null,'Export for ChatGPT'),React.createElement(Btn,{onClick:copyStats},'Copy for ChatGPT'),React.createElement(Btn,{onClick:downloadStats},'Download Markdown'),React.createElement('span',{className:'dps-stats-export-note'},'Selected range only; timer labels included. No task titles, trainee names or observation details. Nothing sent automatically.'),exportStatus&&React.createElement('span',{role:'status',className:'dps-stats-export-status'},exportStatus)),
     !filtered.length ? React.createElement('div', {
-      style: { textAlign: 'center', padding: '64px 0', fontFamily: MO, color: C.mu, fontSize: 13 },
+      style: { textAlign: 'center', padding: '32px 0', fontFamily: MO, color: C.mu, fontSize: 14 },
     }, 'No saved daily summaries in this range.') : React.createElement(React.Fragment, null,
-    /*#__PURE__*/ React.createElement(
-      'div',
-      { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 24 } },
-      /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'DAYS TRACKED',
-        value: filtered.length,
-        sub: range === 'all' ? 'all time' : range === 'custom' ? 'custom range' : 'last ' + range + 'd',
-      }),
-      /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'AVG COMPLETE',
-        value: avgPct == null ? '—' : avgPct + '%',
-        color: avgPct == null ? C.mu : avgPct >= 75 ? C.gr : avgPct >= 50 ? C.yl : C.rd,
-        sub: 'task appearances finished',
-      }),
-      /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'BEST STREAK',
-        value: bestStreak,
-        color: C.bl,
-        sub: 'task days ≥80%; weekday gaps reset',
-      }),
-      /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'LATEST STREAK',
-        value: curStreak,
-        color: curStreak >= 3 ? C.gr : C.or,
-        sub: 'through last task day in range',
-      }),
-      /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'AVG TASKS/ACTIVE DAY',
-        value: avgTasks == null ? '—' : avgTasks,
-        color: C.bl,
-        sub: `${taskDays} task days · ${totalComp} completed · ${totalTasks - totalComp} undone`,
-      }),
-      /*#__PURE__*/ React.createElement(StatCard, {
-        label: 'CARRY RATE',
-        value: carryRate == null ? '—' : carryRate + '%',
-        color: carryRate == null ? C.mu : carryRate > 40 ? C.rd : carryRate > 20 ? C.yl : C.gr,
-        sub: `${totalCarried} carried task appearances (not unique tasks)`,
-      })
-    ),
+    React.createElement(StatsOverview,{model:statsOverviewModel(intervals,taskMetrics,priComp.High,priComp.High+priUndo.High,filtered.length)}),
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { display: 'grid', gridTemplateColumns: cols, gap: 16, marginBottom: 16 } },
@@ -571,7 +536,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { background: C.ca, border: '1px solid ' + C.bo, borderRadius: 8, padding: 16 } },
-        /*#__PURE__*/ React.createElement(SHead, { title: 'DAILY TIMER BREAKDOWN (MIN)' }),
+        /*#__PURE__*/ React.createElement(SHead, { title: 'DAILY TIMER BREAKDOWN (CATEGORY MINUTES MAY OVERLAP)' }),
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },

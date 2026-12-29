@@ -164,3 +164,48 @@
 .dps-wrapup-timer { display:grid; grid-template-columns:minmax(120px,1.5fr) minmax(48px,1fr) minmax(92px,auto); align-items:center; gap:10px; padding:6px 0; border-bottom:1px solid #252836; }
 .dps-wrapup-save { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
 @media(max-width:520px){.dps-wrapup-timer{grid-template-columns:minmax(95px,1.5fr) minmax(35px,1fr) auto;gap:5px}.dps-wrapup-metrics,.dps-wrapup-totals{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* Statistics: compact overview with distinct coverage and metric hierarchy. */
+.dps-stats-page { max-width: 1640px; margin: 0 auto; container: stats-page / inline-size; }
+.dps-stats-toolbar { border-bottom: 1px solid #252836; padding-bottom: 10px; }
+.dps-stats-range-label { color: #b1b6cb; font-size: 12px; margin-top: 4px; }
+.dps-stats-export { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding: 8px 10px; border: 1px solid #252836; border-radius: 7px; background: #181b24; }
+.dps-stats-export > strong { color: #e8ebf4; font-size: 13px; }
+.dps-stats-export-note,.dps-stats-export-status { font-size: 11px; line-height: 1.4; color: #b1b6cb; flex: 1 1 230px; min-width: 0; }
+.dps-stats-export-status { color: #42d6c5; flex: 1 1 100%; }
+.dps-stats-overview { margin-bottom: 12px; min-width: 0; }
+.dps-stats-coverage { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 18px; padding: 6px 2px 9px; font-size: 12px; color: #b1b6cb; line-height: 1.4; }
+.dps-stats-coverage > span { white-space: normal; }
+.dps-stats-overview-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; align-items: stretch; }
+.dps-stats-panel { min-width: 0; background: #1c1f2b; border: 1px solid #323748; border-radius: 9px; padding: 13px 14px; display: flex; flex-direction: column; }
+.dps-stats-panel h3 { color: #e8ebf4; font-size: 16px; line-height: 1.25; letter-spacing: 0; margin: 0 0 3px; }
+.dps-stats-panel-desc { color: #b1b6cb; font-size: 11px; line-height: 1.4; margin-bottom: 9px; }
+.dps-stats-primary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-bottom: 6px; }
+.dps-stats-metric { min-width: 0; border: 1px solid #353a4a; border-radius: 6px; background: #161922; padding: 8px 9px; }
+.dps-stats-metric-label { font-size: 12px; color: #d1d5e5; line-height: 1.3; min-height: 2.5em; }
+.dps-stats-metric-value { display: block; font-size: clamp(16px,1.65cqi,25px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; margin: 2px 0 4px; }
+.dps-stats-sub { color: #b1b6cb; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.dps-stats-progress { height: 4px; background: #323748; border-radius: 3px; overflow: hidden; margin-top: 8px; }
+.dps-stats-progress > span { display: block; height: 100%; border-radius: 3px; }
+.dps-stats-details { display: grid; gap: 0; }
+.dps-stats-detail-row { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 6px; padding: 6px 0; border-bottom: 1px solid #303444; font-size: 12px; line-height: 1.3; color: #d1d5e5; }
+.dps-stats-detail-row > span { min-width: 0; overflow-wrap: anywhere; }
+.dps-stats-detail-row > strong { font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; max-width: 100%; }
+.dps-stats-panel-foot { margin-top: auto; padding-top: 9px; color: #b1b6cb; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.dps-stats-leave { color: #d7c0ff; display: inline-block; margin: 1px 7px 1px 0; }
+@container stats-page (max-width: 1139px) {
+ .dps-stats-overview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .dps-stats-panel[data-section="activity"] { grid-column: 1 / -1; }
+ .dps-stats-panel[data-section="activity"] .dps-stats-details { grid-template-columns: repeat(3,minmax(0,1fr)); column-gap: 12px; }
+ .dps-stats-metric-value { font-size: 21px; }
+}
+@container stats-page (max-width: 680px) {
+ .dps-stats-overview-grid { grid-template-columns: minmax(0,1fr); }
+ .dps-stats-panel[data-section="activity"] .dps-stats-details { grid-template-columns: minmax(0,1fr); }
+ .dps-stats-panel { padding: 10px; }
+ .dps-stats-metric-value { font-size: 20px; }
+}
+@container stats-page (max-width: 360px) {
+ .dps-stats-primary { grid-template-columns: minmax(0,1fr); }
+ .dps-stats-metric-label { min-height: 0; }
+}

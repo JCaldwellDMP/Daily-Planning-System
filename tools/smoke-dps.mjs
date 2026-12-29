@@ -442,6 +442,28 @@ try{
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download Markdown'}).click();
   assert.match((await download).suggestedFilename(),/^DPS-Stats-.*\.md$/);
   console.log('PASS selected-range Stats export controls and Markdown download');
+  const statsOverview=page.locator('.dps-stats-overview');
+  await statsOverview.waitFor({state:'visible'});
+  for(const label of ['Task performance','Actual workday hours','Activity tracking'])await statsOverview.getByRole('region',{name:label,exact:true}).waitFor({state:'visible'});
+  for(const metric of ['untracked-clock','untracked-legacy','untracked-combined'])assert.equal(await statsOverview.locator('[data-metric="'+metric+'"]').count(),1);
+  for(const [width,height] of [[1920,1080],[1366,768],[760,900],[390,844]]){
+    await page.setViewportSize({width,height});
+    const layout=await statsOverview.evaluate(el=>{const b=el.getBoundingClientRect(),panels=[...el.querySelectorAll('.dps-stats-panel')].map(x=>{const r=x.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,scroll:x.scrollWidth,client:x.clientWidth};});return {left:b.left,right:b.right,panels};});
+    assert.equal(layout.panels.length,3);
+    for(const p of layout.panels){assert.ok(p.left>=layout.left-1&&p.right<=layout.right+1,'Stats panel must fit overview at '+width);assert.ok(p.scroll<=p.client+2,'Stats panel content must not overflow at '+width);}
+    if(width===1920)assert.ok(Math.abs(layout.panels[0].top-layout.panels[2].top)<2,'desktop overview should be three columns');
+    if(width===390)assert.ok(layout.panels[1].top>=layout.panels[0].bottom-1&&layout.panels[2].top>=layout.panels[1].bottom-1,'narrow overview should stack panels');
+  }
+  await page.setViewportSize({width:1920,height:1080});
+  await page.getByRole('button',{name:'Custom',exact:true}).click();
+  await page.getByLabel('Stats from date',{exact:true}).fill('1900-01-01');
+  await page.getByLabel('Stats through date',{exact:true}).fill('1900-01-02');
+  await page.getByText('No saved daily summaries in this range.',{exact:true}).waitFor({state:'visible'});
+  assert.equal(await statsOverview.count(),0);
+  await page.getByRole('button',{name:'7d',exact:true}).click();
+  await statsOverview.waitFor({state:'visible'});
+  console.log('PASS responsive Stats metric grouping, actual versus estimated scopes, and empty/custom range');
+
   await page.getByRole('button',{name:'Log Observation',exact:true}).click();
   await page.getByPlaceholder('Search agent name…').fill('Sample Technician');
   await page.getByText('Sample Technician',{exact:true}).last().click();
