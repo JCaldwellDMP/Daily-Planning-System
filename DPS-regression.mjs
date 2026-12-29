@@ -1483,7 +1483,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(report.includes('Unavailable')&&report.includes('1/2')&&!report.includes('Fictional private task')&&!report.includes('Other fictional task'));
   });
   await test('Workday Clock starts on first work activity, stops all timers for lunch, and leaves them stopped',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayAction','workdayToggleActivity','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','togglePlannerTimer'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','togglePlannerTimer'];
     const clock=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const day='2026-12-28',at=time=>clock.workdayAt(day,time),a={id:'a',key:'a',logType:'A',role:'live'},b={id:'b',key:'b',logType:'B',role:'development'},defs=[a,b];
     let st=clock.workdayToggleActivity({},day,a,at('08:00'),'a',defs).state;
@@ -1534,7 +1534,7 @@ export async function runDpsRegression(source, fixture = null) {
     }
   });
   await test('Bulk historical entry is atomic, preserves exact punches, and guards split shifts and leave',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayValidate','workdayQuickFields','workdayQuickRecord','workdayBatchDates','workdayBatchRows','workdayBatchPlan','workdayBatchPaste'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayValidate','workdayQuickFields','workdayQuickRecord','workdayLunchOverride','workdayCanonicalRecord','workdayBatchDates','workdayBatchRows','workdayBatchPlan','workdayBatchPaste'];
     const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const day='2026-12-17',other='2026-12-18',now=c.workdayAt('2026-12-28','17:00'),at=t=>c.workdayAt(day,t),key='workday-'+day;
     const original={...c.workdayRecord({},day),punches:[{type:'in',at:at('08:00')+12000,source:'original'},{type:'out',at:at('17:00')+30000}],extra:'preserve'};
@@ -1556,7 +1556,7 @@ export async function runDpsRegression(source, fixture = null) {
     rows[0].kind='holiday';assert(c.workdayBatchPlan(st,rows,now).errors.length);
   });
   await test('Flexible workday time entry canonicalizes safely and preserves unchanged exact punches',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayValidate','workdayQuickFields','workdayQuickRecord','workdayBatchRows','workdayBatchPlan','workdayBatchPaste'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayValidate','workdayQuickFields','workdayQuickRecord','workdayLunchOverride','workdayCanonicalRecord','workdayBatchRows','workdayBatchPlan','workdayBatchPaste'];
     const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     equal(['8:01am','8:01 AM','8:01','12:00 am','12:00PM','5:04pm','17:04','24:00','24:01','13:02 PM','8:60','foo'].map(c.workdayNormalizeTime),['08:01','08:01','08:01','00:00','12:00','17:04','17:04','24:00',null,null,null,null]);
     const date='2026-12-17',now=c.workdayAt('2026-12-28','17:00'),r={...c.workdayRecord({},date),punches:[{type:'in',at:c.workdayAt(date,'08:01')+12000,source:'original'},{type:'out',at:c.workdayAt(date,'17:04')+30000}]};
@@ -1588,6 +1588,24 @@ export async function runDpsRegression(source, fixture = null) {
     const old=model({...ints,clockDays:0,clockUntracked:0,estimatedDays:3},t,0,0,5);equal([old.net,old.expected,old.clockUntracked,old.legacyUntracked,old.highPct],[null,null,null,480,null]);
     const empty=model({covered:0,clockDays:0,estimatedDays:0,leaveTotals:{}},{...t,taskDays:0,avgPct:null},0,0,1);equal([empty.unique,empty.combinedUntracked,empty.legacyUntracked,empty.net,empty.missingDays],[null,null,null,null,1]);
     const actual=model({...ints,clockDays:3,estimatedDays:0,untracked:300},t,5,7,3);equal([actual.clockUntracked,actual.legacyUntracked,actual.combinedUntracked],[300,null,300]);
+  });
+  await test('Per-day no-lunch override restores original allowance and preserves punches, records, settings and actual lunch',()=>{
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayLunchOverride','workdayCanonicalRecord','plannerTimerIsRunning','plannerTimerElapsed'];
+    const c=new Function("const localISO=d=>d.toISOString().slice(0,10);const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=s=>{const [h,m]=s.split(':').map(Number);return h*60+m;};"+names.map(extract).join('\n')+';return {'+names.join(',')+'};')();
+    const date='2026-12-28',key='workday-'+date,at=t=>c.workdayAt(date,t),now=at('17:00'),state={workdaySettings:{start:'08:00',end:'17:00',lunch:60,days:[1,2,3,4,5],classes:[]}};
+    const original={...c.workdayRecord(state,date),punches:[{type:'in',at:at('08:00'),source:'original'},{type:'out',at:at('17:00')}],extra:'keep'};
+    const skipped=c.workdayLunchOverride(original,true);
+    equal(skipped.plan.lunch,0);equal(skipped.lunchBeforeSkip,60);equal(skipped.punches,original.punches);equal(skipped.extra,'keep');equal(original.plan.lunch,60);equal(c.workdayValidate(skipped,date,now),'');
+    const st={...state,[key]:skipped};
+    equal(c.workdayReconcile(st,[],date,now).expected,540);equal(c.workdayReconcile(st,[],date,now).net,540);
+    equal(c.workdayRecord(st,'2026-12-29').plan.lunch,60);equal(c.workdayLunchOverride(skipped,false),original);
+    assert(c.workdayLunchOverride(skipped,true)===skipped);
+    const actual={...original,punches:[original.punches[0],{type:'lunch-start',at:at('12:00')},{type:'lunch-end',at:at('13:00')},original.punches[1]]};
+    assert(c.workdayLunchOverride(actual,true)===actual);equal(c.workdayCanonicalRecord({...skipped,punches:actual.punches}),actual);
+    const altered=c.workdayCanonicalRecord({...skipped,plan:{...skipped.plan,lunch:30}});equal(altered.plan.lunch,30);assert(altered.lunchBeforeSkip===undefined);
+    const shortened=c.workdayLunchOverride({...skipped,plan:{...skipped.plan,end:'08:30'}},false);equal(shortened.plan.lunch,30);
+    const saved={version:2,sd:st,sums:{},summaryIndex:[]};equal(api.validatePlannerSession(saved).sd[key],skipped);
+    let rejected=false;try{api.validatePlannerSession({...saved,sd:{[key]:{...skipped,lunchBeforeSkip:-2}}})}catch(e){rejected=true;}assert(rejected);
   });
   await test('Timer header rows keep order and place the extra timer on the bottom',()=>{
     const rows=new Function(extract('timerHeaderRows')+';return timerHeaderRows')();

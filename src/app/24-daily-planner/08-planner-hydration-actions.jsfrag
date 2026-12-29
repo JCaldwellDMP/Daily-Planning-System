@@ -153,6 +153,7 @@
   const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
     ? findDeptTrainingTask(sd, todoJump.id) : null;
   const clockAction=action=>{const now=Date.now(),date=localISO(new Date(now)),id=nid();setSd(current=>workdayAction(current,date,action,now,timerDefs,id));};
+  const toggleLunchOverride=skip=>{const now=Date.now(),date=localISO(new Date(now));setSd(current=>{const record=workdayRecord(current,date);if(skip&&workdayNonworking(current,date))return current;const next=workdayLunchOverride(record,skip);return next===record||workdayValidate(next,date,now)?current:{...current,['workday-'+date]:next};});};
   const savePayPeriod=(start,record)=>{
     if(!isPlannerDate(start)||payPeriodStart(start)!==start)return;
     setSd(current=>payPeriodReminderTasks({...current,['payperiod-'+start]:record},Date.now()));

@@ -631,7 +631,8 @@ function DailyPlanner({ onClearSampleSession }) {
   const lunchSlot = ALL_TIME_SLOTS.find((s) =>
     slotArr(todayBlocks[s]).some((i) => getItemText(i).startsWith('lunch'))
   );
-  const lunchMin = lunchSlot ? slotToMin(lunchSlot) : null;
+  const noLunchToday=workdayRecord(sd,TODAY).plan.lunch===0;
+  const lunchMin = !noLunchToday&&lunchSlot ? slotToMin(lunchSlot) : null;
   const lunchDiff = lunchMin !== null ? Math.max(0, lunchMin - nowMin) : null;
   const lunchCd =
     lunchDiff !== null

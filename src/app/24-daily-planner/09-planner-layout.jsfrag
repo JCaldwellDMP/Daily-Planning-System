@@ -15,196 +15,139 @@
           className: 'dps-heading-row',
           style: { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 6, flexWrap: 'wrap' },
         },
+        React.createElement('div',{className:'dps-header-top'},
+          React.createElement('div',{className:'dps-header-identity'},
+            React.createElement('div',{className:'dps-header-brand'},React.createElement('strong',null,'Daily Planning System'),React.createElement('span',null,DPS_VERSION)),
+            features.timers&&React.createElement('button',{type:'button',className:'dps-header-timer-log',style:snapshotButtonStyle,'aria-label':'Timer Log',onClick:()=>setShowTL(true)},'⏱ TIMER LOG')),
+          React.createElement('div',{className:'dps-header-date',role:'group','aria-label':'Planner date'},
+            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Previous working day',onClick:()=>shiftWeekday(-1)},'‹'),
+            React.createElement('span',{className:'dps-header-date-label'},fmtDate(ds)),
+            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Next working day',onClick:()=>shiftWeekday(1)},'›'),
+            React.createElement('div',{style:{position:'relative',display:'inline-flex',flexShrink:0}},
+              React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:14},title:'Jump to any date','aria-label':'Jump to any date',onClick:()=>{if(calRef.current){try{calRef.current.showPicker();}catch(e){calRef.current.click();}}}},'📅'),
+              React.createElement('input',{ref:calRef,type:'date','aria-label':'Select planner date',value:ds,onChange:e=>{const v=e.target.value;if(v){setDs(v);setDateInp(inputFmt(v));setSd(p=>openPlannerDay(p,v));}},style:{position:'absolute',opacity:0,width:1,height:1,pointerEvents:'none',top:0,left:0}})),
+            React.createElement('input',{className:'dps-header-date-input','aria-label':'Enter planner date',value:dateInp,onChange:e=>handleDateInput(e.target.value),style:{...snapshotButtonStyle,width:104,textAlign:'center',fontSize:12,cursor:'text',color:C.tx}}),
+            ds!==TODAY&&React.createElement('button',{type:'button',style:{...snapshotButtonStyle,color:C.or},onClick:()=>{setDs(TODAY);setDateInp(inputFmt(TODAY));setSd(p=>openPlannerDay(p,TODAY));}},'Today')),
         /*#__PURE__*/ React.createElement(
           'div',
-          { className: 'dps-header-date', style: { flex: '1 1 180px', minWidth: 0 } },
+          { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
+          React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
             'div',
-            {
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 9 : 11,
-                color: C.or,
-                letterSpacing: 2,
-                marginBottom: 2,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              },
-            },
-            'DMP TECHNICAL SUPPORT'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            {
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 14 : 16,
-                fontWeight: 'bold',
-                color: C.tx,
-                marginBottom: 2,
-              },
-            },
-            'Daily Planning System ',
-            /*#__PURE__*/ React.createElement(
-              'span',
-              { style: { fontSize: compactHeader ? 9 : 11, color: C.mu, fontWeight: 'normal' } },
-              DPS_VERSION
-            )
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { fontFamily: MO, fontSize: compactHeader ? 9 : 10, color: C.mu, marginBottom: 4 } },
-            'Technical Support Trainer'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+            { style: { display: 'flex', gap: 0, alignItems: 'center' } },
             /*#__PURE__*/ React.createElement(
               'button',
               {
-                onClick: () => shiftWeekday(-1),
+                onClick: () => adjFont(-0.1),
+                title: 'Smaller text',
                 style: {
-                  width: 26,
-                  height: 26,
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 10 : 11,
+                  padding: '4px 7px',
                   background: C.ca,
                   border: `1px solid ${C.bo}`,
-                  borderRadius: 4,
-                  color: C.tx,
+                  borderRadius: '6px 0 0 6px',
+                  color: C.mu,
                   cursor: 'pointer',
-                  fontFamily: MO,
-                  fontSize: 12,
-                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
                 },
               },
-              '\u2039'
+              'A\u2212'
             ),
-            /*#__PURE__*/ React.createElement('input', {
-              value: dateInp,
-              onChange: (e) => handleDateInput(e.target.value),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => adjFont(0.1),
+                title: 'Larger text',
+                style: {
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 10 : 11,
+                  padding: '4px 7px',
+                  background: C.ca,
+                  border: `1px solid ${C.bo}`,
+                  borderLeft: 'none',
+                  borderRadius: '0 6px 6px 0',
+                  color: C.tx,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  fontWeight: 'bold',
+                },
+              },
+              'A+'
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowHist(true),
               style: {
                 fontFamily: MO,
-                fontSize: 12,
-                color: C.tx,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
                 background: C.ca,
                 border: `1px solid ${C.bo}`,
-                borderRadius: 4,
-                padding: '3px 8px',
-                width: 100,
-                textAlign: 'center',
-                outline: 'none',
+                borderRadius: 6,
+                color: C.tx,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
               },
-            }),
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => shiftWeekday(1),
-                style: {
-                  width: 26,
-                  height: 26,
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderRadius: 4,
-                  color: C.tx,
-                  cursor: 'pointer',
-                  fontFamily: MO,
-                  fontSize: 12,
-                  flexShrink: 0,
-                },
+            },
+            '\u25A0 ',
+              compactHeader ? 'HIST' : 'HISTORY'
+            )),
+          features.observationLog && /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowObsLog(true),
+              'aria-label': 'Log Observation',
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
+                background: '#0d0d1a',
+                border: `1px solid ${C.pu}`,
+                borderRadius: 6,
+                color: C.pu,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
               },
-              '\u203A'
-            ),
-            /*#__PURE__*/ React.createElement(
-              'div',
-              { style: { position: 'relative', display: 'inline-flex', flexShrink: 0 } },
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: () => {
-                    if (calRef.current) {
-                      try {
-                        calRef.current.showPicker();
-                      } catch (e) {
-                        calRef.current.click();
-                      }
-                    }
-                  },
-                  title: 'Jump to any date',
-                  style: {
-                    width: 26,
-                    height: 26,
-                    background: C.ca,
-                    border: `1px solid ${C.bo}`,
-                    borderRadius: 4,
-                    color: C.mu,
-                    cursor: 'pointer',
-                    fontFamily: MO,
-                    fontSize: 13,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  },
-                },
-                '\uD83D\uDCC5'
-              ),
-              /*#__PURE__*/ React.createElement('input', {
-                ref: calRef,
-                type: 'date',
-                value: ds,
-                onChange: (e) => {
-                  const v = e.target.value;
-                  if (v) {
-                    setDs(v);
-                    setDateInp(inputFmt(v));
-                    setSd((p) => openPlannerDay(p, v));
-                  }
-                },
-                style: {
-                  position: 'absolute',
-                  opacity: 0,
-                  width: 0,
-                  height: 0,
-                  pointerEvents: 'none',
-                  top: 0,
-                  left: 0,
-                },
-              })
-            ),
-            ds !== TODAY &&
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: () => {
-                    setDs(TODAY);
-                    setDateInp(inputFmt(TODAY));
-                    setSd((p) => openPlannerDay(p, TODAY));
-                  },
-                  style: {
-                    fontFamily: MO,
-                    fontSize: 11,
-                    padding: '3px 10px',
-                    background: C.or + '22',
-                    border: `1px solid ${C.or}`,
-                    borderRadius: 4,
-                    color: C.or,
-                    cursor: 'pointer',
-                  },
-                },
-                'Today'
-              ),
-            !isMobile &&
-              /*#__PURE__*/ React.createElement(
-                'span',
-                { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginLeft: 2 } },
-                fmtDate(ds)
-              )
+            },
+            '\uD83D\uDCDD ',
+            compactHeader ? 'LOG' : 'LOG OBSERVATION'
           ),
-          isMobile &&
-            /*#__PURE__*/ React.createElement(
-              'div',
-              { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 4 } },
-              fmtDate(ds)
-            )
+          React.createElement('button', {
+            type: 'button', onClick: quickSave, disabled: quickSavePending,
+            'aria-label': 'Save backup and export planner day',
+            title: 'Save backup and export planner day',
+            style: {
+              ...snapshotButtonStyle, width: 34, minHeight: 32, padding: 0, fontSize: 16,
+              color: C.gr, borderColor: C.gr + '66', opacity: quickSavePending ? 0.6 : 1,
+            },
+          }, React.createElement('span', { 'aria-hidden': true }, '💾')),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowSettings(true),
+              'aria-label': 'Settings',
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
+                background: '#0d0d1a',
+                border: `1px solid ${C.bl}`,
+                borderRadius: 6,
+                color: C.bl,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+              },
+            },
+            '\u2699 ',
+            compactHeader ? '' : 'SETTINGS'
+          )
+        )
         ),
         /*#__PURE__*/ React.createElement(
           'div',
@@ -215,7 +158,7 @@
           },
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: { ...cdBoxStyle, position: 'relative', ...(meetingCountdownUrgent && { minWidth: isMobile ? 160 : 190 }) } },
+            { className:'dps-countdown-card dps-appointment-card', style: { ...cdBoxStyle, position: 'relative', ...(meetingCountdownUrgent && { minWidth: isMobile ? 160 : 190 }) } },
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -337,7 +280,7 @@
           ),
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: cdBoxStyle },
+            { className:'dps-countdown-card dps-lunch-card', style: cdBoxStyle },
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -349,7 +292,7 @@
                   marginBottom: 2,
                 },
               },
-              '\uD83E\uDD57 LUNCH IN'
+              '\uD83E\uDD57 '+(noLunchToday?'NO LUNCH TODAY':'LUNCH IN')
             ),
             /*#__PURE__*/ React.createElement(
               'div',
@@ -364,11 +307,12 @@
                 },
               },
               lunchCd !== null ? lunchCd : '—'
-            )
+            ),
+            React.createElement('div',{style:{fontSize:11,color:C.mu,marginTop:4}},noLunchToday?'No planned deduction':lunchSlot?'Scheduled lunch · '+lunchSlot:'Not scheduled')
           ),
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: cdBoxStyle },
+            { className:'dps-countdown-card dps-shift-card', style: cdBoxStyle },
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -398,7 +342,7 @@
             ),
             /*#__PURE__*/ React.createElement(
               'div',
-              { style: { display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' } },
+              { className:'dps-shift-controls',style: { display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' } },
               [['16:00', '4 PM'], ['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM']].map(([time, label]) =>
                 React.createElement(
                   'button',
@@ -442,8 +386,7 @@
             )
           ),
           React.createElement('div',{className:'dps-header-workday',style:cdBoxStyle},
-            React.createElement('div',{style:{fontSize:compactHeader?9:11,letterSpacing:1,color:C.tx}},'WORKDAY CLOCK'),
-            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
+            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onLunchOverride:toggleLunchOverride,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
           )
         )
       ),
@@ -473,148 +416,7 @@
                 fmtMs: fmtMs,
               })
             )))
-          )),
-        /*#__PURE__*/ React.createElement(
-          'div',
-          { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
-          React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { display: 'flex', gap: 0, alignItems: 'center' } },
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => adjFont(-0.1),
-                title: 'Smaller text',
-                style: {
-                  fontFamily: MO,
-                  fontSize: compactHeader ? 10 : 11,
-                  padding: '4px 7px',
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderRadius: '6px 0 0 6px',
-                  color: C.mu,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                },
-              },
-              'A\u2212'
-            ),
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => adjFont(0.1),
-                title: 'Larger text',
-                style: {
-                  fontFamily: MO,
-                  fontSize: compactHeader ? 10 : 11,
-                  padding: '4px 7px',
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderLeft: 'none',
-                  borderRadius: '0 6px 6px 0',
-                  color: C.tx,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  fontWeight: 'bold',
-                },
-              },
-              'A+'
-            )
-          ),
-          features.timers &&
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => setShowTL(true),
-                'aria-label': 'Timer Log',
-                style: {
-                  fontFamily: MO,
-                  fontSize: compactHeader ? 10 : 11,
-                  padding: '4px 8px',
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderRadius: 6,
-                  color: C.tx,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                },
-              },
-              '\u23F1 ',
-              compactHeader ? '' : 'TIMER LOG'
-            ),
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setShowHist(true),
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 11,
-                padding: '4px 8px',
-                background: C.ca,
-                border: `1px solid ${C.bo}`,
-                borderRadius: 6,
-                color: C.tx,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              },
-            },
-            '\u25A0 ',
-              compactHeader ? 'HIST' : 'HISTORY'
-            )),
-          features.observationLog && /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setShowObsLog(true),
-              'aria-label': 'Log Observation',
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 11,
-                padding: '4px 8px',
-                background: '#0d0d1a',
-                border: `1px solid ${C.pu}`,
-                borderRadius: 6,
-                color: C.pu,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              },
-            },
-            '\uD83D\uDCDD ',
-            compactHeader ? 'LOG' : 'LOG OBSERVATION'
-          ),
-          React.createElement('button', {
-            type: 'button', onClick: quickSave, disabled: quickSavePending,
-            'aria-label': 'Save backup and export planner day',
-            title: 'Save backup and export planner day',
-            style: {
-              ...snapshotButtonStyle, width: 34, minHeight: 32, padding: 0, fontSize: 16,
-              color: C.gr, borderColor: C.gr + '66', opacity: quickSavePending ? 0.6 : 1,
-            },
-          }, React.createElement('span', { 'aria-hidden': true }, '💾')),
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setShowSettings(true),
-              'aria-label': 'Settings',
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 11,
-                padding: '4px 8px',
-                background: '#0d0d1a',
-                border: `1px solid ${C.bl}`,
-                borderRadius: 6,
-                color: C.bl,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-              },
-            },
-            '\u2699 ',
-            compactHeader ? '' : 'SETTINGS'
-          )
-        )
+          ))
       )
     ),
     React.createElement('div', {

@@ -150,7 +150,7 @@ function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,t
   const rgb = /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1),16) : 0x444444;
   const light = (299*((rgb>>16)&255)+587*((rgb>>8)&255)+114*(rgb&255))/1000 > 150;
   const ink=light?'#121212':'#ffffff';
-  const h=React.createElement, size=isCompact?76:94;
+  const h=React.createElement, size=isCompact?76:94,height=isCompact?76:78;
   const titleText=label||fullName||type,longest=Math.max(...titleText.split(/\s+/).map(word=>word.length));
   const labelSize=Math.min(isCompact?10:11,Math.max(7,(size-12)/Math.max(1,longest)/0.66));
   return h(React.Fragment,null,h('button',{
@@ -160,7 +160,7 @@ function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,t
     onMouseEnter:scheduleTooltip,onMouseLeave:cancelTooltip,
     onFocus:e=>{if(e.currentTarget.matches(':focus-visible'))scheduleTooltip();},onBlur:cancelTooltip,
     onKeyDown:e=>{if(e.key==='Escape'&&(showTooltip||delayRef.current!==null)){e.stopPropagation();cancelTooltip();}},
-    style:{width:size,height:size,flex:'0 0 auto',padding:4,background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
+    style:{width:size,height,flex:'0 0 auto',padding:'2px 4px',background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
       borderRadius:7,display:'flex',flexDirection:'column',justifyContent:'space-between',alignItems:'center',fontFamily:MO,cursor:'pointer',overflow:'hidden',boxSizing:'border-box'}
   },h('span',{style:{fontSize:labelSize,fontWeight:700,overflowWrap:'normal',wordBreak:'normal',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+titleText),
     h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Current',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(currentMs||0))),
@@ -194,10 +194,23 @@ function workdayMinute(text) {
  const t=workdayNormalizeTime(text);if(!t)return null;
  const [h,m]=t.split(':').map(Number);return h*60+m;
 }
+/** Per-day override only; actual punches and leave remain untouched. */
+function workdayLunchOverride(record,skip) {
+ const previous=record.lunchBeforeSkip;
+ if(skip){
+  if(!record.plan.working||record.plan.lunch<=0||previous!==undefined||record.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end'))return record;
+  return {...record,lunchBeforeSkip:record.plan.lunch,plan:{...record.plan,lunch:0}};
+ }
+ if(!Number.isInteger(previous)||previous<=0)return record;
+ const {lunchBeforeSkip,...rest}=record;
+ const span=workdayMinute(record.plan.end)-workdayMinute(record.plan.start);
+ return {...rest,plan:{...record.plan,lunch:record.plan.lunch>0?record.plan.lunch:Math.max(0,Math.min(previous,span))}};
+}
 function workdayCanonicalRecord(record) {
  const plan={...record.plan,start:workdayNormalizeTime(record.plan.start),end:workdayNormalizeTime(record.plan.end)};
  const leave=record.leave.map(x=>({...x,start:workdayNormalizeTime(x.start),end:workdayNormalizeTime(x.end)}));
- return {...record,plan,leave};
+ const normalized={...record,plan,leave};
+ return normalized.lunchBeforeSkip!==undefined&&(plan.lunch>0||normalized.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end'))?workdayLunchOverride(normalized,false):normalized;
 }
 function workdayAt(date,time) {
  const m=workdayMinute(time);if(m===null)return NaN;
@@ -220,6 +233,7 @@ function workdayValidate(record,date,now=Date.now()) {
  const lo=workdayAt(date,'00:00'),hi=workdayAt(date,'24:00');
  const plan=record.plan||{},start=workdayMinute(plan.start),end=workdayMinute(plan.end);
  if(start===null||end===null||end<=start||!Number.isInteger(plan.lunch)||plan.lunch<0||plan.lunch>end-start||typeof plan.working!=='boolean')return 'Invalid planned shift or lunch duration.';
+ if(record.lunchBeforeSkip!==undefined&&(!Number.isInteger(record.lunchBeforeSkip)||record.lunchBeforeSkip<=0||record.lunchBeforeSkip>1440||plan.lunch!==0||record.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end')))return 'Invalid skipped lunch allowance.';
  let status='off',last=lo;
  for(const p of record.punches){
   if(!Number.isFinite(p.at)||p.at<last||p.at<lo||p.at>hi||p.at>now||p.at===hi&&p.type!=='out'&&p.type!=='lunch-end')return 'Punch times must be chronological, within the selected day, and not in the future.';
@@ -274,7 +288,7 @@ function workdayReconcile(state,defs,date,now=Date.now()) {
  const boundaries=[...new Set([plannedA,plannedB,...attendance.flat(),...leave.flatMap(l=>[l.a,l.b]),...rows.flatMap(r=>[r.a,r.b])])].filter(Number.isFinite).sort((a,b)=>a-b);
  const r={clocked:true,net:0,elapsed:0,lunch:0,work:0,away:0,untracked:0,unconfirmed:0,concurrent:0,outside:0,leaveConflict:0,overtime:0,plannedLeave:0,expected:0,leaveTotals:Object.create(null),timeline:[],needsReview:!!record.needsReview,open:workdayStatus(record)!=='off'};
  let scheduled=0,scheduledLeave=0;
- const plannedLunch=workdayScheduledLunch(state,date),plannedMeal=plannedLunch?[workdayAt(date,plannedLunch[0]),workdayAt(date,plannedLunch[1])]:null;
+ const plannedLunch=plan.lunch>0?workdayScheduledLunch(state,date):null,plannedMeal=plannedLunch?[workdayAt(date,plannedLunch[0]),workdayAt(date,plannedLunch[1])]:null;
  for(let i=1;i<boundaries.length;i++){
   const a=boundaries[i-1],b=boundaries[i],min=(b-a)/60000;if(min<=0)continue;
   const inPlan=plan.working&&a>=plannedA&&b<=plannedB;
@@ -336,7 +350,8 @@ function workdayAction(state,date,action,now,defs,id) {
  if(!((action==='in'&&status==='off')||(action==='out'&&status!=='off')||(action==='lunch-start'&&status==='working')||(action==='lunch-end'&&status==='lunch')))return state;
  const punches=[...record.punches,...(action==='out'&&status==='lunch'?[{type:'lunch-end',at:now}]:[]),{type:action,at:now}];
  if(action==='out'||action==='lunch-start')for(const def of defs)if(plannerTimerIsRunning(state,date,def.key,now))state=togglePlannerTimer(state,date,def,now,id+'-'+def.id,[]).state;
- return {...state,['workday-'+date]:{...record,punches}};
+ const next={...record,punches};
+ return {...state,['workday-'+date]:action==='lunch-start'?workdayLunchOverride(next,false):next};
 }
 function workdayToggleActivity(state,date,def,now,id,defs,association) {
  const running=plannerTimerIsRunning(state,date,def.key,now),status=workdayStatus(workdayRecord(state,date));
@@ -395,7 +410,7 @@ function workdayBatchPlan(state,rows,now=Date.now()) {
   if(kind==='work'){
    if(fields.some(v=>workdayNormalizeTime(v)===null)){fail('Correct highlighted time fields.');continue;}
    if(!fields[0]||!fields[3]||!!fields[1]!==!!fields[2]){fail('Enter clock in and out, and both lunch times or neither.');continue;}
-   next=workdayQuickRecord(r,date,fields);
+   next=workdayCanonicalRecord(workdayQuickRecord(r,date,fields));
    if(JSON.stringify(next.punches)===JSON.stringify(r.punches)&&!r.needsReview)continue;
    if(r.punches.length)replacements.push(date);
   }else{
@@ -512,13 +527,22 @@ function PayPeriodModal({state,defs,start,now,onPeriod,onSave,onEdit,onClose}) {
  h('p',{style:{color:C.mu,fontSize:11}},'Clocked time and leave are separate. Outside planned shift is not a payroll overtime calculation. Missing actual punches remain unknown.'))); 
 }
 
-function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard}) {
+function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard,onLunchOverride}) {
  const h=React.createElement,r=workdayRecord(state,date),status=workdayStatus(r),m=workdayReconcile(state,defs,date,now);
- return h('div',{style:{marginTop:5,display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'},'aria-label':'Workday Clock'},
- h('strong',{style:{color:status==='working'?C.gr:status==='lunch'?C.yl:C.mu,fontSize:11}},status==='working'?'Clocked in':status==='lunch'?'Lunch':'Clocked out'),
- m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:11}},fmtMs(m.net*60000)+' net'),
- status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:snapshotButtonStyle,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
- h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'),h(PayPeriodLink,{state,date,now,onOpen:onTimecard,compact:true}));
+ const skipped=r.lunchBeforeSkip!==undefined,hasLunch=r.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end'),u=payPeriodUpcoming(state,date,now),review=u.review;
+ return h('div',{className:'dps-clock-inner','aria-label':'Workday Clock'},
+ h('div',{className:'dps-clock-status'},
+ h('strong',{style:{fontSize:12,letterSpacing:1}},'WORKDAY CLOCK'),
+ h('strong',{style:{color:status==='working'?C.gr:status==='lunch'?C.yl:C.mu,fontSize:12}},status==='working'?'● Clocked in':status==='lunch'?'Lunch':'Clocked out'),
+ m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:12}},fmtMs(m.net*60000)+' net'),
+ skipped&&h('span',{style:{color:C.te,fontSize:11},role:'status'},'Lunch skipped today')),
+ h('div',{className:'dps-clock-buttons'},
+ status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:snapshotButtonStyle,title:skipped?'Starting lunch restores the planned lunch allowance':undefined,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
+ (skipped||(!hasLunch&&r.plan.lunch>0&&!workdayNonworking(state,date)))&&h('button',{style:{...snapshotButtonStyle,color:C.te,borderColor:C.te+'88'},onClick:()=>onLunchOverride(!skipped),title:skipped?'Restore the original planned lunch for today':'Set only today’s planned lunch allowance to zero'},skipped?'Restore Lunch':'No Lunch Today'),
+ h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'),
+ h('button',{style:{...snapshotButtonStyle,color:C.te},onClick:()=>onTimecard(payPeriodStart(date))},'Timecard'),
+ review.start!==payPeriodStart(date)&&h('button',{style:{...snapshotButtonStyle,color:C.yl},onClick:()=>onTimecard(review.start)},'Review due period')),
+ h('div',{className:'dps-clock-dates'},h('span',{style:{color:review.display==='Overdue'?C.rd:C.yl}},'Approval '+review.approval.slice(5)+' '+review.time+' · '+review.display),h('span',{style:{color:C.gr}},'Payday '+u.payday.slice(5))));
 }
 
 function workdayInputProps(value,onChange,style) {
@@ -557,8 +581,8 @@ function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,o
  const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:6,fontFamily:MO,maxWidth:'100%'};
  const fmt=m=>fmtMs(Math.round(m*60000));
  const save=()=>{const rawCandidate=quickInput?workdayQuickRecord(draft,date,quickInput):draft;const candidate=rawCandidate&&workdayCanonicalRecord(rawCandidate);const result=!candidate?'Invalid punch sequence.':workdayValidate(candidate,date,now)||((quickInput&&candidate.punches.some((p,i)=>i&&p.at<=candidate.punches[i-1].at))?'Punch times must increase.':'');if(result){setErr(result);return;}if(quickInput&&draft.punches.length&&!candidate.punches.length&&!window.confirm('Remove all punches on '+date+'?'))return;if(!onSave(date,{...candidate,needsReview:false})){setErr('Stop active activity timers before editing today’s punches.');return;}setDraft({...candidate,needsReview:false});setQuickInput(null);setDirty(false);setErr('Saved');};
- const quickCandidate=quickInput&&workdayQuickRecord(draft,date,quickInput);const metricDraft=workdayCanonicalRecord(quickCandidate&&!workdayValidate(quickCandidate,date,now)?quickCandidate:draft);const m=workdayReconcile({...state,['workday-'+date]:metricDraft},defs,date,now);
- const scheduled=workdayScheduledLunch(state,date);
+ const quickCandidate=quickInput&&workdayCanonicalRecord(workdayQuickRecord(draft,date,quickInput));const metricDraft=workdayCanonicalRecord(quickCandidate&&!workdayValidate(quickCandidate,date,now)?quickCandidate:draft);const m=workdayReconcile({...state,['workday-'+date]:metricDraft},defs,date,now);
+ const scheduled=draft.plan.lunch>0?workdayScheduledLunch(state,date):null;
  const canConfirm=scheduled&&workdayAt(date,scheduled[1])<=now;
  const confirmLunch=()=>{if(!canConfirm)return;if(quickInput){setErr('Save clock punches before confirming scheduled lunch.');return;}const start=workdayAt(date,scheduled[0]),end=workdayAt(date,scheduled[1]);const punches=[...draft.punches,{type:'lunch-start',at:start},{type:'lunch-end',at:end}].sort((a,b)=>a.at-b.at);const next={...draft,punches};const error=workdayValidate(next,date,now);if(error){setErr('Add or correct clock-in/out punches first. '+error);return;}edit(next);};
 
@@ -574,6 +598,7 @@ function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,o
   (m.outside>0||m.leaveConflict>0||draft.needsReview||m.open&&date!==localISO(new Date(now)))&&h('p',{role:'alert',style:{color:C.yl}},'Review: '+(draft.needsReview?'midnight clock-out needs confirmation. ':'')+(m.outside?(!draft.punches.length?'Add actual clock punches to reconcile '+fmt(m.outside)+' of recorded activity. ':'Timer time outside actual punches: '+fmt(m.outside)+'. '):'')+(m.leaveConflict?'Work/leave or lunch conflict: '+fmt(m.leaveConflict)+'.':'') ),
 
  h('section',{style:sectionStyle},h('h3',{style:{margin:'0 0 8px'}},'Clock punches'),quick?h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:8}},quick.map((value,j)=>h('label',{key:j,style:{display:'grid',gap:5,color:C.mu}},['Clock in','Lunch out','Lunch in','Clock out'][j],h('input',{...workdayInputProps(value,v=>{const fields=[...quick];fields[j]=v;setQuickInput(fields);setDirty(true);setErr('');},{...field,width:'100%',boxSizing:'border-box',fontSize:18}),'aria-label':['Clock in','Lunch out','Lunch in','Clock out'][j]})))):h('p',{style:{color:C.yl}},'Multiple shifts or advanced punches. Edit using Advanced details below.'),
+  draft.lunchBeforeSkip!==undefined&&h('p',{style:{color:C.te,marginTop:8}},'Lunch skipped for this date only. Planned lunch allowance: 0 minutes.'),
   scheduled&&h('div',{style:{marginTop:8,color:C.mu}},'Scheduled lunch '+scheduled.join('–')+' (not actual until confirmed) ',h(Btn,{disabled:!canConfirm,onClick:confirmLunch},'Confirm scheduled lunch')),
 
  h('p',{style:{color:C.mu,fontSize:11}},'Enter 8:01 AM, 8:01 or 17:04. Times normalize on Enter or leaving the field.')),

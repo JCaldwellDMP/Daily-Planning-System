@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-IOpG9p1it7qaqGXesQXEMdCag1UeYSLGXY4lUAJ02r4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-2nT6Ayj6KF4nn+Xyq3CUNTgHG11YotSruVuHwQInyB4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -167,35 +167,69 @@
 #root:has(> .dps-daily-layout) > aside { flex:none; }
 .dps-daily-layout { display:flex; flex-direction:column; flex:1 1 0%; min-height:0; min-width:0; }
 .dps-planner-header,.dps-daily-nav,.dps-daily-layout > [role="status"] { flex:none; }
-.dps-planner-header { position:relative; z-index:30; display:grid; grid-template-columns:minmax(0,min(var(--dps-timer-grid-width),52%)) minmax(0,1fr); grid-template-areas:"date actions" "timers cards"; gap:8px 12px; align-items:start; }
+.dps-planner-header { position:relative; z-index:30; display:grid; grid-template-columns:minmax(0,min(var(--dps-timer-grid-width),52%)) minmax(0,1fr); grid-template-areas:"top top" "timers cards"; gap:6px 12px; align-items:start; }
 .dps-daily-nav { position:relative; z-index:10; }
 .dps-page-scroll { flex:1 1 0%; min-height:0; min-width:0; overflow:auto; scrollbar-gutter:stable; }
 .dps-heading-row,.dps-header-controls { display:contents !important; }
-.dps-header-date { grid-area:date; }
+.dps-header-top { grid-area:top; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:center; min-width:0; }
+.dps-header-identity { display:flex; gap:8px; flex-wrap:wrap; align-items:center; min-width:0; }
+.dps-header-brand { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px; }
+.dps-header-brand strong { font-size:20px; white-space:nowrap; }
+.dps-header-brand span { font-size:12px; color:#a3a8ba; }
+.dps-header-date { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; align-items:center; min-width:0; }
+.dps-header-date-label { font-size:16px; font-weight:bold; white-space:nowrap; }
+.dps-header-date-input { min-height:26px; }
+.dps-header-timer-log { white-space:nowrap; }
 .dps-header-timers { grid-area:timers; min-width:0; }
-.dps-header-actions { grid-area:actions; justify-content:flex-end; align-items:center; margin-left:0 !important; }
-.dps-header-cards { grid-area:cards; display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; align-items:stretch; min-width:0; }
+.dps-header-actions { justify-content:flex-end; align-items:center; margin-left:0 !important; }
+.dps-header-cards { grid-area:cards; display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; align-items:stretch; min-width:0; }
 .dps-header-cards > div { min-width:0 !important; overflow-wrap:anywhere; }
 .dps-timer-row { display:flex; gap:6px; align-items:center; min-width:0; width:max-content; }
 .dps-timer-row:empty { display:none; }
 .dps-layout-timers { display:block; }
 .dps-layout-timers > .dps-layout-disclosure-panel { display:flex; flex-direction:column; gap:6px; overflow-x:auto; padding-bottom:2px; }
-.dps-header-workday .dps-payperiod-link { width:100%; gap:4px 8px !important; }
-@container daily-planning (width < 1630px) {
- .dps-header-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.dps-header-cards .dps-header-workday { grid-column:1/-1; padding:7px 10px !important; }
+.dps-countdown-card { padding:6px 9px !important; }
+.dps-clock-inner { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"status dates" "buttons dates"; gap:6px 12px; align-items:center; }
+.dps-clock-status { grid-area:status; display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; }
+.dps-clock-buttons { grid-area:buttons; display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+.dps-clock-dates { grid-area:dates; display:flex; flex-direction:column; align-items:flex-end; gap:5px; font-size:11px; text-align:right; }
+.dps-clock-buttons > button { white-space:nowrap; }
+.dps-shift-card { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); align-items:center; gap:2px 8px; }
+.dps-shift-card > :first-child { grid-column:1; grid-row:1; }
+.dps-shift-card > :nth-child(2) { grid-column:1; grid-row:2; }
+.dps-shift-card .dps-shift-controls { grid-column:2; grid-row:1/3; margin-top:0 !important; align-content:center; }
+@container daily-planning (width < 1600px) {
+ .dps-header-brand strong { font-size:17px; }
+ .dps-header-date-label { font-size:15px; }
+ .dps-shift-card { display:block; }
+ .dps-shift-card .dps-shift-controls { margin-top:4px !important; }
+ .dps-clock-inner { grid-template-columns:minmax(0,1fr); grid-template-areas:"status" "buttons" "dates"; gap:4px; }
+ .dps-clock-dates { flex-direction:row; align-items:center; flex-wrap:wrap; justify-content:space-between; text-align:left; }
 }
+@container daily-planning (width < 1200px) {
+ .dps-header-top { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+ .dps-header-date { grid-row:2; grid-column:1/-1; }
+ .dps-header-actions { grid-row:1; grid-column:2; }
+}
+
 @container daily-planning (width < 1050px) {
- .dps-planner-header { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:"date actions" "timers timers" "cards cards"; }
- .dps-header-cards { grid-template-columns:repeat(4,minmax(0,1fr)); }
- .dps-header-controls .dps-layout-disclosure { display:block; position:relative; }
- .dps-header-controls .dps-layout-trigger { display:inline-block; }
- .dps-header-controls .dps-layout-disclosure-panel { display:none; position:absolute; z-index:40; inset-block-start:calc(100% + 4px); inset-inline-end:0; flex-wrap:wrap; gap:6px; width:max-content; max-width:min(320px,80cqw); padding:8px; background:#181b24; border:1px solid #252836; border-radius:6px; box-shadow:0 8px 20px #0007; }
- .dps-header-controls .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel { display:flex; }
+ .dps-planner-header { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:"top top" "timers timers" "cards cards"; }
+ .dps-header-cards { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .dps-planner-header .dps-layout-disclosure { display:block; position:relative; }
+ .dps-planner-header .dps-layout-trigger { display:inline-block; }
+ .dps-planner-header .dps-layout-disclosure-panel { display:none; position:absolute; z-index:40; inset-block-start:calc(100% + 4px); inset-inline-end:0; flex-wrap:wrap; gap:6px; width:max-content; max-width:min(320px,80cqw); padding:8px; background:#181b24; border:1px solid #252836; border-radius:6px; box-shadow:0 8px 20px #0007; }
+ .dps-planner-header .dps-layout-disclosure[data-open="true"] > .dps-layout-disclosure-panel { display:flex; }
  .dps-layout-timers .dps-layout-disclosure-panel { inset-inline-start:0; inset-inline-end:auto; max-width:min(95cqw,720px); max-height:min(60dvh,520px); overflow:auto; flex-wrap:nowrap; }
 }
 @container daily-planning (width < 760px) {
- .dps-planner-header { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"date date" "timers actions" "cards cards"; }
+ .dps-planner-header { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"top top" "timers timers" "cards cards"; }
+ .dps-header-top { grid-template-columns:minmax(0,1fr); }
+ .dps-header-date { grid-row:2; grid-column:1; }
+ .dps-header-actions { grid-row:3; grid-column:1; justify-content:flex-start; }
+ .dps-header-identity { justify-content:center; }
  .dps-header-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .dps-shift-card { grid-column:1/-1; }
  .dps-header-actions .dps-layout-disclosure { position:static; }
  .dps-header-actions .dps-layout-disclosure-panel { inset-block-start:auto; inset-inline-end:8px; }
 }
@@ -1173,6 +1207,7 @@ function validatePlannerSession(value) {
       const day=key.slice(8),p=records?.plan;
       const time=t=>typeof t==='string'&&(/^([01]\d|2[0-3]):[0-5]\d$/.test(t)||t==='24:00');
       if(!isPlannerDate(day)||!isRecord(records)||records.version!==1||!isRecord(p)||!time(p.start)||!time(p.end)||p.start>=p.end||!Number.isInteger(p.lunch)||p.lunch<0||p.lunch>1440||typeof p.working!=='boolean'||!Array.isArray(records.punches)||!records.punches.every(x=>isRecord(x)&&['in','out','lunch-start','lunch-end'].includes(x.type)&&Number.isFinite(x.at))||!Array.isArray(records.leave)||!records.leave.every(x=>isRecord(x)&&isTaskId(x.id)&&['pto','sick','holiday','day-off','other','unpaid-personal','paid-personal'].includes(x.kind)&&typeof x.label==='string'&&time(x.start)&&time(x.end)&&x.start<x.end&&typeof x.confirmed==='boolean'))throw new Error('Invalid Workday Clock record: '+key);
+      if(records.lunchBeforeSkip!==undefined&&(!Number.isInteger(records.lunchBeforeSkip)||records.lunchBeforeSkip<=0||records.lunchBeforeSkip>1440||p.lunch!==0||records.punches.some(x=>x.type==='lunch-start'||x.type==='lunch-end')))throw new Error('Invalid skipped lunch allowance: '+key);
       let status='off',last=-Infinity;
       for(const punch of records.punches){
         const next=punch.type==='in'&&status==='off'?'work':punch.type==='lunch-start'&&status==='work'?'lunch':punch.type==='lunch-end'&&status==='lunch'?'work':punch.type==='out'&&status==='work'?'off':null;
@@ -2903,8 +2938,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.6.4';
+const DPS_VERSION = 'v35.6.5';
 const DPS_CHANGELOG = [
+  {v:'35.6.5',d:'2026-12-29',items:['Role-neutral title, centered readable date controls and Timer Log next to the timer grid.','Shorter timer tiles, compact countdowns and a horizontal Workday Clock while keeping navigation frozen.','Skip today’s planned lunch allowance with one click and restore the prior allowance; preserve actual punches and default settings.']},
   {v:'35.6.4',d:'2026-12-29',items:['Show the full custom shift end time and highlight a custom selection.','Arrange timers in two rows, with any extra timer on the bottom, alongside compact countdown cards and a separate Workday Clock.','Keep the header and navigation visible while the active view scrolls; retain compact controls on narrow windows.']},
   {v:'35.6.3',d:'2026-12-28',items:['Redesigned Statistics overview into Task performance, Actual workday hours, and Activity tracking with responsive layouts and readable labels.','Clarified recorded-day coverage, actual untracked hours versus legacy estimates and combined totals; retained existing calculations, charts and privacy-conscious export.']},
   {v:'35.6.2',d:'2026-12-28',items:['Flexible Workday time entry accepts AM/PM and 24-hour times, with field validation and clearer Daily, Batch Entry, Leave and Settings views.','Biweekly personal Timecard with history, weekly totals, leave, review issues, copy and approval status.','Approval and payday reminders with editable holiday exceptions; status and exceptions included in planner backups.']},
@@ -64002,7 +64038,7 @@ function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,t
   const rgb = /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1),16) : 0x444444;
   const light = (299*((rgb>>16)&255)+587*((rgb>>8)&255)+114*(rgb&255))/1000 > 150;
   const ink=light?'#121212':'#ffffff';
-  const h=React.createElement, size=isCompact?76:94;
+  const h=React.createElement, size=isCompact?76:94,height=isCompact?76:78;
   const titleText=label||fullName||type,longest=Math.max(...titleText.split(/\s+/).map(word=>word.length));
   const labelSize=Math.min(isCompact?10:11,Math.max(7,(size-12)/Math.max(1,longest)/0.66));
   return h(React.Fragment,null,h('button',{
@@ -64012,7 +64048,7 @@ function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,t
     onMouseEnter:scheduleTooltip,onMouseLeave:cancelTooltip,
     onFocus:e=>{if(e.currentTarget.matches(':focus-visible'))scheduleTooltip();},onBlur:cancelTooltip,
     onKeyDown:e=>{if(e.key==='Escape'&&(showTooltip||delayRef.current!==null)){e.stopPropagation();cancelTooltip();}},
-    style:{width:size,height:size,flex:'0 0 auto',padding:4,background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
+    style:{width:size,height,flex:'0 0 auto',padding:'2px 4px',background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
       borderRadius:7,display:'flex',flexDirection:'column',justifyContent:'space-between',alignItems:'center',fontFamily:MO,cursor:'pointer',overflow:'hidden',boxSizing:'border-box'}
   },h('span',{style:{fontSize:labelSize,fontWeight:700,overflowWrap:'normal',wordBreak:'normal',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+titleText),
     h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Current',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(currentMs||0))),
@@ -64046,10 +64082,23 @@ function workdayMinute(text) {
  const t=workdayNormalizeTime(text);if(!t)return null;
  const [h,m]=t.split(':').map(Number);return h*60+m;
 }
+/** Per-day override only; actual punches and leave remain untouched. */
+function workdayLunchOverride(record,skip) {
+ const previous=record.lunchBeforeSkip;
+ if(skip){
+  if(!record.plan.working||record.plan.lunch<=0||previous!==undefined||record.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end'))return record;
+  return {...record,lunchBeforeSkip:record.plan.lunch,plan:{...record.plan,lunch:0}};
+ }
+ if(!Number.isInteger(previous)||previous<=0)return record;
+ const {lunchBeforeSkip,...rest}=record;
+ const span=workdayMinute(record.plan.end)-workdayMinute(record.plan.start);
+ return {...rest,plan:{...record.plan,lunch:record.plan.lunch>0?record.plan.lunch:Math.max(0,Math.min(previous,span))}};
+}
 function workdayCanonicalRecord(record) {
  const plan={...record.plan,start:workdayNormalizeTime(record.plan.start),end:workdayNormalizeTime(record.plan.end)};
  const leave=record.leave.map(x=>({...x,start:workdayNormalizeTime(x.start),end:workdayNormalizeTime(x.end)}));
- return {...record,plan,leave};
+ const normalized={...record,plan,leave};
+ return normalized.lunchBeforeSkip!==undefined&&(plan.lunch>0||normalized.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end'))?workdayLunchOverride(normalized,false):normalized;
 }
 function workdayAt(date,time) {
  const m=workdayMinute(time);if(m===null)return NaN;
@@ -64072,6 +64121,7 @@ function workdayValidate(record,date,now=Date.now()) {
  const lo=workdayAt(date,'00:00'),hi=workdayAt(date,'24:00');
  const plan=record.plan||{},start=workdayMinute(plan.start),end=workdayMinute(plan.end);
  if(start===null||end===null||end<=start||!Number.isInteger(plan.lunch)||plan.lunch<0||plan.lunch>end-start||typeof plan.working!=='boolean')return 'Invalid planned shift or lunch duration.';
+ if(record.lunchBeforeSkip!==undefined&&(!Number.isInteger(record.lunchBeforeSkip)||record.lunchBeforeSkip<=0||record.lunchBeforeSkip>1440||plan.lunch!==0||record.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end')))return 'Invalid skipped lunch allowance.';
  let status='off',last=lo;
  for(const p of record.punches){
   if(!Number.isFinite(p.at)||p.at<last||p.at<lo||p.at>hi||p.at>now||p.at===hi&&p.type!=='out'&&p.type!=='lunch-end')return 'Punch times must be chronological, within the selected day, and not in the future.';
@@ -64126,7 +64176,7 @@ function workdayReconcile(state,defs,date,now=Date.now()) {
  const boundaries=[...new Set([plannedA,plannedB,...attendance.flat(),...leave.flatMap(l=>[l.a,l.b]),...rows.flatMap(r=>[r.a,r.b])])].filter(Number.isFinite).sort((a,b)=>a-b);
  const r={clocked:true,net:0,elapsed:0,lunch:0,work:0,away:0,untracked:0,unconfirmed:0,concurrent:0,outside:0,leaveConflict:0,overtime:0,plannedLeave:0,expected:0,leaveTotals:Object.create(null),timeline:[],needsReview:!!record.needsReview,open:workdayStatus(record)!=='off'};
  let scheduled=0,scheduledLeave=0;
- const plannedLunch=workdayScheduledLunch(state,date),plannedMeal=plannedLunch?[workdayAt(date,plannedLunch[0]),workdayAt(date,plannedLunch[1])]:null;
+ const plannedLunch=plan.lunch>0?workdayScheduledLunch(state,date):null,plannedMeal=plannedLunch?[workdayAt(date,plannedLunch[0]),workdayAt(date,plannedLunch[1])]:null;
  for(let i=1;i<boundaries.length;i++){
   const a=boundaries[i-1],b=boundaries[i],min=(b-a)/60000;if(min<=0)continue;
   const inPlan=plan.working&&a>=plannedA&&b<=plannedB;
@@ -64188,7 +64238,8 @@ function workdayAction(state,date,action,now,defs,id) {
  if(!((action==='in'&&status==='off')||(action==='out'&&status!=='off')||(action==='lunch-start'&&status==='working')||(action==='lunch-end'&&status==='lunch')))return state;
  const punches=[...record.punches,...(action==='out'&&status==='lunch'?[{type:'lunch-end',at:now}]:[]),{type:action,at:now}];
  if(action==='out'||action==='lunch-start')for(const def of defs)if(plannerTimerIsRunning(state,date,def.key,now))state=togglePlannerTimer(state,date,def,now,id+'-'+def.id,[]).state;
- return {...state,['workday-'+date]:{...record,punches}};
+ const next={...record,punches};
+ return {...state,['workday-'+date]:action==='lunch-start'?workdayLunchOverride(next,false):next};
 }
 function workdayToggleActivity(state,date,def,now,id,defs,association) {
  const running=plannerTimerIsRunning(state,date,def.key,now),status=workdayStatus(workdayRecord(state,date));
@@ -64247,7 +64298,7 @@ function workdayBatchPlan(state,rows,now=Date.now()) {
   if(kind==='work'){
    if(fields.some(v=>workdayNormalizeTime(v)===null)){fail('Correct highlighted time fields.');continue;}
    if(!fields[0]||!fields[3]||!!fields[1]!==!!fields[2]){fail('Enter clock in and out, and both lunch times or neither.');continue;}
-   next=workdayQuickRecord(r,date,fields);
+   next=workdayCanonicalRecord(workdayQuickRecord(r,date,fields));
    if(JSON.stringify(next.punches)===JSON.stringify(r.punches)&&!r.needsReview)continue;
    if(r.punches.length)replacements.push(date);
   }else{
@@ -64364,13 +64415,22 @@ function PayPeriodModal({state,defs,start,now,onPeriod,onSave,onEdit,onClose}) {
  h('p',{style:{color:C.mu,fontSize:11}},'Clocked time and leave are separate. Outside planned shift is not a payroll overtime calculation. Missing actual punches remain unknown.'))); 
 }
 
-function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard}) {
+function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard,onLunchOverride}) {
  const h=React.createElement,r=workdayRecord(state,date),status=workdayStatus(r),m=workdayReconcile(state,defs,date,now);
- return h('div',{style:{marginTop:5,display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'},'aria-label':'Workday Clock'},
- h('strong',{style:{color:status==='working'?C.gr:status==='lunch'?C.yl:C.mu,fontSize:11}},status==='working'?'Clocked in':status==='lunch'?'Lunch':'Clocked out'),
- m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:11}},fmtMs(m.net*60000)+' net'),
- status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:snapshotButtonStyle,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
- h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'),h(PayPeriodLink,{state,date,now,onOpen:onTimecard,compact:true}));
+ const skipped=r.lunchBeforeSkip!==undefined,hasLunch=r.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end'),u=payPeriodUpcoming(state,date,now),review=u.review;
+ return h('div',{className:'dps-clock-inner','aria-label':'Workday Clock'},
+ h('div',{className:'dps-clock-status'},
+ h('strong',{style:{fontSize:12,letterSpacing:1}},'WORKDAY CLOCK'),
+ h('strong',{style:{color:status==='working'?C.gr:status==='lunch'?C.yl:C.mu,fontSize:12}},status==='working'?'● Clocked in':status==='lunch'?'Lunch':'Clocked out'),
+ m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:12}},fmtMs(m.net*60000)+' net'),
+ skipped&&h('span',{style:{color:C.te,fontSize:11},role:'status'},'Lunch skipped today')),
+ h('div',{className:'dps-clock-buttons'},
+ status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:snapshotButtonStyle,title:skipped?'Starting lunch restores the planned lunch allowance':undefined,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
+ (skipped||(!hasLunch&&r.plan.lunch>0&&!workdayNonworking(state,date)))&&h('button',{style:{...snapshotButtonStyle,color:C.te,borderColor:C.te+'88'},onClick:()=>onLunchOverride(!skipped),title:skipped?'Restore the original planned lunch for today':'Set only today’s planned lunch allowance to zero'},skipped?'Restore Lunch':'No Lunch Today'),
+ h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'),
+ h('button',{style:{...snapshotButtonStyle,color:C.te},onClick:()=>onTimecard(payPeriodStart(date))},'Timecard'),
+ review.start!==payPeriodStart(date)&&h('button',{style:{...snapshotButtonStyle,color:C.yl},onClick:()=>onTimecard(review.start)},'Review due period')),
+ h('div',{className:'dps-clock-dates'},h('span',{style:{color:review.display==='Overdue'?C.rd:C.yl}},'Approval '+review.approval.slice(5)+' '+review.time+' · '+review.display),h('span',{style:{color:C.gr}},'Payday '+u.payday.slice(5))));
 }
 
 function workdayInputProps(value,onChange,style) {
@@ -64409,8 +64469,8 @@ function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,o
  const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:6,fontFamily:MO,maxWidth:'100%'};
  const fmt=m=>fmtMs(Math.round(m*60000));
  const save=()=>{const rawCandidate=quickInput?workdayQuickRecord(draft,date,quickInput):draft;const candidate=rawCandidate&&workdayCanonicalRecord(rawCandidate);const result=!candidate?'Invalid punch sequence.':workdayValidate(candidate,date,now)||((quickInput&&candidate.punches.some((p,i)=>i&&p.at<=candidate.punches[i-1].at))?'Punch times must increase.':'');if(result){setErr(result);return;}if(quickInput&&draft.punches.length&&!candidate.punches.length&&!window.confirm('Remove all punches on '+date+'?'))return;if(!onSave(date,{...candidate,needsReview:false})){setErr('Stop active activity timers before editing today’s punches.');return;}setDraft({...candidate,needsReview:false});setQuickInput(null);setDirty(false);setErr('Saved');};
- const quickCandidate=quickInput&&workdayQuickRecord(draft,date,quickInput);const metricDraft=workdayCanonicalRecord(quickCandidate&&!workdayValidate(quickCandidate,date,now)?quickCandidate:draft);const m=workdayReconcile({...state,['workday-'+date]:metricDraft},defs,date,now);
- const scheduled=workdayScheduledLunch(state,date);
+ const quickCandidate=quickInput&&workdayCanonicalRecord(workdayQuickRecord(draft,date,quickInput));const metricDraft=workdayCanonicalRecord(quickCandidate&&!workdayValidate(quickCandidate,date,now)?quickCandidate:draft);const m=workdayReconcile({...state,['workday-'+date]:metricDraft},defs,date,now);
+ const scheduled=draft.plan.lunch>0?workdayScheduledLunch(state,date):null;
  const canConfirm=scheduled&&workdayAt(date,scheduled[1])<=now;
  const confirmLunch=()=>{if(!canConfirm)return;if(quickInput){setErr('Save clock punches before confirming scheduled lunch.');return;}const start=workdayAt(date,scheduled[0]),end=workdayAt(date,scheduled[1]);const punches=[...draft.punches,{type:'lunch-start',at:start},{type:'lunch-end',at:end}].sort((a,b)=>a.at-b.at);const next={...draft,punches};const error=workdayValidate(next,date,now);if(error){setErr('Add or correct clock-in/out punches first. '+error);return;}edit(next);};
 
@@ -64426,6 +64486,7 @@ function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,o
   (m.outside>0||m.leaveConflict>0||draft.needsReview||m.open&&date!==localISO(new Date(now)))&&h('p',{role:'alert',style:{color:C.yl}},'Review: '+(draft.needsReview?'midnight clock-out needs confirmation. ':'')+(m.outside?(!draft.punches.length?'Add actual clock punches to reconcile '+fmt(m.outside)+' of recorded activity. ':'Timer time outside actual punches: '+fmt(m.outside)+'. '):'')+(m.leaveConflict?'Work/leave or lunch conflict: '+fmt(m.leaveConflict)+'.':'') ),
 
  h('section',{style:sectionStyle},h('h3',{style:{margin:'0 0 8px'}},'Clock punches'),quick?h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:8}},quick.map((value,j)=>h('label',{key:j,style:{display:'grid',gap:5,color:C.mu}},['Clock in','Lunch out','Lunch in','Clock out'][j],h('input',{...workdayInputProps(value,v=>{const fields=[...quick];fields[j]=v;setQuickInput(fields);setDirty(true);setErr('');},{...field,width:'100%',boxSizing:'border-box',fontSize:18}),'aria-label':['Clock in','Lunch out','Lunch in','Clock out'][j]})))):h('p',{style:{color:C.yl}},'Multiple shifts or advanced punches. Edit using Advanced details below.'),
+  draft.lunchBeforeSkip!==undefined&&h('p',{style:{color:C.te,marginTop:8}},'Lunch skipped for this date only. Planned lunch allowance: 0 minutes.'),
   scheduled&&h('div',{style:{marginTop:8,color:C.mu}},'Scheduled lunch '+scheduled.join('–')+' (not actual until confirmed) ',h(Btn,{disabled:!canConfirm,onClick:confirmLunch},'Confirm scheduled lunch')),
 
  h('p',{style:{color:C.mu,fontSize:11}},'Enter 8:01 AM, 8:01 or 17:04. Times normalize on Enter or leaving the field.')),
@@ -67473,7 +67534,8 @@ function DailyPlanner({ onClearSampleSession }) {
   const lunchSlot = ALL_TIME_SLOTS.find((s) =>
     slotArr(todayBlocks[s]).some((i) => getItemText(i).startsWith('lunch'))
   );
-  const lunchMin = lunchSlot ? slotToMin(lunchSlot) : null;
+  const noLunchToday=workdayRecord(sd,TODAY).plan.lunch===0;
+  const lunchMin = !noLunchToday&&lunchSlot ? slotToMin(lunchSlot) : null;
   const lunchDiff = lunchMin !== null ? Math.max(0, lunchMin - nowMin) : null;
   const lunchCd =
     lunchDiff !== null
@@ -67652,6 +67714,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
     ? findDeptTrainingTask(sd, todoJump.id) : null;
   const clockAction=action=>{const now=Date.now(),date=localISO(new Date(now)),id=nid();setSd(current=>workdayAction(current,date,action,now,timerDefs,id));};
+  const toggleLunchOverride=skip=>{const now=Date.now(),date=localISO(new Date(now));setSd(current=>{const record=workdayRecord(current,date);if(skip&&workdayNonworking(current,date))return current;const next=workdayLunchOverride(record,skip);return next===record||workdayValidate(next,date,now)?current:{...current,['workday-'+date]:next};});};
   const savePayPeriod=(start,record)=>{
     if(!isPlannerDate(start)||payPeriodStart(start)!==start)return;
     setSd(current=>payPeriodReminderTasks({...current,['payperiod-'+start]:record},Date.now()));
@@ -68225,196 +68288,139 @@ function DailyPlanner({ onClearSampleSession }) {
           className: 'dps-heading-row',
           style: { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 6, flexWrap: 'wrap' },
         },
+        React.createElement('div',{className:'dps-header-top'},
+          React.createElement('div',{className:'dps-header-identity'},
+            React.createElement('div',{className:'dps-header-brand'},React.createElement('strong',null,'Daily Planning System'),React.createElement('span',null,DPS_VERSION)),
+            features.timers&&React.createElement('button',{type:'button',className:'dps-header-timer-log',style:snapshotButtonStyle,'aria-label':'Timer Log',onClick:()=>setShowTL(true)},'⏱ TIMER LOG')),
+          React.createElement('div',{className:'dps-header-date',role:'group','aria-label':'Planner date'},
+            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Previous working day',onClick:()=>shiftWeekday(-1)},'‹'),
+            React.createElement('span',{className:'dps-header-date-label'},fmtDate(ds)),
+            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Next working day',onClick:()=>shiftWeekday(1)},'›'),
+            React.createElement('div',{style:{position:'relative',display:'inline-flex',flexShrink:0}},
+              React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:14},title:'Jump to any date','aria-label':'Jump to any date',onClick:()=>{if(calRef.current){try{calRef.current.showPicker();}catch(e){calRef.current.click();}}}},'📅'),
+              React.createElement('input',{ref:calRef,type:'date','aria-label':'Select planner date',value:ds,onChange:e=>{const v=e.target.value;if(v){setDs(v);setDateInp(inputFmt(v));setSd(p=>openPlannerDay(p,v));}},style:{position:'absolute',opacity:0,width:1,height:1,pointerEvents:'none',top:0,left:0}})),
+            React.createElement('input',{className:'dps-header-date-input','aria-label':'Enter planner date',value:dateInp,onChange:e=>handleDateInput(e.target.value),style:{...snapshotButtonStyle,width:104,textAlign:'center',fontSize:12,cursor:'text',color:C.tx}}),
+            ds!==TODAY&&React.createElement('button',{type:'button',style:{...snapshotButtonStyle,color:C.or},onClick:()=>{setDs(TODAY);setDateInp(inputFmt(TODAY));setSd(p=>openPlannerDay(p,TODAY));}},'Today')),
         /*#__PURE__*/ React.createElement(
           'div',
-          { className: 'dps-header-date', style: { flex: '1 1 180px', minWidth: 0 } },
+          { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
+          React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
             'div',
-            {
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 9 : 11,
-                color: C.or,
-                letterSpacing: 2,
-                marginBottom: 2,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              },
-            },
-            'DMP TECHNICAL SUPPORT'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            {
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 14 : 16,
-                fontWeight: 'bold',
-                color: C.tx,
-                marginBottom: 2,
-              },
-            },
-            'Daily Planning System ',
-            /*#__PURE__*/ React.createElement(
-              'span',
-              { style: { fontSize: compactHeader ? 9 : 11, color: C.mu, fontWeight: 'normal' } },
-              DPS_VERSION
-            )
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { fontFamily: MO, fontSize: compactHeader ? 9 : 10, color: C.mu, marginBottom: 4 } },
-            'Technical Support Trainer'
-          ),
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+            { style: { display: 'flex', gap: 0, alignItems: 'center' } },
             /*#__PURE__*/ React.createElement(
               'button',
               {
-                onClick: () => shiftWeekday(-1),
+                onClick: () => adjFont(-0.1),
+                title: 'Smaller text',
                 style: {
-                  width: 26,
-                  height: 26,
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 10 : 11,
+                  padding: '4px 7px',
                   background: C.ca,
                   border: `1px solid ${C.bo}`,
-                  borderRadius: 4,
-                  color: C.tx,
+                  borderRadius: '6px 0 0 6px',
+                  color: C.mu,
                   cursor: 'pointer',
-                  fontFamily: MO,
-                  fontSize: 12,
-                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
                 },
               },
-              '\u2039'
+              'A\u2212'
             ),
-            /*#__PURE__*/ React.createElement('input', {
-              value: dateInp,
-              onChange: (e) => handleDateInput(e.target.value),
+            /*#__PURE__*/ React.createElement(
+              'button',
+              {
+                onClick: () => adjFont(0.1),
+                title: 'Larger text',
+                style: {
+                  fontFamily: MO,
+                  fontSize: compactHeader ? 10 : 11,
+                  padding: '4px 7px',
+                  background: C.ca,
+                  border: `1px solid ${C.bo}`,
+                  borderLeft: 'none',
+                  borderRadius: '0 6px 6px 0',
+                  color: C.tx,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  fontWeight: 'bold',
+                },
+              },
+              'A+'
+            )
+          ),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowHist(true),
               style: {
                 fontFamily: MO,
-                fontSize: 12,
-                color: C.tx,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
                 background: C.ca,
                 border: `1px solid ${C.bo}`,
-                borderRadius: 4,
-                padding: '3px 8px',
-                width: 100,
-                textAlign: 'center',
-                outline: 'none',
+                borderRadius: 6,
+                color: C.tx,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
               },
-            }),
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => shiftWeekday(1),
-                style: {
-                  width: 26,
-                  height: 26,
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderRadius: 4,
-                  color: C.tx,
-                  cursor: 'pointer',
-                  fontFamily: MO,
-                  fontSize: 12,
-                  flexShrink: 0,
-                },
+            },
+            '\u25A0 ',
+              compactHeader ? 'HIST' : 'HISTORY'
+            )),
+          features.observationLog && /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowObsLog(true),
+              'aria-label': 'Log Observation',
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
+                background: '#0d0d1a',
+                border: `1px solid ${C.pu}`,
+                borderRadius: 6,
+                color: C.pu,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
               },
-              '\u203A'
-            ),
-            /*#__PURE__*/ React.createElement(
-              'div',
-              { style: { position: 'relative', display: 'inline-flex', flexShrink: 0 } },
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: () => {
-                    if (calRef.current) {
-                      try {
-                        calRef.current.showPicker();
-                      } catch (e) {
-                        calRef.current.click();
-                      }
-                    }
-                  },
-                  title: 'Jump to any date',
-                  style: {
-                    width: 26,
-                    height: 26,
-                    background: C.ca,
-                    border: `1px solid ${C.bo}`,
-                    borderRadius: 4,
-                    color: C.mu,
-                    cursor: 'pointer',
-                    fontFamily: MO,
-                    fontSize: 13,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  },
-                },
-                '\uD83D\uDCC5'
-              ),
-              /*#__PURE__*/ React.createElement('input', {
-                ref: calRef,
-                type: 'date',
-                value: ds,
-                onChange: (e) => {
-                  const v = e.target.value;
-                  if (v) {
-                    setDs(v);
-                    setDateInp(inputFmt(v));
-                    setSd((p) => openPlannerDay(p, v));
-                  }
-                },
-                style: {
-                  position: 'absolute',
-                  opacity: 0,
-                  width: 0,
-                  height: 0,
-                  pointerEvents: 'none',
-                  top: 0,
-                  left: 0,
-                },
-              })
-            ),
-            ds !== TODAY &&
-              /*#__PURE__*/ React.createElement(
-                'button',
-                {
-                  onClick: () => {
-                    setDs(TODAY);
-                    setDateInp(inputFmt(TODAY));
-                    setSd((p) => openPlannerDay(p, TODAY));
-                  },
-                  style: {
-                    fontFamily: MO,
-                    fontSize: 11,
-                    padding: '3px 10px',
-                    background: C.or + '22',
-                    border: `1px solid ${C.or}`,
-                    borderRadius: 4,
-                    color: C.or,
-                    cursor: 'pointer',
-                  },
-                },
-                'Today'
-              ),
-            !isMobile &&
-              /*#__PURE__*/ React.createElement(
-                'span',
-                { style: { fontFamily: MO, fontSize: 11, color: C.mu, marginLeft: 2 } },
-                fmtDate(ds)
-              )
+            },
+            '\uD83D\uDCDD ',
+            compactHeader ? 'LOG' : 'LOG OBSERVATION'
           ),
-          isMobile &&
-            /*#__PURE__*/ React.createElement(
-              'div',
-              { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginTop: 4 } },
-              fmtDate(ds)
-            )
+          React.createElement('button', {
+            type: 'button', onClick: quickSave, disabled: quickSavePending,
+            'aria-label': 'Save backup and export planner day',
+            title: 'Save backup and export planner day',
+            style: {
+              ...snapshotButtonStyle, width: 34, minHeight: 32, padding: 0, fontSize: 16,
+              color: C.gr, borderColor: C.gr + '66', opacity: quickSavePending ? 0.6 : 1,
+            },
+          }, React.createElement('span', { 'aria-hidden': true }, '💾')),
+          /*#__PURE__*/ React.createElement(
+            'button',
+            {
+              onClick: () => setShowSettings(true),
+              'aria-label': 'Settings',
+              style: {
+                fontFamily: MO,
+                fontSize: compactHeader ? 10 : 11,
+                padding: '4px 8px',
+                background: '#0d0d1a',
+                border: `1px solid ${C.bl}`,
+                borderRadius: 6,
+                color: C.bl,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+              },
+            },
+            '\u2699 ',
+            compactHeader ? '' : 'SETTINGS'
+          )
+        )
         ),
         /*#__PURE__*/ React.createElement(
           'div',
@@ -68425,7 +68431,7 @@ function DailyPlanner({ onClearSampleSession }) {
           },
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: { ...cdBoxStyle, position: 'relative', ...(meetingCountdownUrgent && { minWidth: isMobile ? 160 : 190 }) } },
+            { className:'dps-countdown-card dps-appointment-card', style: { ...cdBoxStyle, position: 'relative', ...(meetingCountdownUrgent && { minWidth: isMobile ? 160 : 190 }) } },
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -68547,7 +68553,7 @@ function DailyPlanner({ onClearSampleSession }) {
           ),
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: cdBoxStyle },
+            { className:'dps-countdown-card dps-lunch-card', style: cdBoxStyle },
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -68559,7 +68565,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   marginBottom: 2,
                 },
               },
-              '\uD83E\uDD57 LUNCH IN'
+              '\uD83E\uDD57 '+(noLunchToday?'NO LUNCH TODAY':'LUNCH IN')
             ),
             /*#__PURE__*/ React.createElement(
               'div',
@@ -68574,11 +68580,12 @@ function DailyPlanner({ onClearSampleSession }) {
                 },
               },
               lunchCd !== null ? lunchCd : '—'
-            )
+            ),
+            React.createElement('div',{style:{fontSize:11,color:C.mu,marginTop:4}},noLunchToday?'No planned deduction':lunchSlot?'Scheduled lunch · '+lunchSlot:'Not scheduled')
           ),
           /*#__PURE__*/ React.createElement(
             'div',
-            { style: cdBoxStyle },
+            { className:'dps-countdown-card dps-shift-card', style: cdBoxStyle },
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -68608,7 +68615,7 @@ function DailyPlanner({ onClearSampleSession }) {
             ),
             /*#__PURE__*/ React.createElement(
               'div',
-              { style: { display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' } },
+              { className:'dps-shift-controls',style: { display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' } },
               [['16:00', '4 PM'], ['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM']].map(([time, label]) =>
                 React.createElement(
                   'button',
@@ -68652,8 +68659,7 @@ function DailyPlanner({ onClearSampleSession }) {
             )
           ),
           React.createElement('div',{className:'dps-header-workday',style:cdBoxStyle},
-            React.createElement('div',{style:{fontSize:compactHeader?9:11,letterSpacing:1,color:C.tx}},'WORKDAY CLOCK'),
-            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
+            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onLunchOverride:toggleLunchOverride,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
           )
         )
       ),
@@ -68683,148 +68689,7 @@ function DailyPlanner({ onClearSampleSession }) {
                 fmtMs: fmtMs,
               })
             )))
-          )),
-        /*#__PURE__*/ React.createElement(
-          'div',
-          { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
-          React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
-          /*#__PURE__*/ React.createElement(
-            'div',
-            { style: { display: 'flex', gap: 0, alignItems: 'center' } },
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => adjFont(-0.1),
-                title: 'Smaller text',
-                style: {
-                  fontFamily: MO,
-                  fontSize: compactHeader ? 10 : 11,
-                  padding: '4px 7px',
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderRadius: '6px 0 0 6px',
-                  color: C.mu,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                },
-              },
-              'A\u2212'
-            ),
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => adjFont(0.1),
-                title: 'Larger text',
-                style: {
-                  fontFamily: MO,
-                  fontSize: compactHeader ? 10 : 11,
-                  padding: '4px 7px',
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderLeft: 'none',
-                  borderRadius: '0 6px 6px 0',
-                  color: C.tx,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  fontWeight: 'bold',
-                },
-              },
-              'A+'
-            )
-          ),
-          features.timers &&
-            /*#__PURE__*/ React.createElement(
-              'button',
-              {
-                onClick: () => setShowTL(true),
-                'aria-label': 'Timer Log',
-                style: {
-                  fontFamily: MO,
-                  fontSize: compactHeader ? 10 : 11,
-                  padding: '4px 8px',
-                  background: C.ca,
-                  border: `1px solid ${C.bo}`,
-                  borderRadius: 6,
-                  color: C.tx,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                },
-              },
-              '\u23F1 ',
-              compactHeader ? '' : 'TIMER LOG'
-            ),
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setShowHist(true),
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 11,
-                padding: '4px 8px',
-                background: C.ca,
-                border: `1px solid ${C.bo}`,
-                borderRadius: 6,
-                color: C.tx,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              },
-            },
-            '\u25A0 ',
-              compactHeader ? 'HIST' : 'HISTORY'
-            )),
-          features.observationLog && /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setShowObsLog(true),
-              'aria-label': 'Log Observation',
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 11,
-                padding: '4px 8px',
-                background: '#0d0d1a',
-                border: `1px solid ${C.pu}`,
-                borderRadius: 6,
-                color: C.pu,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              },
-            },
-            '\uD83D\uDCDD ',
-            compactHeader ? 'LOG' : 'LOG OBSERVATION'
-          ),
-          React.createElement('button', {
-            type: 'button', onClick: quickSave, disabled: quickSavePending,
-            'aria-label': 'Save backup and export planner day',
-            title: 'Save backup and export planner day',
-            style: {
-              ...snapshotButtonStyle, width: 34, minHeight: 32, padding: 0, fontSize: 16,
-              color: C.gr, borderColor: C.gr + '66', opacity: quickSavePending ? 0.6 : 1,
-            },
-          }, React.createElement('span', { 'aria-hidden': true }, '💾')),
-          /*#__PURE__*/ React.createElement(
-            'button',
-            {
-              onClick: () => setShowSettings(true),
-              'aria-label': 'Settings',
-              style: {
-                fontFamily: MO,
-                fontSize: compactHeader ? 10 : 11,
-                padding: '4px 8px',
-                background: '#0d0d1a',
-                border: `1px solid ${C.bl}`,
-                borderRadius: 6,
-                color: C.bl,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-              },
-            },
-            '\u2699 ',
-            compactHeader ? '' : 'SETTINGS'
-          )
-        )
+          ))
       )
     ),
     React.createElement('div', {
