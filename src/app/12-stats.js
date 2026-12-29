@@ -444,6 +444,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
       style: { textAlign: 'center', padding: '32px 0', fontFamily: MO, color: C.mu, fontSize: 14 },
     }, 'No saved daily summaries in this range.') : React.createElement(React.Fragment, null,
     React.createElement(StatsOverview,{model:statsOverviewModel(intervals,taskMetrics,priComp.High,priComp.High+priUndo.High,filtered.length)}),
+        React.createElement('section',{className:'dps-growth-card',style:{margin:'14px 0'}},React.createElement('h3',null,'Time accountability trends'),React.createElement('p',{style:{color:C.mu}},'Measured paid working time only. Baseline '+growthTarget(plannerState)+'%; not a performance grade.'),...[[7,'Last 7 calendar days'],[30,'Last 30 calendar days']].map(([n,label])=>{const rows=Array.from({length:n},(_,i)=>growthAccountability(plannerState,timerDefs,payPeriodAdd(today,-i),Date.now())).filter(m=>m.known);const net=rows.reduce((a,m)=>a+m.net,0),accounted=rows.reduce((a,m)=>a+m.work+m.away,0);return React.createElement('div',{key:n,style:{padding:6}},label+': '+(net>0?Math.round(100*accounted/net)+'% · '+rows.length+' measured days':'No measured paid time'));})),
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { display: 'grid', gridTemplateColumns: cols, gap: 16, marginBottom: 16 } },

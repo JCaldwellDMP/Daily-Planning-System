@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-2nT6Ayj6KF4nn+Xyq3CUNTgHG11YotSruVuHwQInyB4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-hU3nnGiYR4J/fLaX/ail8Zc8j3PVuTDFArVAGkbS6+s='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -245,6 +245,58 @@
 @media print {
  #root:has(> .dps-daily-layout) { height:auto; display:block; }
  .dps-page-scroll { overflow:visible; }
+}
+
+/* Growth-focused Snapshot and compact header controls. */
+.dps-growth-brand { background:transparent; border:0; color:#e8ebf4; font:inherit; padding:0; cursor:pointer; text-align:left; }
+.dps-growth-brand:hover strong,.dps-growth-brand:focus-visible strong { color:#60a5fa; }
+.dps-floating-date { position:relative; justify-self:center; grid-column:2; grid-row:1; }
+.dps-floating-date > button { min-width:42px; min-height:30px; font-size:16px; }
+.dps-floating-date-panel { position:absolute; z-index:60; top:100%; left:50%; transform:translateX(-50%); width:min(320px,88vw); padding:12px; box-sizing:border-box; border:1px solid #475569; background:#181b24; box-shadow:0 8px 28px #0009; border-radius:8px; display:grid; gap:8px; }
+.dps-header-top { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+.dps-header-actions { grid-row:1; grid-column:3; }
+.dps-notification-bell.dps-layout-disclosure { display:block; position:relative; }
+.dps-notification-bell > .dps-layout-trigger { display:inline-flex; align-items:center; min-height:30px; }
+.dps-notification-bell > .dps-layout-disclosure-panel { display:none; position:absolute; z-index:65; right:0; top:100%; min-width:min(320px,84vw); max-width:440px; max-height:60vh; overflow:auto; background:#181b24; border:1px solid #475569; border-radius:8px; padding:12px; box-shadow:0 10px 24px #0008; }
+.dps-notification-bell[data-open="true"] > .dps-layout-disclosure-panel { display:grid; gap:8px; }
+.dps-notification-row { display:grid; gap:4px; border-top:1px solid #303544; padding:7px 0; }
+.dps-notification-row button { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.dps-growth-snapshot { font-size:13px; display:grid; gap:10px; }
+.dps-growth-heading,.dps-growth-card header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.dps-growth-heading h2 { margin:0 0 4px; font-size:20px; }
+.dps-growth-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:10px; }
+.dps-growth-card { min-width:0; padding:12px 14px; border:1px solid #303544; background:#181b24; border-radius:8px; display:grid; gap:7px; align-content:start; }
+.dps-growth-card h3 { margin:0; font-size:15px; color:#77aaff; }
+.dps-growth-card small { color:#a3a8ba; font-size:12px; }
+.dps-growth-card p { margin:3px 0; font-size:13px; }
+.dps-growth-card summary { cursor:pointer; color:#a3a8ba; font-size:12px; padding:4px 0; }
+.dps-growth-action { border-color:#68552e; }
+.dps-growth-action h3 { color:#fbbf24; }
+.dps-growth-alert-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px; }
+.dps-growth-row { display:flex; width:100%; gap:8px; padding:8px 2px; align-items:center; text-align:left; cursor:pointer; background:transparent; border:0; border-top:1px solid #303544; color:#e8ebf4; font:inherit; overflow-wrap:anywhere; }
+.dps-growth-row:hover,.dps-growth-row:focus-visible { background:#242b3c; }
+.dps-growth-row strong { font-size:13px; font-weight:600; }
+.dps-growth-row small { display:block; margin-top:2px; }
+.dps-growth-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+.dps-growth-metrics > span { background:#1c1f2b; padding:7px; border-radius:5px; color:#a3a8ba; display:grid; gap:3px; font-size:12px; }
+.dps-growth-metrics strong { color:#e8ebf4; font-size:16px; }
+.dps-growth-meter { display:flex; height:9px; border-radius:4px; position:relative; background:#333b50; }
+.dps-growth-meter > div { min-width:0; height:100%; border-radius:3px; }
+.dps-growth-meter i { position:absolute; height:15px; width:2px; top:-3px; background:#e8ebf4; }
+.dps-growth-progress { display:grid; gap:7px; }
+.dps-growth-legend { display:flex; align-items:center; gap:6px; font-size:12px; }
+.dps-growth-legend > span { width:9px; height:9px; border-radius:2px; }
+.dps-growth-legend strong { margin-left:auto; }
+.dps-growth-philosophy p { line-height:1.5; margin:0; font-size:14px; }
+.dps-growth-pillars { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.dps-growth-pillars > section { padding:10px; border:1px solid #303544; border-radius:6px; }
+.dps-growth-pillars p { color:#a3a8ba; font-size:13px; margin-top:4px; }
+@container daily-planning (width < 760px) {
+ .dps-header-top { grid-template-columns:minmax(0,1fr) auto; }
+ .dps-floating-date { grid-column:2; grid-row:1; }
+ .dps-floating-date-panel { left:auto; right:0; transform:none; }
+ .dps-header-actions { grid-column:1/-1; grid-row:2; justify-content:center; }
+ .dps-growth-grid,.dps-growth-alert-grid,.dps-growth-pillars { grid-template-columns:minmax(0,1fr); }
 }
 </style>
 
@@ -1199,6 +1251,8 @@ function validatePlannerSession(value) {
       if(records.targetDate&&records.deadlineDate&&(records.targetDate>records.deadlineDate||records.targetDate===records.deadlineDate&&records.targetTime&&records.deadlineTime&&records.targetTime>records.deadlineTime))throw new Error('Invalid pay period deadline sequence: '+key);
       continue;
     }
+    if(key==='accountabilityTarget'){if(!Number.isInteger(records)||records<0||records>100)throw new Error('Invalid accountability baseline.');continue;}
+    if(key==='notificationSnoozes'){if(!isRecord(records)||!Object.values(records).every(isPlannerDate))throw new Error('Invalid notification snoozes.');continue;}
     if(key==='workdaySettings'){
       if(!isRecord(records)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(records.end)||records.start>=records.end||!Number.isInteger(records.lunch)||records.lunch<0||records.lunch>1440||!Array.isArray(records.days)||!records.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6)||!Array.isArray(records.classes)||!records.classes.every(c=>typeof c==='string'&&c.trim()))throw new Error('Invalid Workday Clock settings.');
       continue;
@@ -2938,8 +2992,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.6.5';
+const DPS_VERSION = 'v35.7.0';
 const DPS_CHANGELOG = [
+  {v:'35.7.0',d:'2026-12-29',items:['Read-only Snapshot with Action Center, daily priorities, schedule preview, time accountability and waiting dependencies.','Shared notification bell, critical pop-ups, floating date navigation and browser history.','Configurable 75% accountability baseline, skip-lunch protection and the DPS growth philosophy.','Search and filter timer associations by active project and unfinished item; retain historical links and labels in existing sessions and reports.']},
   {v:'35.6.5',d:'2026-12-29',items:['Role-neutral title, centered readable date controls and Timer Log next to the timer grid.','Shorter timer tiles, compact countdowns and a horizontal Workday Clock while keeping navigation frozen.','Skip today’s planned lunch allowance with one click and restore the prior allowance; preserve actual punches and default settings.']},
   {v:'35.6.4',d:'2026-12-29',items:['Show the full custom shift end time and highlight a custom selection.','Arrange timers in two rows, with any extra timer on the bottom, alongside compact countdown cards and a separate Workday Clock.','Keep the header and navigation visible while the active view scrolls; retain compact controls on narrow windows.']},
   {v:'35.6.3',d:'2026-12-28',items:['Redesigned Statistics overview into Task performance, Actual workday hours, and Activity tracking with responsive layouts and readable labels.','Clarified recorded-day coverage, actual untracked hours versus legacy estimates and combined totals; retained existing calculations, charts and privacy-conscious export.']},
@@ -10949,6 +11004,7 @@ function SettingsModal({
   savedFlash = false,
   features = {},
   onUpdateFeature,
+  onAccountabilityTarget,
 }) {
   const [section, setSection] = React.useState('data');
   var [stripFrom, setStripFrom] = React.useState('2026-04-01');
@@ -11114,6 +11170,8 @@ function SettingsModal({
       /*#__PURE__*/ React.createElement(
         'div',
         { style: body },
+        section === 'data' && React.createElement('section',{style:{marginBottom:18,padding:12,border:'1px solid '+C.bo,borderRadius:6}},React.createElement('strong',null,'Time accountability baseline'),React.createElement('p',{style:{color:C.mu,fontSize:12}},'A personal reflection guideline, not a productivity grade or pass/fail target.'),
+          React.createElement('label',null,'Minimum baseline: ',React.createElement('select',{value:growthTarget(plannerState),onChange:e=>onAccountabilityTarget(Number(e.target.value)),style:snapshotButtonStyle},Array.from({length:101},(_,i)=>React.createElement('option',{key:i,value:i},i+'%'))))),
         section === 'data' &&
           onClearSampleSession &&
           React.createElement(
@@ -11633,17 +11691,24 @@ function timerProjectChoices(projects, buckets) {
    if(!isTaskId(project.id))return;
    const base={projectId:project.id,...(bucket?{projectBucketId:bucket}:{})};
    const title=project.title||project.name||'Project';
-   out.push({label:title,ref:base});
+   const inactive=project.archived===true||['complete','completed','done','archived','on-hold'].includes(project.status);
+   out.push({label:title,ref:base,historical:inactive,level:0,project:title});
    for(const item of project.items||[]){
      if(!isTaskId(item.id))continue;
      const ref={...base,projectItemId:item.id};
      const name=item.text||item.title||item.name||'Task';
-     out.push({label:title+' / '+name,ref});
-     for(const step of item.steps||[])if(isTaskId(step.id))out.push({label:title+' / '+name+' / '+(step.text||step.title||'Step'),ref:{...base,projectItemId:step.id,projectMilestoneId:item.id}});
+     const completed=inactive||item.done===true||['done','complete','completed','archived'].includes(item.status)||item.archived===true;
+     out.push({label:title+' / '+name,ref,historical:completed,level:1,project:title});
+     for(const step of item.steps||[])if(isTaskId(step.id))out.push({label:title+' / '+name+' / '+(step.text||step.title||'Step'),ref:{...base,projectItemId:step.id,projectMilestoneId:item.id},historical:completed||step.done===true||['done','complete','completed','archived'].includes(step.status)||step.archived===true,level:2,project:title});
    }
  };
  (projects||[]).forEach(p=>add(p,null));Object.entries(buckets||{}).forEach(([bucket,ps])=>{if(Array.isArray(ps))ps.forEach(p=>add(p,bucket));});
  return out;
+}
+function timerAssociationIsCurrent(ref,projects,buckets) {
+ if(!ref?.projectId)return true;
+ const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId'];
+ return timerProjectChoices(projects,buckets).some(c=>!c.historical&&keys.every(k=>(c.ref[k]??null)===(ref[k]??null)));
 }
 function timerRangeSummary(state, defs, start, end, workStart='08:00', workEnd='17:00', now=Date.now()) {
  const t2m=t=>{const [h,m]=String(t||'').split(':').map(Number);return Number.isFinite(h)&&Number.isFinite(m)?h*60+m:null;};
@@ -11698,13 +11763,25 @@ function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDa
   h('h4',{style:{marginTop:12}},'Project totals'),r.projectTotals.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h('h4',{style:{marginTop:12}},'Project/task allocation'),r.projects.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h(Btn,{onClick:()=>navigator.clipboard.writeText([...lines,...(clocks.length?['Actual Workday Clock net: '+hm(clockTotals.net),'Actual tracked: '+hm(clockTotals.work),'Actual untracked: '+hm(clockTotals.untracked),'Actual lunch: '+hm(clockTotals.lunch)]:[])].join('\n'))},'Copy summary'));
 }
 function TimerProjectPicker({choices,value,onChange,label}) {
+ const h=React.createElement,[open,setOpen]=useState(false),[query,setQuery]=useState(''),[project,setProject]=useState('');
  const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId'];
  const identity=ref=>JSON.stringify(keys.map(k=>ref?.[k]??null));
  const current=value?.projectId?identity(value):'';
- return React.createElement('select',{'aria-label':label,value:current,onChange:e=>onChange(choices.find(c=>identity(c.ref)===e.target.value)?.ref||null),style:{maxWidth:'100%',width:'100%',background:C.ca,color:C.tx,padding:4,border:'1px solid '+C.bo}},
-  React.createElement('option',{value:''},'No project/task'),
-  current&&!choices.some(c=>identity(c.ref)===current)&&React.createElement('option',{value:current},'Historical project/task (not available)'),
-  choices.map(c=>React.createElement('option',{key:identity(c.ref),value:identity(c.ref)},c.label)));
+ const selected=choices.find(c=>identity(c.ref)===current);
+ const active=choices.filter(c=>!c.historical);
+ const groupKey=c=>JSON.stringify([c.ref.projectBucketId??null,c.ref.projectId]);
+ const matches=active.filter(c=>(!project||groupKey(c)===project)&&query.toLowerCase().split(/\s+/).every(q=>c.label.toLowerCase().includes(q)));
+ const select=ref=>{onChange(ref);setOpen(false);};
+ return h(React.Fragment,null,
+  h('button',{type:'button','aria-label':label,title:selected?.label||'Choose current project/task',style:{...snapshotButtonStyle,width:'100%',minWidth:0,textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere'},onClick:()=>{setQuery('');setProject('');setOpen(true);}},current?(selected?.label||'Historical project/task')+(selected?.historical||!selected?' (historical)':''):'No project/task',' ▾'),
+  open&&h(Modal,{width:760,onClose:()=>setOpen(false)},h('section',{className:'dps-timer-project-picker',style:{padding:18,display:'grid',gap:10}},
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},h('h3',{style:{margin:0}},'Link current project or task'),h('button',{type:'button',style:snapshotButtonStyle,onClick:()=>setOpen(false)},'Close')),
+    h('small',{style:{color:C.mu}},'Only active projects and unfinished items are offered. Historical links are preserved unless you explicitly change them.'),
+    h('input',{autoFocus:true,type:'search',value:query,onChange:e=>setQuery(e.target.value),placeholder:'Search projects, milestones and tasks…','aria-label':'Search current project or task',style:{...snapshotButtonStyle,cursor:'text',width:'100%'}}),
+    h('select',{value:project,onChange:e=>setProject(e.target.value),'aria-label':'Filter by project',style:{...snapshotButtonStyle,width:'100%'}},h('option',{value:''},'All active projects'),...active.filter(c=>c.level===0).map(c=>h('option',{key:groupKey(c),value:groupKey(c)},c.label))),
+    h('button',{type:'button',style:snapshotButtonStyle,onClick:()=>select(null)},'No project/task (clear link)'),
+    h('span',{style:{color:C.mu}},matches.length+' current choices'),
+    h('div',{style:{maxHeight:'45vh',overflowY:'auto',display:'grid',gap:4}},...matches.map(c=>h('button',{type:'button',key:identity(c.ref),style:{...snapshotButtonStyle,padding:'8px 10px',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',marginLeft:12*(c.level||0),color:identity(c.ref)===current?C.te:C.tx},'aria-pressed':identity(c.ref)===current,onClick:()=>select(c.ref)},c.label)),!matches.length&&h('p',{style:{color:C.mu}},'No matching current project or task.')))));
 }
 /**
  * TimerLogModal — timer log editor for categorizing tracked time blocks.
@@ -16987,6 +17064,8 @@ function CollectTaskRow({
   onSkipRoutine,
   onUpdateTaskDueDate,
   onUpdateTaskWebUrl,
+  onUpdateWaiting,
+  onUpdatePriorityOrder,
   projectControl,
   dueDateCompleted,
   missingMaster = false,
@@ -17161,6 +17240,8 @@ function CollectTaskRow({
           ),
       !isEditing && missingMaster && React.createElement(MissingMasterBadge),
       !isEditing && !isDone && onPinTask && React.createElement(TodoPinControl, { task: item, onToggle: (value) => onPinTask(item.id, value) }),
+      !isEditing&&!isDone&&!onBatchSelect&&onUpdatePriorityOrder&&React.createElement(GrowthPriorityOrder,{task:item,onUpdate:changes=>onUpdatePriorityOrder(item.id,changes.snapshotOrder)}),
+      !isEditing && !isDone && !onBatchSelect && onUpdateWaiting && React.createElement(GrowthWaitingControl,{task:item,onUpdate:value=>onUpdateWaiting(item.id,value)}),
       !isEditing && React.createElement(TaskWebLink, { task: item, onUpdate: onBatchSelect ? null : onUpdateTaskWebUrl }),
       !isEditing && projectControl,
       !isEditing && React.createElement(TaskDueDate, {
@@ -17761,7 +17842,7 @@ function MainTaskSelector({ options, value, onChange, style }) {
       }) : h('div',{style:{padding:8,color:C.mu}},'No other main tasks available'))));
 }
 
-function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, selectingTasks, expanded, onExpand, onPin, copyContext }) {
+function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, onUpdateWaiting, onUpdatePriorityOrder, selectingTasks, expanded, onExpand, onPin, copyContext }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -17803,6 +17884,8 @@ function MainTaskCard({ group, children, editor, originControl, deferControl, de
       !selectingTasks && React.createElement(TaskDueDate, { task: parent, onUpdate: onUpdateTaskDueDate, completed: isComplete }),
       deferControl,
       !selectingTasks && !isComplete && onPin && React.createElement(TodoPinControl, { task: parent, onToggle: onPin }),
+      !selectingTasks&&!isComplete&&onUpdateWaiting&&React.createElement(GrowthWaitingControl,{task:parent,onUpdate:onUpdateWaiting}),
+      !selectingTasks&&!isComplete&&onUpdatePriorityOrder&&React.createElement(GrowthPriorityOrder,{task:parent,onUpdate:changes=>onUpdatePriorityOrder(changes.snapshotOrder)}),
       !selectingTasks && React.createElement(MainTaskCopyControl, { group, ...copyContext }),
       !selectingTasks && React.createElement(
         'button',
@@ -17977,6 +18060,8 @@ function CollectTab({
   onUpdateTasks,
   onUpdateTaskDueDate,
   onUpdateTaskWebUrl,
+  onUpdateWaiting,
+  onUpdatePriorityOrder,
   onRenameTask,
   onUpdateDone,
   onUpdateDismissed,
@@ -18366,7 +18451,7 @@ function CollectTab({
     React.createElement(CollectTaskRow, {
       item, editId, setEditId, editDraft, setEditDraft, done: doneIds, onToggleDone: toggle,
       deferred, onUpdateDeferred, deferDates, setDeferDates, tasks, onUpdateTasks,
-      onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onUpdateTaskWebUrl, onRenameTask,
+      onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdateWaiting:(id,value)=>onUpdateWaiting?.(id,ds,value),onUpdatePriorityOrder:(id,n)=>onUpdatePriorityOrder?.(id,ds,n), onRenameTask,
       projectControl: renderProjectLink(item),
       dueDateCompleted: completedSubtaskIds.has(item.subtaskId),
       missingMaster: plannerMissingMasterLink(item, visibleGroupIds),
@@ -18455,6 +18540,8 @@ function CollectTab({
         group,
         originControl: renderProjectLink(group.parent),
         onPin: (value) => onPinTask(group.parent.id, group.parentDay, value),
+        onUpdateWaiting:value=>onUpdateWaiting?.(group.parent.id,group.parentDay,value),
+        onUpdatePriorityOrder:value=>onUpdatePriorityOrder?.(group.parent.id,group.parentDay,value),
         copyContext: { date:ds, activeSubtasks, deferred },
         expanded: !collapsedGroups.has(group.id),
         onExpand: (expanded) => setCollapsedGroups((current) => {
@@ -20709,6 +20796,7 @@ function ScheduleTab({
               'div',
               {
                 key: slot,
+                'data-dps-schedule-minute':m,
                 ref: (el) => {
                   slotRefs.current[slot] = el;
                 },
@@ -22345,6 +22433,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
       style: { textAlign: 'center', padding: '32px 0', fontFamily: MO, color: C.mu, fontSize: 14 },
     }, 'No saved daily summaries in this range.') : React.createElement(React.Fragment, null,
     React.createElement(StatsOverview,{model:statsOverviewModel(intervals,taskMetrics,priComp.High,priComp.High+priUndo.High,filtered.length)}),
+        React.createElement('section',{className:'dps-growth-card',style:{margin:'14px 0'}},React.createElement('h3',null,'Time accountability trends'),React.createElement('p',{style:{color:C.mu}},'Measured paid working time only. Baseline '+growthTarget(plannerState)+'%; not a performance grade.'),...[[7,'Last 7 calendar days'],[30,'Last 30 calendar days']].map(([n,label])=>{const rows=Array.from({length:n},(_,i)=>growthAccountability(plannerState,timerDefs,payPeriodAdd(today,-i),Date.now())).filter(m=>m.known);const net=rows.reduce((a,m)=>a+m.net,0),accounted=rows.reduce((a,m)=>a+m.work+m.away,0);return React.createElement('div',{key:n,style:{padding:6}},label+': '+(net>0?Math.round(100*accounted/net)+'% · '+rows.length+' measured days':'No measured paid time'));})),
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { display: 'grid', gridTemplateColumns: cols, gap: 16, marginBottom: 16 } },
@@ -22745,7 +22834,9 @@ function SharedTaskDetails({task,onUpdate,completed=false}) {
       React.createElement('option',{value:''},'Priority'),
       Object.keys(priOrder).map(p=>React.createElement('option',{key:p,value:p},p))),
     React.createElement(TaskDueDate,{task,completed,onUpdate:(_,dueDate)=>onUpdate({dueDate})}),
-    React.createElement(TaskWebLink,{task,onUpdate:(_,webUrl)=>onUpdate({webUrl})}));
+    React.createElement(TaskWebLink,{task,onUpdate:(_,webUrl)=>onUpdate({webUrl})}),
+    !completed&&React.createElement(GrowthWaitingControl,{task,onUpdate:waitingOn=>onUpdate({waitingOn})}),
+    !completed&&React.createElement(GrowthPriorityOrder,{task,onUpdate,allowPin:true}));
 }
 
 function StepRow({
@@ -24328,11 +24419,13 @@ function CopyToProject({ project, projects, onCopy, onClose }) {
  * @param {Function} setSd - Planner state setter for sending and grouping steps.
  * @param {boolean} isCompact - Compact layout mode flag.
  */
-function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialProjectId }) {
+function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialProjectId, onNavigateProject }) {
   const [filter, setFilter] = useState(() =>
     projects.some((project) => project.id === initialProjectId && project.archived === true) ? 'archived' :
     projects.some((project) => project.id === initialProjectId && project.status !== 'active') ? 'all' : 'active');
-  const [selectedId, setSelectedId] = useState(initialProjectId ?? null);
+  const [selectedId, setSelectedIdRaw] = useState(initialProjectId ?? null);
+  const setSelectedId=id=>{setSelectedIdRaw(id);onNavigateProject?.(id);};
+  useEffect(()=>{if(initialProjectId!==undefined)setSelectedIdRaw(initialProjectId);},[initialProjectId]);
   const [showNew, setShowNew] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -51315,8 +51408,12 @@ function NewHireTraining({
   onAddAgent,
   onGraduateAgent,
   onDeleteAgent,
+  navigationProfileId,
+  onNavigateProfile,
 }) {
-  const [selectedId, setSelectedId] = useState(null);
+  const [localSelectedId,setLocalSelectedId]=useState(null);
+  const selectedId=onNavigateProfile?navigationProfileId:localSelectedId;
+  const setSelectedId=id=>{setLocalSelectedId(id);onNavigateProfile?.(id);};
   const [selectedShowTraining, setSelectedShowTraining] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showQuizScores, setShowQuizScores] = useState(false);
@@ -52079,8 +52176,13 @@ function TrainingMode({
   onUpsertTimerLog,
   onRemoveTimerLog,
   onOutlineChanged,
+  navigationTab,
+  onNavigateTab,
+  navigationProfileId,
+  onNavigateProfile,
 }) {
-  const [trainingTab, setTrainingTab] = useState(() => store.getItem('dps-training-subtab') || 'overview');
+  const [localTrainingTab,setTrainingTab] = useState(() => store.getItem('dps-training-subtab') || 'overview');
+  const trainingTab=navigationTab||localTrainingTab;
   const [departmentFilter, setDepartmentFilter] = useState(() => store.getItem('dps-training-department') || '');
   const departmentId = departments.some((department) => department.id === departmentFilter) ? departmentFilter : '';
   const roster = departmentId ? agents.filter((agent) => belongsToDepartment(agent, departmentId, departments)) : agents;
@@ -52102,6 +52204,7 @@ function TrainingMode({
   };
   const switchTrainingTab = (tab) => {
     setTrainingTab(tab);
+    onNavigateTab?.(tab);
     store.setItem('dps-training-subtab', tab);
   };
   return /*#__PURE__*/ React.createElement(
@@ -52168,6 +52271,7 @@ function TrainingMode({
         trainees: trainees,
         agents: roster,
         allAgents: agents,sd,onUpsertTimerLog,onRemoveTimerLog,
+        navigationProfileId,onNavigateProfile,
         onUpdateAgent: onUpdateAgent,
         onAddAgent: addTrainingHire,
         onGraduateAgent: onGraduateAgent,
@@ -64174,7 +64278,7 @@ function workdayReconcile(state,defs,date,now=Date.now()) {
  for(const def of defs){if(plannerTimerIsRunning(state,date,def.key,now)){const a=state[def.key+'Start-'+date]??state[def.key+'Anchor-'+date];rows.push({a,b:Math.min(now,a+plannerTimerElapsed(state,date,def.key,now)),away:def.role==='away'||def.id==='away',review:false,kind:def.id});}}
  const hit=(list,a,b)=>list.some(([x,y])=>x<b&&y>a);
  const boundaries=[...new Set([plannedA,plannedB,...attendance.flat(),...leave.flatMap(l=>[l.a,l.b]),...rows.flatMap(r=>[r.a,r.b])])].filter(Number.isFinite).sort((a,b)=>a-b);
- const r={clocked:true,net:0,elapsed:0,lunch:0,work:0,away:0,untracked:0,unconfirmed:0,concurrent:0,outside:0,leaveConflict:0,overtime:0,plannedLeave:0,expected:0,leaveTotals:Object.create(null),timeline:[],needsReview:!!record.needsReview,open:workdayStatus(record)!=='off'};
+ const r={clocked:true,net:0,elapsed:0,lunch:0,work:0,away:0,untracked:0,unconfirmed:0,concurrent:0,outside:0,leaveConflict:0,overtime:0,plannedLeave:0,expected:0,leaveTotals:Object.create(null),categoryMinutes:Object.create(null),timeline:[],needsReview:!!record.needsReview,open:workdayStatus(record)!=='off'};
  let scheduled=0,scheduledLeave=0;
  const plannedLunch=plan.lunch>0?workdayScheduledLunch(state,date):null,plannedMeal=plannedLunch?[workdayAt(date,plannedLunch[0]),workdayAt(date,plannedLunch[1])]:null;
  for(let i=1;i<boundaries.length;i++){
@@ -64196,6 +64300,8 @@ function workdayReconcile(state,defs,date,now=Date.now()) {
    else if(working.length){r.work+=min;type='work';if(new Set(working.map(x=>x.kind)).size>1)r.concurrent+=min;}
    else if(logged.some(x=>x.review)){r.unconfirmed+=min;type='review';}
    else {r.untracked+=min;type='untracked';}
+   const category=type==='work'?(new Set(working.map(x=>x.kind)).size>1?'concurrent':working[0].kind):type;
+   r.categoryMinutes[category]=(r.categoryMinutes[category]||0)+min;
   }else if(meal){type='lunch';}
   else if(confirmedAbs){type='leave';}
   else if(logged.length){r.outside+=min;type='outside';}
@@ -64235,6 +64341,7 @@ function workdayAction(state,date,action,now,defs,id) {
  state=clearExpiredWorkdays(clearExpiredPlannerTimers(state,now,defs),now);
  if(date!==localISO(new Date(now)))return state;
  const record=workdayRecord(state,date),status=workdayStatus(record);
+ if(action==='lunch-start'&&record.lunchBeforeSkip!==undefined)return state;
  if(!((action==='in'&&status==='off')||(action==='out'&&status!=='off')||(action==='lunch-start'&&status==='working')||(action==='lunch-end'&&status==='lunch')))return state;
  const punches=[...record.punches,...(action==='out'&&status==='lunch'?[{type:'lunch-end',at:now}]:[]),{type:action,at:now}];
  if(action==='out'||action==='lunch-start')for(const def of defs)if(plannerTimerIsRunning(state,date,def.key,now))state=togglePlannerTimer(state,date,def,now,id+'-'+def.id,[]).state;
@@ -64425,7 +64532,7 @@ function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard,onLu
  m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:12}},fmtMs(m.net*60000)+' net'),
  skipped&&h('span',{style:{color:C.te,fontSize:11},role:'status'},'Lunch skipped today')),
  h('div',{className:'dps-clock-buttons'},
- status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:snapshotButtonStyle,title:skipped?'Starting lunch restores the planned lunch allowance':undefined,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
+ status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:{...snapshotButtonStyle,opacity:skipped?0.5:1},disabled:skipped&&status!=='lunch',title:skipped?'Restore Lunch to begin an unpaid lunch':undefined,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':skipped?'Lunch Exempt':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
  (skipped||(!hasLunch&&r.plan.lunch>0&&!workdayNonworking(state,date)))&&h('button',{style:{...snapshotButtonStyle,color:C.te,borderColor:C.te+'88'},onClick:()=>onLunchOverride(!skipped),title:skipped?'Restore the original planned lunch for today':'Set only today’s planned lunch allowance to zero'},skipped?'Restore Lunch':'No Lunch Today'),
  h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'),
  h('button',{style:{...snapshotButtonStyle,color:C.te},onClick:()=>onTimecard(payPeriodStart(date))},'Timecard'),
@@ -66317,7 +66424,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date) ||
     (a.events?.[0].start ?? 1440) - (b.events?.[0].start ?? 1440) || a.text.localeCompare(b.text));
-  return { today, through, schedule: scheduleByDay.get(today), todayTasks, pastDue, priorityTasks, hires, openTraining, upcoming };
+  return { today, through, schedule: scheduleByDay.get(today), tomorrowSchedule:scheduleByDay.get(dates[1]), todayTasks, pastDue, priorityTasks, hires, openTraining, upcoming };
 }
 
 /** Keeps deadline urgency visible while ranking Snapshot by the priority assigned in To-Do. */
@@ -66901,6 +67008,242 @@ function TodayDigestModal({ previews, onClose }) {
   );
 }
 
+// Snapshot is a read-only projection of the existing planner, project and clock records.
+function growthTarget(state) {
+  const value=state.accountabilityTarget;
+  return Number.isInteger(value)&&value>=0&&value<=100?value:75;
+}
+// Keep view history separate from the persisted planner and from timer state.
+function useGrowthNavigation(ready,route,onRestore,blocked) {
+  const current=useRef(null),restore=useRef(null),callback=useRef(onRestore),blockedRef=useRef(blocked),scroll=useRef(new Map()),sequence=useRef(0);
+  callback.current=onRestore;blockedRef.current=blocked;
+  const key=JSON.stringify(route);
+  useLayoutEffect(()=>{
+    if(!ready)return;
+    const getScroll=()=>document.querySelector('.dps-page-scroll');
+    if(!current.current){
+      const state={...route,dpsInternal:true,index:0};
+      try{history.replaceState(state,'');current.current={key,state};}catch(e){}
+      return;
+    }
+    if(restore.current){
+      current.current={key,state:restore.current};
+      const position=scroll.current.get(restore.current.index)||0;
+      restore.current=null;
+      requestAnimationFrame(()=>{const el=getScroll();if(el)el.scrollTop=position;});
+      return;
+    }
+    if(key===current.current.key)return;
+    const state={...route,dpsInternal:true,index:current.current.state.index+1};
+    try{history.pushState(state,'');current.current={key,state};sequence.current++;}catch(e){}
+  },[ready,key]);
+  useEffect(()=>{
+    if(!ready)return;
+    const remember=e=>{if(current.current&&e.target?.classList?.contains('dps-page-scroll'))scroll.current.set(current.current.state.index,e.target.scrollTop);};
+    const pop=e=>{
+      const target=e.state;
+      if(!target?.dpsInternal||!isPlannerDate(target.ds)||!current.current)return;
+      if(blockedRef.current){
+        const delta=current.current.state.index-target.index;
+        if(delta)history.go(delta);
+        return;
+      }
+      if(document.activeElement?.closest?.('.dps-page-scroll')&&document.activeElement.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]')&&!window.confirm('Leave the current editor? Unsaved changes may not be retained.')){
+        const delta=current.current.state.index-target.index;if(delta)history.go(delta);return;
+      }
+      const {dpsInternal,index,...targetRoute}=target;
+      if(JSON.stringify(targetRoute)===current.current.key)return;
+      restore.current=target;callback.current(target);
+    };
+    document.addEventListener('scroll',remember,true);window.addEventListener('popstate',pop);
+    return()=>{document.removeEventListener('scroll',remember,true);window.removeEventListener('popstate',pop);};
+  },[ready]);
+}
+function growthWaiting(value) {
+  return value&&typeof value==='object'&&typeof value.person==='string'&&value.person.trim()
+    ? {person:value.person.trim(),expected:isPlannerDate(value.expected)?value.expected:'',followup:isPlannerDate(value.followup)?value.followup:''}:null;
+}
+function growthProjectItems(projects,buckets,date) {
+  const out=[];
+  for(const [bucket,list] of [[null,projects||[]],...Object.entries(buckets||{})]){
+    if(!Array.isArray(list))continue;
+    for(const project of list){
+      if(project.archived||['complete','completed','done','archived','on-hold'].includes(project.status))continue;
+      for(const item of project.items||[]){
+        if(item.done||item.status==='done')continue;
+        for(const entry of [item,...(item.steps||[])]){
+          if(entry.done||entry.status==='done')continue;
+          out.push({item:entry,id:'project:'+String(bucket||'')+':'+project.id+':'+entry.id,text:entry.text||entry.title||'Project item',tab:bucket?'dept-projects':'projects',date,record:project.id,bucket,source:project.title||'Project',ref:{projectId:project.id,projectBucketId:bucket,projectItemId:entry.id}});
+        }
+      }
+    }
+  }
+  return out;
+}
+function growthWaitingRows(state,projects,date,buckets={}) {
+  const result=[],seen=new Set();
+  const lists=Object.entries(state).filter(([k,v])=>k.startsWith('tasks-')&&Array.isArray(v));
+  const linked=plannerTaskLinkIndex(lists);
+  const completed=new Set(lists.flatMap(([k])=>(state['done-'+k.slice(6)]||[]).map(id=>plannerTaskKey(k.slice(6),id))));
+  for(const [key,items] of lists.sort((a,b)=>b[0].localeCompare(a[0]))) {
+    const day=key.slice(6);
+    if(!isPlannerDate(day)||day>date)continue;
+    for(const item of items) {
+      const waiting=growthWaiting(item.waitingOn),id=plannerTaskKey(day,item.id);
+      if(!waiting||seen.has(id)||item.subtaskMovedTo||item.backlogArchived)continue;
+      if(item.isMainTask&&plannerTaskGroupsForDate(state,day,date).some(g=>g.id===item.taskGroupId&&g.total>0&&g.completed===g.total))continue;
+      const copies=linkedPlannerTaskKeys(linked,day,item.id);
+      for(const copy of copies)seen.add(copy);
+      if([...copies].some(copy=>completed.has(copy)))continue;
+      result.push({...waiting,id:'task:'+id,text:item.text,tab:'todo',date:day,record:item.id,source:'To-Do',ref:todoOriginReference(item)});
+    }
+  }
+  const refKey=r=>r?.projectId&&r?.projectItemId?JSON.stringify([r.projectId,r.projectBucketId??null,r.projectItemId]):null;
+  const projectRows=growthProjectItems(projects,buckets,date).flatMap(row=>{const waiting=growthWaiting(row.item.waitingOn);return waiting?[{...row,...waiting}]:[];});
+  const projectKeys=new Set(projectRows.map(r=>refKey(r.ref)));
+  return [...result.filter(r=>!projectKeys.has(refKey(r.ref))),...projectRows].sort((a,b)=>(a.followup||'9999').localeCompare(b.followup||'9999')||a.text.localeCompare(b.text));
+}
+function GrowthPriorityOrder({task,onUpdate,allowPin=false}) {
+  const h=React.createElement;
+  return h(React.Fragment,null,
+    allowPin&&h('button',{type:'button',style:{...snapshotButtonStyle,color:task.pinned?C.yl:C.mu},onClick:()=>onUpdate({pinned:!task.pinned})},task.pinned?'Pinned':'Pin priority'),
+    task.pinned&&h('label',{title:'Lower numbers appear first in Snapshot',style:{fontSize:10,color:C.mu}},'Order ',h('input',{type:'number',min:1,max:999,placeholder:'—','aria-label':'Snapshot priority order',value:task.snapshotOrder||'',style:{...snapshotButtonStyle,width:55,cursor:'text'},onChange:e=>{const n=Number(e.target.value);onUpdate({snapshotOrder:n>=1&&n<=999?n:null});}})));
+}
+function growthScheduleMetrics(state,date,events,now) {
+  const r=workdayRecord(state,date),plan=r.plan;
+  const start=workdayMinute(plan.start),end=workdayMinute(plan.end);
+  const meal=plan.lunch>0?workdayScheduledLunch(state,date):null;
+  const exclusions=r.leave.filter(l=>l.kind!=='paid-personal').map(l=>[workdayMinute(l.start),workdayMinute(l.end)]);
+  if(meal){const mealStart=workdayMinute(meal[0]);exclusions.push([mealStart,Math.min(end,mealStart+plan.lunch)]);}
+  const paid=m=>plan.working&&m>=start&&m<end&&!exclusions.some(([a,b])=>m>=a&&m<b);
+  let scheduled=0,available=0,conflicts=0,remaining=0,remainingFree=0,inConflict=false;
+  const actualDate=localISO(new Date(now)),cutoff=date===actualDate?new Date(now).getHours()*60+new Date(now).getMinutes():date<actualDate?1440:0;
+  for(let m=0;m<1440;m++){
+    const count=events.filter(e=>e.start<=m&&e.end>m).length;
+    if(count>1&&!inConflict)conflicts++;
+    inConflict=count>1;
+    if(!paid(m))continue;
+    if(count)scheduled++;else available++;
+    if(m>=cutoff){remaining++;if(!count)remainingFree++;}
+  }
+  // Without a placed lunch block reserve the allowance from free time first; do not invent a time slot.
+  const allowance=!meal?Math.min(plan.lunch,scheduled+available):0;
+  const freeDeduction=Math.min(available,allowance);
+  const remainingAllowance=!meal&&!r.punches.some(p=>p.type==='lunch-end')?Math.min(allowance,remaining):0;
+  return {scheduled:scheduled-(allowance-freeDeduction),available:available-freeDeduction,conflicts,remaining:remaining-remainingAllowance,remainingFree:Math.max(0,remainingFree-remainingAllowance)};
+}
+function growthAccountability(state,defs,date,now) {
+  const existing=state['workday-'+date];
+  const record=existing||workdayRecord(state,date);
+  const m=workdayReconcile({...state,['workday-'+date]:record},defs,date,now);
+  const known=!!existing&&m.actualKnown&&m.net>0;
+  return {...m,known,percent:known?Math.min(100,Math.round((m.work+m.away)*100/m.net)):null,target:growthTarget(state)};
+}
+function growthNotifications(state, snapshot, waiting, today, now,projectItems=[]) {
+  const rows=[];
+  const add=(id,severity,text,detail,tab,date,record)=>rows.push({id,severity,text,detail,tab,date,record});
+  const due=payPeriodUpcoming(state,today,now).review;
+  if(due.status==='pending'&&due.start>='2026-12-20'&&today>=due.reminder){
+    add('timecard:'+due.start,due.display==='Overdue'?'critical':due.display==='Past target'?'action':'upcoming','Timecard '+(due.display==='Overdue'?'deadline overdue':due.display==='Past target'?'approval target passed':'approval approaching'),due.approval+' '+due.time+' · final '+due.due,'timecard',due.start);
+  }
+  if(snapshot.pastDue.length)add('overdue:'+today,'action',snapshot.pastDue.length+' overdue task'+(snapshot.pastDue.length===1?'':'s'),'Review task deadlines','todo',today,null);
+  for(const row of waiting)if(row.followup&&row.followup<=today)rows.push({...row,id:'followup:'+row.id,severity:'action',text:'Follow up: '+row.text,detail:row.person+' · '+row.followup});
+  for(const row of projectItems)if(isPlannerDate(row.item.dueDate)&&row.item.dueDate<=payPeriodAdd(today,3))rows.push({...row,id:'deadline:'+row.id,severity:row.item.dueDate<today?'action':'upcoming',text:'Project deadline: '+row.text,detail:row.source+' · '+row.item.dueDate});
+  for(const [key,record] of Object.entries(state)) {
+    if(key.startsWith('workday-')&&isPlannerDate(key.slice(8))&&key.slice(8)<today&&record?.punches?.length&&(record.needsReview||workdayStatus(record)!=='off'))
+      add('clock:'+key,'critical','Missing clock-out entry',key.slice(8),'workday',key.slice(8));
+    if(key.startsWith('timerLogs-')&&isPlannerDate(key.slice(10))&&Array.isArray(record))
+      for(const row of record)if(row.needsReview)add('timer:'+key+':'+row.id,'action','Timer entry needs review',row.type+' · '+key.slice(10),'timer',key.slice(10),row.id);
+  }
+  const rank={critical:0,action:1,upcoming:2};
+  return rows.sort((a,b)=>rank[a.severity]-rank[b.severity]||a.id.localeCompare(b.id));
+}
+function GrowthWaitingControl({task,onUpdate}) {
+  const h=React.createElement,waiting=growthWaiting(task.waitingOn),[open,setOpen]=useState(false),[draft,setDraft]=useState(null);
+  const field={...snapshotButtonStyle,color:C.tx,cursor:'text'};
+  return h(React.Fragment,null,h('button',{type:'button',style:{...snapshotButtonStyle,color:waiting?C.te:C.mu},onClick:e=>{e.stopPropagation();setDraft(waiting||{person:'',expected:'',followup:''});setOpen(true);}},waiting?'Waiting: '+waiting.person:'Waiting on…'),
+    open&&h(Modal,{onClose:()=>setOpen(false),width:430},h('div',{style:{padding:18,display:'grid',gap:10}},
+      h('strong',null,'Waiting on Others'),h('span',{style:{color:C.mu}},task.text||task.title),
+      ...[['person','Responsible person','text'],['expected','Expected completion','date'],['followup','Next follow-up','date']].map(([key,label,type])=>h('label',{key,style:{display:'grid',gap:4}},label,h('input',{type,value:draft[key],style:field,onChange:e=>setDraft({...draft,[key]:e.target.value})}))),
+      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>{onUpdate(growthWaiting(draft));setOpen(false);}},'Save waiting status'),waiting&&h('button',{style:snapshotButtonStyle,onClick:()=>{onUpdate(null);setOpen(false);}},'Clear waiting status'),h('button',{style:snapshotButtonStyle,onClick:()=>setOpen(false)},'Cancel')))));
+}
+function GrowthDateNavigator({date,today,dateInput,onInput,onSelect,onShift,routeKey}) {
+  const h=React.createElement,[pinned,setPinned]=useState(false),[hover,setHover]=useState(false),root=useRef(null),trigger=useRef(null);
+  const close=()=>{setPinned(false);setHover(false);};
+  useEffect(close,[routeKey,date]);
+  useEffect(()=>{const outside=e=>{if(!root.current?.contains(e.target))close();};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[]);
+  const open=pinned||hover;
+  return h('div',{ref:root,className:'dps-floating-date',onMouseEnter:e=>{if(e.nativeEvent.pointerType!=='touch')setHover(true);},onMouseLeave:()=>setHover(false),onKeyDown:e=>{if(e.key==='Escape'){close();trigger.current?.focus();e.stopPropagation();}}},
+    h('button',{ref:trigger,type:'button',style:{...snapshotButtonStyle,color:date===today?C.bl:C.yl},'aria-label':'Planner date navigator','aria-expanded':open,onClick:()=>{if(pinned)close();else setPinned(true);}},'▦',date!==today?' '+fmtShortDate(date):''),
+    open&&h('div',{className:'dps-floating-date-panel',role:'group','aria-label':'Planner date'},
+      h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}},h('button',{style:snapshotButtonStyle,'aria-label':'Previous working day',onClick:()=>onShift(-1)},'‹'),h('strong',null,fmtDate(date)),h('button',{style:snapshotButtonStyle,'aria-label':'Next working day',onClick:()=>onShift(1)},'›')),
+      h('input',{type:'date','aria-label':'Select planner date',value:date,onChange:e=>{if(e.target.value){onSelect(e.target.value);close();}},style:{...snapshotButtonStyle,width:'100%',colorScheme:'dark'}}),
+      h('input',{'aria-label':'Enter planner date',value:dateInput,onChange:e=>onInput(e.target.value),style:{...snapshotButtonStyle,width:'100%',cursor:'text'}}),
+      h('button',{style:snapshotButtonStyle,onClick:()=>{onSelect(today);close();}},'Return to Today')));
+}
+function GrowthNotificationBell({rows,onOpen,onSnooze}) {
+  const h=React.createElement,first=rows[0],color=first?.severity==='critical'?C.rd:first?.severity==='action'?C.yl:C.bl;
+  return h(DailyLayoutDisclosure,{label:h('span',{style:{display:'flex',gap:5,alignItems:'center',color}},h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.8,'aria-label':'Notifications'},h('path',{d:'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 20h4'})),rows.length>0&&h('strong',null,rows.length)),className:'dps-notification-bell'},
+    h('strong',null,'Notifications'),rows.length===0&&h('span',{style:{color:C.mu}},'All caught up'),
+    ...rows.map(row=>h('div',{key:row.id,className:'dps-notification-row'},
+      h('button',{style:snapshotButtonStyle,onClick:()=>onOpen(row)},row.text),
+      h('span',{style:{color:C.mu,fontSize:11}},row.detail),
+      row.severity!=='critical'&&h('button',{style:snapshotButtonStyle,onClick:()=>onSnooze(row.id)},'Snooze until tomorrow'))));
+}
+function GrowthPhilosophy({onClose}) {
+  const h=React.createElement,nodes=[['Observe',180,25,C.bl],['Reflect',300,105,'#818cf8'],['Identify',255,215,C.pu],['Improve',105,215,C.te],['Evaluate',60,105,C.gr]];
+  return h(Modal,{onClose,width:790},h('article',{className:'dps-growth-philosophy',style:{padding:20,display:'grid',gap:12}},
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},h('h2',{style:{margin:0}},'Growth Through Intention'),h('button',{style:snapshotButtonStyle,onClick:onClose},'Close')),
+    h('p',null,'DPS exists to support intentional, self-directed personal and professional growth through awareness, reflection, accountability and continuous improvement. It provides evidence to inform decisions, not judgments about performance. It encourages ownership of development while welcoming external feedback as an opportunity to uncover blind spots and accelerate growth.'),
+    h('svg',{viewBox:'0 0 360 246',role:'img','aria-label':'Personal growth cycle: Observe, Reflect, Identify, Improve, Evaluate, informed by feedback',style:{width:'100%',maxHeight:240}},
+      h('defs',null,h('marker',{id:'growth-arrow',markerWidth:7,markerHeight:7,refX:6,refY:3.5,orient:'auto'},h('path',{d:'M0 0 L7 3.5 L0 7Z',fill:C.mu}))),
+      h('circle',{cx:180,cy:126,r:64,fill:C.ca,stroke:C.bo,strokeDasharray:'4 5'}),
+      ...['M226 25 Q300 34 300 84','M312 127 Q320 183 278 193','M209 215 L151 215','M80 194 Q39 171 52 128','M60 84 Q65 29 130 25'].map(d=>h('path',{key:d,d,stroke:C.mu,strokeWidth:1.5,fill:'none',markerEnd:'url(#growth-arrow)'})),
+      ...nodes.map(([label,x,y,color])=>h('g',{key:label},h('rect',{x:x-44,y:y-17,width:88,height:34,rx:8,fill:C.ca,stroke:color}),h('text',{x,y:y+4,fill:color,textAnchor:'middle',fontSize:12,fontWeight:700},label))),
+      h('text',{x:180,y:120,fill:C.tx,textAnchor:'middle',fontSize:15,fontWeight:700},'Personal Growth'),h('text',{x:180,y:140,fill:C.mu,textAnchor:'middle',fontSize:10},'Informed by feedback')),
+    h('div',{className:'dps-growth-pillars'},...[
+      ['Self-Awareness','Understand your actions, habits, priorities and patterns.'],
+      ['Self-Reflection','Evaluate experiences and identify opportunities to improve.'],
+      ['Self-Directed Development','Take ownership of growth through intentional goals and actions.'],
+      ['External Calibration','Welcome feedback to uncover blind spots, challenge assumptions and accelerate growth.']
+    ].map(([title,detail])=>h('section',{key:title},h('strong',{style:{color:C.bl}},title),h('p',null,detail)))),
+    h('em',{style:{textAlign:'center',color:C.mu}},'Progress over perfection. Awareness over judgment. Ownership over dependency.')));
+}
+function GrowthSnapshot({data,state,defs,now,waiting,notifications,projectItems=[],onOpen,onDigest}) {
+  const h=React.createElement,date=data.today,today=localISO(new Date(now)),tomorrow=payPeriodAdd(date,1),[expanded,setExpanded]=useState(false);
+  const metric=growthAccountability(state,defs,date,now),schedule=data.schedule||[],next=data.tomorrowSchedule||snapshotSchedule(state['time-'+tomorrow]),metrics=growthScheduleMetrics(state,date,schedule,now),tomorrowMetrics=growthScheduleMetrics(state,tomorrow,next,now);
+  const current=now&&date===today?new Date(now).getHours()*60+new Date(now).getMinutes():date<today?1440:-1;
+  const key=r=>r?.projectId&&r?.projectItemId?JSON.stringify([r.projectId,r.projectBucketId??null,r.projectItemId]):null;
+  const taskPriorities=data.priorityTasks.filter(r=>!growthWaiting(r.item.waitingOn)||r.pinned).map(r=>({text:r.item.text,detail:['To-Do',r.parent,r.item.dueDate&&'Due '+r.item.dueDate].filter(Boolean).join(' · '),badge:r.pinned?'Pinned':r.status||r.item.priority,tab:'todo',date:r.day,record:r.item.id,item:r.item,ref:todoOriginReference(r.item)}));
+  const linked=new Set(taskPriorities.map(r=>key(r.ref)).filter(Boolean));
+  const projectPriorities=projectItems.filter(r=>!linked.has(key(r.ref))&&(!growthWaiting(r.item.waitingOn)||r.item.pinned)&&(r.item.pinned||r.item.dueDate===date||r.item.priority==='High')).map(r=>({...r,detail:[r.source,r.item.dueDate&&'Due '+r.item.dueDate].filter(Boolean).join(' · '),badge:r.item.pinned?'Pinned':r.item.priority||'Due today'}));
+  const priorities=[...taskPriorities,...projectPriorities].sort((a,b)=>Number(!!b.item.pinned)-Number(!!a.item.pinned)||(a.item.snapshotOrder||9999)-(b.item.snapshotOrder||9999)||((priOrder[a.item.priority]??3)-(priOrder[b.item.priority]??3)));
+  const done=new Set((state['done-'+date]||[]).map(String));
+  const completed=(state['tasks-'+date]||[]).filter(t=>done.has(String(t.id))&&(t.pinned||t.priority==='High'||t.dueDate===date)).map(t=>({text:t.text,detail:'Completed',tab:'todo',date,record:t.id,completed:true}));
+  const renderRow=(row,i)=>h('button',{key:row.id||i,type:'button',className:'dps-growth-row',onClick:()=>onOpen(row),title:row.text,style:{opacity:row.completed?0.65:1}},
+    h('span',{style:{minWidth:0,flex:1}},h('strong',{style:{textDecoration:row.completed?'line-through':undefined}},row.text),row.detail&&h('small',null,row.detail)),
+    row.badge&&h('small',{style:{color:row.badge==='Critical'?C.rd:row.badge==='Past Due'||row.badge==='Action'?C.yl:C.bl}},row.badge),h('span',{style:{color:C.mu}},'›'));
+  const card=(title,link,rows,extra,empty,footer)=>h('section',{className:'dps-growth-card','aria-label':title},h('header',null,h('h3',null,title),link&&h('button',{style:snapshotButtonStyle,onClick:()=>onOpen(link)},link.label)),extra,rows?.length?rows.map(renderRow):empty&&h('p',{style:{color:C.mu}},empty),footer);
+  const scheduleRows=(events,d)=>events.map((e,i)=>({text:e.text,detail:snapshotTime(e.start)+' – '+snapshotTime(e.end),badge:d===date&&e.start<=current&&e.end>current?'Now':d===date&&e.start>current&&!events.slice(0,i).some(p=>p.start>current)?'Next':null,completed:d===date&&e.end<=current,tab:'schedule',date:d,record:'slot:'+e.start}));
+  const min=m=>fmtMs(Math.max(0,Math.round(m*60000)));
+  const progress=metric.expected>0?Math.min(100,metric.net*100/metric.expected):0;
+  const dist=Object.entries(metric.categoryMinutes||{}).filter(([,v])=>v>0).map(([key,v])=>{const def=defs.find(d=>d.id===key||d.logType===key);return {key,v,name:def?.label||({away:'Away',untracked:'Untracked',review:'Needs review',concurrent:'Concurrent activities'})[key]||key,color:def?timerDefColor(def):key==='untracked'?C.mu:key==='concurrent'?C.pu:C.te};});
+  return h('div',{className:'dps-growth-snapshot'},
+    h('header',{className:'dps-growth-heading'},h('div',null,h('h2',null,'Snapshot'),h('span',{style:{color:C.mu}},fmtDate(date))),h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,onClick:()=>onOpen({tab:'overview',date})},'Training overview'),h('button',{style:snapshotButtonStyle,onClick:onDigest},'Today’s Digest'))),
+    notifications.length>0&&h('section',{className:'dps-growth-card dps-growth-action','aria-label':'Action Center'},h('header',null,h('h3',null,'Action Center'),h('small',null,notifications.length+' outstanding'+(date!==today?' · current day':''))),h('div',{className:'dps-growth-alert-grid'},...notifications.map((r,i)=>renderRow({...r,badge:r.severity==='critical'?'Critical':r.severity==='action'?'Action':'Upcoming'},i)))),
+    h('div',{className:'dps-growth-grid'},
+      card('Today’s Priorities',{tab:'todo',date,label:'To-Do'},priorities.slice(0,expanded?undefined:5),h(React.Fragment,null,h('div',{className:'dps-growth-meter'},h('div',{style:{width:(completed.length+priorities.length?100*completed.length/(completed.length+priorities.length):0)+'%',background:C.gr}})),h('small',null,completed.length+' of '+(completed.length+priorities.length)+' complete'),priorities.length>5&&h('button',{style:snapshotButtonStyle,onClick:()=>setExpanded(!expanded)},expanded?'Show fewer':'Show all '+priorities.length),completed.length>0&&h('details',null,h('summary',null,'Completed ('+completed.length+')'),...completed.map(renderRow))),'No priorities due or pinned.'),
+      card('Today’s Schedule',{tab:'schedule',date,label:'Schedule'},scheduleRows(schedule,date),h('div',{className:'dps-growth-metrics'},h('span',null,'Scheduled ',h('strong',null,min(metrics.scheduled))),h('span',null,'Available ',h('strong',null,min(metrics.available))),h('span',null,'Conflicts ',h('strong',null,metrics.conflicts)),date===today&&h('span',null,'Remaining free ',h('strong',null,min(metrics.remainingFree)))),'No scheduled events.',h('details',null,h('summary',null,'Tomorrow · '+next.length+' events · '+min(tomorrowMetrics.scheduled)+' scheduled'),...scheduleRows(next,tomorrow).map(renderRow),!next.length&&h('p',{style:{color:C.mu}},'No scheduled events.'))),
+      card('Daily Progress',{tab:'stats',date,label:'Statistics'},null,h('div',{className:'dps-growth-progress'},
+        h('div',{className:'dps-growth-metrics'},h('span',null,'Paid elapsed ',h('strong',null,metric.known?min(metric.net):'—')),h('span',null,'Expected ',h('strong',null,min(metric.expected))),h('span',null,'Accounted ',h('strong',{style:{color:metric.known&&metric.percent>=metric.target?C.gr:C.mu}},metric.known?metric.percent+'%':'—')),h('span',null,'Untracked ',h('strong',null,metric.known?min(metric.untracked):'—'))),
+        h('small',null,'Workday progress'),h('div',{className:'dps-growth-meter'},h('div',{style:{width:progress+'%',background:C.bl}})),
+        h('small',null,'Time accountability · '+metric.target+'% baseline'),h('div',{className:'dps-growth-meter'},metric.known&&h('div',{style:{width:metric.percent+'%',background:metric.percent>=metric.target?C.gr:C.yl}}),h('i',{style:{left:metric.target+'%'}})),
+        !metric.known&&h('p',{style:{color:C.mu}},'No actual paid time recorded for this date.'),
+        metric.known&&h('div',{className:'dps-growth-meter'},...dist.map(d=>h('div',{key:d.key,style:{width:(100*d.v/metric.net)+'%',background:d.color}}))),
+        ...dist.map(d=>h('div',{key:d.key,className:'dps-growth-legend'},h('span',{style:{background:d.color}}),d.name,h('strong',null,min(d.v)))),
+        h('small',null,'Concurrent timer overlap: '+min(metric.concurrent)),h('button',{style:snapshotButtonStyle,onClick:()=>onOpen({tab:'timer',date})},'Timer Log'))),
+      waiting.length>0&&card('Waiting on Others',null,waiting.map(r=>({...r,detail:[r.person,r.expected&&'Expected '+r.expected,r.followup&&'Follow up '+r.followup].filter(Boolean).join(' · ')})),null,null)));
+}
 /**
  * DailyPlanner — root application component for the Daily Planning System.
  * Owns all top-level state (tasks, agents, projects, timers, settings),
@@ -66918,6 +67261,12 @@ function DailyPlanner({ onClearSampleSession }) {
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   const [todoJump, setTodoJump] = useState(null);
   const [tab, setTab] = useState('snapshot');
+  const [navRecord,setNavRecord]=useState(null);
+  const [navTrainingTab,setNavTrainingTab]=useState(()=>store.getItem('dps-training-subtab')||'overview');
+  const [navTrainee,setNavTrainee]=useState(null);
+  const [showPhilosophy,setShowPhilosophy]=useState(false);
+  const [criticalNotice,setCriticalNotice]=useState(null);
+  const seenCritical=useRef(new Set());
   const [projectToOpen, setProjectToOpen] = useState(null);
   const [meetingToOpen,setMeetingToOpen]=useState(null);
   const [departmentOrigin,setDepartmentOrigin]=useState(null);
@@ -67757,8 +68106,13 @@ function DailyPlanner({ onClearSampleSession }) {
     const id = nid();
     const day = localISO(new Date(now));
     if(!plannerTimerIsRunning(sd,day,def.key,now)&&workdayStatus(workdayRecord(sd,day))==='lunch'){alert('End lunch before starting an activity timer.');return;}
-    const result = workdayToggleActivity(sd, day, def, now, id, timerDefs, nextTimerAssociation);
-    setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, nextTimerAssociation).state);
+    let association=nextTimerAssociation;
+    if(!plannerTimerIsRunning(sd,day,def.key,now)&&!timerAssociationIsCurrent(association,projects,deptProjects)){
+      if(!window.confirm('The selected project/task is no longer current. Start this timer without a project link?'))return;
+      association=null;
+    }
+    const result = workdayToggleActivity(sd, day, def, now, id, timerDefs, association);
+    setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, association).state);
     if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
   };
@@ -68207,8 +68561,9 @@ function DailyPlanner({ onClearSampleSession }) {
       onClick: (event) => {
         flash(event);
         setAppMode(area);
+        setNavRecord(null);
         if (area === 'schedule') {
-          if (target === 'snapshot' && ds !== TODAY) handleDateInput(inputFmt(TODAY));
+          setNavRecord(null);
           setTab(target === 'projects' ? projectDestination : target);
         }
       },
@@ -68232,7 +68587,44 @@ function DailyPlanner({ onClearSampleSession }) {
   const logPullMs =
     timerLogs.filter((r) => r.type === 'Pull Calls').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) *
     60000;
-  const snapshotData=React.useMemo(()=>storageReady && appMode==='schedule' && tab==='snapshot' ? buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY) : null,[storageReady,appMode,tab,sd,agents,routines,TODAY]);
+  const snapshotData=React.useMemo(()=>storageReady ? buildPlannerSnapshot(sd,agents,routines,loadOutline(),ds) : null,[storageReady,sd,agents,routines,ds]);
+  const currentSnapshot=React.useMemo(()=>storageReady ? (ds===TODAY?snapshotData:buildPlannerSnapshot(sd,agents,routines,loadOutline(),TODAY)) : null,[storageReady,snapshotData,sd,agents,routines,ds,TODAY]);
+  const waitingRows=React.useMemo(()=>storageReady?growthWaitingRows(sd,projects,ds,deptProjects):[],[storageReady,sd,projects,deptProjects,ds]);
+  const projectItems=React.useMemo(()=>growthProjectItems(projects,deptProjects,ds),[projects,deptProjects,ds]);
+  const allNotices=React.useMemo(()=>currentSnapshot?growthNotifications(sd,currentSnapshot,ds===TODAY?waitingRows:growthWaitingRows(sd,projects,TODAY,deptProjects),TODAY,clock.getTime(),growthProjectItems(projects,deptProjects,TODAY)):[],[sd,currentSnapshot,projects,deptProjects,waitingRows,ds,TODAY,clock]);
+  const notifications=allNotices.filter(n=>n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
+  const snoozeNotice=id=>setSd(p=>({...p,notificationSnoozes:{...Object.fromEntries(Object.entries(p.notificationSnoozes||{}).filter(([,until])=>until>TODAY)),[id]:payPeriodAdd(TODAY,1)}}));
+  useEffect(()=>{if(criticalNotice&&!allNotices.some(n=>n.id===criticalNotice.id))setCriticalNotice(null);},[criticalNotice,allNotices]);
+  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,showPhilosophy]);
+  const openGrowthRow=row=>{
+    const {tab:target,date,record}=row;
+    if(target==='timecard'){setTimecardPeriod(date);return;}
+    if(target==='workday'){setWorkdayLogDate(date);return;}
+    if(target==='timer'){handleDateInput(inputFmt(date));setTimerReviewTarget(record||null);setShowTL(true);return;}
+    if(['todo','schedule','stats','projects','dept-projects'].includes(target)){
+      setAppMode('schedule');setTab(target);if(isPlannerDate(date))handleDateInput(inputFmt(date));
+      setNavRecord(record?{tab:target,date,id:record,bucket:row.bucket||null}:null);
+      if(target==='todo'){setPastDueFilterDate(row.id?.startsWith('overdue:')?date:null);if(record){setTodoJump({id:record,date});setCollapsedGroups(new Set());}}
+      if(target==='projects'&&record)setProjectToOpen(record);
+      if(target==='dept-projects'&&record)setDepartmentOrigin({id:record,bucket:row.bucket});
+    }else{store.setItem('dps-training-subtab',target);setNavTrainingTab(target);setNavTrainee(null);setAppMode('training');setNavRecord(null);}
+  };
+  const route={appMode,tab,ds,record:appMode==='schedule'&&navRecord?.tab===tab&&navRecord?.date===ds?navRecord.id:null,bucket:navRecord?.tab==='dept-projects'&&tab==='dept-projects'?navRecord.bucket:null,trainingTab:appMode==='training'?navTrainingTab:null,trainee:appMode==='training'&&navTrainingTab==='new-hire'?navTrainee:null};
+  useGrowthNavigation(storageReady,route,route=>{
+    setAppMode(route.appMode);setTab(route.tab);setDs(route.ds);setDateInp(inputFmt(route.ds));setSd(p=>openPlannerDay(p,route.ds));
+    setNavRecord(route.record?{tab:route.tab,date:route.ds,id:route.record,bucket:route.bucket}:null);
+    if(route.tab==='todo'&&route.record){setTodoJump({date:route.ds,id:route.record});setCollapsedGroups(new Set());}
+    if(route.tab==='projects'&&route.record)setProjectToOpen(route.record);
+    if(route.tab==='dept-projects'&&route.record)setDepartmentOrigin({id:route.record,bucket:route.bucket});
+    if(route.tab==='meetings'&&route.record)setMeetingToOpen(route.record);
+    if(route.appMode==='training'){setNavTrainingTab(route.trainingTab||'overview');setNavTrainee(route.trainee||null);}
+  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||showPhilosophy||!!criticalNotice);
+  useEffect(()=>{
+    if(appMode!=='schedule'||tab!=='schedule'||navRecord?.date!==ds||!String(navRecord.id).startsWith('slot:'))return;
+    const minute=Number(String(navRecord.id).slice(5)),slot=Array.from(document.querySelectorAll('[data-dps-schedule-minute]')).find(el=>Number(el.dataset.dpsScheduleMinute)===minute);
+    slot?.scrollIntoView({block:'center'});
+  },[appMode,tab,ds,navRecord]);
+
   if (!storageReady)
     return /*#__PURE__*/ React.createElement(
       'div',
@@ -68290,20 +68682,13 @@ function DailyPlanner({ onClearSampleSession }) {
         },
         React.createElement('div',{className:'dps-header-top'},
           React.createElement('div',{className:'dps-header-identity'},
-            React.createElement('div',{className:'dps-header-brand'},React.createElement('strong',null,'Daily Planning System'),React.createElement('span',null,DPS_VERSION)),
+            React.createElement('button',{className:'dps-header-brand dps-growth-brand',type:'button',onClick:()=>setShowPhilosophy(true),title:'What is DPS?'},React.createElement('strong',null,'Daily Planning System'),React.createElement('span',null,DPS_VERSION)),
             features.timers&&React.createElement('button',{type:'button',className:'dps-header-timer-log',style:snapshotButtonStyle,'aria-label':'Timer Log',onClick:()=>setShowTL(true)},'⏱ TIMER LOG')),
-          React.createElement('div',{className:'dps-header-date',role:'group','aria-label':'Planner date'},
-            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Previous working day',onClick:()=>shiftWeekday(-1)},'‹'),
-            React.createElement('span',{className:'dps-header-date-label'},fmtDate(ds)),
-            React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:16},'aria-label':'Next working day',onClick:()=>shiftWeekday(1)},'›'),
-            React.createElement('div',{style:{position:'relative',display:'inline-flex',flexShrink:0}},
-              React.createElement('button',{type:'button',style:{...snapshotButtonStyle,fontSize:14},title:'Jump to any date','aria-label':'Jump to any date',onClick:()=>{if(calRef.current){try{calRef.current.showPicker();}catch(e){calRef.current.click();}}}},'📅'),
-              React.createElement('input',{ref:calRef,type:'date','aria-label':'Select planner date',value:ds,onChange:e=>{const v=e.target.value;if(v){setDs(v);setDateInp(inputFmt(v));setSd(p=>openPlannerDay(p,v));}},style:{position:'absolute',opacity:0,width:1,height:1,pointerEvents:'none',top:0,left:0}})),
-            React.createElement('input',{className:'dps-header-date-input','aria-label':'Enter planner date',value:dateInp,onChange:e=>handleDateInput(e.target.value),style:{...snapshotButtonStyle,width:104,textAlign:'center',fontSize:12,cursor:'text',color:C.tx}}),
-            ds!==TODAY&&React.createElement('button',{type:'button',style:{...snapshotButtonStyle,color:C.or},onClick:()=>{setDs(TODAY);setDateInp(inputFmt(TODAY));setSd(p=>openPlannerDay(p,TODAY));}},'Today')),
+          React.createElement(GrowthDateNavigator,{date:ds,today:TODAY,dateInput:dateInp,onInput:handleDateInput,onSelect:d=>{setDs(d);setDateInp(inputFmt(d));setSd(p=>openPlannerDay(p,d));},onShift:shiftWeekday,routeKey:appMode+':'+tab}),
         /*#__PURE__*/ React.createElement(
           'div',
           { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
+          React.createElement(GrowthNotificationBell,{rows:notifications,onOpen:openGrowthRow,onSnooze:snoozeNotice}),
           React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
             'div',
@@ -68720,6 +69105,10 @@ function DailyPlanner({ onClearSampleSession }) {
     appMode === 'training'
       ? /*#__PURE__*/ React.createElement(TrainingMode, {
           onOutlineChanged: resanitizeAgents,
+          navigationTab:navTrainingTab,
+          onNavigateTab:target=>{setNavTrainingTab(target);setNavTrainee(null);},
+          navigationProfileId:navTrainee,
+          onNavigateProfile:setNavTrainee,
           agents: agents,
           departments: departmentConfig.departments,
           departmentView: trainingDepartmentView,
@@ -68762,24 +69151,13 @@ function DailyPlanner({ onClearSampleSession }) {
             /*#__PURE__*/ React.createElement(
               'div',
               { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
-              ['snapshot','schedule','wrapup'].includes(tab)&&React.createElement(PayPeriodLink,{state:sd,date:tab==='schedule'?ds:timerToday,now:timerNow,onOpen:setTimecardPeriod}),
+              ['schedule','wrapup'].includes(tab)&&React.createElement(PayPeriodLink,{state:sd,date:tab==='schedule'?ds:timerToday,now:timerNow,onOpen:setTimecardPeriod}),
               tab === 'snapshot' && (() => {
-                const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), TODAY);
-                return React.createElement(PlannerSnapshot, {
-                  data, nowMin, isMobile,
-                  onOpen: (target, date, showPastDue = false) => {
-                    if (target === 'todo' || target === 'schedule') {
-                      handleDateInput(inputFmt(date));
-                      setPastDueFilterDate(showPastDue ? date : null);
-                      setTab(target);
-                    } else {
-                      store.setItem('dps-training-subtab', target);
-                      if (target === 'dept-training') setTrainingDepartmentView('training');
-                      setAppMode('training');
-                    }
-                  },
+                const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), ds);
+                return React.createElement(GrowthSnapshot, {
+                  data,state:sd,defs:timerDefs,now:timerNow,waiting:waitingRows,notifications,projectItems,onOpen:openGrowthRow,
                   onDigest: () => {
-                    const projectOutlook = features.projects ? buildProjectOutlook(sd, projects, deptProjects, TODAY) : null;
+                    const projectOutlook = features.projects ? buildProjectOutlook(sd, projects, deptProjects, ds) : null;
                     const digestData = { ...data, projectOutlook };
                     setDigest({
                       withAliases: formatTodayDigest(digestData, sd, agents, endTime),
@@ -68792,15 +69170,15 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
                   tasks: dayTasks,
-                  focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : null,
+                  focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : todoJump?.date===ds?todoJump.id:null,
                   onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
                   departmentProjects: deptProjects,
                   meetings,
                   onOpenOrigin: origin => {
-                    if (origin.type==='project') { setProjectToOpen(origin.id); setTab('projects'); }
-                    else if (origin.type==='department') { setDepartmentOrigin(origin); setTab('dept-projects'); }
-                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id); setTab('meetings'); }
+                    if (origin.type==='project') { setProjectToOpen(origin.id); setNavRecord({tab:'projects',date:ds,id:origin.id});setTab('projects'); }
+                    else if (origin.type==='department') { setDepartmentOrigin(origin); setNavRecord({tab:'dept-projects',date:ds,id:origin.id,bucket:origin.bucket});setTab('dept-projects'); }
+                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id);setNavRecord({tab:'meetings',date:ds,id:origin.id}); setTab('meetings'); }
                   },
                   onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;if(String(ref.id).startsWith('review-timecard-')){setTimecardPeriod(ref.date);return;}if(String(ref.id).startsWith('review-workday-')){setWorkdayLogDate(ref.date);return;}setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
@@ -68841,6 +69219,8 @@ function DailyPlanner({ onClearSampleSession }) {
                   onRenameTask: (id, title) => updateTaskText(id, ds, title),
                   onUpdateTaskDueDate: (id, value, day = ds) => setSd((p) => setPlannerTaskDueDate(p, day, id, value)),
                   onUpdateTaskWebUrl: (id, value, day = ds) => setSd((p) => setPlannerTaskWebUrl(p, day, id, value)),
+                  onUpdateWaiting:(id,day,value)=>setSd(p=>setLinkedPlannerTaskField(p,day,id,'waitingOn',value)),
+                  onUpdatePriorityOrder:(id,day,value)=>setSd(p=>setLinkedPlannerTaskField(p,day,id,'snapshotOrder',value)),
                   onUpdateDone: (v) => upd('done', v),
                   onUpdateDismissed: (v) => upd('dismissed', v),
                   onUpdateDeferred: (v) => upd('deferred', v),
@@ -68967,7 +69347,8 @@ function DailyPlanner({ onClearSampleSession }) {
                 /*#__PURE__*/ React.createElement(ProjectsTab, {
                   projects: projects,
                   state: sd,
-                  initialProjectId: projectToOpen,
+                  initialProjectId: projectToOpen ?? (navRecord?.tab==='projects'?navRecord.id:null),
+                  onNavigateProject:id=>setNavRecord(id?{tab:'projects',date:ds,id}:null),
                   setProjects: setProjects,
                   setSd: setSd,
                   isCompact: isCompact,
@@ -68978,7 +69359,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   plannerState: sd,
                   plannerDate: ds,
                   meetings: meetings,
-                  initialMeetingId: meetingToOpen,
+                  initialMeetingId: meetingToOpen??(navRecord?.tab==='meetings'?navRecord.id:null),
                   setMeetings: setMeetings,
                   meetingTeams, setMeetingTeams, meetingRoster,
                   upcomingStandups: upcomingRoutineStandups(routines, sd, meetingTeams, meetingRoster, TODAY),
@@ -68991,7 +69372,7 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'dept-projects' && features.deptProjects &&
                 /*#__PURE__*/ React.createElement(DeptProjectsIndexTab, {
                   allBuckets: deptProjects,
-                  initialOrigin: departmentOrigin,
+                  initialOrigin: departmentOrigin??(navRecord?.tab==='dept-projects'?{id:navRecord.id,bucket:navRecord.bucket}:null),
                   setAllBuckets: setDeptProjects,
                   deptLog: deptLog,
                   setDeptLog: setDeptLog,
@@ -69084,6 +69465,8 @@ function DailyPlanner({ onClearSampleSession }) {
         onRestore: restoreFullBackup,
         onClose: () => setShowFullBackup(false),
       }),
+    showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)}),
+    criticalNotice&&notifications.some(n=>n.id===criticalNotice.id)&&React.createElement(Modal,{onClose:()=>setCriticalNotice(null),width:460},React.createElement('div',{style:{padding:20}},React.createElement('h2',{style:{color:C.rd}},'Critical notification'),React.createElement('p',null,criticalNotice.text),React.createElement('p',{style:{color:C.mu}},criticalNotice.detail),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>{openGrowthRow(criticalNotice);setCriticalNotice(null);}},'Open source'),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>setCriticalNotice(null)},'Dismiss'))),
     showSettings &&
       /*#__PURE__*/ React.createElement(SettingsModal, {
         onClose: () => setShowSettings(false),
@@ -69104,6 +69487,7 @@ function DailyPlanner({ onClearSampleSession }) {
         savedFlash: savedFlash,
         features: features,
         onUpdateFeature: updateFeature,
+        onAccountabilityTarget:value=>setSd(p=>({...p,accountabilityTarget:value})),
       }),
     showKwEditor &&
       /*#__PURE__*/ React.createElement(KeywordEditorModal, {
@@ -69477,6 +69861,7 @@ function folderErrText(e) {
  * then mounts the planner after the selected storage route is ready.
  */
 function FolderGate(props) {
+  const [showPhilosophy,setShowPhilosophy]=useState(false);
   var [phase, setPhase] = useState('checking');
   var [info, setInfo] = useState(null);
   var [msg, setMsg] = useState('');
@@ -70044,7 +70429,7 @@ function FolderGate(props) {
   return /*#__PURE__*/ React.createElement(
     'div',
     { style: wrap },
-    /*#__PURE__*/ React.createElement('div', { style: card }, head, body)
+    /*#__PURE__*/ React.createElement('div', { style: card }, head, body,React.createElement('button',{style:{...snapshotButtonStyle,marginTop:12},onClick:()=>setShowPhilosophy(true)},'What is DPS?')),showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)})
   );
 }
 

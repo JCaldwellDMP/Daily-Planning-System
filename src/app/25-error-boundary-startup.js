@@ -265,6 +265,7 @@ function folderErrText(e) {
  * then mounts the planner after the selected storage route is ready.
  */
 function FolderGate(props) {
+  const [showPhilosophy,setShowPhilosophy]=useState(false);
   var [phase, setPhase] = useState('checking');
   var [info, setInfo] = useState(null);
   var [msg, setMsg] = useState('');
@@ -832,7 +833,7 @@ function FolderGate(props) {
   return /*#__PURE__*/ React.createElement(
     'div',
     { style: wrap },
-    /*#__PURE__*/ React.createElement('div', { style: card }, head, body)
+    /*#__PURE__*/ React.createElement('div', { style: card }, head, body,React.createElement('button',{style:{...snapshotButtonStyle,marginTop:12},onClick:()=>setShowPhilosophy(true)},'What is DPS?')),showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)})
   );
 }
 

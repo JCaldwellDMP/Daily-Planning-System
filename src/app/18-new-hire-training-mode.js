@@ -290,8 +290,12 @@ function NewHireTraining({
   onAddAgent,
   onGraduateAgent,
   onDeleteAgent,
+  navigationProfileId,
+  onNavigateProfile,
 }) {
-  const [selectedId, setSelectedId] = useState(null);
+  const [localSelectedId,setLocalSelectedId]=useState(null);
+  const selectedId=onNavigateProfile?navigationProfileId:localSelectedId;
+  const setSelectedId=id=>{setLocalSelectedId(id);onNavigateProfile?.(id);};
   const [selectedShowTraining, setSelectedShowTraining] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showQuizScores, setShowQuizScores] = useState(false);
@@ -1054,8 +1058,13 @@ function TrainingMode({
   onUpsertTimerLog,
   onRemoveTimerLog,
   onOutlineChanged,
+  navigationTab,
+  onNavigateTab,
+  navigationProfileId,
+  onNavigateProfile,
 }) {
-  const [trainingTab, setTrainingTab] = useState(() => store.getItem('dps-training-subtab') || 'overview');
+  const [localTrainingTab,setTrainingTab] = useState(() => store.getItem('dps-training-subtab') || 'overview');
+  const trainingTab=navigationTab||localTrainingTab;
   const [departmentFilter, setDepartmentFilter] = useState(() => store.getItem('dps-training-department') || '');
   const departmentId = departments.some((department) => department.id === departmentFilter) ? departmentFilter : '';
   const roster = departmentId ? agents.filter((agent) => belongsToDepartment(agent, departmentId, departments)) : agents;
@@ -1077,6 +1086,7 @@ function TrainingMode({
   };
   const switchTrainingTab = (tab) => {
     setTrainingTab(tab);
+    onNavigateTab?.(tab);
     store.setItem('dps-training-subtab', tab);
   };
   return /*#__PURE__*/ React.createElement(
@@ -1143,6 +1153,7 @@ function TrainingMode({
         trainees: trainees,
         agents: roster,
         allAgents: agents,sd,onUpsertTimerLog,onRemoveTimerLog,
+        navigationProfileId,onNavigateProfile,
         onUpdateAgent: onUpdateAgent,
         onAddAgent: addTrainingHire,
         onGraduateAgent: onGraduateAgent,

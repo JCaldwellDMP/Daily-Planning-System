@@ -315,7 +315,7 @@ function buildPlannerSnapshot(state, agents, routines, outline, today) {
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date) ||
     (a.events?.[0].start ?? 1440) - (b.events?.[0].start ?? 1440) || a.text.localeCompare(b.text));
-  return { today, through, schedule: scheduleByDay.get(today), todayTasks, pastDue, priorityTasks, hires, openTraining, upcoming };
+  return { today, through, schedule: scheduleByDay.get(today), tomorrowSchedule:scheduleByDay.get(dates[1]), todayTasks, pastDue, priorityTasks, hires, openTraining, upcoming };
 }
 
 /** Keeps deadline urgency visible while ranking Snapshot by the priority assigned in To-Do. */

@@ -295,6 +295,7 @@ function ScheduleTab({
               'div',
               {
                 key: slot,
+                'data-dps-schedule-minute':m,
                 ref: (el) => {
                   slotRefs.current[slot] = el;
                 },
