@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-wDR1MlBt4uvbK1pkr2MN5JMNWvAk3obiS41edLqnuX4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-LmhhQMxRwTpF1GLj++Mmw5A/z2r5GQDpuiNCAnxNFi8='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -2994,8 +2994,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.8.0';
+const DPS_VERSION = 'v35.8.1';
 const DPS_CHANGELOG = [
+  {v:'35.8.1',d:'2026-12-30',items:['Avoid historical timer-draft reconciliation on unrelated task-note and activity timer changes; batch automatic draft-map updates.','Preserve draft outcomes, associations and historical routines while reducing work during schedule and routine changes.']},
   {v:'35.8.0',d:'2026-12-30',items:['Timer drafts for scheduled events, timed routines and training sessions; review before counting recorded time.','Add-session editor, pending/recorded filters, hierarchical project picker with recently used links, recorded-session editing and draft review notifications.','Independent white outlines for all active timers and overlapping training-session review.']},
   {v:'35.7.0',d:'2026-12-29',items:['Read-only Snapshot with Action Center, daily priorities, schedule preview, time accountability and waiting dependencies.','Shared notification bell, critical pop-ups, floating date navigation and browser history.','Configurable 75% accountability baseline, skip-lunch protection and the DPS growth philosophy.','Search and filter timer associations by active project and unfinished item; retain historical links and labels in existing sessions and reports.']},
   {v:'35.6.5',d:'2026-12-29',items:['Role-neutral title, centered readable date controls and Timer Log next to the timer grid.','Shorter timer tiles, compact countdowns and a horizontal Workday Clock while keeping navigation frozen.','Skip today’s planned lunch allowance with one click and restore the prior allowance; preserve actual punches and default settings.']},
@@ -11663,14 +11664,45 @@ function timerResolveDraft(state,id,action,now=Date.now(),allowOverlap=false,exi
 function timerDraftDefaultDef(defs=loadTimerDefs()) {
  return defs.find(d=>/meeting/i.test(d.label||d.logType)&&!d.retiredDate)||defs.find(d=>d.role!=='away'&&!d.retiredDate);
 }
+// Only inputs relevant to automatic schedule and routine draft generation can invalidate it.
+function timerDraftScheduleAssociation(tasks,itemId,date) {
+ const task=(tasks||[]).find(t=>String(t.id)===String(itemId));
+ return task?.projectId?Object.fromEntries(['projectId','projectBucketId','projectItemId','projectMilestoneId'].filter(k=>task[k]!=null).map(k=>[k,task[k]])):task?{todoTaskId:task.id,todoTaskDate:date}:{};
+}
+function timerDraftSourceInputsChanged(previous,state) {
+ if(previous===state)return false;
+ if(!previous||previous.timerDrafts!==state.timerDrafts||previous.timerDraftOutcomes!==state.timerDraftOutcomes)return true;
+ const relevant=key=>key.startsWith('time-')||key.startsWith('skippedRoutines-');
+ for(const key of Object.keys(previous))if(relevant(key)&&previous[key]!==state[key])return true;
+ for(const key of Object.keys(state)){
+  if(relevant(key)&&previous[key]!==state[key])return true;
+  if(!key.startsWith('tasks-')||previous[key]===state[key])continue;
+  const date=key.slice(6),blocks=state['time-'+date];
+  if(!blocks||!isPlannerDate(date))continue;
+  const ids=new Set();
+  // Only inspect schedule slots for dates whose task array actually changed.
+  for(const items of Object.values(blocks))for(const item of slotArr(items))
+   if(item?.timerDraftEnabled&&item.timerDraftEventId&&!item.routineId)ids.add(item.itemId);
+  for(const id of ids)
+   if(JSON.stringify(timerDraftScheduleAssociation(previous[key],id,date))!==JSON.stringify(timerDraftScheduleAssociation(state[key],id,date)))return true;
+ }
+ // A deleted task array also changes an inherited association.
+ for(const key of Object.keys(previous))if(key.startsWith('tasks-')&&previous[key]!==undefined&&state[key]===undefined&&state['time-'+key.slice(6)])return true;
+ return false;
+}
 function syncTimerDraftSources(state,routines,today,defs) {
- let next=state;const seen=new Set();
+ const seen=new Set();let drafts=state.timerDrafts;
+ // Copy the pending map only once, and only if a source actually changes it.
+ const writable=()=>{if(drafts===state.timerDrafts)drafts={...drafts};return drafts;};
  const make=(kind,key,date,start,end,title,category,association={})=>{
   const def=defs.find(d=>d.id===category)||timerDraftDefaultDef(defs);
   if(!def)return;
   const sourceKey=kind+':'+key,id='draft:'+sourceKey;
   const row={id,sourceKey,sourceKind:kind,date,type:def.logType,timerId:def.id,startTime:timerDraftTime(start),endTime:timerDraftTime(end),duration:end-start,notes:title||'',...association};
-  if(timerDraftValid(row)){seen.add(id);if(kind==='routine'&&date<today&&next.timerDrafts?.[id])return;next=timerSourceDraft(next,row);}
+  if(!timerDraftValid(row))return;
+  seen.add(id);const old=drafts?.[id];
+  if(state.timerDraftOutcomes?.[sourceKey]||old?.edited||(kind==='routine'&&date<today&&old)|| (old&&JSON.stringify(old)===JSON.stringify(row)))return;
+  writable()[id]=row;
  };
  for(const [key,blocks] of Object.entries(state)){
   if(!key.startsWith('time-')||!isPlannerDate(key.slice(5))||!blocks||typeof blocks!=='object')continue;
@@ -11684,8 +11716,7 @@ function syncTimerDraftSources(state,routines,today,defs) {
    }
   }
   for(const [id,event] of events){
-   const task=(state['tasks-'+date]||[]).find(t=>String(t.id)===String(event.item.itemId));
-   const ref=task?.projectId?Object.fromEntries(['projectId','projectBucketId','projectItemId','projectMilestoneId'].filter(k=>task[k]!=null).map(k=>[k,task[k]])):task?{todoTaskId:task.id,todoTaskDate:date}:{};
+   const ref=timerDraftScheduleAssociation(state['tasks-'+date],event.item.itemId,date);
    make('schedule',date+':'+id,date,event.start,event.end,event.item.text,event.item.timerDraftCategory,ref);
   }
  }
@@ -11701,13 +11732,13 @@ function syncTimerDraftSources(state,routines,today,defs) {
    make('routine',date+':'+routine.id,date,timerDraftClock(routine.startTime),timerDraftClock(routine.endTime),routine.title,routine.timerDraftCategory);
   }
  }
- for(const row of timerPendingDrafts(next)){
+ for(const row of Object.values(drafts||{})){
   if(row.edited||seen.has(row.id)||!['schedule','routine'].includes(row.sourceKind))continue;
   if(row.sourceKind==='schedule'||row.date>=today||(state['skippedRoutines-'+row.date]||[]).some(id=>row.sourceKey==='routine:'+row.date+':'+id)){
-   const drafts={...next.timerDrafts};delete drafts[row.id];next={...next,timerDrafts:drafts};
+   delete writable()[row.id];
   }
  }
- return next;
+ return drafts===state.timerDrafts?state:{...state,timerDrafts:drafts};
 }
 
 
@@ -68046,7 +68077,14 @@ function DailyPlanner({ onClearSampleSession }) {
     setEndTime(workdayRecord(sd,TODAY).plan.end);
   }, [TODAY,storageReady,sd['workday-'+TODAY]?.plan.end,sd.workdaySettings?.end]); // Ref guard: prevents re-running routine generation for the same date after setRoutines
   // triggers a re-render (avoids the infinite-loop that would result from routines in deps).
-  useEffect(()=>{if(storageReady)setSd(current=>syncTimerDraftSources(current,routines,TODAY,timerDefs));},[storageReady,sd,routines,TODAY,timerDefs]);
+  const timerDraftSyncRef=useRef(null);
+  useEffect(()=>{
+    if(!storageReady){timerDraftSyncRef.current=null;return;}
+    const previous=timerDraftSyncRef.current;
+    timerDraftSyncRef.current={sd,routines,today:TODAY,defs:timerDefs};
+    if(previous&&previous.routines===routines&&previous.today===TODAY&&previous.defs===timerDefs&&!timerDraftSourceInputsChanged(previous.sd,sd))return;
+    setSd(current=>syncTimerDraftSources(current,routines,TODAY,timerDefs));
+  },[storageReady,sd,routines,TODAY,timerDefs]);
   const routinesGenDateRef = useRef(null);
   useEffect(
     function () {
@@ -68317,7 +68355,7 @@ function DailyPlanner({ onClearSampleSession }) {
       if(!window.confirm('The selected project/task is no longer current. Start this timer without a project link?'))return;
       association=null;
     }
-    const result = workdayToggleActivity(sd, day, def, now, id, timerDefs, association);
+    const result = type === 'training' ? workdayToggleActivity(sd, day, def, now, id, timerDefs, association) : null;
     setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, association).state);
     if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });

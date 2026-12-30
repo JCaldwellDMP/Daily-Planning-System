@@ -595,7 +595,14 @@ function DailyPlanner({ onClearSampleSession }) {
     setEndTime(workdayRecord(sd,TODAY).plan.end);
   }, [TODAY,storageReady,sd['workday-'+TODAY]?.plan.end,sd.workdaySettings?.end]); // Ref guard: prevents re-running routine generation for the same date after setRoutines
   // triggers a re-render (avoids the infinite-loop that would result from routines in deps).
-  useEffect(()=>{if(storageReady)setSd(current=>syncTimerDraftSources(current,routines,TODAY,timerDefs));},[storageReady,sd,routines,TODAY,timerDefs]);
+  const timerDraftSyncRef=useRef(null);
+  useEffect(()=>{
+    if(!storageReady){timerDraftSyncRef.current=null;return;}
+    const previous=timerDraftSyncRef.current;
+    timerDraftSyncRef.current={sd,routines,today:TODAY,defs:timerDefs};
+    if(previous&&previous.routines===routines&&previous.today===TODAY&&previous.defs===timerDefs&&!timerDraftSourceInputsChanged(previous.sd,sd))return;
+    setSd(current=>syncTimerDraftSources(current,routines,TODAY,timerDefs));
+  },[storageReady,sd,routines,TODAY,timerDefs]);
   const routinesGenDateRef = useRef(null);
   useEffect(
     function () {

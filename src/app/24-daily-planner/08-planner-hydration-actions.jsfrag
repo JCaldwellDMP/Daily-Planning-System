@@ -201,7 +201,7 @@
       if(!window.confirm('The selected project/task is no longer current. Start this timer without a project link?'))return;
       association=null;
     }
-    const result = workdayToggleActivity(sd, day, def, now, id, timerDefs, association);
+    const result = type === 'training' ? workdayToggleActivity(sd, day, def, now, id, timerDefs, association) : null;
     setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, association).state);
     if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });

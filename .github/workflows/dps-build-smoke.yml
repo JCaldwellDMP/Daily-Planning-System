@@ -34,3 +34,5 @@ jobs:
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ -o /dev/null && break; sleep 1; done
           node tools/smoke-dps.mjs
           DPS_EXISTING_SERVER=1 node tools/local-growth-smoke.mjs
+          node tools/stability-smoke.mjs
+

@@ -1664,7 +1664,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(api.timerWriteConfirmed(overlap,t,overlap['timerLogs-'+t][0])===overlap);
   });
   await test('Schedule and routine draft sources deduplicate slots, respect opt-in and skip, and preserve historical edits',()=>{
-    const fns=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerPendingDrafts','timerSourceDraft','timerDraftDefaultDef','routineInterval','routineMatchesDate','syncTimerDraftSources'];
+    const fns=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerPendingDrafts','timerSourceDraft','timerDraftDefaultDef','routineInterval','routineMatchesDate','timerDraftScheduleAssociation','syncTimerDraftSources'];
     const sync=new Function("const localISO=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const slotToMin=s=>Number(s.slice(0,2))*60+Number(s.slice(3));const slotArr=s=>Array.isArray(s)?s:[s];"+fns.map(extract).join('\n')+';return syncTimerDraftSources')();
     const def={id:'meeting',logType:'Meeting',label:'Meetings'};
     const event={text:'Fictional appointment',timerDraftEnabled:true,timerDraftEventId:'evt',timerDraftCategory:'meeting'};
@@ -1675,6 +1675,40 @@ export async function runDpsRegression(source, fixture = null) {
     const skipped=sync({...s,['skippedRoutines-'+t]:['routine']},[routine],t,[def]);assert(!api.timerPendingDrafts(skipped,t).some(r=>r.sourceKind==='routine'));
     const changed=sync(s,[{...routine,startTime:'10:00',endTime:'10:15'}],t,[def]);equal(api.timerPendingDrafts(changed,p)[0].startTime,'09:00');
     const removed=sync({...s,['time-'+t]:{}},[routine],t,[def]);assert(!api.timerPendingDrafts(removed,t).some(r=>r.sourceKind==='schedule'));
+  });
+  await test('Large history: unrelated note and timer commits bypass source reconciliation, with source changes still detected',()=>{
+    const helpers=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerDraftDefaultDef','routineInterval','routineMatchesDate','timerDraftScheduleAssociation','timerDraftSourceInputsChanged','syncTimerDraftSources'];
+    const x=new Function("const localISO=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const slotToMin=s=>Number(s.slice(0,2))*60+Number(s.slice(3));const slotArr=s=>Array.isArray(s)?s.filter(Boolean):s?[s]:[];"+helpers.map(extract).join('\n')+';return {timerDraftSourceInputsChanged,syncTimerDraftSources}')();
+    const {timerDraftSourceInputsChanged:changed,syncTimerDraftSources:sync}=x;
+    const def={id:'meeting',logType:'Meeting',label:'Meetings'};
+    const base={};
+    const days=[];
+    for(let i=0;i<730;i++){
+      const d=new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10);days.push(d);
+      const items={};for(let j=0;j<32;j++){
+        const slot=String(8+Math.floor(j/4)).padStart(2,'0')+':'+String((j%4)*15).padStart(2,'0');
+        items[slot]=[{itemId:'task-'+i,text:'Synthetic block',timerDraftEnabled:j<4,timerDraftEventId:'event-'+i,timerDraftCategory:'meeting'}];
+      }
+      base['time-'+d]=items;base['tasks-'+d]=[{id:'task-'+i,text:'Synthetic task',notes:'Original'}];base['timerLogs-'+d]=[];
+    }
+    const day=days.at(-1),taskKey='tasks-'+day,blockKey='time-'+day;
+    const source='draft:schedule:'+day+':event-729';
+    const s=sync(base,[],day,[def]);
+    equal(Object.keys(s.timerDrafts).length,730);assert(sync(s,[],day,[def])===s);
+    const note={...s,[taskKey]:[{...s[taskKey][0],notes:'Changed note'}]};
+    assert(!changed(s,note));assert(!changed(note,{...note,['timerLogs-'+day]:[{id:'fictional-timer'}]}));
+    const linked={...note,[taskKey]:[{...note[taskKey][0],projectId:'project-one',projectItemId:'item-one'}]};
+    assert(changed(note,linked));const reconciled=sync(linked,[],day,[def]);equal(reconciled.timerDrafts[source].projectId,'project-one');
+    const deleted={...reconciled};delete deleted[taskKey];assert(changed(reconciled,deleted));assert(!sync(deleted,[],day,[def]).timerDrafts[source].projectId);
+    const removed={...s,[blockKey]:{}};assert(changed(s,removed));assert(!sync(removed,[],day,[def]).timerDrafts[source]);
+    const skip={...s,['skippedRoutines-'+day]:['test']};assert(changed(s,skip));
+    const outcomes={...s,timerDraftOutcomes:{['schedule:'+day+':event-729']:'discarded'},timerDrafts:{...s.timerDrafts}};delete outcomes.timerDrafts[source];
+    assert(changed(s,outcomes));assert(!sync(outcomes,[],day,[def]).timerDrafts[source]);
+    const edited={...s,timerDrafts:{...s.timerDrafts,[source]:{...s.timerDrafts[source],edited:true,notes:'User edit'}}};
+    assert(changed(s,edited));assert(sync(edited,[],day,[def])===edited);
+    // The original map is untouched by a bulk source cleanup.
+    const none={...s};for(const d of days)delete none['time-'+d];
+    const clean=sync(none,[],day,[def]);equal(Object.keys(clean.timerDrafts).length,0);equal(Object.keys(s.timerDrafts).length,730);
   });
   await test('Standalone To-Do links are filtered by active and completed state without duplicating project tasks',()=>{
     const helpers=['isPlannerDate','isTaskId','timerProjectChoices','timerAssociationIsCurrent'];const c=new Function(helpers.map(extract).join('\n')+';return {timerProjectChoices,timerAssociationIsCurrent}')();
