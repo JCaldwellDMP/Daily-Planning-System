@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-SMniQ0r6Dc/7DeZY1tWf+a9EbvSFt1yi2zaTeJEW9mY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-wDR1MlBt4uvbK1pkr2MN5JMNWvAk3obiS41edLqnuX4='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -11960,7 +11960,7 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
    if(mode==='approve'&&!timerDraftReady(value)){setError('Future sessions must remain drafts until they have ended.');return;}
    if(onSubmit(value,mode)!==false)onClose();
  };
- const field=(label,node)=>h('label',{style:{display:'grid',gap:4}},label,node);
+ const field=(label,node)=>h('label',{style:{display:'grid',gap:4}},label,React.cloneElement(node,{'aria-label':label}));
  return h(Modal,{width:540,onClose},h('section',{className:'dps-timer-session-editor',style:{padding:18,display:'grid',gap:12}},
   h('h3',{style:{margin:0}},recorded?'Edit recorded session':row?'Edit timer draft':'Add timer session'),
   locked&&h('small',{style:{color:C.mu}},'Training session timing and category are managed in the training editor. Notes and project links can be changed here.'),

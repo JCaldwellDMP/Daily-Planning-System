@@ -350,7 +350,7 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
    if(mode==='approve'&&!timerDraftReady(value)){setError('Future sessions must remain drafts until they have ended.');return;}
    if(onSubmit(value,mode)!==false)onClose();
  };
- const field=(label,node)=>h('label',{style:{display:'grid',gap:4}},label,node);
+ const field=(label,node)=>h('label',{style:{display:'grid',gap:4}},label,React.cloneElement(node,{'aria-label':label}));
  return h(Modal,{width:540,onClose},h('section',{className:'dps-timer-session-editor',style:{padding:18,display:'grid',gap:12}},
   h('h3',{style:{margin:0}},recorded?'Edit recorded session':row?'Edit timer draft':'Add timer session'),
   locked&&h('small',{style:{color:C.mu}},'Training session timing and category are managed in the training editor. Notes and project links can be changed here.'),
