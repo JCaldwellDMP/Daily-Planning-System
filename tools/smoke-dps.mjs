@@ -517,12 +517,16 @@ try{
   await newHireSession.getByRole('combobox',{name:'Training topic'}).selectOption({index:1});
   await newHireSession.getByRole('button',{name:'Sample Trainee',exact:true}).click();
   await newHireSession.getByLabel('Add time to timer').selectOption({label:'Draft - New-Hire Training'});
-  await newHireSession.getByLabel('Training session start').fill('10:00');
-  await newHireSession.getByLabel('Training session end').fill('10:30');
+  await newHireSession.getByLabel('Training session start').fill('06:00');
+  await newHireSession.getByLabel('Training session end').fill('06:30');
   await newHireSession.getByRole('button',{name:'Save session'}).click();
   await page.locator('.dps-header-timer-log').click();
   const trainingDraft=page.locator('[data-session-id]').filter({hasText:'New-Hire Training'}).filter({has:page.getByRole('button',{name:'Approve draft'})});
+  await trainingDraft.waitFor();
+  assert.equal(await page.locator('.dps-timer-log-row[data-session-id]').filter({hasText:'Dept. Log'}).filter({hasText:'New-Hire Training'}).count(),0);
+  const acceptTrainingDraft=dialog=>dialog.accept();page.on('dialog',acceptTrainingDraft);
   await trainingDraft.getByRole('button',{name:'Approve draft'}).click();
+  page.off('dialog',acceptTrainingDraft);
   await page.locator('.dps-timer-log-row[data-session-id]').filter({hasText:'Dept. Log'}).filter({hasText:'New-Hire Training'}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close timer log'}).click();
   console.log('PASS new hire training records session against New-Hire Training timer');
