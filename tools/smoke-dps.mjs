@@ -285,7 +285,9 @@ try{
   await page.getByRole('button',{name:'Defer 2 selected',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Cancel',exact:true}).first().click();
   // Keep the fixture's own date, but place the test clock after all fictional completed intervals.
-  await page.clock.setFixedTime(new Date(await page.evaluate(()=>new Date().setHours(15,0,0,0))));
+  const testNow=new Date(await page.evaluate(()=>new Date().setHours(15,0,0,0)));
+  await page.clock.setFixedTime(testNow);
+  console.log('START timer session editor smoke');
   await page.locator('.dps-header-timer-log').click();
   const addedIds=[];
   const sessionRows=page.locator('.dps-timer-log-row[data-session-id]');
@@ -308,23 +310,29 @@ try{
   await editor.getByRole('button',{name:'Cancel',exact:true}).click();
   assert.equal(await sessionRows.count(),beforeDraft);
   await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
-  await editor.getByLabel('Start',{exact:true}).fill('11:00');
-  await editor.getByLabel('End',{exact:true}).fill('11:15');
+  await editor.getByLabel('Start',{exact:true}).fill('05:00');
+  await editor.getByLabel('End',{exact:true}).fill('05:15');
   await editor.getByLabel('Notes',{exact:true}).fill('Fictional pending review');
   await editor.getByRole('button',{name:'Save draft',exact:true}).click();
   const draft=page.locator('[data-session-id]').filter({hasText:'Fictional pending review'});
   await draft.getByRole('button',{name:'Approve draft'}).waitFor();
   assert.equal(await sessionRows.count(),beforeDraft);
   const approveId=await draft.getAttribute('data-session-id');
+  console.log('PASS manual draft saved, not counted');
+  const acceptDraft=dialog=>dialog.accept();page.on('dialog',acceptDraft);
   await draft.getByRole('button',{name:'Approve draft'}).click();
+  page.off('dialog',acceptDraft);
   const approved=page.locator('.dps-timer-log-row[data-session-id="'+approveId+'"]');
   await approved.waitFor();
+  console.log('PASS manual draft approved');
   await approved.getByRole('button',{name:'Edit',exact:true}).click();
   await editor.getByLabel('Notes',{exact:true}).fill('Fictional edited session');
   await editor.getByRole('button',{name:'Save changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
+  console.log('PASS recorded edit modal saved');
   await approved.getByRole('button',{name:'✕',exact:true}).click();
-  await page.getByRole('button',{name:/Save Changes/}).click();
+  const acceptSave=dialog=>dialog.accept();page.on('dialog',acceptSave);
+  await page.getByRole('button',{name:/Save Changes/}).click();page.off('dialog',acceptSave);
   console.log('PASS Add Session cancel, pending isolation, approval and recorded editing');
   for(const label of ['Meetings & Planning','Training Development','Live Training'])addedIds.push(await addFictional(label));
   const duplicateId=await addFictional('Meetings & Planning');
@@ -625,5 +633,5 @@ try{
     console.log('Sample startup baseline ms: '+times.baseline.join(', ')+'; median '+median(times.baseline));
     console.log('Sample startup candidate ms: '+times.candidate.join(', ')+'; median '+median(times.candidate));
   }
-}catch(e){if(s){console.log((await s.page.locator('body').innerText()).slice(0,5000));console.log(s.errors);}throw e;}
+}catch(e){console.error('PRIMARY SMOKE FAILURE',e);if(s){console.log(s.errors);try{console.log((await s.page.locator('body').innerText({timeout:3000})).slice(0,5000));}catch(diag){console.error('Diagnostic timeout',diag.message);}}throw e;}
 finally{await browser.close();}
