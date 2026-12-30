@@ -49,7 +49,7 @@ function CollectTab({
   onArchiveOneTimeTour,
   onDeleteOneTimeTour,
   onUpdateTime,
-  onAddTimeBlock,
+  onAddTimeBlock, onScheduleLinkedTask,
   onRemoveTimeBlockIds,
   timeBlocks = {},
   ds,
@@ -217,6 +217,7 @@ function CollectTab({
     : [];
   const canApplyBatch = selectedForBatch.length > 0 && (isGrouping ? !!batchParent : batchDateValid);
   const openSubtaskEditor = (action, item, day = ds) => {
+    if(action==='schedule'){setSubtaskEditor({action,item,day});return;}
     if (action === 'detach') {
       if (plannerMissingMasterLink(item, visibleGroupIds) &&
           !window.confirm('Clear the missing master link for "' + item.text + '" and its dated copies? The task, notes and history remain; it will be a standalone task.')) return;
@@ -230,6 +231,7 @@ function CollectTab({
   const renderSubtaskEditor = (item, day) => {
     if (!subtaskEditor || subtaskEditor.day !== day || subtaskEditor.item.id !== item.id) return null;
     const { action, value, priority } = subtaskEditor;
+    if(action==='schedule')return React.createElement(LinkedTaskScheduleEditor,{item,sourceDate:day,date:ds,onSave:onScheduleLinkedTask,onClose:()=>setSubtaskEditor(null)});
     const targets = action === 'move' ? parentOptions.filter(({ item: parent, day: parentDay }) =>
       plannerTaskKey(parentDay, parent.id) !== plannerTaskKey(day, item.id) &&
       (!item.taskGroupId || parent.taskGroupId !== item.taskGroupId)
@@ -535,6 +537,7 @@ function CollectTab({
         }),
         deferredCount: group.members.filter(member => memberView(member) === 'deferred').length,
         onAdd: () => openSubtaskEditor('add', group.parent, group.parentDay),
+        onSchedule: () => openSubtaskEditor('schedule', group.parent, group.parentDay),
         onEdit: () => openSubtaskEditor('edit', group.parent, group.parentDay),
         onDelete: () => {
           const prompt = 'Delete the main task "' + group.parent.text + '"?' +

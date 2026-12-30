@@ -688,7 +688,7 @@ function ScheduleTab({
         slot: editSlot,
         headerRef,
         timeBlocks: timeBlocks,
-        allTasks: blockTaskOptions,
+        allTasks: blockTaskOptions, date,
         blockDefaults: blockDefaults,
         onSaveDefaults: onSaveDefaults,
         onSave: onUpdateTime,

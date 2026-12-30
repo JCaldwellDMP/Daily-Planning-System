@@ -96,7 +96,7 @@ function MeetingActionItemRow({
         : /*#__PURE__*/ React.createElement(
             'span',
             {
-              onClick: () => setEditing(true),
+              onClick: () => {setVal(item.text);setEditing(true);},
               title: 'Click to edit',
               style: {
                 fontFamily: MO,
@@ -135,7 +135,7 @@ function MeetingActionItemRow({
         {
           onClick: (e) => {
             e.stopPropagation();
-            setShowNotes((p) => !p);
+            if(!showNotes)setNotesVal(item.notes||'');setShowNotes((p) => !p);
           },
           title: showNotes ? 'Hide notes' : 'Notes',
           style: {
@@ -177,7 +177,7 @@ function MeetingActionItemRow({
         },
         '\u25BC'
       ),
-      /*#__PURE__*/ React.createElement(SendToDatePicker, {
+      /*#__PURE__*/ !item.plannerLinked&&React.createElement(SendToDatePicker, {
         itemId: item.id,
         label: `${meetingLabel}: ${topicTitle} - ${item.text}`,
         onSend: onSend,
@@ -185,7 +185,7 @@ function MeetingActionItemRow({
       /*#__PURE__*/ React.createElement(
         'button',
         {
-          onClick: onDelete,
+          onClick: onDelete, disabled:!!item.plannerLinked,
           style: {
             background: 'none',
             border: 'none',
@@ -196,13 +196,13 @@ function MeetingActionItemRow({
             flexShrink: 0,
             opacity: 0.6,
           },
-          title: 'Delete action item',
+          title: item.plannerLinked?'Remove or move this linked task in To-Do':'Delete action item',
         },
         '\xD7'
       )
     ),
     hasNotes && !showNotes && React.createElement('button',{
-      type:'button',onClick:()=>setShowNotes(true),'aria-label':'Edit notes for '+item.text,
+      type:'button',onClick:()=>{setNotesVal(item.notes||'');setShowNotes(true);},'aria-label':'Edit notes for '+item.text,
       style:{display:'block',width:'100%',textAlign:'left',fontFamily:MO,fontSize:10,color:C.mu,background:C.ca,border:'1px solid '+C.bo,borderRadius:4,padding:'4px 8px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',cursor:'pointer'}
     }, item.notes.trim()),
     showNotes &&
@@ -253,6 +253,8 @@ function MeetingActionItemRow({
  */
 function MeetingTopicRow({
   topic,
+  missingLinkedMaster,
+  onUnlink,
   meetingLabel,
   onUpdate,
   onDelete,
@@ -286,14 +288,16 @@ function MeetingTopicRow({
   };
   const toggleResolved = (e) => {
     e.stopPropagation();
-    onUpdate({ resolved: !topic.resolved });
+    if(!topic.plannerSyncGroup)onUpdate({ resolved: !topic.resolved });
   };
   const items = topic.actionItems || [];
   const deleteItem = (iid) => {
+    if(topic.plannerSyncGroup)return;
     const item=items.find(s=>s.id===iid);
     if (item && confirmPlannerDeletion('meeting action',item.text,'Existing copies sent to To-Do are retained.')) onUpdate({actionItems:items.filter(s=>s.id!==iid)});
   };
   const moveActionItem = (iid, dir) => {
+    if(topic.plannerSyncGroup)return;
     var idx = items.findIndex((s) => s.id === iid);
     var j = idx + dir;
     if (idx < 0 || j < 0 || j >= items.length) return;
@@ -316,6 +320,7 @@ function MeetingTopicRow({
       }),
     });
   };
+  if(missingLinkedMaster)return React.createElement('div',{style:{padding:10,border:'1px solid '+C.bo,borderRadius:5}},React.createElement('strong',null,topic.title),React.createElement('div',{style:{color:C.or,fontSize:11}},'Linked master not found. Saved agenda retained; restore the master in To-Do or remove only this meeting link.'),React.createElement('button',{style:snapshotButtonStyle,onClick:onDelete},'Remove meeting link'),React.createElement('button',{style:snapshotButtonStyle,onClick:onUnlink},'Return to saved agenda'));
   const isResolved = !!topic.resolved;
   const itemsDone = items.filter((s) => s.done).length;
   const itemsPct = items.length > 0 ? Math.round((itemsDone / items.length) * 100) : 0;
@@ -391,6 +396,8 @@ function MeetingTopicRow({
         },
         todoTaskTitle(topic.title)
       ),
+      topic.plannerSyncGroup&&React.createElement('span',{style:{color:missingLinkedMaster?C.or:C.te,fontSize:10}},missingLinkedMaster?'Source missing - saved agenda shown':'Linked to To-Do'),
+      topic.plannerSyncGroup&&React.createElement('button',{type:'button',style:snapshotButtonStyle,onClick:e=>{e.stopPropagation();onUnlink();}},'Unlink master'),
       React.createElement(SharedTaskDetails,{task:{...topic,text:topic.title},completed:isResolved,onUpdate}),
       items.length > 0 &&
         /*#__PURE__*/ React.createElement(
@@ -699,8 +706,8 @@ function MeetingTopicRow({
               onDelete: () => deleteItem(s.id),
               onMoveUp: () => moveActionItem(s.id, -1),
               onMoveDown: () => moveActionItem(s.id, 1),
-              isFirst: si === 0,
-              isLast: si === activeItems.length - 1,
+              isFirst: !!topic.plannerSyncGroup||si === 0,
+              isLast: !!topic.plannerSyncGroup||si === activeItems.length - 1,
             });
           }),
         items.filter((s) => s.done).length > 0 &&
@@ -739,8 +746,8 @@ function MeetingTopicRow({
                   onDelete: () => deleteItem(s.id),
                   onMoveUp: () => moveActionItem(s.id, -1),
                   onMoveDown: () => moveActionItem(s.id, 1),
-                  isFirst: si === 0,
-                  isLast: si === doneItems.length - 1,
+                  isFirst: !!topic.plannerSyncGroup||si === 0,
+                  isLast: !!topic.plannerSyncGroup||si === doneItems.length - 1,
                 });
               })
           ),

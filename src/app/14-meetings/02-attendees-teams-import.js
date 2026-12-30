@@ -310,6 +310,7 @@ function importPlannerTaskToMeeting(meeting,option) {
   if (!option || !option.parent || !option.topicKey) return meeting;
   const topics=meeting.topics||[];
   const existing=topics.find(t=>t.plannerSourceKey===option.topicKey);
+  if(existing?.plannerSyncGroup)return meeting;
   const details=item=>({
     ...(typeof item.notes==='string'&&{notes:item.notes}),
     ...(isPlannerDate(item.dueDate)&&{dueDate:item.dueDate}),
@@ -327,4 +328,70 @@ function importPlannerTaskToMeeting(meeting,option) {
   const topic={id:nid(),title:option.parent.text,notes:'',...details(option.parent),resolved:option.children===null?!!option.done:!!(additions.length&&additions.every(a=>a.done)),plannerSourceKey:option.topicKey,actionItems:additions};
   return {...meeting,topics:[...topics,topic]};
 }
+
+
+/** A linked topic stores the durable group reference, not another authoritative task list. */
+function linkPlannerMasterToMeeting(meeting,option){
+ if(!option?.key?.startsWith('group:')||!option.parent?.taskGroupId)return meeting;
+ const group=option.parent.taskGroupId,topics=meeting.topics||[];
+ if(topics.some(t=>t.plannerSyncGroup===group))return meeting;
+ // Preserve an existing imported topic and its locally edited notes/action snapshots.
+ const existing=topics.find(t=>t.plannerSourceKey===option.key);
+ if(existing)return {...meeting,topics:topics.map(t=>t===existing?{...t,plannerSyncGroup:group}:t)};
+ return {...meeting,topics:[...topics,{id:nid(),title:option.parent.text,notes:'',actionItems:[],plannerSourceKey:option.key,plannerSyncGroup:group}]};
+}
+function linkedMeetingMaster(state,topic,today){
+ if(!topic.plannerSyncGroup)return null;
+ const header=plannerMasterHeaders(state).get(topic.plannerSyncGroup);
+ return header?plannerTaskGroupsForDate(state,header.day,today).find(g=>g.id===topic.plannerSyncGroup)||null:null;
+}
+function projectLinkedMeetingTopic(state,topic,today){
+ const group=linkedMeetingMaster(state,topic,today);
+ if(!group)return topic;
+ const actionItems=group.members.filter(m=>m.completed||!m.item.backlogArchived).map(m=>{
+   const row=m.completion||m, item=row.item;
+   return {...item,id:item.subtaskId,done:m.completed,plannerLinked:true,
+     plannerSourceKey:'subtask:'+item.subtaskId,plannerTaskDate:row.day,plannerTaskId:item.id};
+ });
+ const {text,priority,dueDate,webUrl}=group.parent;
+ return {...topic,title:text,priority,dueDate,webUrl,actionItems,resolved:actionItems.length>0&&actionItems.every(a=>a.done),plannerLinked:true};
+}
+/** Only changes made in the linked view are written; unrelated dated rows are untouched. */
+function updateLinkedMeetingMaster(state,topic,changes,date,today){
+ const group=linkedMeetingMaster(state,topic,today);if(!group)return state;
+ let next=state;
+ const previous=projectLinkedMeetingTopic(state,topic,today);
+ const write=(day,id,field,value)=>{
+   if(field==='text')next=renamePlannerTask(next,day,id,value);
+   else if(field==='dueDate')next=setPlannerTaskDueDate(next,day,id,value||'');
+   else if(field==='webUrl')next=setPlannerTaskWebUrl(next,day,id,value||'');
+   else next=setLinkedPlannerTaskField(next,day,id,field,value??null);
+ };
+ if(typeof changes.title==='string'&&changes.title.trim()&&changes.title!==previous.title)write(group.parentDay,group.parent.id,'text',changes.title.trim());
+ for(const field of ['priority','dueDate','webUrl'])if(Object.hasOwn(changes,field)&&changes[field]!==previous[field])write(group.parentDay,group.parent.id,field,changes[field]);
+ if(!Array.isArray(changes.actionItems))return next;
+ const existing=new Map(previous.actionItems.map(a=>[a.id,a]));
+ for(const action of changes.actionItems){
+   const old=existing.get(action.id);
+   if(!old){
+     // Only the explicit Add action generates an unlinked ID. Never recreate a removed source.
+     if(action.plannerLinked||!action.text?.trim())continue;
+     const target=isPlannerDate(date)&&date>=today?date:today;
+     next=assignPlannerSubtasks(next,target,group.parentDay,group.parent.id,[{newChild:{id:action.id,text:action.text.trim(),priority:null,source:'dump'},subtaskId:action.id}],group.id);
+     continue;
+   }
+   const day=old.plannerTaskDate,id=old.plannerTaskId;
+   for(const field of ['text','notes','priority','dueDate','webUrl','owner'])if(Object.hasOwn(action,field)&&action[field]!==old[field])write(day,id,field,action[field]);
+   if(Boolean(action.done)!==old.done){
+     const key='done-'+day,done=(next[key]||[]).map(String);
+     next={...next,[key]:action.done?[...new Set([...done,String(id)])]:done.filter(x=>x!==String(id))};
+     if(!action.done){
+       const taskKey='tasks-'+day;
+       next={...next,[taskKey]:(next[taskKey]||[]).map(t=>{if(String(t.id)!==String(id))return t;const {completedOn,...open}=t;return open;})};
+     }else next=removeCompletedCarryovers(next);
+   }
+ }
+ return next;
+}
+
 
