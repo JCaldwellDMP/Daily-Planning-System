@@ -380,17 +380,17 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
    if(mode==='approve'&&!timerDraftReady(value)){setError('Future sessions must remain drafts until they have ended.');return;}
    if(onSubmit(value,mode)!==false)onClose();
  };
- const field=(label,node)=>h('label',{style:{display:'grid',gap:4}},label,React.cloneElement(node,{'aria-label':label}));
- return h(Modal,{width:540,onClose},h('section',{className:'dps-timer-session-editor',style:{padding:18,display:'grid',gap:12}},
+ const field=(label,node)=>h('label',{className:'dps-session-field'},h('span',null,label),React.cloneElement(node,{'aria-label':label}));
+ return h(Modal,{width:660,onClose},h('section',{className:'dps-timer-session-editor'},
   h('h3',{style:{margin:0}},recorded?'Edit recorded session':row?'Edit timer draft':'Add timer session'),
   locked&&h('small',{style:{color:C.mu}},'Training session timing and category are managed in the training editor. Notes and project links can be changed here.'),
   field('Date',h('input',{type:'date',value:entry.date,disabled:recorded||locked||!!row&&row.sourceKind!=='manual',onChange:e=>set('date',e.target.value)})),
-  field('Timer',h('select',{value:entry.timerId,disabled:locked,onChange:e=>{const d=defs.find(x=>x.id===e.target.value);if(d)setEntry(p=>({...p,timerId:d.id,type:d.logType}));}},...defs.filter(d=>!d.retiredDate||d.id===entry.timerId).map(d=>h('option',{key:d.id,value:d.id},d.label)))),
-  h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8}},field('Start',h('input',{type:'time',disabled:locked,value:entry.startTime,onChange:e=>set('startTime',e.target.value)})),field('End',h('input',{type:'time',disabled:locked,value:entry.endTime==='24:00'?'00:00':entry.endTime,onChange:e=>set('endTime',e.target.value)})),field('Minutes',h('input',{type:'number',disabled:locked,min:1,max:1440,value:locked?row.duration:Number.isFinite(duration)&&duration>0?duration:'',onChange:e=>{const start=timerDraftClock(entry.startTime),end=start+Number(e.target.value);if(Number.isFinite(start)&&end<=1440&&end>start)set('endTime',timerDraftTime(end));}}))),
-  field('Notes',h('textarea',{'aria-label':'Notes',value:entry.notes||'',onChange:e=>set('notes',e.target.value)})),
-  field('Project / task',h(TimerProjectPicker,{choices,value:entry,label:'Session project or task',onChange:ref=>setEntry(p=>{const next={...p};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate'])delete next[k];return {...next,...ref};})})),
-  error&&h('p',{role:'alert',style:{color:C.rd}},error),
-  h('div',{style:{display:'flex',gap:8,justifyContent:'flex-end'}},h(Btn,{onClick:onClose},'Cancel'),recorded?h(OBtn,{onClick:()=>submit('edit-recorded')},'Save changes'):h(Btn,{onClick:()=>submit('draft')},'Save draft'),!row&&h(OBtn,{onClick:()=>submit('approve')},'Save recorded session'))));
+  h('fieldset',{className:'dps-session-timers',disabled:locked},h('legend',null,'Timer'),h('div',{className:'dps-session-timer-grid'},defs.filter(d=>!d.retiredDate||d.id===entry.timerId).map(d=>h('button',{key:d.id,type:'button',className:'dps-session-timer-option','aria-pressed':d.id===entry.timerId,style:{'--timer-accent':timerDefColor(d)},onClick:()=>setEntry(p=>({...p,timerId:d.id,type:d.logType}))},h('span',{className:'dps-session-timer-swatch','aria-hidden':true}),h('span',null,d.label+(d.retiredDate?' (retired)':'')))))),
+  h('div',{className:'dps-session-time-grid'},field('Start',h('input',{type:'time',disabled:locked,value:entry.startTime,onChange:e=>set('startTime',e.target.value)})),field('End',h('input',{type:'time',disabled:locked,value:entry.endTime==='24:00'?'00:00':entry.endTime,onChange:e=>set('endTime',e.target.value)})),field('Minutes',h('input',{type:'number',disabled:locked,min:1,max:1440,value:locked?row.duration:Number.isFinite(duration)&&duration>0?duration:'',onChange:e=>{const start=timerDraftClock(entry.startTime),end=start+Number(e.target.value);if(Number.isFinite(start)&&end<=1440&&end>start)set('endTime',timerDraftTime(end));}}))),
+  field('Notes',h('textarea',{rows:3,placeholder:'Optional session notes',value:entry.notes||'',onChange:e=>set('notes',e.target.value)})),
+  h('div',{className:'dps-session-field'},h('span',null,'Project / task'),h(TimerProjectPicker,{choices,value:entry,label:'Session project or task',onChange:ref=>setEntry(p=>{const next={...p};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate'])delete next[k];return {...next,...ref};})})),
+  error&&h('p',{role:'alert',className:'dps-session-error'},error),
+  h('div',{className:'dps-session-actions'},h(Btn,{onClick:onClose},'Cancel'),recorded?h(OBtn,{onClick:()=>submit('edit-recorded')},'Save changes'):h(Btn,{onClick:()=>submit('draft')},'Save draft'),!row&&h(OBtn,{onClick:()=>submit('approve')},'Save recorded session'))));
 }
 
 function TimerLogModal({
