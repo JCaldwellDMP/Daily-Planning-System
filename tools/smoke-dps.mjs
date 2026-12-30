@@ -455,14 +455,14 @@ try{
   await masterCard.getByRole('button',{name:/Add Sub-task/}).click();
   const newSub=page.getByPlaceholder('Type a sub-task and press Enter');
   await newSub.fill('Fictional linked To-Do follow-up');
-  await masterCard.getByRole('button',{name:'Add',exact:true}).click();
-  await seen('Fictional linked To-Do follow-up');
+  await newSub.press('Enter');
+  await page.getByText('Fictional linked To-Do follow-up',{exact:true}).waitFor({state:'visible'});
   console.log('PASS new linked subtask saved in To-Do');
   await nav('Standup & Meetings');
   await page.locator('[data-meeting-id="sample-standup"]').click();
   await page.getByText('Linked to To-Do',{exact:true}).waitFor({state:'visible'});
   if(!await page.getByText('Fictional linked To-Do follow-up',{exact:true}).isVisible())await page.getByText('Fictional IT: Check test connection',{exact:true}).click();
-  await seen('Fictional linked To-Do follow-up');
+  await page.getByText('Fictional linked To-Do follow-up',{exact:true}).waitFor({state:'visible'});
   await nav('To-Do');
   clean();console.log('PASS linked master additions are visible in both views');
   await page.getByRole('button',{name:'Save backup and export planner day'}).click();
