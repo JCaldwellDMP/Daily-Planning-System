@@ -35,6 +35,10 @@ function timerDraftConflicts(state,row) {
  (r.type===row.type||r.type==='Away'||row.type==='Away'||r.source==='dept')&&
  timerDraftClock(r.startTime)<end&&timerDraftClock(r.startTime)+Number(r.duration)>start);
 }
+function timerConflictSignature(rows) {
+ return JSON.stringify(rows.map(r=>[String(r.id),r.type,r.startTime,r.endTime,r.duration,r.source||'',r.notes||'']).sort((a,b)=>a[0].localeCompare(b[0])));
+}
+function timerExactConflict(row,r) {return r.type===row.type&&r.startTime===row.startTime&&r.endTime===row.endTime&&r.duration===row.duration;}
 function timerResolveDraft(state,id,action,now=Date.now(),allowOverlap=false,existingId=null) {
  const row=state.timerDrafts?.[id];if(!row)return {state,error:'Draft no longer exists.'};
  if(action!=='approve'&&action!=='discard')return {state,error:'Unknown draft action.'};
@@ -317,7 +321,7 @@ function timerRecentAssociations(state,choices,day) {
  }
  return choices.map(c=>({...c,recentRank:recent.get(identity(c.ref))}));
 }
-function TimerProjectPicker({choices,value,onChange,label}) {
+function TimerProjectPicker({choices,value,onChange,label,allowHistorical=true}) {
  const h=React.createElement,[open,setOpen]=useState(false),[query,setQuery]=useState(''),[project,setProject]=useState(''),[expanded,setExpanded]=useState({}),[historical,setHistorical]=useState(false),[scope,setScope]=useState('all');
  const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate'];
  const identity=ref=>JSON.stringify(keys.map(k=>ref?.[k]??null));
@@ -338,7 +342,7 @@ function TimerProjectPicker({choices,value,onChange,label}) {
     h('select',{'aria-label':'Association type',value:scope,onChange:e=>{setScope(e.target.value);setProject('');}},h('option',{value:'all'},'All'),h('option',{value:'projects'},'Projects and project tasks'),h('option',{value:'todo'},'To-Do tasks')),
     h('select',{value:project,onChange:e=>setProject(e.target.value),'aria-label':'Filter by project',style:{...snapshotButtonStyle,width:'100%'}},h('option',{value:''},'All active projects'),...active.filter(c=>c.level===0&&c.kind!=='todo').map(c=>h('option',{key:groupKey(c),value:groupKey(c)},c.label))),
     h('button',{type:'button',style:snapshotButtonStyle,onClick:()=>select(null)},'No project/task (clear link)'),
-    h('label',null,h('input',{type:'checkbox',checked:historical,onChange:e=>setHistorical(e.target.checked)}),' Include historical choices for corrections'),
+    allowHistorical&&h('label',null,h('input',{type:'checkbox',checked:historical,onChange:e=>setHistorical(e.target.checked)}),' Include historical choices for corrections'),
     !query.trim()&&!project&&scope==='all'&&active.some(c=>c.recentRank)&&h('section',{style:{display:'grid',gap:4}},h('strong',null,'Recently used'),...active.filter(c=>c.recentRank).sort((a,b)=>a.recentRank-b.recentRank).map(c=>h('button',{key:identity(c.ref),type:'button',style:{...snapshotButtonStyle,textAlign:'left'},onClick:()=>select(c.ref)},c.label))),
     h('span',{style:{color:C.mu}},matches.length+' matching choices'),
     h('div',{style:{maxHeight:'45vh',overflowY:'auto',display:'grid',gap:4}},...matches.filter(isVisible).map(c=>h('div',{key:identity(c.ref),style:{display:'flex',gap:4,marginLeft:12*(c.level||0)}},!query.trim()&&!project&&c.level<2&&c.kind!=='todo'&&h('button',{type:'button',style:snapshotButtonStyle,'aria-label':'Expand '+c.label,'aria-expanded':!!expanded[c.level===0?groupKey(c):groupKey(c)+':'+String(c.ref.projectItemId)],onClick:()=>toggle(c.level===0?groupKey(c):groupKey(c)+':'+String(c.ref.projectItemId))},expanded[c.level===0?groupKey(c):groupKey(c)+':'+String(c.ref.projectItemId)]?'−':'+'),h('button',{type:'button',style:{...snapshotButtonStyle,padding:'8px 10px',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',marginLeft:12*(c.level||0),color:identity(c.ref)===current?C.te:C.tx},'aria-pressed':identity(c.ref)===current,onClick:()=>select(c.ref)},c.label+(c.historical?' (historical)':'')))),!matches.length&&h('p',{style:{color:C.mu}},'No matching current project or task.')))));
@@ -364,6 +368,21 @@ function timerEditedRecord(original,edited) {
  if(edited.type!==original.type){next.type=edited.type;next.timerId=edited.timerId;}
  return next;
 }
+function GuidedResolution({title,detail,onClose,children}) {
+ const h=React.createElement,ref=useRef(null);
+ useEffect(()=>{const buttons=[...(ref.current?.querySelectorAll('button:not(:disabled)')||[])];const safe=buttons.find(b=>/^(Cancel|Stay here|Keep editing)$/.test(b.textContent.trim()));(safe||buttons.at(-1))?.focus();},[]);
+ return h(Modal,{width:620,onClose},h('section',{ref,className:'dps-guided-resolution',role:'dialog','aria-label':title,onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}},style:{padding:20,display:'grid',gap:12,color:C.tx}},h('h3',{style:{margin:0}},title),h('p',{style:{color:C.mu,lineHeight:1.5}},detail),h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}},children)));
+}
+function TimerStartResolution({intent,def,choices,current,onStart,onClose}) {
+ const h=React.createElement,[ref,setRef]=useState(intent.stale?null:intent.association),[error,setError]=useState('');
+ const valid=current(ref),lunch=intent.status==='lunch';
+ return h(GuidedResolution,{title:lunch?'End lunch and start '+def.label+'?':'Choose a current project or task',detail:lunch?'End your lunch now and start the requested timer at the same time.':'The previously selected link is no longer current. Choose another or start without a link.',onClose},
+ h('div',{style:{width:'100%'}},h(TimerProjectPicker,{choices:choices.filter(c=>!c.historical),value:ref,label:'Choose replacement project or task',allowHistorical:false,onChange:setRef})),
+ !valid&&h('p',{role:'alert',style:{color:C.yl}},'Choose a current task or clear the link.'),
+ error&&h('p',{role:'alert',style:{color:C.yl}},error),
+ h(OBtn,{disabled:!valid,onClick:()=>{const result=onStart(ref);if(result!==true)setError(result);}},(lunch?'End lunch & start ':'Start ')+def.label+(intent.stale&&!ref?' without link':'')),
+ h(Btn,{onClick:onClose},'Cancel'));
+}
 function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=false}) {
  const locked=row?.source==='dept';
  const h=React.createElement, defaultDef=timerDraftDefaultDef(defs),[entry,setEntry]=useState(()=>row?{...row,date:row.date||date,timerId:row.timerId||defs.find(d=>d.logType===row.type)?.id,endTime:row.endTime==='00:00'&&timerDraftClock(row.startTime)+row.duration===1440?'24:00':row.endTime}:{id:'draft:manual:'+String(nid()),sourceKind:'manual',date,type:defaultDef?.logType||'',timerId:defaultDef?.id||'',startTime:'',endTime:'',notes:''}),[error,setError]=useState('');
@@ -374,11 +393,11 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
    const value={...entry,sourceKey:entry.sourceKey||entry.id,duration:locked||unchanged?row.duration:duration,edited:true};
    if(recorded){
      if(!locked&&!unchanged&&(!timerDraftValid(value)||!timerDraftReady(value)||!defs.some(d=>d.id===value.timerId&&!d.retiredDate))){setError('Choose an active timer and a completed same-day interval.');return;}
-     if(onSubmit(value,'edit-recorded')!==false)onClose();return;
+     const result=onSubmit(value,'edit-recorded');if(result===true)onClose();else if(typeof result==='string')setError(result);return;
    }
    if(!timerDraftValid(value)||!defs.some(d=>d.id===value.timerId&&!d.retiredDate)){setError('Choose an active timer and enter a valid start and end on the same date.');return;}
    if(mode==='approve'&&!timerDraftReady(value)){setError('Future sessions must remain drafts until they have ended.');return;}
-   if(onSubmit(value,mode)!==false)onClose();
+   const result=onSubmit(value,mode);if(result===true)onClose();else if(typeof result==='string')setError(result);
  };
  const field=(label,node)=>h('label',{className:'dps-session-field'},h('span',null,label),React.cloneElement(node,{'aria-label':label}));
  return h(Modal,{width:660,onClose},h('section',{className:'dps-timer-session-editor'},
@@ -453,10 +472,33 @@ function TimerLogModal({
   const initialLogIds=useRef(new Set(logs.map(r=>r.id)));
   const [saved, setSaved] = useState(true);
   const [sessionEditor,setSessionEditor]=useState(null);
+  const [resolution,setResolution]=useState(null),[resolutionError,setResolutionError]=useState('');
   const [sessionFilter,setSessionFilter]=useState('all');
   const [newSessionId,setNewSessionId]=useState(null);
   useEffect(()=>{if(newSessionId)document.querySelector('[data-session-id="'+CSS.escape(String(newSessionId))+'"]')?.scrollIntoView({block:'center'});},[newSessionId,logs,reportState.timerDrafts]);
   const pending=timerPendingDrafts(reportState,logDate);
+  const finishSession=(row,mode,options={})=>{
+    const result=mode==='approve-existing-draft'?onDraftAction(row,'approve',options):onSessionSubmit(row,mode,{...options,original:sessionEditor?.row});
+    if(result!==true)return result||'The session could not be saved.';
+    if(mode==='edit-recorded')setRows(p=>sortRows(p.map(r=>r.id===row.id?timerEditedRecord(r,row):r)));
+    setNewSessionId(options.existingId||row.id);setSessionFilter('all');return true;
+  };
+  const requestSession=(row,mode)=>{
+    const existing=mode==='edit-recorded'?(reportState['timerLogs-'+logDate]||[]).find(r=>r.id===row.id):null;
+    const edited=existing?timerEditedRecord(existing,row):row;
+    const timingChanged=existing&&(edited.startTime!==existing.startTime||edited.endTime!==existing.endTime||edited.type!==existing.type||edited.duration!==existing.duration);
+    const conflict=mode==='approve'||mode==='approve-existing-draft'||timingChanged?timerDraftConflicts(reportState,{...edited,date:row.date||logDate}):[];
+    if(conflict.length){setResolution({row,mode,conflict,signature:timerConflictSignature(conflict)});setResolutionError('');return false;}
+    const result=finishSession(row,mode);
+    if(mode==='approve-existing-draft'&&result!==true){setResolution({row,mode,conflict:[],signature:'[]'});setResolutionError(result);}
+    return result;
+  };
+  const confirmResolution=options=>{
+    const result=finishSession(resolution.row,resolution.mode,{...options,signature:resolution.signature});
+    if(result===true){setResolution(null);setSessionEditor(null);}else setResolutionError(result);
+  };
+  const reuseAllowed=resolution&&resolution.mode!=='edit-recorded'&&resolution.row.source!=='dept';
+  const trainingConflict=resolution&&resolution.row.source==='dept'&&resolution.conflict.some(r=>timerExactConflict(resolution.row,r));
   const pickerChoices=timerRecentAssociations(reportState,projectChoices,logDate);
   useEffect(()=>{const additions=logs.filter(row=>!initialLogIds.current.has(row.id));if(additions.length){for(const row of additions)initialLogIds.current.add(row.id);setRows(p=>sortRows([...p,...additions.filter(row=>!p.some(r=>r.id===row.id)).map(initRow)]));}},[logs]);
   const reviewRef=useRef(null);
@@ -1004,8 +1046,17 @@ function TimerLogModal({
           React.createElement('div',{className:'dps-timer-log-scroll'},
             duplicates.length>0&&h('section',{style:{padding:8,background:C.ca,border:'1px solid '+C.yl,borderRadius:6,marginBottom:8}},h('button',{style:snapshotButtonStyle,onClick:()=>setShowDuplicates(v=>!v),'aria-expanded':showDuplicates},'Resolve duplicates ('+duplicates.length+')'),showDuplicates&&duplicates.map(pair=>h('div',{key:pair.signature,style:{padding:6,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h('span',null,[pair.a,pair.b].map(r=>labelForLogType(r.type)+(r.source==='dept'?' (linked training)':' (manual)')).join(' / ')+' · '+pair.a.startTime+'–'+pair.a.endTime),(!(pair.a.source==='dept'&&pair.b.source==='dept')&&!pair.a.needsReview&&!pair.b.needsReview)&&h(Btn,{onClick:()=>reviewDuplicate(pair,'merge')},pair.a.source==='dept'||pair.b.source==='dept'?'Keep linked & merge':'Merge entries'),h(Btn,{onClick:()=>reviewDuplicate(pair,'keep-both')},'Keep both')))),
             h('div',{style:{display:'flex',gap:8,alignItems:'center',marginBottom:8}},h('strong',null,'Sessions'),h('select',{'aria-label':'Session filter',value:sessionFilter,onChange:e=>setSessionFilter(e.target.value)},h('option',{value:'all'},'All'),h('option',{value:'drafts'},'Drafts ('+pending.length+')'),h('option',{value:'recorded'},'Recorded')),h('small',{style:{color:C.mu}},'Drafts are excluded from tracked time until approved.')),
-            sessionFilter!=='recorded'&&pending.map(row=>h('div',{key:row.id,'data-session-id':row.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',border:'1px solid '+C.yl,borderRadius:5,padding:8,marginBottom:5,outline:row.id===newSessionId||row.id===reviewTarget?'2px solid '+C.yl:undefined}},h('strong',null,'Draft'),h('span',null,labelForLogType(row.type)+' '+row.startTime+'–'+row.endTime+' ('+row.duration+' min)'),h('span',{style:{flex:1}},row.notes),h(Btn,{onClick:()=>setSessionEditor({row})},'Edit'),h('button',{type:'button',title:'Approve draft','aria-label':'Approve draft',disabled:!timerDraftReady(row)||!timerDefs.some(d=>d.id===row.timerId&&!d.retiredDate),style:{...snapshotButtonStyle,color:C.gr},onClick:()=>onDraftAction(row,'approve')},'✓'),h('button',{type:'button',title:'Discard draft','aria-label':'Discard draft',style:{...snapshotButtonStyle,color:C.rd},onClick:()=>{if(window.confirm('Discard this draft? It will not be recreated automatically.'))onDraftAction(row,'discard');}},'✕'))),
-            sessionEditor&&h(TimerSessionEditor,{row:sessionEditor.row,recorded:!!sessionEditor.recorded,date:logDate,defs:timerDefs,choices:pickerChoices,onClose:()=>setSessionEditor(null),onSubmit:(row,mode)=>{const result=onSessionSubmit(row,mode);if(result!==false){if(mode==='edit-recorded')setRows(p=>sortRows(p.map(r=>r.id===row.id?timerEditedRecord(r,row):r)));setNewSessionId(row.id);setSessionFilter('all');}return result;}}),
+            sessionFilter!=='recorded'&&pending.map(row=>h('div',{key:row.id,'data-session-id':row.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',border:'1px solid '+C.yl,borderRadius:5,padding:8,marginBottom:5,outline:row.id===newSessionId||row.id===reviewTarget?'2px solid '+C.yl:undefined}},h('strong',null,'Draft'),h('span',null,labelForLogType(row.type)+' '+row.startTime+'–'+row.endTime+' ('+row.duration+' min)'),h('span',{style:{flex:1}},row.notes),h(Btn,{onClick:()=>setSessionEditor({row})},'Edit'),h('button',{type:'button',title:'Approve draft','aria-label':'Approve draft',style:{...snapshotButtonStyle,color:C.gr},onClick:()=>{if(!timerDraftReady(row)||!timerDefs.some(d=>d.id===row.timerId&&!d.retiredDate)){setSessionEditor({row});return;}requestSession(row,'approve-existing-draft');}},'✓'),h('button',{type:'button',title:'Discard draft','aria-label':'Discard draft',style:{...snapshotButtonStyle,color:C.rd},onClick:()=>{if(window.confirm('Discard this draft? It will not be recreated automatically.'))onDraftAction(row,'discard');}},'✕'))),
+            sessionEditor&&h(TimerSessionEditor,{row:sessionEditor.row,recorded:!!sessionEditor.recorded,date:logDate,defs:timerDefs,choices:pickerChoices,onClose:()=>setSessionEditor(null),onSubmit:requestSession}),
+            resolution&&h(GuidedResolution,{title:'Review overlapping timer sessions',detail:'Compare the proposed session with existing recorded time. Using an existing session preserves its original notes and link; only keep both for distinct activities.',onClose:()=>setResolution(null)},
+              h('div',{style:{width:'100%',background:C.ca,padding:10,borderRadius:6}},h('strong',null,'Proposed: '+labelForLogType(resolution.row.type)+' '+resolution.row.startTime+'–'+resolution.row.endTime+' ('+resolution.row.duration+' min)'),h('p',null,resolution.row.notes||'')),
+              ...resolution.conflict.map(r=>h('div',{key:r.id,style:{width:'100%',background:C.ca,padding:10,borderRadius:6}},h('strong',null,'Recorded: '+labelForLogType(r.type)+' '+r.startTime+'–'+r.endTime+' ('+r.duration+' min)'),h('p',null,r.notes||''),reuseAllowed&&timerExactConflict(resolution.row,r)&&h(Btn,{onClick:()=>confirmResolution({existingId:r.id})},'Use existing recorded session'))),
+              trainingConflict&&h('p',{style:{color:C.yl}},'This draft belongs to a training session. Link existing measured time in the training session editor to preserve attendee references.'),
+              resolutionError&&h('p',{role:'alert',style:{color:C.yl}},resolutionError),
+              !trainingConflict&&resolution.conflict.length>0&&h(OBtn,{onClick:()=>confirmResolution({allowOverlap:true})},'Keep distinct sessions'),
+              h(Btn,{onClick:()=>{if(resolution.mode==='approve-existing-draft')setSessionEditor({row:resolution.row});setResolution(null);}},'Edit proposed session'),
+              h(Btn,{onClick:()=>setResolution(null)},'Cancel')),
+
             sessionFilter!=='drafts'&&React.createElement('div',{className:'dps-timer-log-row dps-timer-log-heading'},
               ['TIMER','START','END','DUR (MIN)','STATUS','','','PROJECT / TASK'].map((label,i)=>React.createElement('div',{key:i},label))),
             sessionFilter!=='drafts'&&rows.map((r, i) =>
