@@ -10,6 +10,7 @@ const options={viewport:{width:1920,height:1080},timezoneId:'America/Chicago'};
 async function session(file){
   const context=await browser.newContext(options);
   const page=await context.newPage();
+  await page.clock.install({time:new Date()});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
@@ -286,7 +287,7 @@ try{
   await page.getByRole('button',{name:'Cancel',exact:true}).first().click();
   // Keep the fixture's own date, but place the test clock after all fictional completed intervals.
   const testNow=new Date(await page.evaluate(()=>new Date().setHours(15,0,0,0)));
-  await page.clock.setFixedTime(testNow);
+  await page.clock.setSystemTime(testNow);
   console.log('START timer session editor smoke');
   await page.locator('.dps-header-timer-log').click();
   const addedIds=[];
