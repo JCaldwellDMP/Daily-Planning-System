@@ -420,7 +420,7 @@ function CollectTaskRow({
             (item.subtaskId
               ? [['move', missingMaster ? 'Reassign to Main Task' : 'Move as a Sub-task'], ['detach', missingMaster ? 'Clear Missing Master Link' : 'Remove from Main Task']]
               : [['move', 'Move as a Sub-task'], ['add', 'Add Sub-task']]
-            ).map(([action, label]) => React.createElement(
+            ).concat([['schedule','Add to Date']]).map(([action, label]) => React.createElement(
               'button',
               {
                 key: action,
@@ -1299,3 +1299,24 @@ function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSub
   return (format==='detailed'&&includeDateHeading?['To-Do — '+date,'',...lines]:lines).join('\n').trim();
 }
 
+
+/** A compact date/time editor; saves only a schedule reference, not a task copy. */
+function LinkedTaskScheduleEditor({item,sourceDate,date,onSave,onClose}){
+  const [target,setTarget]=useState(date);
+  const [start,setStart]=useState(ALL_TIME_SLOTS.find(s=>slotToMin(s)===480)||ALL_TIME_SLOTS[0]);
+  const [end,setEnd]=useState(ALL_TIME_SLOTS[ALL_TIME_SLOTS.indexOf(start)+2]);
+  const [draft,setDraft]=useState(false);
+  const [category,setCategory]=useState(timerDraftDefaultDef()?.id||'');
+  const style={fontFamily:MO,background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:6,colorScheme:'dark'};
+  const valid=isPlannerDate(target)&&ALL_TIME_SLOTS.indexOf(end)>ALL_TIME_SLOTS.indexOf(start)&&(!draft||category);
+  return ReactDOM.createPortal(React.createElement('div',{role:'dialog','aria-label':'Add task to date',style:{position:'fixed',inset:0,zIndex:900,background:'#0009',display:'grid',placeItems:'center'},onKeyDown:e=>{if(e.key==='Escape')onClose();}},
+    React.createElement('form',{style:{background:C.su,color:C.tx,border:'1px solid '+C.bo,borderRadius:10,padding:20,width:'min(440px,90vw)',display:'grid',gap:10,fontFamily:MO},onSubmit:e=>{e.preventDefault();if(!valid)return;onSave(sourceDate,item.id,target,start,end,draft?{timerDraftEnabled:true,timerDraftEventId:String(nid()),timerDraftCategory:category}:{});onClose();}},
+      React.createElement('strong',null,'Add to Date'),React.createElement('div',null,item.text),
+      React.createElement('label',null,'Date ',React.createElement('input',{autoFocus:true,type:'date',required:true,value:target,onChange:e=>setTarget(e.target.value),style})),
+      React.createElement('label',null,'Start ',React.createElement('select',{value:start,onChange:e=>{setStart(e.target.value);if(ALL_TIME_SLOTS.indexOf(end)<=ALL_TIME_SLOTS.indexOf(e.target.value))setEnd(ALL_TIME_SLOTS[ALL_TIME_SLOTS.indexOf(e.target.value)+1]);},style},ALL_TIME_SLOTS.slice(0,-1).map(s=>React.createElement('option',{key:s},s)))),
+      React.createElement('label',null,'End ',React.createElement('select',{value:end,onChange:e=>setEnd(e.target.value),style},ALL_TIME_SLOTS.filter(s=>ALL_TIME_SLOTS.indexOf(s)>ALL_TIME_SLOTS.indexOf(start)).map(s=>React.createElement('option',{key:s},s)))),
+      React.createElement('label',null,React.createElement('input',{type:'checkbox',checked:draft,onChange:e=>setDraft(e.target.checked)}),' Create timer draft'),
+      draft&&React.createElement('select',{'aria-label':'Draft timer category',value:category,onChange:e=>setCategory(e.target.value),style},loadTimerDefs().filter(d=>!d.retiredDate).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label))),
+      React.createElement('div',{style:{fontSize:11,color:C.mu}},'Links to the original task. Existing schedule items are kept.'),
+      React.createElement('div',{style:{display:'flex',justifyContent:'flex-end',gap:8}},React.createElement('button',{type:'button',style,onClick:onClose},'Cancel'),React.createElement('button',{type:'submit',style:{...style,color:C.te},disabled:!valid},'Add to schedule')))),document.body);
+}

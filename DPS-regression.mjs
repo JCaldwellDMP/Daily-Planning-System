@@ -661,10 +661,10 @@ export async function runDpsRegression(source, fixture = null) {
     'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
     'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','todoOriginReference','resolveTodoOrigin','isStandupType','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
-    'plannerTasksForDate','scheduleBlockTaskOptions','meetingTodoImportOptions','importPlannerTaskToMeeting','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
+    'plannerTasksForDate','scheduleBlockTaskOptions','scheduledTaskDate','crossDateScheduleTaskOptions','addLinkedTaskSchedule','meetingTodoImportOptions','importPlannerTaskToMeeting','linkPlannerMasterToMeeting','linkedMeetingMaster','projectLinkedMeetingTopic','updateLinkedMeetingMaster','renamePlannerTask','setLinkedPlannerTaskField','setPlannerTaskDueDate','setPlannerTaskWebUrl','removeCompletedCarryovers','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
-    'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed,todoGroupMemberView}=api;'+
+    'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed,todoGroupMemberView,plannerTaskSources}=api;'+
     "let n=0;const nid=()=> 'new-'+(++n);const plannerTaskKey=(day,id)=>day+':'+String(id);const STANDUP_TYPE='Stand-up';"+
     constBlock('const localISO =','/**\n * snapToWeekday')+constBlock('const slotToMin =','/**\n * initDay')+
     "const ALL_TIME_SLOTS=Array.from({length:96},(_,i)=>toSlot(String(Math.floor(i/4)).padStart(2,'0')+':'+String((i%4)*15).padStart(2,'0')));"+
@@ -725,6 +725,38 @@ export async function runDpsRegression(source, fixture = null) {
     const n={...s,['done-'+t]:['a','d'],['deferred-'+t]:{b:mon}};
     equal(planning.scheduleBlockTaskOptions(n,t,t).map(x=>x.id),['standalone']);
   });
+  await test('Cross-date scheduling links current work and does not duplicate or replace existing blocks',()=>{
+    const task={id:'task-x',text:'Fictional task',source:'dump'},other={text:'Other block'};
+    const s={['tasks-'+t]:[task,{id:'finished',text:'Done'},{id:'archived',text:'Old',backlogArchived:true}],['done-'+t]:['finished'],['time-'+mon]:{'8:00 AM':[other]}};
+    const options=planning.crossDateScheduleTaskOptions(s,mon,t);
+    equal(options.map(x=>x.id),['task-x']);equal(options[0].scheduleSourceDate,t);
+    const n=planning.addLinkedTaskSchedule(s,t,task.id,mon,'8:00 AM','8:30 AM',{timerDraftEnabled:true,timerDraftEventId:'fictional'},t);
+    assert(n!==s);equal(n['tasks-'+t],s['tasks-'+t]);assert(!n['tasks-'+mon]);
+    equal(n['time-'+mon]['8:00 AM'].map(x=>x.text),['Other block','Fictional task']);
+    equal(n['time-'+mon]['8:15 AM'][0].itemId,task.id);
+    assert(planning.addLinkedTaskSchedule(n,t,task.id,mon,'8:00 AM','8:30 AM',{},t)===n);
+    assert(planning.addLinkedTaskSchedule(n,t,task.id,mon,'8:15 AM','8:45 AM',{},t)===n);
+    const renamed=planning.renamePlannerTask(n,t,task.id,'Revised');
+    equal(renamed['time-'+mon]['8:15 AM'][0].text,'Revised');
+  });
+  await test('Linked meeting master derives current members and edits canonical tasks in both directions',()=>{
+    const s={['tasks-'+t]:[{id:'master',text:'Fictional Master',isMainTask:true,taskGroupId:'g'},{id:'member',text:'First',taskGroupId:'g',subtaskId:'a',notes:'Keep'}]};
+    const opt=planning.meetingTodoImportOptions(s,t,t).find(o=>o.key==='group:g');
+    const copy=planning.importPlannerTaskToMeeting({id:'meeting',topics:[]},opt);
+    const linked=planning.linkPlannerMasterToMeeting(copy,opt),topic=linked.topics[0];
+    equal(topic.actionItems,copy.topics[0].actionItems);
+    assert(planning.linkPlannerMasterToMeeting(linked,opt)===linked);
+    assert(planning.importPlannerTaskToMeeting(linked,opt)===linked);
+    let n=planning.assignPlannerSubtasks(s,t,t,'master',[{newChild:{id:'added-todo',text:'Added from To-Do'},subtaskId:'b'}],'g');
+    let view=planning.projectLinkedMeetingTopic(n,topic,t);equal(view.actionItems.map(a=>a.text),['First','Added from To-Do']);
+    n=planning.updateLinkedMeetingMaster(n,topic,{actionItems:[...view.actionItems,{id:'added-meeting',text:'Added from meeting',done:false}]},t,t);
+    view=planning.projectLinkedMeetingTopic(n,topic,t);equal(view.actionItems.length,3);
+    n=planning.updateLinkedMeetingMaster(n,topic,{actionItems:view.actionItems.map(a=>a.id==='a'?{...a,text:'Revised',done:true}:a)},t,t);
+    view=planning.projectLinkedMeetingTopic(n,topic,t);equal(view.actionItems[0].text,'Revised');assert(view.actionItems[0].done);
+    equal(n['tasks-'+t].find(a=>a.id==='member').notes,'Keep');
+    assert(n['done-'+t].includes('member'));
+    equal(planning.projectLinkedMeetingTopic(JSON.parse(JSON.stringify(n)),JSON.parse(JSON.stringify(topic)),t),view);
+  });
   await test('Meeting import preserves parent and child metadata and deduplicates single/group imports',()=>{
     const active=task('active','Active',{taskGroupId:'G',subtaskId:'A',notes:'keep',dueDate:t,priority:'High',webUrl:'https://example.com'});
     const future=task('future','Future',{taskGroupId:'G',subtaskId:'F',subtaskMovedTo:mon,notes:'future'});
@@ -745,7 +777,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(source.includes('onEditDetails: changes=>updateStep(s.id,changes)'));
     assert(source.includes('onEditDetails:changes=>updateActionItem(s.id,changes)'));
     assert(source.includes('onBlur:event=>{if(!event.currentTarget.contains(event.relatedTarget)){setAddingItem(false)'));
-    assert(source.includes('blockTaskOptions: scheduleBlockTaskOptions(sd, ds, TODAY)'));
+    assert(source.includes('blockTaskOptions: crossDateScheduleTaskOptions(sd, ds, TODAY)'));
     assert(source.includes('shiftCountdown.urgent ? cdValSize * 2 : cdValSize'));
     assert(source.includes('shiftCountdown.overtime ? C.rd : C.bl'));
   });
@@ -1675,7 +1707,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(api.timerWriteConfirmed(overlap,t,overlap['timerLogs-'+t][0])===overlap);
   });
   await test('Schedule and routine draft sources deduplicate slots, respect opt-in and skip, and preserve historical edits',()=>{
-    const fns=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerPendingDrafts','timerSourceDraft','timerDraftDefaultDef','routineInterval','routineMatchesDate','timerDraftScheduleAssociation','syncTimerDraftSources'];
+    const fns=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerPendingDrafts','timerSourceDraft','timerDraftDefaultDef','routineInterval','routineMatchesDate','timerDraftScheduleAssociation','scheduledTaskDate','syncTimerDraftSources'];
     const sync=new Function("const localISO=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const slotToMin=s=>Number(s.slice(0,2))*60+Number(s.slice(3));const slotArr=s=>Array.isArray(s)?s:[s];"+fns.map(extract).join('\n')+';return syncTimerDraftSources')();
     const def={id:'meeting',logType:'Meeting',label:'Meetings'};
     const event={text:'Fictional appointment',timerDraftEnabled:true,timerDraftEventId:'evt',timerDraftCategory:'meeting'};
@@ -1688,7 +1720,7 @@ export async function runDpsRegression(source, fixture = null) {
     const removed=sync({...s,['time-'+t]:{}},[routine],t,[def]);assert(!api.timerPendingDrafts(removed,t).some(r=>r.sourceKind==='schedule'));
   });
   await test('Large history: unrelated note and timer commits bypass source reconciliation, with source changes still detected',()=>{
-    const helpers=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerDraftDefaultDef','routineInterval','routineMatchesDate','timerDraftScheduleAssociation','timerDraftSourceInputsChanged','syncTimerDraftSources'];
+    const helpers=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerDraftDefaultDef','routineInterval','routineMatchesDate','timerDraftScheduleAssociation','scheduledTaskDate','timerDraftSourceInputsChanged','syncTimerDraftSources'];
     const x=new Function("const localISO=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const slotToMin=s=>Number(s.slice(0,2))*60+Number(s.slice(3));const slotArr=s=>Array.isArray(s)?s.filter(Boolean):s?[s]:[];"+helpers.map(extract).join('\n')+';return {timerDraftSourceInputsChanged,syncTimerDraftSources}')();
     const {timerDraftSourceInputsChanged:changed,syncTimerDraftSources:sync}=x;
     const def={id:'meeting',logType:'Meeting',label:'Meetings'};

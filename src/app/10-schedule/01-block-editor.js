@@ -14,7 +14,7 @@
  * @param {Function} onClose - Modal close handler.
  * @param {Object} headerRef - Planner header element used to position the panel.
  */
-function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults, onSave, onClose, headerRef }) {
+function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDefaults, onSave, onClose, headerRef }) {
   const slotIdx = ALL_TIME_SLOTS.indexOf(slot);
   const nextSlot = ALL_TIME_SLOTS[slotIdx + 1] || slot;
   const [startSlot, setStartSlot] = useState(slot);
@@ -26,6 +26,8 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     })
   );
   const [custom, setCustom] = useState('');
+  const [taskSearch,setTaskSearch]=useState('');
+  const [taskScope,setTaskScope]=useState('all');
   const [selTaskId, setSelTaskId] = useState(null);
   const [flashId, setFlashId] = useState(null);
   const [showDefaultsEditor, setShowDefaultsEditor] = useState(false);
@@ -52,7 +54,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
     const t = nz(text, custom).trim(),
       id = nz(itemId, selTaskId);
     if (!t) return;
-    setItems((p) => [...p, { item: { text: t, itemId: id }, text: t }]);
+    setItems((p) => isTaskId(id)&&p.some(row=>String(row.item.itemId)===String(id)) ? p : [...p, { item: { text: t, itemId: id }, text: t }]);
     setCustom('');
     setSelTaskId(null);
   };
@@ -142,7 +144,8 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
   );
   const unscheduled = [...allTasks].filter((t) => !scheduledIds.has(t.id)).sort(priSort);
   const scheduled = [...allTasks].filter((t) => scheduledIds.has(t.id)).sort(priSort);
-  const sortedTasks = [...unscheduled, ...scheduled];
+  const sortedTasks = [...unscheduled, ...scheduled].filter(t=>(taskScope==='all'||(taskScope==='day'?t.scheduleOptionDate===date:t.isMainTask))&&
+    (t.text+' '+(t.scheduleSourceDate||'')).toLowerCase().includes(taskSearch.trim().toLowerCase()));
   return ReactDOM.createPortal(React.createElement(
     'div',
     {
@@ -475,7 +478,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
             )
           )
         ),
-      sortedTasks.length > 0 &&
+      allTasks.length > 0 &&
         /*#__PURE__*/ React.createElement(
           'div',
           { style: { marginBottom: 12 } },
@@ -484,6 +487,10 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
             { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 6 } },
             'ADD FROM TASKS'
           ),
+          React.createElement('input',{style:inpStyle,placeholder:'Search active tasks', 'aria-label':'Search active schedule tasks',value:taskSearch,onChange:e=>setTaskSearch(e.target.value)}),
+          React.createElement('select',{style:{...inpStyle,margin:'5px 0'},value:taskScope,'aria-label':'Schedule task scope',onChange:e=>setTaskScope(e.target.value)},
+            React.createElement('option',{value:'all'},'All active dates'),React.createElement('option',{value:'day'},'Selected date'),React.createElement('option',{value:'master'},'Master tasks')),
+          !sortedTasks.length&&React.createElement('div',{style:{color:C.mu,fontSize:11}},'No matching tasks.'),
           /*#__PURE__*/ React.createElement(
             'div',
             {
@@ -539,7 +546,8 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
                   'span',
                   { style: { flex: 1, wordBreak: 'break-word' } },
                   task.isMainTask && React.createElement('span', { style: { color: C.te, marginRight: 6 } }, 'Master'),
-                  todoTaskTitle(task.text)
+                  todoTaskTitle(task.text),
+                  task.scheduleOptionDate!==date&&React.createElement('span',{style:{color:C.te,marginLeft:8}},task.scheduleOptionDate)
                 ),
                 isSched &&
                   /*#__PURE__*/ React.createElement(

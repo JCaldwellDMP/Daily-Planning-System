@@ -581,6 +581,7 @@
                   onDeleteOneTimeTour: deleteOneTimeTour,
                   onUpdateTime: (v) => upd('time', v),
                   onAddTimeBlock: addTimeBlockForDate,
+                  onScheduleLinkedTask: (day,id,target,start,end,opts) => setSd(p=>addLinkedTaskSchedule(p,day,id,target,start,end,opts,TODAY)),
                   onRemoveTimeBlockIds: removeTimeBlockIds,
                   timeBlocks: timeBlocks,
                   ds: ds,
@@ -596,7 +597,7 @@
                 /*#__PURE__*/ React.createElement(ScheduleTab, {
                   timeBlocks: timeBlocks,
                   tasks: tasks,
-                  blockTaskOptions: scheduleBlockTaskOptions(sd, ds, TODAY),
+                  blockTaskOptions: crossDateScheduleTaskOptions(sd, ds, TODAY),
                   getScheduledTaskState: (id) => {
                     const taskDate = scheduledTaskDate(sd, ds, id) || ds;
                     const sourceTasks = taskDate === ds ? dayTasks : plannerTasksForDate(sd, taskDate);

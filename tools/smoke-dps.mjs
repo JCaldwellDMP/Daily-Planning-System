@@ -424,6 +424,14 @@ try{
   clean();
   console.log('PASS grouped and standalone tasks are distinguished in To-Do');
   await page.locator('summary[aria-label="Sub-task options for https://example.com"]').click();
+  await page.getByRole('button',{name:'Add to Date',exact:true}).click();
+  const addDate=page.getByRole('dialog',{name:'Add task to date'});
+  await addDate.getByRole('button',{name:'Add to schedule'}).waitFor({state:'visible'});
+  await addDate.getByLabel('Create timer draft').check();
+  await addDate.getByLabel('Draft timer category').waitFor({state:'visible'});
+  await addDate.getByRole('button',{name:'Cancel'}).click();
+  await page.locator('summary[aria-label="Sub-task options for https://example.com"]').click();
+  console.log('PASS Add to Date opens a draft-capable editor without writing on cancel');
   await page.getByRole('button',{name:'Move as a Sub-task',exact:true}).click();
   await page.getByRole('button',{name:'Main task',exact:true}).click();
   await page.getByRole('option',{name:'Fictional IT: Check test connection',exact:true}).click();

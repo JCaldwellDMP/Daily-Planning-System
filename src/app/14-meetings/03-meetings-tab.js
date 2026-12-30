@@ -54,6 +54,13 @@ function MeetingsTab({
     setMeetings(current=>current.map(m=>m.id===selected.id?importPlannerTaskToMeeting(m,importOption):m));
     setImportKey('');setImportStatus('Copied to meeting. Original To-Do unchanged.');
   };
+  const linkMaster = () => {
+    if(!selected||!importOption?.key.startsWith('group:'))return;
+    const original=(selected.topics||[]).find(t=>t.plannerSourceKey===importOption.key&&!t.plannerSyncGroup);
+    if(original&&!window.confirm('Link this existing topic to the live To-Do master? The original copied action items remain saved as a snapshot, while the linked view displays current To-Do items. Meeting notes stay unchanged.'))return;
+    setMeetings(current=>current.map(m=>m.id===selected.id?linkPlannerMasterToMeeting(m,importOption):m));
+    setImportStatus('Master linked. Changes in either view update the same To-Do tasks.');setImportKey('');
+  };
   const ownerOptions = React.useMemo(() => {
     var roster = (agents || []).filter(
       (a) => (a.status === 'active' || a.status === 'trainee') && !a.specializedRole
@@ -109,7 +116,13 @@ function MeetingsTab({
   };
   const updateMeeting = (id, changes) =>
     setMeetings((current) => current.map((m) => (m.id === id ? { ...m, ...changes } : m)));
-  const updateTopic = (mid, tid, changes) =>
+  const updateTopic = (mid, tid, changes) => {
+    const topic=meetings.find(m=>m.id===mid)?.topics?.find(t=>t.id===tid);
+    if(topic?.plannerSyncGroup){
+      setSd(current=>updateLinkedMeetingMaster(current,topic,changes,plannerDate,localISO()));
+      if(!Object.hasOwn(changes,'notes'))return;
+      changes={notes:changes.notes};
+    }
     setMeetings((current) =>
       current.map((m) =>
         m.id !== mid
@@ -117,9 +130,10 @@ function MeetingsTab({
           : { ...m, topics: (m.topics || []).map((t) => (t.id === tid ? { ...t, ...changes } : t)) }
       )
     );
+  };
   const deleteTopic = (mid, tid) => {
     const topic=meetings.find(m=>m.id===mid)?.topics?.find(t=>t.id===tid);
-    if (!topic || !confirmPlannerDeletion('meeting topic',topic.title || topic.text,'Includes '+(topic.actionItems||[]).length+' action item(s). Existing copies sent to To-Do are retained.')) return;
+    if (!topic || !confirmPlannerDeletion('meeting topic',topic.title || topic.text,topic.plannerSyncGroup?'Removes this meeting link only; the original master and all To-Do tasks remain.':'Includes '+(topic.actionItems||[]).length+' action item(s). Existing copies sent to To-Do are retained.')) return;
     setMeetings(current=>current.map(m=>m.id!==mid?m:{...m,topics:(m.topics||[]).filter(t=>t.id!==tid)}));
   };
   const moveTopic = (mid, idx, dir) => {
@@ -149,7 +163,7 @@ function MeetingsTab({
     topicEntryRef.current?.focus();
   };
   const sendActionItemToDate = (date, meeting, item, topic) => {
-    if(!item?.text)return;
+    if (!item?.text||topic?.plannerSyncGroup)return;
     const details={...item,dueDate:item.dueDate||topic?.dueDate,notes:item.notes||topic?.notes,priority:item.priority||topic?.priority,webUrl:item.webUrl||topic?.webUrl};
     setSd(prev=>sendLinkedPlannerTask(prev,date,{meetingId:meeting.id,meetingActionId:item.id},details,item.owner?`${item.text} (${item.owner})`:item.text,'meeting'));
   };
@@ -664,8 +678,9 @@ function MeetingsTab({
               React.createElement('select',{value:importKey,'aria-label':'Select master task or subtask',onChange:e=>{setImportKey(e.target.value);setImportStatus('');},style:{background:C.ca,color:C.tx,border:'1px solid '+C.bo,flex:'1 1 200px',minWidth:0,padding:5}},
                 React.createElement('option',{value:''},'Select task…'),
                 importOptions.map(option=>React.createElement('option',{key:option.key,value:option.key},option.label))),
-              React.createElement('button',{type:'button',style:snapshotButtonStyle,disabled:!importOption,onClick:copyToMeeting},'Copy to meeting')),
-            React.createElement('div',{style:{color:C.mu,fontSize:10,marginTop:5}},'Master tasks include all saved subtasks and completion states. Choose one subtask to copy only that item.'),
+              React.createElement('button',{type:'button',style:snapshotButtonStyle,disabled:!importOption,onClick:copyToMeeting},'Copy to meeting'),
+              importOption?.key.startsWith('group:')&&React.createElement('button',{type:'button',style:{...snapshotButtonStyle,color:C.te},onClick:linkMaster},'Link master (live)')),
+            React.createElement('div',{style:{color:C.mu,fontSize:10,marginTop:5}},'Copy creates an independent agenda. Link master shares the original To-Do tasks, including future additions.'),
             importStatus && React.createElement('div',{role:'status',style:{color:C.te,fontSize:11,marginTop:5}},importStatus)),
           (selected.topics || []).length === 0 &&
             !addingTopic &&
@@ -677,8 +692,9 @@ function MeetingsTab({
           (selected.topics || []).map((t, idx) =>
             /*#__PURE__*/ React.createElement(MeetingTopicRow, {
               key: t.id,
-              topic: t,
-              meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,
+              topic: t.plannerSyncGroup?projectLinkedMeetingTopic(plannerState,t,localISO()):t,
+                missingLinkedMaster: !!t.plannerSyncGroup&&!linkedMeetingMaster(plannerState,t,localISO()),
+                meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,
               onUpdate: (changes) => updateTopic(selected.id, t.id, changes),
               onDelete: () => deleteTopic(selected.id, t.id),
               onSend: (date, item, topic) => sendActionItemToDate(date, selected, item, topic),

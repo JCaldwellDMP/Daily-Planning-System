@@ -361,6 +361,46 @@ function scheduleBlockTaskOptions(state, date, today) {
   return [...parents,...active.filter(task=>!complete.has(task.subtaskId))];
 }
 
+/** Current dated work, deduplicated by stable task identity. Selected date wins. */
+function crossDateScheduleTaskOptions(state,date,today) {
+  const dates=[date,...Object.keys(state).filter(k=>k.startsWith('tasks-')&&isPlannerDate(k.slice(6)))
+    .map(k=>k.slice(6)).filter(d=>d!==date&&d>=today).sort()];
+  const lists=Object.entries(state).filter(([k,v])=>k.startsWith('tasks-')&&Array.isArray(v));
+  const links=plannerTaskLinkIndex(lists), completed=new Set(), seen=new Set(), result=[];
+  for(const [k,tasks] of lists) {
+    const day=k.slice(6), done=new Set((state['done-'+day]||[]).map(String));
+    for(const task of tasks)if(done.has(String(task.id)))for(const id of plannerIdentityKeys(links,day,task))completed.add(id);
+  }
+  for(const day of dates){
+    for(const task of scheduleBlockTaskOptions(state,day,today)){
+      const source=scheduledTaskDate(state,day,task.id);
+      if(!source||scheduledTaskDate(state,date,task.id)!==source)continue;
+      const keys=task.isMainTask?new Set(['group:'+task.taskGroupId]):plannerIdentityKeys(links,source,task);
+      if([...keys].some(k=>seen.has(k)||completed.has(k)))continue;
+      for(const k of keys)seen.add(k);
+      result.push({...task,scheduleSourceDate:source,scheduleOptionDate:day});
+    }
+  }
+  return result;
+}
+
+/** Add a linked task to each requested slot without replacing any existing blocks. */
+function addLinkedTaskSchedule(state,sourceDate,id,targetDate,start,end,options,today) {
+  const task=crossDateScheduleTaskOptions(state,sourceDate,today).find(t=>String(t.id)===String(id)&&t.scheduleSourceDate===sourceDate);
+  if(!task||!isPlannerDate(targetDate)||scheduledTaskDate(state,targetDate,id)!==sourceDate)return state;
+  const si=ALL_TIME_SLOTS.indexOf(start),ei=ALL_TIME_SLOTS.indexOf(end);
+  if(si<0||ei<=si)return state;
+  const key='time-'+targetDate,blocks=state[key]||{},next={...blocks};
+  const block={text:task.text,itemId:task.id,...options};
+  let changed=false;
+  for(let i=si;i<ei;i++){
+    const slot=ALL_TIME_SLOTS[i],items=slotArr(blocks[slot]);
+    if(items.some(x=>String(x.itemId)===String(id)))return state;
+    next[slot]=[...items,block];changed=true;
+  }
+  return changed?{...state,[key]:next}:state;
+}
+
 /** Reads the selected date's task list, including older planner sessions. */
 function plannerTasksForDate(state, date) {
   return state['tasks-' + date] || [

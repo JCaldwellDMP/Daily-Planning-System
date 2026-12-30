@@ -67,20 +67,20 @@ function timerDraftSourceInputsChanged(previous,state) {
  if(!previous||previous.timerDrafts!==state.timerDrafts||previous.timerDraftOutcomes!==state.timerDraftOutcomes)return true;
  const relevant=key=>key.startsWith('time-')||key.startsWith('skippedRoutines-');
  for(const key of Object.keys(previous))if(relevant(key)&&previous[key]!==state[key])return true;
- for(const key of Object.keys(state)){
-  if(relevant(key)&&previous[key]!==state[key])return true;
+ for(const key of Object.keys(state))if(relevant(key)&&previous[key]!==state[key])return true;
+ // Compare only association fields on modified source rows. A notes-only edit does not
+ // scan any historical time blocks. If a link changed, check its actual schedule usage.
+ const changedIds=new Set();
+ for(const key of new Set([...Object.keys(previous),...Object.keys(state)])){
   if(!key.startsWith('tasks-')||previous[key]===state[key])continue;
-  const date=key.slice(6),blocks=state['time-'+date];
-  if(!blocks||!isPlannerDate(date))continue;
-  const ids=new Set();
-  // Only inspect schedule slots for dates whose task array actually changed.
-  for(const items of Object.values(blocks))for(const item of slotArr(items))
-   if(item?.timerDraftEnabled&&item.timerDraftEventId&&!item.routineId)ids.add(item.itemId);
-  for(const id of ids)
-   if(JSON.stringify(timerDraftScheduleAssociation(previous[key],id,date))!==JSON.stringify(timerDraftScheduleAssociation(state[key],id,date)))return true;
+  const date=key.slice(6),before=previous[key]||[],after=state[key]||[];
+  const ids=new Set([...before,...after].map(t=>t.id));
+  for(const id of ids)if(JSON.stringify(timerDraftScheduleAssociation(before,id,date))!==JSON.stringify(timerDraftScheduleAssociation(after,id,date)))changedIds.add(String(id));
  }
- // A deleted task array also changes an inherited association.
- for(const key of Object.keys(previous))if(key.startsWith('tasks-')&&previous[key]!==undefined&&state[key]===undefined&&state['time-'+key.slice(6)])return true;
+ if(changedIds.size)for(const [key,blocks] of Object.entries(state)){
+  if(!key.startsWith('time-')||!blocks)continue;
+  for(const items of Object.values(blocks))for(const item of slotArr(items))if(item?.timerDraftEnabled&&item.timerDraftEventId&&!item.routineId&&changedIds.has(String(item.itemId)))return true;
+ }
  return false;
 }
 function syncTimerDraftSources(state,routines,today,defs) {
@@ -109,7 +109,8 @@ function syncTimerDraftSources(state,routines,today,defs) {
    }
   }
   for(const [id,event] of events){
-   const ref=timerDraftScheduleAssociation(state['tasks-'+date],event.item.itemId,date);
+   const sourceDate=scheduledTaskDate(state,date,event.item.itemId)||date;
+   const ref=timerDraftScheduleAssociation(state['tasks-'+sourceDate],event.item.itemId,sourceDate);
    make('schedule',date+':'+id,date,event.start,event.end,event.item.text,event.item.timerDraftCategory,ref);
   }
  }
