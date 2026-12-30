@@ -30,7 +30,7 @@ function clearExpiredPlannerTimers(state,now=Date.now(),defs=[]) {
       const existing=next[logKey]||[];
       if(elapsed>0 && !existing.some(row=>row.id===id)){
         const dt=new Date(start), fmt=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
-        next[logKey]=[...existing,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),elapsedMs:elapsed,startedAt:start,endedAt:end,needsReview:true,autoStoppedAt:end,...(state[key+'Association-'+day]||{})}];
+        next[logKey]=timerWriteConfirmed(next,day,{id,timerId:def.id,type:def.logType,startTime:fmt,endTime:'00:00',duration:Math.round(elapsed/60000),elapsedMs:elapsed,startedAt:start,endedAt:end,needsReview:true,autoStoppedAt:end,...(state[key+'Association-'+day]||{})})[logKey];
         const target=new Date(end);while(target.getDay()===0||target.getDay()===6)target.setDate(target.getDate()+1);
         const targetDay=typeof workdayNextWorking==='function'?workdayNextWorking(next,localISO(target)):localISO(target), taskKey='tasks-'+targetDay, taskId='review-'+id;
         const tasks=next[taskKey]||[];
@@ -91,7 +91,7 @@ function togglePlannerTimer(state, day, def, now, id, defs = [def], association 
   const logKey = 'timerLogs-' + day;
   return { state: { ...state, [key + 'Ms-' + day]: 0, [key + 'Run-' + day]: false,
     [key + 'Start-' + day]: null, [key + 'Anchor-' + day]: null, [key+'Association-'+day]:null,
-    [logKey]: log ? [...(state[logKey] || []), log] : state[logKey] || [] }, log };
+    [logKey]: log ? timerWriteConfirmed(state,day,log)[logKey] : state[logKey] || [] }, log };
 }
 
 // Owns daily task and schedule state, timers, summaries, and shared agent data. It also connects
@@ -160,7 +160,7 @@ function TimerCtrl({type,label,fullName,description,ms,currentMs,running,color,t
     onMouseEnter:scheduleTooltip,onMouseLeave:cancelTooltip,
     onFocus:e=>{if(e.currentTarget.matches(':focus-visible'))scheduleTooltip();},onBlur:cancelTooltip,
     onKeyDown:e=>{if(e.key==='Escape'&&(showTooltip||delayRef.current!==null)){e.stopPropagation();cancelTooltip();}},
-    style:{width:size,height,flex:'0 0 auto',padding:'2px 4px',background:color,color:ink,border:running?'3px solid '+ink:'1px solid '+color,
+    style:{width:size,height,flex:'0 0 auto',padding:'2px 4px',background:color,color:ink,border:running?'3px solid #ffffff':'1px solid '+color,
       borderRadius:7,display:'flex',flexDirection:'column',justifyContent:'space-between',alignItems:'center',fontFamily:MO,cursor:'pointer',overflow:'hidden',boxSizing:'border-box'}
   },h('span',{style:{fontSize:labelSize,fontWeight:700,overflowWrap:'normal',wordBreak:'normal',lineHeight:1.1,textAlign:'center',maxHeight:'2.4em',overflow:'hidden'}},(running?'▶ ':'')+titleText),
     h('span',{style:{display:'flex',flexDirection:'column',alignItems:'center',fontSize:9,lineHeight:1.1}},'Current',h('b',{style:{fontSize:isCompact?10:12}},fmtMs(currentMs||0))),

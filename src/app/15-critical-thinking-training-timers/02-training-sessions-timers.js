@@ -93,11 +93,14 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   const priorTimer = session => {
     const id=session?.entries.find(e=>isTaskId(e.timerLogId))?.timerLogId;
     const row=(plannerState['timerLogs-'+session?.date]||[]).find(r=>r.id===id);
-    return row?defs.find(d=>d.logType===row.type)?.id||'preserve':null;
+    const pending=plannerState.timerDrafts?.[id];
+    if(pending?.source==='dept')return 'draft:'+pending.timerId;
+    return row?defs.find(d=>d.logType===row.type)?.id||'preserve':plannerState.timerDraftOutcomes?.['training:'+String(id)]==='discarded'?'none':null;
   };
   const defaultTimer=trainingContextTimer(defs,trainingContext);
   const [timerChoice,setTimerChoice]=useState(()=>timerEntry?'preserve':initial?priorTimer(initial)||initial.timerChoice||'none':defaultTimer);
-  const selectedDef=defs.find(d=>d.id===timerChoice);
+  const draftMode=timerChoice.startsWith('draft:');
+  const selectedDef=defs.find(d=>d.id===(draftMode?timerChoice.slice(6):timerChoice));
   const editingIds = new Set(editing?.entries.map(({ agentId }) => agentId));
   const activeAgents = agents.filter((agent) => agent.status !== 'inactive' && agent.status !== 'prehire');
   const activeAgentIds = new Set(activeAgents.map(({ id }) => id));
@@ -166,11 +169,21 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
     if (!valid || (editingKey && !editing)) return;
     const previousId=editing?.entries.find(({timerLogId})=>isTaskId(timerLogId))?.timerLogId;
     const priorRow=previousId?(plannerState['timerLogs-'+editing.date]||[]).find(r=>r.id===previousId):null;
+    if(draftMode&&priorRow){alert('This training already has recorded time. Keep the recorded timer or choose Do not add to timer; recorded time is not silently demoted.');return;}
+    if(draftMode&&(!selectedDef||timerDraftClock(end)-timerDraftClock(start)!==duration)){alert('A draft needs a valid same-day start and end.');return;}
     const priorUnchanged=priorRow&&editing.date===date&&priorRow.startTime===start&&priorRow.endTime===end&&Number(priorRow.duration)===duration&&(!selectedDef||priorRow.type===selectedDef.logType);
     const matching = !timerEntry && selectedDef && !(priorRow?.trainingLinkOnly&&priorUnchanged) ? matchingTrainingTimerRows(plannerState,date,selectedDef,start,end,duration) : [];
+    if(draftMode&&matching.length===1&&!window.confirm('An identical measured timer exists. Link that recorded session instead of creating a duplicate draft?'))return;
     if(matching.length>1){alert('Multiple matching timer sessions. Choose Do not add or adjust the intended records first.');return;}
     if(!timerEntry&&selectedDef&&(plannerState['timerLogs-'+date]||[]).some(r=>r.source==='dept'&&r.id!==previousId&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration)){alert('This timer already has a linked training session for the same time. Edit that session to add attendees, or choose Do not add to timer for a separate trainee record.');return;}
-    const timerLogId = timerEntry?.id || matching[0]?.id || (priorRow?.trainingLinkOnly&&!priorUnchanged?nid():previousId) || nid();
+    if(!timerEntry&&selectedDef&&!matching.length&&!priorUnchanged){
+      const overlaps=(plannerState['timerLogs-'+date]||[]).filter(r=>r.id!==previousId&&r.type===selectedDef.logType&&timerDraftClock(r.startTime)<timerDraftClock(end)&&timerDraftClock(r.startTime)+Number(r.duration)>timerDraftClock(start));
+      if(overlaps.length&&!window.confirm('Existing recorded time overlaps this training. Check the Timer Log if this is the same activity. Keep a separate timer entry only if these are distinct sessions. Continue?'))return;
+      const drafts=timerPendingDrafts(plannerState,date).filter(r=>r.id!==previousId&&r.type===selectedDef.logType&&timerDraftClock(r.startTime)<timerDraftClock(end)&&timerDraftClock(r.endTime)>timerDraftClock(start));
+      if(drafts.length&&!window.confirm('A pending timer draft overlaps this training. It will remain pending for review. Continue recording training?'))return;
+    }
+    const discarded=plannerState.timerDraftOutcomes?.['training:'+String(previousId)]==='discarded';
+    const timerLogId = timerEntry?.id || matching[0]?.id || (discarded&&timerChoice!=='none'||priorRow?.trainingLinkOnly&&!priorUnchanged?nid():previousId) || nid();
     const groupId = editing?.groupId || nid();
     const changes = changeTrainingSessionAttendees(allAgents, editing, destinations, activeAgentIds, {
       date, start, end, duration, timerLogId, groupId,timerChoice,
@@ -181,7 +194,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
     if (editing) removeSessionLogs(editing, timerLogId);
     if (!timerEntry) {
       if(timerChoice==='none')onRemoveTimerLog?.(timerLogId,date);
-      else if(!(priorRow?.trainingLinkOnly&&priorUnchanged&&!matching.length)) onUpsertTimerLog?.(timerLogId, start, end, duration, date, selectedDef, matching[0]);
+      else if(!(priorRow?.trainingLinkOnly&&priorUnchanged&&!matching.length)) onUpsertTimerLog?.(timerLogId, start, end, duration, date, selectedDef, matching[0],draftMode&&!matching.length,topic,groupId);
     }
     if (editing) clearEditor();
     else onClose();
@@ -298,6 +311,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
         React.createElement('select',{'aria-label':'Add time to timer',value:timerChoice,onChange:e=>setTimerChoice(e.target.value),style:{display:'block',width:'100%',background:C.bg,color:C.tx,padding:6}},
           editing&&React.createElement('option',{value:'preserve'},'Keep existing category'),
           defs.filter(d=>!d.retiredDate||d.id===timerChoice).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label)),
+          defs.filter(d=>!d.retiredDate).map(d=>React.createElement('option',{key:'draft:'+d.id,value:'draft:'+d.id},'Draft - '+d.label)),
           React.createElement('option',{value:'none'},'Do not add to timer'))),
       !topic && !topics.length && React.createElement(
         'p',

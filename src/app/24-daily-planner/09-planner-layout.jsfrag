@@ -749,25 +749,49 @@
     workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow}),
     showTL &&
       /*#__PURE__*/ React.createElement(TimerLogModal, {
-        logs: timerLogs,
+        key:ds, logs: timerLogs,
         timerDefs: timerDefs,
         visibleDefs: visibleTimerDefs,
         timerMsMap: Object.fromEntries(timerDefs.map((d) => [d.id, timerMs(d)])),
         todayStr: TODAY,
         logDate: ds,
         reviewTarget: timerReviewTarget,
-        projectChoices:timerProjectChoices(projects,deptProjects),
+        projectChoices:timerProjectChoices(projects,deptProjects,sd,ds),
         reportState:sd,
         associationTargets:timerDefs.filter(timerRun).map(d=>({id:d.id,label:d.label,ref:sd[d.key+'Association-'+timerToday]})),
         nextAssociation:nextTimerAssociation,
         onChangeAssociation:(ref,id)=>{if(id==='next')setNextTimerAssociation(ref);else {const active=timerDefs.find(d=>d.id===id&&timerRun(d));if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));}},
+        onDraftAction:(row,action)=>{
+          const conflict=action==='approve'&&timerDraftConflicts(sd,row).length;
+          const exact=action==='approve'&&timerDraftConflicts(sd,row).filter(r=>r.type===row.type&&r.startTime===row.startTime&&r.endTime===row.endTime&&r.duration===row.duration);
+          if(row.source==='dept'&&exact?.length){alert('Identical recorded time exists. Open the training session editor and select the recorded timer category to link it without duplicating attendee records.');return;}
+          const existingId=exact?.length===1&&window.confirm('An identical recorded interval exists. Use that existing record without adding duplicate time?')?exact[0].id:null;
+          if(conflict&&!existingId&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return;
+          setSd(p=>timerResolveDraft(p,row.id,action,Date.now(),!!conflict,existingId).state);
+        },
+        onSessionSubmit:(row,mode)=>{
+          if(mode==='edit-recorded'){
+            const key='timerLogs-'+ds,existing=(sd[key]||[]).find(r=>r.id===row.id);
+            if(!existing)return false;
+            const edited=timerEditedRecord(existing,row);
+            const timingChanged=edited.startTime!==existing.startTime||edited.endTime!==existing.endTime||edited.type!==existing.type||edited.duration!==existing.duration;
+            if(timingChanged&&timerDraftConflicts(sd,{...edited,date:ds}).length&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return false;
+            setSd(p=>({...p,[key]:(p[key]||[]).map(r=>r.id===row.id?timerEditedRecord(r,row):r)}));
+            return true;
+          }
+          const conflict=mode==='approve'&&timerDraftConflicts(sd,row).length;
+          if(conflict&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return false;
+          setSd(p=>{const next={...p,timerDrafts:{...p.timerDrafts,[row.id]:row}};return mode==='approve'?timerResolveDraft(next,row.id,'approve',Date.now(),!!conflict).state:next;});
+          if(row.date!==ds){setDs(row.date);setDateInp(inputFmt(row.date));}
+          return true;
+        },
         onSaveDefs: updateTimerDefs,
         onSave: function (rows, initialIds=[]) {
           setSd(function (p) {
             var key = 'timerLogs-' + ds;
             var deptEntries = (p[key] || []).filter(function (e) {
               return e.source === 'dept';
-            }).map(e=>{const edited=rows.find(r=>r.id===e.id);if(!edited)return e;const next={...e};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId']){if(edited[k]!=null)next[k]=edited[k];else delete next[k];}if(typeof edited.notes==='string'&&edited.notes!==e.notes)next.notes=edited.notes;if(Array.isArray(edited.reviewedDuplicates))next.reviewedDuplicates=edited.reviewedDuplicates;return next;});
+            }).map(e=>{const edited=rows.find(r=>r.id===e.id);if(!edited)return e;const next={...e};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate']){if(edited[k]!=null)next[k]=edited[k];else delete next[k];}if(typeof edited.notes==='string'&&edited.notes!==e.notes)next.notes=edited.notes;if(Array.isArray(edited.reviewedDuplicates))next.reviewedDuplicates=edited.reviewedDuplicates;return next;});
             var manualRows = rows.filter(function (r) {
               return r.source !== 'dept';
             });

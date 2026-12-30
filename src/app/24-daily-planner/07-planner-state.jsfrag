@@ -497,8 +497,8 @@ function DailyPlanner({ onClearSampleSession }) {
       return Object.assign({}, p, { [key]: nb });
     });
   }, []);
-  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate, timerDef, matching) => {
-    setSd((current) => matching ? linkRecordedTrainingTimer(current,savedDate,id,timerDef) : saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate,timerDef));
+  const upsertDeptTimerLog = useCallback((id, start, end, duration, savedDate, timerDef, matching,draftMode,topic,groupId) => {
+    setSd((current) => matching ? linkRecordedTrainingTimer(current,savedDate,id,timerDef) : draftMode ? saveLinkedTrainingTimerDraft(current,id,start,end,duration,savedDate,timerDef,topic,groupId) : saveLinkedTrainingTimerLog(current, id, start, end, duration, savedDate,timerDef));
   }, []);
   const removeDeptTimerLog = useCallback((id, savedDate) => {
     setSd((current) => removeLinkedTrainingTimerLog(current, id, savedDate));
@@ -595,6 +595,7 @@ function DailyPlanner({ onClearSampleSession }) {
     setEndTime(workdayRecord(sd,TODAY).plan.end);
   }, [TODAY,storageReady,sd['workday-'+TODAY]?.plan.end,sd.workdaySettings?.end]); // Ref guard: prevents re-running routine generation for the same date after setRoutines
   // triggers a re-render (avoids the infinite-loop that would result from routines in deps).
+  useEffect(()=>{if(storageReady)setSd(current=>syncTimerDraftSources(current,routines,TODAY,timerDefs));},[storageReady,sd,routines,TODAY,timerDefs]);
   const routinesGenDateRef = useRef(null);
   useEffect(
     function () {

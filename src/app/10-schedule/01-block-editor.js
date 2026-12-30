@@ -428,7 +428,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
             { style: { fontFamily: MO, fontSize: 9, color: C.mu, letterSpacing: 2, marginBottom: 6 } },
             'IN THIS BLOCK'
           ),
-          items.map(({ text }, i) =>
+          items.map(({ text, item }, i) =>
             /*#__PURE__*/ React.createElement(
               'div',
               {
@@ -452,6 +452,8 @@ function BlockEditor({ slot, timeBlocks, allTasks, blockDefaults, onSaveDefaults
                 onChange: (event) => editItemTitle(i, event.target.value),
                 style: { ...inpStyle, flex: 1, minWidth: 0, fontSize: 11, padding: '4px 6px' },
               }),
+              React.createElement('label',{style:{fontSize:11,whiteSpace:'nowrap'}},React.createElement('input',{type:'checkbox',checked:!!item.timerDraftEnabled,onChange:e=>setItems(p=>p.map((row,j)=>j===i?{...row,item:{...row.item,timerDraftEnabled:e.target.checked,timerDraftEventId:row.item.timerDraftEventId||String(nid()),timerDraftCategory:row.item.timerDraftCategory||timerDraftDefaultDef()?.id}}:row))}),'Timer draft'),
+              item.timerDraftEnabled&&React.createElement('select',{'aria-label':'Draft timer category',value:item.timerDraftCategory||'',onChange:e=>setItems(p=>p.map((row,j)=>j===i?{...row,item:{...row.item,timerDraftCategory:e.target.value}}:row))},...loadTimerDefs().filter(d=>!d.retiredDate).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label))),
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
