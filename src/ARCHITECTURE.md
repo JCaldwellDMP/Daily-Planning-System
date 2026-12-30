@@ -180,3 +180,8 @@ Use exact file names below to locate a change. The original section numbers and 
 ### 25-error-boundary-startup
 
 - `app/25-error-boundary-startup.js`
+## Timer draft boundary (v35.8.0 candidate)
+
+`sd.timerDrafts` contains pending records indexed by ID. `sd.timerDraftOutcomes` records approved/discarded source keys; source regeneration checks it before creating a draft. Official totals, workday reconciliation, and time bars continue to consume only `timerLogs-YYYY-MM-DD` and running timer intervals. Session creation and approval use the idempotent confirmed writer. Measured live timers and midnight stops are recorded immediately; linked training remains protected and uses the same confirmed writer with its existing attendance linkage.
+
+Schedule opt-in uses a stable event ID across slots; routine opt-in uses routine ID and occurrence date. Routine catch-up is limited to one year and does not regenerate skipped or reviewed occurrences. Past pending routine times are preserved when its template changes. Explicit overlap review allows keeping distinct concurrent activities; an identical recorded interval can satisfy a pending draft without adding another time entry.

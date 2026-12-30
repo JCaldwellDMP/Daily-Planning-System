@@ -209,6 +209,7 @@ function WrapUpTab({
   const dur=minutes=>fmtMs(Math.round(minutes*60000));
   const saveTime=sums[ds]?.savedAt?new Date(sums[ds].savedAt):null;
   return h('div',{className:'dps-wrapup'},
+    timerPendingDrafts(plannerState,ds).length>0&&h('div',{style:{display:'flex',gap:8,alignItems:'center',padding:8}},h('span',null,timerPendingDrafts(plannerState,ds).length+' pending timer drafts (not included in tracked time)'),h(Btn,{onClick:onOpenTimerLog},'Review drafts')),
     h('h2',{style:{fontSize:20,margin:'0 0 8px'}},'Wrap Up'),
     deferredSet.size>0&&h('div',{style:{color:C.bl,fontSize:12,marginBottom:8}},deferredSet.size+' deferred tasks excluded from today’s counts and summary.'),
     h('div',{className:'dps-wrapup-metrics'},[

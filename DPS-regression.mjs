@@ -22,10 +22,10 @@ export async function runDpsRegression(source, fixture = null) {
     assert(start >= 0 && end > start, 'Missing production constants: ' + a);
     return source.slice(start, end);
   };
-  const names = ['isRecord','isPlannerDate','isTaskId','checkSafeData','validatePlannerSession','validateStoredValue',
+  const names = ['isRecord','isPlannerDate','isTaskId','checkSafeData','timerDraftClock','timerDraftValid','timerDraftReady','timerPendingDrafts','timerSourceDraft','timerDraftConflicts','timerResolveDraft','validatePlannerSession','validateStoredValue',
     'plannerTaskSources','plannerTaskLinkIndex','linkedPlannerTaskKeys','plannerIdentityKeys','plannerTaskIdentitySet','hasPlannerIdentity',
     'latestTaskDayBefore','unfinishedCarrySources','carryOpenPlannerTasks','resolveTaskDeferrals','repairMovedDeferrals',
-    'plannerTaskGroupsForDate','restoreDeferredPlannerSubtask','undeferPlannerTaskToDate','todoGroupMemberView','removeCompletedCarryovers','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerRunningTimerDay','plannerTimerElapsed','adjustPlannerTimer','togglePlannerTimer'];
+    'plannerTaskGroupsForDate','restoreDeferredPlannerSubtask','undeferPlannerTaskToDate','todoGroupMemberView','removeCompletedCarryovers','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerRunningTimerDay','plannerTimerElapsed','adjustPlannerTimer','timerWriteConfirmed','togglePlannerTimer'];
   const api = new Function(
     constBlock('const MAX_IMPORT_BYTES =', '/** Recognizes a non-array object') +
     constBlock('const localISO =', '/**\n * snapToWeekday') +
@@ -411,7 +411,7 @@ export async function runDpsRegression(source, fixture = null) {
     return source.slice(match.index, source.indexOf('\n}', match.index) + 2);
   };
   const storageDeclarations = source.slice(source.indexOf('const FOLDER_KEYS ='), source.indexOf('function baseKeys()'));
-  const validators = source.slice(source.indexOf('function isRecord('), source.indexOf('function validatePlannerSession(')) + ['validatePlannerSession','validateStoredValue','validateBackupItems','readDpsJson'].map(functionText).join('\n');
+  const validators = source.slice(source.indexOf('function isRecord('), source.indexOf('function validatePlannerSession(')) + ['timerDraftClock','timerDraftValid','validatePlannerSession','validateStoredValue','validateBackupItems','readDpsJson'].map(functionText).join('\n');
   const dependencySource = storageDeclarations + '\n' + constBlock('const MAX_IMPORT_BYTES =', '/** Recognizes a non-array object') + '\n' + validators;
   const testFolderSource = closure.replace('return {\n    testConnect:', 'return {\n    testRecover: async function () { return recoverInterruptedRestore(await dataDirHandle(true)); },\n    testValidateManifest: validateAttachmentManifest,\n    testReadPackage: readAttachmentPackage,\n    testConnect:');
   const encode = str => Uint8Array.from(Array.from(unescape(encodeURIComponent(String(str))), c => c.charCodeAt(0)));
@@ -1519,7 +1519,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(report.includes('Unavailable')&&report.includes('1/2')&&!report.includes('Fictional private task')&&!report.includes('Other fictional task'));
   });
   await test('Workday Clock starts on first work activity, stops all timers for lunch, and leaves them stopped',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','togglePlannerTimer'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','timerWriteConfirmed','togglePlannerTimer'];
     const clock=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const day='2026-12-28',at=time=>clock.workdayAt(day,time),a={id:'a',key:'a',logType:'A',role:'live'},b={id:'b',key:'b',logType:'B',role:'development'},defs=[a,b];
     let st=clock.workdayToggleActivity({},day,a,at('08:00'),'a',defs).state;
@@ -1647,6 +1647,72 @@ export async function runDpsRegression(source, fixture = null) {
   await test('Timer header rows keep order and place the extra timer on the bottom',()=>{
     const rows=new Function(extract('timerHeaderRows')+';return timerHeaderRows')();
     for(const n of [0,1,2,9,10,11,13,20]){const defs=Array.from({length:n},(_,i)=>({id:i})),before=JSON.stringify(defs),split=rows(defs);equal(split.map(r=>r.length),[Math.floor(n/2),Math.ceil(n/2)]);equal(split.flat(),defs);equal(JSON.stringify(defs),before);}
+  });
+  await test('Timer drafts are separate, durable, idempotent, and validated through private backup',()=>{
+    const row={id:'draft:source',sourceKey:'schedule:source',sourceKind:'schedule',date:t,type:'Meeting',timerId:'meeting',startTime:'08:00',endTime:'08:30',duration:30,notes:'Fictional'};
+    const now=new Date(t+'T09:00:00').getTime(),s=api.timerSourceDraft({},row);
+    assert(!s['timerLogs-'+t]);assert(api.timerSourceDraft(s,row)===s);
+    equal(api.validatePlannerSession({version:2,sd:JSON.parse(JSON.stringify(s))}).sd,s);
+    assert(api.timerResolveDraft(s,row.id,'approve',new Date(t+'T08:15:00').getTime()).error);
+    const approved=api.timerResolveDraft(s,row.id,'approve',now).state;
+    equal(approved['timerLogs-'+t].length,1);equal(api.timerPendingDrafts(approved,t),[]);assert(api.timerSourceDraft(approved,row)===approved);
+    const discarded=api.timerResolveDraft(s,row.id,'discard',now).state;assert(!discarded['timerLogs-'+t]);assert(api.timerSourceDraft(discarded,row)===discarded);
+    const overlap=api.timerWriteConfirmed(s,t,{id:'existing',type:'Meeting',startTime:'08:00',endTime:'08:30',duration:30});
+    assert(api.timerResolveDraft(overlap,row.id,'approve',now).error);
+    const linked=api.timerResolveDraft(overlap,row.id,'approve',now,false,'existing').state;
+    equal(linked['timerLogs-'+t].length,1);equal(api.timerPendingDrafts(linked),[]);
+    assert(api.timerWriteConfirmed(overlap,t,overlap['timerLogs-'+t][0])===overlap);
+  });
+  await test('Schedule and routine draft sources deduplicate slots, respect opt-in and skip, and preserve historical edits',()=>{
+    const fns=['isTaskId','isPlannerDate','timerDraftClock','timerDraftTime','timerDraftValid','timerPendingDrafts','timerSourceDraft','timerDraftDefaultDef','routineInterval','routineMatchesDate','syncTimerDraftSources'];
+    const sync=new Function("const localISO=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const slotToMin=s=>Number(s.slice(0,2))*60+Number(s.slice(3));const slotArr=s=>Array.isArray(s)?s:[s];"+fns.map(extract).join('\n')+';return syncTimerDraftSources')();
+    const def={id:'meeting',logType:'Meeting',label:'Meetings'};
+    const event={text:'Fictional appointment',timerDraftEnabled:true,timerDraftEventId:'evt',timerDraftCategory:'meeting'};
+    const base={['time-'+t]:{'08:00':[event],'08:15':[event]}};
+    const routine={id:'routine',title:'Fictional routine',timeBlock:true,days:[4,5],startDate:pp,timerDraftSince:p,timerDraftEnabled:true,timerDraftCategory:'meeting',startTime:'09:00',endTime:'09:15',indefinite:true};
+    const s=sync(base,[routine],t,[def]);equal(api.timerPendingDrafts(s).length,3);assert(sync(s,[routine],t,[def])===s);
+    equal(api.timerPendingDrafts(s,t).find(r=>r.sourceKind==='schedule').duration,30);
+    const skipped=sync({...s,['skippedRoutines-'+t]:['routine']},[routine],t,[def]);assert(!api.timerPendingDrafts(skipped,t).some(r=>r.sourceKind==='routine'));
+    const changed=sync(s,[{...routine,startTime:'10:00',endTime:'10:15'}],t,[def]);equal(api.timerPendingDrafts(changed,p)[0].startTime,'09:00');
+    const removed=sync({...s,['time-'+t]:{}},[routine],t,[def]);assert(!api.timerPendingDrafts(removed,t).some(r=>r.sourceKind==='schedule'));
+  });
+  await test('Standalone To-Do links are filtered by active and completed state without duplicating project tasks',()=>{
+    const helpers=['isPlannerDate','isTaskId','timerProjectChoices','timerAssociationIsCurrent'];const c=new Function(helpers.map(extract).join('\n')+';return {timerProjectChoices,timerAssociationIsCurrent}')();
+    const s={['tasks-'+t]:[{id:'a',text:'Open'},{id:'b',text:'Done'},{id:'p',text:'Project task',projectId:'project'}],['done-'+t]:['b']};
+    const choices=c.timerProjectChoices([],{},s,t);equal(choices.length,2);assert(!choices[0].historical);assert(choices[1].historical);
+    assert(c.timerAssociationIsCurrent(choices[0].ref,[],{},s));assert(!c.timerAssociationIsCurrent(choices[1].ref,[],{},s));
+  });
+  await test('Training timer drafts preserve group identity, approval, discard, removal and measured linkage',()=>{
+    const fns=['isTaskId','isPlannerDate','timerDraftClock','timerDraftValid','timerDraftReady','timerDraftConflicts','timerWriteConfirmed','timerResolveDraft','removeLinkedTrainingTimerLog','saveLinkedTrainingTimerLog','saveLinkedTrainingTimerDraft'];
+    const x=new Function(fns.map(extract).join('\n')+';return {saveLinkedTrainingTimerDraft,saveLinkedTrainingTimerLog,timerResolveDraft,removeLinkedTrainingTimerLog}')();
+    const def={id:'training',logType:'Training'},save=(s,id='training-one',day=t)=>x.saveLinkedTrainingTimerDraft(s,id,'08:00','08:30',30,day,def,'Fictional training','group-one');
+    const pending=save({});equal(pending.timerDrafts['training-one'].trainingGroupId,'group-one');assert(!pending['timerLogs-'+t]);
+    const moved=save(pending,'training-one',p);equal(Object.keys(moved.timerDrafts).length,1);equal(moved.timerDrafts['training-one'].date,p);
+    const now=new Date(t+'T09:00:00').getTime();
+    const approved=x.timerResolveDraft(pending,'training-one','approve',now).state;
+    equal(approved['timerLogs-'+t][0].source,'dept');equal(approved['timerLogs-'+t][0].trainingGroupId,'group-one');assert(!approved.timerDrafts['training-one']);
+    assert(save(approved)===approved);
+    const discard=x.timerResolveDraft(pending,'training-one','discard',now).state;assert(save(discard)===discard);
+    assert(!x.removeLinkedTrainingTimerLog(pending,'training-one',t).timerDrafts['training-one']);
+    const confirmed=x.saveLinkedTrainingTimerLog(pending,'training-one','08:00','08:30',30,t,def);equal(confirmed['timerLogs-'+t].length,1);assert(!confirmed.timerDrafts['training-one']);equal(confirmed.timerDraftOutcomes['training:training-one'],'approved');
+    const overlap={...pending,['timerLogs-'+t]:[{id:'measured',type:'Training',startTime:'08:00',endTime:'08:30',duration:30}]};assert(x.timerResolveDraft(overlap,'training-one','approve',now,false,'measured').error);
+    api.validatePlannerSession({version:2,sd:JSON.parse(JSON.stringify(pending))});
+  });
+  await test('Recorded editing preserves measured metadata and linked training ownership',()=>{
+    const fn=new Function(extract('timerEditedRecord')+';return timerEditedRecord')();
+    const row={id:'measured',type:'Training',timerId:'training',startTime:'08:00',endTime:'08:30',duration:30,elapsedMs:1800100,startedAt:1,endedAt:1800101,projectId:'old'};
+    const notes=fn(row,{...row,notes:'Edited',projectId:null,todoTaskId:'task',todoTaskDate:t});equal(notes.elapsedMs,row.elapsedMs);assert(!notes.projectId);equal(notes.todoTaskId,'task');
+    const changed=fn(row,{...row,endTime:'08:45',duration:45});assert(changed.elapsedMs===undefined);equal(changed.duration,45);
+    const protectedRow=fn({...row,source:'dept'},{...row,endTime:'09:00',duration:60,type:'Other',notes:'Note'});equal(protectedRow.duration,30);equal(protectedRow.type,'Training');equal(protectedRow.notes,'Note');
+  });
+  await test('Recent links derive from recorded use and exclude historical choices',()=>{
+    const recent=new Function(extract('timerRecentAssociations')+';return timerRecentAssociations')();
+    const choices=[{ref:{projectId:'open'}},{ref:{projectId:'old'},historical:true},{ref:{projectId:'new'}}];
+    const s={['timerLogs-'+t]:[{projectId:'old',startTime:'09:00'},{projectId:'new',startTime:'08:00'}],['timerLogs-'+p]:[{projectId:'open',startTime:'08:00'}]};
+    const x=recent(s,choices,t);equal(x.map(c=>c.recentRank),[2,undefined,1]);
+  });
+  await test('Running timer uses a white outline independent of timer text contrast',()=>{
+    assert(source.includes("border:running?'3px solid #ffffff'"));
   });
   return results;
 }

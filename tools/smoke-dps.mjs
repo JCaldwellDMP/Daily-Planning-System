@@ -10,6 +10,7 @@ const options={viewport:{width:1920,height:1080},timezoneId:'America/Chicago'};
 async function session(file){
   const context=await browser.newContext(options);
   const page=await context.newPage();
+  await page.clock.install({time:new Date()});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
@@ -126,6 +127,8 @@ try{
   assert.match(await meetingTimer.innerText(),/Current/);assert.match(await meetingTimer.innerText(),/Total/);
   await page.getByRole('button',{name:'Start Training Development',exact:true}).click();
   await page.getByRole('button',{name:'Stop Training Development',exact:true}).waitFor({state:'visible'});
+  assert.ok(await page.locator('.dps-header-timers button[aria-pressed=true]').count()>=2);
+  for(const b of await timerButtons.all())if(await b.getAttribute('aria-pressed')==='true')assert.equal(await b.evaluate(el=>getComputedStyle(el).borderColor),'rgb(255, 255, 255)');
   await meetingTimer.waitFor({state:'visible'});
   await meetingTimer.click();
   await page.getByRole('button',{name:'Stop Training Development',exact:true}).waitFor({state:'visible'});
@@ -282,21 +285,58 @@ try{
   await page.getByRole('combobox',{name:'Select tasks by label'}).selectOption('Fictional IT');
   await page.getByRole('button',{name:'Defer 2 selected',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Cancel',exact:true}).first().click();
+  // Keep the fixture's own date, but place the test clock after all fictional completed intervals.
+  const testNow=new Date(await page.evaluate(()=>new Date().setHours(15,0,0,0)));
+  await page.clock.setSystemTime(testNow);
+  console.log('START timer session editor smoke');
   await page.locator('.dps-header-timer-log').click();
   const addedIds=[];
   const sessionRows=page.locator('.dps-timer-log-row[data-session-id]');
-  for(const label of ['Meetings & Planning','Training Development','Live Training']){
+  const addFictional=async(label)=>{
     const before=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
     await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
+    await page.getByLabel('Timer',{exact:true}).selectOption({label});
+    await page.getByLabel('Start',{exact:true}).fill('08:00');
+    await page.getByLabel('End',{exact:true}).fill('08:30');
+    const accept=dialog=>dialog.accept();page.on('dialog',accept);
+    await page.getByRole('button',{name:'Save recorded session',exact:true}).click();
+    page.off('dialog',accept);
+    await page.waitForFunction(ids=>[...document.querySelectorAll('.dps-timer-log-row[data-session-id]')].some(r=>!ids.includes(r.dataset.sessionId)),before);
     const after=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
-    const id=after.find(id=>!before.includes(id));assert.ok(id);addedIds.push(id);
-    await page.locator('[data-session-id="'+id+'"]').locator('select').first().selectOption({label});
-  }
-  // Add a same-category exact interval, review it, and keep both intentionally.
-  const beforeDuplicate=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
+    const id=after.find(id=>!before.includes(id));assert.ok(id);return id;
+  };
+  const editor=page.locator('.dps-timer-session-editor');
+  const beforeDraft=await sessionRows.count();
   await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
-  const duplicateId=(await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId))).find(id=>!beforeDuplicate.includes(id));
-  await page.locator('[data-session-id="'+duplicateId+'"]').locator('select').first().selectOption({label:'Meetings & Planning'});
+  await editor.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(await sessionRows.count(),beforeDraft);
+  await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
+  await editor.getByLabel('Start',{exact:true}).fill('05:00');
+  await editor.getByLabel('End',{exact:true}).fill('05:15');
+  await editor.getByLabel('Notes',{exact:true}).fill('Fictional pending review');
+  await editor.getByRole('button',{name:'Save draft',exact:true}).click();
+  const draft=page.locator('[data-session-id]').filter({hasText:'Fictional pending review'});
+  await draft.getByRole('button',{name:'Approve draft'}).waitFor();
+  assert.equal(await sessionRows.count(),beforeDraft);
+  const approveId=await draft.getAttribute('data-session-id');
+  console.log('PASS manual draft saved, not counted');
+  const acceptDraft=dialog=>dialog.accept();page.on('dialog',acceptDraft);
+  await draft.getByRole('button',{name:'Approve draft'}).click();
+  page.off('dialog',acceptDraft);
+  const approved=page.locator('.dps-timer-log-row[data-session-id="'+approveId+'"]');
+  await approved.waitFor();
+  console.log('PASS manual draft approved');
+  await approved.getByRole('button',{name:'Edit',exact:true}).click();
+  await editor.getByLabel('Notes',{exact:true}).fill('Fictional edited session');
+  await editor.getByRole('button',{name:'Save changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  console.log('PASS recorded edit modal saved');
+  await approved.getByRole('button',{name:'✕',exact:true}).click();
+  const acceptSave=dialog=>dialog.accept();page.on('dialog',acceptSave);
+  await page.getByRole('button',{name:/Save Changes/}).click();page.off('dialog',acceptSave);
+  console.log('PASS Add Session cancel, pending isolation, approval and recorded editing');
+  for(const label of ['Meetings & Planning','Training Development','Live Training'])addedIds.push(await addFictional(label));
+  const duplicateId=await addFictional('Meetings & Planning');
   const duplicatePanel=page.locator('section').filter({has:page.getByRole('button',{name:/Resolve duplicates/})});
   await duplicatePanel.getByRole('button',{name:'Keep both',exact:true}).first().click();
   assert.ok(await page.locator('[data-session-id="'+duplicateId+'"]').count());
@@ -476,10 +516,17 @@ try{
   const newHireSession=page.getByRole('dialog',{name:'Log Training Session'});
   await newHireSession.getByRole('combobox',{name:'Training topic'}).selectOption({index:1});
   await newHireSession.getByRole('button',{name:'Sample Trainee',exact:true}).click();
-  await newHireSession.getByLabel('Training session start').fill('10:00');
-  await newHireSession.getByLabel('Training session end').fill('10:30');
+  await newHireSession.getByLabel('Add time to timer').selectOption({label:'Draft - New-Hire Training'});
+  await newHireSession.getByLabel('Training session start').fill('06:00');
+  await newHireSession.getByLabel('Training session end').fill('06:30');
   await newHireSession.getByRole('button',{name:'Save session'}).click();
   await page.locator('.dps-header-timer-log').click();
+  const trainingDraft=page.locator('[data-session-id]').filter({hasText:'New-Hire Training'}).filter({has:page.getByRole('button',{name:'Approve draft'})});
+  await trainingDraft.waitFor();
+  assert.equal(await page.locator('.dps-timer-log-row[data-session-id]').filter({hasText:'Dept. Log'}).filter({hasText:'New-Hire Training'}).count(),0);
+  const acceptTrainingDraft=dialog=>dialog.accept();page.on('dialog',acceptTrainingDraft);
+  await trainingDraft.getByRole('button',{name:'Approve draft'}).click();
+  page.off('dialog',acceptTrainingDraft);
   await page.locator('.dps-timer-log-row[data-session-id]').filter({hasText:'Dept. Log'}).filter({hasText:'New-Hire Training'}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close timer log'}).click();
   console.log('PASS new hire training records session against New-Hire Training timer');
@@ -591,5 +638,5 @@ try{
     console.log('Sample startup baseline ms: '+times.baseline.join(', ')+'; median '+median(times.baseline));
     console.log('Sample startup candidate ms: '+times.candidate.join(', ')+'; median '+median(times.candidate));
   }
-}catch(e){if(s){console.log((await s.page.locator('body').innerText()).slice(0,5000));console.log(s.errors);}throw e;}
+}catch(e){console.error('PRIMARY SMOKE FAILURE',e);if(s){console.log(s.errors);try{console.log((await s.page.locator('body').innerText({timeout:3000})).slice(0,5000));}catch(diag){console.error('Diagnostic timeout',diag.message);}}throw e;}
 finally{await browser.close();}

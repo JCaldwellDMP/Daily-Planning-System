@@ -197,7 +197,7 @@
     const day = localISO(new Date(now));
     if(!plannerTimerIsRunning(sd,day,def.key,now)&&workdayStatus(workdayRecord(sd,day))==='lunch'){alert('End lunch before starting an activity timer.');return;}
     let association=nextTimerAssociation;
-    if(!plannerTimerIsRunning(sd,day,def.key,now)&&!timerAssociationIsCurrent(association,projects,deptProjects)){
+    if(!plannerTimerIsRunning(sd,day,def.key,now)&&!timerAssociationIsCurrent(association,projects,deptProjects,sd)){
       if(!window.confirm('The selected project/task is no longer current. Start this timer without a project link?'))return;
       association=null;
     }

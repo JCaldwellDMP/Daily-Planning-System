@@ -145,6 +145,8 @@ function growthNotifications(state, snapshot, waiting, today, now,projectItems=[
     if(key.startsWith('timerLogs-')&&isPlannerDate(key.slice(10))&&Array.isArray(record))
       for(const row of record)if(row.needsReview)add('timer:'+key+':'+row.id,'action','Timer entry needs review',row.type+' · '+key.slice(10),'timer',key.slice(10),row.id);
   }
+  const ready=timerPendingDrafts(state).filter(row=>timerDraftReady(row,now));
+  if(ready.length)add('timer-drafts:'+ready[0].date,'action',ready.length+' timer draft'+(ready.length===1?'':'s')+' ready to review','Review without adding time automatically','timer',ready[0].date,ready[0].id);
   const rank={critical:0,action:1,upcoming:2};
   return rows.sort((a,b)=>rank[a.severity]-rank[b.severity]||a.id.localeCompare(b.id));
 }

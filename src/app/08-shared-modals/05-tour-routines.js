@@ -887,6 +887,9 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
           )
         )
       ),
+      hasTimeBlock&&React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center',marginBottom:12}},
+        React.createElement('label',null,React.createElement('input',{type:'checkbox',checked:!!draft.timerDraftEnabled,onChange:e=>{const enabled=e.target.checked;setDraft(p=>({...p,timerDraftEnabled:enabled,timerDraftSince:enabled?localISO():p.timerDraftSince,timerDraftCategory:p.timerDraftCategory||timerDraftDefaultDef()?.id}));}}),'Create a timer draft for each occurrence'),
+        draft.timerDraftEnabled&&React.createElement('select',{'aria-label':'Routine draft timer',value:draft.timerDraftCategory||'',onChange:e=>sf('timerDraftCategory',e.target.value)},...loadTimerDefs().filter(d=>!d.retiredDate).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label)))),
       hasTimeBlock &&
         /*#__PURE__*/ React.createElement(
           'div',
