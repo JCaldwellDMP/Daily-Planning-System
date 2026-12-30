@@ -34,16 +34,16 @@ try {
  await page.locator('.dps-growth-snapshot').waitFor({timeout:20000});
  await page.waitForFunction(()=>Object.keys(JSON.parse(window.__stabilitySample||'{}').sd?.timerDrafts||{}).length===366,{},{timeout:20000});
  await page.locator('.dps-daily-nav').getByRole('button',{name:'To-Do',exact:false}).first().click();
- await page.getByRole('button',{name:'Start Admin',exact:true}).click();
+ await page.getByRole('button',{name:/^Start Admin(?:istration)?$/}).click();
  await page.getByRole('button',{name:'Start Special Projects',exact:true}).click();
- await page.getByRole('button',{name:'Stop Admin',exact:true}).waitFor();
+ await page.getByRole('button',{name:/^Stop Admin(?:istration)?$/}).waitFor();
  await page.getByRole('button',{name:'Stop Special Projects',exact:true}).waitFor();
  await page.locator('button[title="Notes"]').first().click();
  const note=page.getByPlaceholder('Task notes...').first();
  await note.fill('Synthetic note typed while two timers run');
  await page.clock.setSystemTime(new Date('2026-12-30T16:17:00Z'));
- await page.getByRole('button',{name:'Stop Admin',exact:true}).click({timeout:10000});
- await page.getByRole('button',{name:'Start Admin',exact:true}).waitFor({timeout:10000});
+ await page.getByRole('button',{name:/^Stop Admin(?:istration)?$/}).click({timeout:10000});
+ await page.getByRole('button',{name:/^Start Admin(?:istration)?$/}).waitFor({timeout:10000});
  await page.getByRole('button',{name:'Stop Special Projects',exact:true}).click({timeout:10000});
  await page.getByRole('button',{name:'Start Special Projects',exact:true}).waitFor({timeout:10000});
  await page.waitForFunction(()=>{
