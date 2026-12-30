@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-s0SmXKbxbubPx62lpHfUfVjM66S6R5VIvUJ3VusWSsM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-gDHXCnzxD2BU+sk887PfUi7xWiw9Ms99DKidyVUVYXo='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -69779,8 +69779,8 @@ function DailyPlanner({ onClearSampleSession }) {
         onUpdateAgent: updateAgent,
         onClose: () => setShowObsLog(false),
       }),
-    timecardPeriod&&React.createElement(PayPeriodModal,{key:timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:setWorkdayLogDate,onClose:()=>setTimecardPeriod(null)}),
-    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow,fromTimecard:!!timecardPeriod}),
+    timecardPeriod&&React.createElement(PayPeriodModal,{key:"timecard-"+timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:setWorkdayLogDate,onClose:()=>setTimecardPeriod(null)}),
+    workdayLogDate&&React.createElement(WorkdayLogModal,{key:"workday-"+workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow,fromTimecard:!!timecardPeriod}),
     timerStartIntent&&timerDefs.some(d=>d.id===timerStartIntent.type)&&React.createElement(TimerStartResolution,{intent:timerStartIntent,def:timerDefs.find(d=>d.id===timerStartIntent.type),choices:timerProjectChoices(projects,deptProjects,sd,timerStartIntent.day),current:ref=>timerAssociationIsCurrent(ref,projects,deptProjects,sd),onStart:resolveTimerStart,onClose:()=>setTimerStartIntent(null)}),
     showTL &&
       /*#__PURE__*/ React.createElement(TimerLogModal, {

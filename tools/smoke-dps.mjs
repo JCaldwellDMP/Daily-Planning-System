@@ -227,6 +227,8 @@ try{
   const timecardEditor=page.locator('.dps-workday-modal');
   await timecardEditor.getByRole('heading',{name:/Edit timecard day/}).waitFor({state:'visible'});
   await timecardEditor.getByRole('button',{name:'Return to timecard',exact:true}).click();
+  await timecardEditor.waitFor({state:'hidden'});
+  assert.equal(await card.count(),1,'Exactly one timecard after returning from first-day edit');
   await card.getByText('Submitted',{exact:true}).waitFor({state:'visible'});
   await card.getByRole('button',{name:/Previous period/}).click();
   const firstDay=card.locator('tbody tr').first();
