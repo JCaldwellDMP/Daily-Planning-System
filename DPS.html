@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-SMw0TZ9vc+zTjYJaafYYtgDu0b+dUSgZdw4LmjT1ZSQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-uyBuRQqmxdUw/EV7qvIRk4hglRVDm5zKMgax2l9ciic='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -18142,7 +18142,7 @@ function MainTaskSelector({ options, value, onChange, style }) {
       }) : h('div',{style:{padding:8,color:C.mu}},'No other main tasks available'))));
 }
 
-function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, onUpdateWaiting, onUpdatePriorityOrder, selectingTasks, expanded, onExpand, onPin, copyContext }) {
+function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onSchedule, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, onUpdateWaiting, onUpdatePriorityOrder, selectingTasks, expanded, onExpand, onPin, copyContext }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -18187,6 +18187,7 @@ function MainTaskCard({ group, children, editor, originControl, deferControl, de
       !selectingTasks&&!isComplete&&onUpdateWaiting&&React.createElement(GrowthWaitingControl,{task:parent,onUpdate:onUpdateWaiting}),
       !selectingTasks&&!isComplete&&onUpdatePriorityOrder&&React.createElement(GrowthPriorityOrder,{task:parent,onUpdate:changes=>onUpdatePriorityOrder(changes.snapshotOrder)}),
       !selectingTasks && React.createElement(MainTaskCopyControl, { group, ...copyContext }),
+      !selectingTasks&&!isComplete&&onSchedule&&React.createElement('button',{type:'button',style:control,onClick:()=>{onExpand(true);onSchedule();}},'Add to Date'),
       !selectingTasks && React.createElement(
         'button',
         { type: 'button', onClick: () => { onExpand(true); onAdd(); }, style: control },
@@ -18332,11 +18333,12 @@ function LinkedTaskScheduleEditor({item,sourceDate,date,onSave,onClose}){
   const [start,setStart]=useState(ALL_TIME_SLOTS.find(s=>slotToMin(s)===480)||ALL_TIME_SLOTS[0]);
   const [end,setEnd]=useState(ALL_TIME_SLOTS[ALL_TIME_SLOTS.indexOf(start)+2]);
   const [draft,setDraft]=useState(false);
+  const [error,setError]=useState('');
   const [category,setCategory]=useState(timerDraftDefaultDef()?.id||'');
   const style={fontFamily:MO,background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:6,colorScheme:'dark'};
   const valid=isPlannerDate(target)&&ALL_TIME_SLOTS.indexOf(end)>ALL_TIME_SLOTS.indexOf(start)&&(!draft||category);
   return ReactDOM.createPortal(React.createElement('div',{role:'dialog','aria-label':'Add task to date',style:{position:'fixed',inset:0,zIndex:900,background:'#0009',display:'grid',placeItems:'center'},onKeyDown:e=>{if(e.key==='Escape')onClose();}},
-    React.createElement('form',{style:{background:C.su,color:C.tx,border:'1px solid '+C.bo,borderRadius:10,padding:20,width:'min(440px,90vw)',display:'grid',gap:10,fontFamily:MO},onSubmit:e=>{e.preventDefault();if(!valid)return;onSave(sourceDate,item.id,target,start,end,draft?{timerDraftEnabled:true,timerDraftEventId:String(nid()),timerDraftCategory:category}:{});onClose();}},
+    React.createElement('form',{style:{background:C.su,color:C.tx,border:'1px solid '+C.bo,borderRadius:10,padding:20,width:'min(440px,90vw)',display:'grid',gap:10,fontFamily:MO},onSubmit:e=>{e.preventDefault();if(!valid)return;if(onSave(sourceDate,item.id,target,start,end,draft?{timerDraftEnabled:true,timerDraftEventId:String(nid()),timerDraftCategory:category}:{})===false){setError('The task already occupies part of this interval or is no longer available. Choose another time or use the Schedule tab to edit the existing block.');return;}onClose();}},
       React.createElement('strong',null,'Add to Date'),React.createElement('div',null,item.text),
       React.createElement('label',null,'Date ',React.createElement('input',{autoFocus:true,type:'date',required:true,value:target,onChange:e=>setTarget(e.target.value),style})),
       React.createElement('label',null,'Start ',React.createElement('select',{value:start,onChange:e=>{setStart(e.target.value);if(ALL_TIME_SLOTS.indexOf(end)<=ALL_TIME_SLOTS.indexOf(e.target.value))setEnd(ALL_TIME_SLOTS[ALL_TIME_SLOTS.indexOf(e.target.value)+1]);},style},ALL_TIME_SLOTS.slice(0,-1).map(s=>React.createElement('option',{key:s},s)))),
@@ -18344,6 +18346,7 @@ function LinkedTaskScheduleEditor({item,sourceDate,date,onSave,onClose}){
       React.createElement('label',null,React.createElement('input',{type:'checkbox',checked:draft,onChange:e=>setDraft(e.target.checked)}),' Create timer draft'),
       draft&&React.createElement('select',{'aria-label':'Draft timer category',value:category,onChange:e=>setCategory(e.target.value),style},loadTimerDefs().filter(d=>!d.retiredDate).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label))),
       React.createElement('div',{style:{fontSize:11,color:C.mu}},'Links to the original task. Existing schedule items are kept.'),
+      error&&React.createElement('div',{role:'alert',style:{color:C.yl,fontSize:11}},error),
       React.createElement('div',{style:{display:'flex',justifyContent:'flex-end',gap:8}},React.createElement('button',{type:'button',style,onClick:onClose},'Cancel'),React.createElement('button',{type:'submit',style:{...style,color:C.te},disabled:!valid},'Add to schedule')))),document.body);
 }
 function CollectTab({
@@ -18885,6 +18888,7 @@ function CollectTab({
         }),
         deferredCount: group.members.filter(member => memberView(member) === 'deferred').length,
         onAdd: () => openSubtaskEditor('add', group.parent, group.parentDay),
+        onSchedule: () => openSubtaskEditor('schedule', group.parent, group.parentDay),
         onEdit: () => openSubtaskEditor('edit', group.parent, group.parentDay),
         onDelete: () => {
           const prompt = 'Delete the main task "' + group.parent.text + '"?' +
@@ -26084,6 +26088,7 @@ function MeetingActionItemRow({
 function MeetingTopicRow({
   topic,
   missingLinkedMaster,
+  onUnlink,
   meetingLabel,
   onUpdate,
   onDelete,
@@ -26149,7 +26154,7 @@ function MeetingTopicRow({
       }),
     });
   };
-  if(missingLinkedMaster)return React.createElement('div',{style:{padding:10,border:'1px solid '+C.bo,borderRadius:5}},React.createElement('strong',null,topic.title),React.createElement('div',{style:{color:C.or,fontSize:11}},'Linked master not found. Saved agenda retained; restore the master in To-Do or remove only this meeting link.'),React.createElement('button',{style:snapshotButtonStyle,onClick:onDelete},'Remove meeting link'));
+  if(missingLinkedMaster)return React.createElement('div',{style:{padding:10,border:'1px solid '+C.bo,borderRadius:5}},React.createElement('strong',null,topic.title),React.createElement('div',{style:{color:C.or,fontSize:11}},'Linked master not found. Saved agenda retained; restore the master in To-Do or remove only this meeting link.'),React.createElement('button',{style:snapshotButtonStyle,onClick:onDelete},'Remove meeting link'),React.createElement('button',{style:snapshotButtonStyle,onClick:onUnlink},'Return to saved agenda'));
   const isResolved = !!topic.resolved;
   const itemsDone = items.filter((s) => s.done).length;
   const itemsPct = items.length > 0 ? Math.round((itemsDone / items.length) * 100) : 0;
@@ -26226,6 +26231,7 @@ function MeetingTopicRow({
         todoTaskTitle(topic.title)
       ),
       topic.plannerSyncGroup&&React.createElement('span',{style:{color:missingLinkedMaster?C.or:C.te,fontSize:10}},missingLinkedMaster?'Source missing - saved agenda shown':'Linked to To-Do'),
+      topic.plannerSyncGroup&&React.createElement('button',{type:'button',style:snapshotButtonStyle,onClick:e=>{e.stopPropagation();onUnlink();}},'Unlink master'),
       React.createElement(SharedTaskDetails,{task:{...topic,text:topic.title},completed:isResolved,onUpdate}),
       items.length > 0 &&
         /*#__PURE__*/ React.createElement(
@@ -27291,6 +27297,7 @@ function MeetingsTab({
         'div',
         {
           key: m.id,
+          'data-meeting-id':m.id,
           onClick: () => openMeeting(m),
           style: {
             padding: '8px 10px',
@@ -27762,6 +27769,13 @@ function MeetingsTab({
                 meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,
               onUpdate: (changes) => updateTopic(selected.id, t.id, changes),
               onDelete: () => deleteTopic(selected.id, t.id),
+              onUnlink: () => {
+                if(!window.confirm('Unlink this master? Current To-Do tasks remain unchanged. The original saved agenda (if any) will be displayed again.'))return;
+                setMeetings(current=>current.map(m=>m.id!==selected.id?m:{...m,topics:(m.topics||[]).map(topic=>{
+                  if(topic.id!==t.id)return topic;
+                  const {plannerSyncGroup,...saved}=topic;return saved;
+                })}));
+              },
               onSend: (date, item, topic) => sendActionItemToDate(date, selected, item, topic),
               onMoveUp: () => moveTopic(selected.id, idx, -1),
               onMoveDown: () => moveTopic(selected.id, idx, 1),
@@ -69776,7 +69790,10 @@ function DailyPlanner({ onClearSampleSession }) {
                   onDeleteOneTimeTour: deleteOneTimeTour,
                   onUpdateTime: (v) => upd('time', v),
                   onAddTimeBlock: addTimeBlockForDate,
-                  onScheduleLinkedTask: (day,id,target,start,end,opts) => setSd(p=>addLinkedTaskSchedule(p,day,id,target,start,end,opts,TODAY)),
+                  onScheduleLinkedTask: (day,id,target,start,end,opts) => {
+                    if(addLinkedTaskSchedule(sd,day,id,target,start,end,opts,TODAY)===sd)return false;
+                    setSd(p=>addLinkedTaskSchedule(p,day,id,target,start,end,opts,TODAY));return true;
+                  },
                   onRemoveTimeBlockIds: removeTimeBlockIds,
                   timeBlocks: timeBlocks,
                   ds: ds,

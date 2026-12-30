@@ -226,6 +226,7 @@ function MeetingsTab({
         'div',
         {
           key: m.id,
+          'data-meeting-id':m.id,
           onClick: () => openMeeting(m),
           style: {
             padding: '8px 10px',
@@ -697,6 +698,13 @@ function MeetingsTab({
                 meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,
               onUpdate: (changes) => updateTopic(selected.id, t.id, changes),
               onDelete: () => deleteTopic(selected.id, t.id),
+              onUnlink: () => {
+                if(!window.confirm('Unlink this master? Current To-Do tasks remain unchanged. The original saved agenda (if any) will be displayed again.'))return;
+                setMeetings(current=>current.map(m=>m.id!==selected.id?m:{...m,topics:(m.topics||[]).map(topic=>{
+                  if(topic.id!==t.id)return topic;
+                  const {plannerSyncGroup,...saved}=topic;return saved;
+                })}));
+              },
               onSend: (date, item, topic) => sendActionItemToDate(date, selected, item, topic),
               onMoveUp: () => moveTopic(selected.id, idx, -1),
               onMoveDown: () => moveTopic(selected.id, idx, 1),

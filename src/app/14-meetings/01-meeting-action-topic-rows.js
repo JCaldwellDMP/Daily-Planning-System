@@ -254,6 +254,7 @@ function MeetingActionItemRow({
 function MeetingTopicRow({
   topic,
   missingLinkedMaster,
+  onUnlink,
   meetingLabel,
   onUpdate,
   onDelete,
@@ -319,7 +320,7 @@ function MeetingTopicRow({
       }),
     });
   };
-  if(missingLinkedMaster)return React.createElement('div',{style:{padding:10,border:'1px solid '+C.bo,borderRadius:5}},React.createElement('strong',null,topic.title),React.createElement('div',{style:{color:C.or,fontSize:11}},'Linked master not found. Saved agenda retained; restore the master in To-Do or remove only this meeting link.'),React.createElement('button',{style:snapshotButtonStyle,onClick:onDelete},'Remove meeting link'));
+  if(missingLinkedMaster)return React.createElement('div',{style:{padding:10,border:'1px solid '+C.bo,borderRadius:5}},React.createElement('strong',null,topic.title),React.createElement('div',{style:{color:C.or,fontSize:11}},'Linked master not found. Saved agenda retained; restore the master in To-Do or remove only this meeting link.'),React.createElement('button',{style:snapshotButtonStyle,onClick:onDelete},'Remove meeting link'),React.createElement('button',{style:snapshotButtonStyle,onClick:onUnlink},'Return to saved agenda'));
   const isResolved = !!topic.resolved;
   const itemsDone = items.filter((s) => s.done).length;
   const itemsPct = items.length > 0 ? Math.round((itemsDone / items.length) * 100) : 0;
@@ -396,6 +397,7 @@ function MeetingTopicRow({
         todoTaskTitle(topic.title)
       ),
       topic.plannerSyncGroup&&React.createElement('span',{style:{color:missingLinkedMaster?C.or:C.te,fontSize:10}},missingLinkedMaster?'Source missing - saved agenda shown':'Linked to To-Do'),
+      topic.plannerSyncGroup&&React.createElement('button',{type:'button',style:snapshotButtonStyle,onClick:e=>{e.stopPropagation();onUnlink();}},'Unlink master'),
       React.createElement(SharedTaskDetails,{task:{...topic,text:topic.title},completed:isResolved,onUpdate}),
       items.length > 0 &&
         /*#__PURE__*/ React.createElement(

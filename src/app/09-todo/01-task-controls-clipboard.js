@@ -1116,7 +1116,7 @@ function MainTaskSelector({ options, value, onChange, style }) {
       }) : h('div',{style:{padding:8,color:C.mu}},'No other main tasks available'))));
 }
 
-function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, onUpdateWaiting, onUpdatePriorityOrder, selectingTasks, expanded, onExpand, onPin, copyContext }) {
+function MainTaskCard({ group, children, editor, originControl, deferControl, deferredCount, onAdd, onEdit, onSchedule, onDelete, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdatePriority, onUpdateWaiting, onUpdatePriorityOrder, selectingTasks, expanded, onExpand, onPin, copyContext }) {
   const showChildren = expanded || selectingTasks;
   const { parent, completed, total } = group;
   const isComplete = total > 0 && completed === total;
@@ -1161,6 +1161,7 @@ function MainTaskCard({ group, children, editor, originControl, deferControl, de
       !selectingTasks&&!isComplete&&onUpdateWaiting&&React.createElement(GrowthWaitingControl,{task:parent,onUpdate:onUpdateWaiting}),
       !selectingTasks&&!isComplete&&onUpdatePriorityOrder&&React.createElement(GrowthPriorityOrder,{task:parent,onUpdate:changes=>onUpdatePriorityOrder(changes.snapshotOrder)}),
       !selectingTasks && React.createElement(MainTaskCopyControl, { group, ...copyContext }),
+      !selectingTasks&&!isComplete&&onSchedule&&React.createElement('button',{type:'button',style:control,onClick:()=>{onExpand(true);onSchedule();}},'Add to Date'),
       !selectingTasks && React.createElement(
         'button',
         { type: 'button', onClick: () => { onExpand(true); onAdd(); }, style: control },
@@ -1306,11 +1307,12 @@ function LinkedTaskScheduleEditor({item,sourceDate,date,onSave,onClose}){
   const [start,setStart]=useState(ALL_TIME_SLOTS.find(s=>slotToMin(s)===480)||ALL_TIME_SLOTS[0]);
   const [end,setEnd]=useState(ALL_TIME_SLOTS[ALL_TIME_SLOTS.indexOf(start)+2]);
   const [draft,setDraft]=useState(false);
+  const [error,setError]=useState('');
   const [category,setCategory]=useState(timerDraftDefaultDef()?.id||'');
   const style={fontFamily:MO,background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:6,colorScheme:'dark'};
   const valid=isPlannerDate(target)&&ALL_TIME_SLOTS.indexOf(end)>ALL_TIME_SLOTS.indexOf(start)&&(!draft||category);
   return ReactDOM.createPortal(React.createElement('div',{role:'dialog','aria-label':'Add task to date',style:{position:'fixed',inset:0,zIndex:900,background:'#0009',display:'grid',placeItems:'center'},onKeyDown:e=>{if(e.key==='Escape')onClose();}},
-    React.createElement('form',{style:{background:C.su,color:C.tx,border:'1px solid '+C.bo,borderRadius:10,padding:20,width:'min(440px,90vw)',display:'grid',gap:10,fontFamily:MO},onSubmit:e=>{e.preventDefault();if(!valid)return;onSave(sourceDate,item.id,target,start,end,draft?{timerDraftEnabled:true,timerDraftEventId:String(nid()),timerDraftCategory:category}:{});onClose();}},
+    React.createElement('form',{style:{background:C.su,color:C.tx,border:'1px solid '+C.bo,borderRadius:10,padding:20,width:'min(440px,90vw)',display:'grid',gap:10,fontFamily:MO},onSubmit:e=>{e.preventDefault();if(!valid)return;if(onSave(sourceDate,item.id,target,start,end,draft?{timerDraftEnabled:true,timerDraftEventId:String(nid()),timerDraftCategory:category}:{})===false){setError('The task already occupies part of this interval or is no longer available. Choose another time or use the Schedule tab to edit the existing block.');return;}onClose();}},
       React.createElement('strong',null,'Add to Date'),React.createElement('div',null,item.text),
       React.createElement('label',null,'Date ',React.createElement('input',{autoFocus:true,type:'date',required:true,value:target,onChange:e=>setTarget(e.target.value),style})),
       React.createElement('label',null,'Start ',React.createElement('select',{value:start,onChange:e=>{setStart(e.target.value);if(ALL_TIME_SLOTS.indexOf(end)<=ALL_TIME_SLOTS.indexOf(e.target.value))setEnd(ALL_TIME_SLOTS[ALL_TIME_SLOTS.indexOf(e.target.value)+1]);},style},ALL_TIME_SLOTS.slice(0,-1).map(s=>React.createElement('option',{key:s},s)))),
@@ -1318,5 +1320,6 @@ function LinkedTaskScheduleEditor({item,sourceDate,date,onSave,onClose}){
       React.createElement('label',null,React.createElement('input',{type:'checkbox',checked:draft,onChange:e=>setDraft(e.target.checked)}),' Create timer draft'),
       draft&&React.createElement('select',{'aria-label':'Draft timer category',value:category,onChange:e=>setCategory(e.target.value),style},loadTimerDefs().filter(d=>!d.retiredDate).map(d=>React.createElement('option',{key:d.id,value:d.id},d.label))),
       React.createElement('div',{style:{fontSize:11,color:C.mu}},'Links to the original task. Existing schedule items are kept.'),
+      error&&React.createElement('div',{role:'alert',style:{color:C.yl,fontSize:11}},error),
       React.createElement('div',{style:{display:'flex',justifyContent:'flex-end',gap:8}},React.createElement('button',{type:'button',style,onClick:onClose},'Cancel'),React.createElement('button',{type:'submit',style:{...style,color:C.te},disabled:!valid},'Add to schedule')))),document.body);
 }

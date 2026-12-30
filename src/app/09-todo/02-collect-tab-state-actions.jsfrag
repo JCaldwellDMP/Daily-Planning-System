@@ -537,6 +537,7 @@ function CollectTab({
         }),
         deferredCount: group.members.filter(member => memberView(member) === 'deferred').length,
         onAdd: () => openSubtaskEditor('add', group.parent, group.parentDay),
+        onSchedule: () => openSubtaskEditor('schedule', group.parent, group.parentDay),
         onEdit: () => openSubtaskEditor('edit', group.parent, group.parentDay),
         onDelete: () => {
           const prompt = 'Delete the main task "' + group.parent.text + '"?' +

@@ -581,7 +581,10 @@
                   onDeleteOneTimeTour: deleteOneTimeTour,
                   onUpdateTime: (v) => upd('time', v),
                   onAddTimeBlock: addTimeBlockForDate,
-                  onScheduleLinkedTask: (day,id,target,start,end,opts) => setSd(p=>addLinkedTaskSchedule(p,day,id,target,start,end,opts,TODAY)),
+                  onScheduleLinkedTask: (day,id,target,start,end,opts) => {
+                    if(addLinkedTaskSchedule(sd,day,id,target,start,end,opts,TODAY)===sd)return false;
+                    setSd(p=>addLinkedTaskSchedule(p,day,id,target,start,end,opts,TODAY));return true;
+                  },
                   onRemoveTimeBlockIds: removeTimeBlockIds,
                   timeBlocks: timeBlocks,
                   ds: ds,
