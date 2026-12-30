@@ -291,3 +291,32 @@
  .dps-header-actions { grid-column:1/-1; grid-row:2; justify-content:center; }
  .dps-growth-grid,.dps-growth-alert-grid,.dps-growth-pillars { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Shared timer session editor and association picker: dark native controls,
+   readable category buttons and compact, responsive form layout. */
+.dps-timer-session-editor,.dps-timer-project-picker { color-scheme:dark; color:#e8ebf4; }
+.dps-timer-session-editor { padding:20px; display:grid; gap:14px; }
+.dps-timer-session-editor h3,.dps-timer-project-picker h3 { font-size:18px; line-height:1.35; }
+.dps-session-field { display:grid; gap:6px; min-width:0; font-size:12px; font-weight:600; color:#c1c7d8; }
+.dps-session-field > input,.dps-session-field > textarea,.dps-timer-project-picker input:not([type=checkbox]),.dps-timer-project-picker select {
+  color-scheme:dark; width:100%; min-width:0; background:#111318; color:#e8ebf4; border:1px solid #4a5064; border-radius:6px;
+  padding:8px 10px; min-height:36px; font:inherit; font-size:13px; font-weight:400;
+}
+.dps-session-field > textarea { resize:vertical; min-height:64px; }
+.dps-session-field > input:disabled { opacity:.75; cursor:not-allowed; }
+.dps-timer-session-editor input::-webkit-calendar-picker-indicator { filter:none; }
+.dps-timer-session-editor :is(button,input,textarea):focus-visible,.dps-timer-project-picker :is(button,input,select):focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+.dps-session-timers { min-width:0; border:0; }
+.dps-session-timers legend { color:#c1c7d8; font-size:12px; font-weight:600; margin-bottom:6px; }
+.dps-session-timer-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(164px,1fr)); gap:6px; }
+.dps-session-timer-option { display:flex; align-items:center; gap:8px; text-align:left; color:#e8ebf4; background:#1c1f2b; border:1px solid #4a5064; border-radius:6px; min-height:40px; padding:8px; font:inherit; font-size:12px; line-height:1.3; cursor:pointer; overflow-wrap:anywhere; }
+.dps-session-timer-option[aria-pressed=true] { border-color:#fff; box-shadow:inset 0 0 0 1px #fff; background:#292e3d; }
+.dps-session-timer-option:not(:disabled):hover { background:#303648; }
+.dps-session-timer-option:disabled { cursor:not-allowed; opacity:.7; }
+.dps-session-timer-swatch { background:var(--timer-accent); width:10px; height:24px; border-radius:3px; flex:none; }
+.dps-session-time-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.dps-session-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; padding-top:10px; border-top:1px solid #34394a; }
+.dps-session-actions button { min-height:34px; }
+.dps-session-error { color:#fca5a5; font-size:12px; }
+.dps-timer-project-picker select option { color:#e8ebf4; background:#1c1f2b; }
+@media(max-width:520px) { .dps-timer-session-editor { padding:14px; gap:12px; } .dps-session-timer-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .dps-session-time-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .dps-session-time-grid > :last-child { grid-column:1/-1; } }

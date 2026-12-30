@@ -295,7 +295,9 @@ try{
   const addFictional=async(label)=>{
     const before=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
     await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
-    await page.getByLabel('Timer',{exact:true}).selectOption({label});
+    const category=page.locator('.dps-session-timer-grid').getByRole('button',{name:label,exact:true});
+    await category.click();
+    assert.equal(await category.getAttribute('aria-pressed'),'true');
     await page.getByLabel('Start',{exact:true}).fill('08:00');
     await page.getByLabel('End',{exact:true}).fill('08:30');
     const accept=dialog=>dialog.accept();page.on('dialog',accept);
@@ -308,6 +310,14 @@ try{
   const editor=page.locator('.dps-timer-session-editor');
   const beforeDraft=await sessionRows.count();
   await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
+  const selected=editor.locator('.dps-session-timer-option[aria-pressed=true]');
+  assert.equal(await selected.count(),1);
+  assert.equal(await editor.getByLabel('Date',{exact:true}).evaluate(el=>getComputedStyle(el).colorScheme),'dark');
+  assert.equal(await editor.getByLabel('Date',{exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 19, 24)');
+  const originalViewport=page.viewportSize();
+  await page.setViewportSize({width:480,height:680});
+  assert.ok(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Timer editor should fit narrow viewport');
+  await page.setViewportSize(originalViewport);
   await editor.getByRole('button',{name:'Cancel',exact:true}).click();
   assert.equal(await sessionRows.count(),beforeDraft);
   await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
