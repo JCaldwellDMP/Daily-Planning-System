@@ -1519,7 +1519,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(report.includes('Unavailable')&&report.includes('1/2')&&!report.includes('Fictional private task')&&!report.includes('Other fictional task'));
   });
   await test('Workday Clock starts on first work activity, stops all timers for lunch, and leaves them stopped',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','timerWriteConfirmed','togglePlannerTimer'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','workdayGuidedStart','workdayGuidedSave','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','timerWriteConfirmed','togglePlannerTimer'];
     const clock=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const day='2026-12-28',at=time=>clock.workdayAt(day,time),a={id:'a',key:'a',logType:'A',role:'live'},b={id:'b',key:'b',logType:'B',role:'development'},defs=[a,b];
     let st=clock.workdayToggleActivity({},day,a,at('08:00'),'a',defs).state;
@@ -1528,6 +1528,17 @@ export async function runDpsRegression(source, fixture = null) {
     st=clock.workdayAction(st,day,'lunch-start',at('12:00'),defs,'l');
     assert(!st['aRun-'+day]&&!st['bRun-'+day]);equal(clock.workdayStatus(st['workday-'+day]),'lunch');
     equal(clock.workdayToggleActivity(st,day,a,at('12:15'),'blocked',defs).state,st);
+    const guided=clock.workdayGuidedStart(st,day,a,at('12:15'),'guided',defs,{projectId:'fictional'},'lunch');
+    assert(!guided.error);equal(clock.workdayStatus(guided.state['workday-'+day]),'working');equal(guided.state['aStart-'+day],at('12:15'));equal(guided.state['workday-'+day].punches.at(-1).at,at('12:15'));
+    equal(guided.state['aAssociation-'+day],{projectId:'fictional'});equal(clock.workdayGuidedStart(guided.state,day,a,at('12:15'),'repeat',defs,null,'lunch').state,guided.state);
+    equal(clock.workdayGuidedStart(st,day,{...a,retiredDate:day},at('12:15'),'retired',[],null,'lunch').state,st);
+    const base=JSON.stringify(guided.state['workday-'+day]),candidate={...guided.state['workday-'+day],punches:[...guided.state['workday-'+day].punches,{type:'out',at:at('12:30')}]};
+    equal(clock.workdayGuidedSave(guided.state,day,candidate,at('12:30'),defs,base,[]).state,guided.state);
+    equal(clock.workdayGuidedSave(guided.state,day,candidate,at('12:30'),defs,'stale',['a']).state,guided.state);
+    equal(clock.workdayGuidedSave(guided.state,day,{...candidate,punches:[{type:'out',at:at('12:30')}]},at('12:30'),defs,base,['a']).state,guided.state);
+    const corrected=clock.workdayGuidedSave(guided.state,day,candidate,at('12:30'),defs,base,['a'],'correction');
+    assert(!corrected.error);assert(!corrected.state['aRun-'+day]);equal(clock.workdayStatus(corrected.state['workday-'+day]),'off');equal(corrected.state['timerLogs-'+day].length,guided.state['timerLogs-'+day].length+1);
+    equal(clock.workdayGuidedSave(corrected.state,day,candidate,at('12:30'),defs,base,['a']).state,corrected.state);
     st=clock.workdayAction(st,day,'lunch-end',at('13:00'),defs,'e');assert(!st['aRun-'+day]&&!st['bRun-'+day]);
     st=clock.workdayToggleActivity(st,day,a,at('14:00'),'c',defs).state;
     st=clock.workdayAction(st,day,'out',at('17:00'),defs,'o');
@@ -1747,6 +1758,11 @@ export async function runDpsRegression(source, fixture = null) {
   });
   await test('Running timer uses a white outline independent of timer text contrast',()=>{
     assert(source.includes("border:running?'3px solid #ffffff'"));
+  });
+  await test('Guided timer conflict comparison detects changed records without relying on order',()=>{
+    const f=new Function(extract('timerConflictSignature')+extract('timerExactConflict')+';return {timerConflictSignature,timerExactConflict}')();
+    const a={id:'a',type:'Meetings',startTime:'08:00',endTime:'08:30',duration:30},b={...a,id:'b',notes:'Fictional'};
+    equal(f.timerConflictSignature([a,b]),f.timerConflictSignature([b,a]));assert(f.timerConflictSignature([a,b])!==f.timerConflictSignature([a,{...b,notes:'Changed'}]));assert(f.timerExactConflict(a,b));assert(!f.timerExactConflict(a,{...b,duration:31}));
   });
   return results;
 }

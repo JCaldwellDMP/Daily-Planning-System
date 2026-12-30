@@ -149,8 +149,25 @@ try{
   assert.equal(await clock.getByRole('button',{name:'Restore Lunch',exact:true}).count(),0);
   await page.getByRole('button',{name:'Start Meetings',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Start Training Development',exact:true}).waitFor({state:'visible'});
-  await page.getByRole('button',{name:'End Lunch',exact:true}).click();
+  await page.getByRole('button',{name:'Start Meetings',exact:true}).click();
+  // Use the actual timer label exposed by the guided dialog.
+  const guided=page.locator('.dps-guided-resolution').filter({hasText:'End lunch and start'});
+  await guided.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('button',{name:'End Lunch',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Start Meetings',exact:true}).click();
+  await guided.getByRole('button',{name:/End lunch & start/}).click();
+  await page.getByRole('button',{name:'Stop Meetings',exact:true}).waitFor({state:'visible'});
+  assert.equal(await page.getByRole('button',{name:'End Lunch',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Workday Log',exact:true}).click();
+  await page.getByRole('button',{name:'Save workday',exact:true}).click();
+  const stopDialog=page.getByRole('dialog',{name:'Stop active timers and save?'});
+  await stopDialog.getByRole('button',{name:'Keep editing',exact:true}).click();
+  await page.getByRole('button',{name:'Save workday',exact:true}).click();
+  await stopDialog.getByRole('button',{name:'Stop timers & save',exact:true}).click();
+  await page.getByText('Saved',{exact:true}).last().waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close workday log',exact:true}).click();
   await page.getByRole('button',{name:'Start Meetings',exact:true}).waitFor({state:'visible'});
+  console.log('PASS guided lunch cancellation and atomic end-lunch/start-timer and stop/save');
   await page.getByRole('button',{name:'Clock Out',exact:true}).click();
   await page.getByRole('button',{name:'Clock In',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Workday Log',exact:true}).click();
@@ -207,8 +224,20 @@ try{
   await page.getByRole('button',{name:'Timecard',exact:true}).first().click();
   await card.getByText('Submitted',{exact:true}).waitFor({state:'visible'});
   await card.getByRole('button',{name:'Edit day',exact:true}).first().click();
-  await page.getByRole('heading',{name:'Workday Log',exact:true}).waitFor({state:'visible'});
-  await page.getByRole('button',{name:'Close workday log',exact:true}).click();
+  const timecardEditor=page.locator('.dps-workday-modal');
+  await timecardEditor.getByRole('heading',{name:/Edit timecard day/}).waitFor({state:'visible'});
+  await timecardEditor.getByRole('button',{name:'Return to timecard',exact:true}).click();
+  await card.getByText('Submitted',{exact:true}).waitFor({state:'visible'});
+  await card.getByRole('button',{name:/Previous period/}).click();
+  const firstDay=card.locator('tbody tr').first();
+  await firstDay.getByRole('button',{name:'Edit day',exact:true}).click();
+  await timecardEditor.getByLabel('Clock in',{exact:true}).fill('08:10');
+  await timecardEditor.getByLabel('Clock out',{exact:true}).fill('09:10');
+  await timecardEditor.getByRole('button',{name:'Save & return to timecard',exact:true}).click();
+  await timecardEditor.waitFor({state:'hidden'});
+  assert.match(await firstDay.innerText(),/08:10/);
+  assert.match(await firstDay.innerText(),/09:10/);
+  await card.getByRole('button',{name:'Close timecard',exact:true}).click();
   console.log('PASS dedicated timecard, date navigation, exception normalization, persisted status and day edit');
 
 
@@ -302,6 +331,8 @@ try{
     await page.getByLabel('End',{exact:true}).fill('08:30');
     const accept=dialog=>dialog.accept();page.on('dialog',accept);
     await page.getByRole('button',{name:'Save recorded session',exact:true}).click();
+    const overlap=page.getByRole('dialog',{name:'Review overlapping timer sessions'});
+    if(await overlap.count())await overlap.getByRole('button',{name:'Keep distinct sessions',exact:true}).click();
     page.off('dialog',accept);
     await page.waitForFunction(ids=>[...document.querySelectorAll('.dps-timer-log-row[data-session-id]')].some(r=>!ids.includes(r.dataset.sessionId)),before);
     const after=await sessionRows.evaluateAll(rows=>rows.map(row=>row.dataset.sessionId));
@@ -346,6 +377,17 @@ try{
   await page.getByRole('button',{name:/Save Changes/}).click();page.off('dialog',acceptSave);
   console.log('PASS Add Session cancel, pending isolation, approval and recorded editing');
   for(const label of ['Meetings & Planning','Training Development','Live Training'])addedIds.push(await addFictional(label));
+  const beforeReuse=await sessionRows.count();
+  await page.getByRole('button',{name:'+ Add Session',exact:true}).click();
+  await editor.getByRole('button',{name:'Meetings & Planning',exact:true}).click();
+  await editor.getByLabel('Start',{exact:true}).fill('08:00');
+  await editor.getByLabel('End',{exact:true}).fill('08:30');
+  await editor.getByRole('button',{name:'Save recorded session',exact:true}).click();
+  const overlapDialog=page.getByRole('dialog',{name:'Review overlapping timer sessions'});
+  await overlapDialog.getByRole('button',{name:'Use existing recorded session',exact:true}).first().click();
+  await editor.waitFor({state:'hidden'});
+  assert.equal(await sessionRows.count(),beforeReuse);
+  console.log('PASS exact manual interval reuses existing recorded session with no duplicate');
   const duplicateId=await addFictional('Meetings & Planning');
   const duplicatePanel=page.locator('section').filter({has:page.getByRole('button',{name:/Resolve duplicates/})});
   await duplicatePanel.getByRole('button',{name:'Keep both',exact:true}).first().click();

@@ -158,18 +158,11 @@
     if(!isPlannerDate(start)||payPeriodStart(start)!==start)return;
     setSd(current=>payPeriodReminderTasks({...current,['payperiod-'+start]:record},Date.now()));
   };
-  const saveWorkday=(date,record)=>{
-    if(date===localISO()&&timerDefs.some(timerRun))return false;
-    if(workdayValidate(record,date))return false;
-    setSd(current=>{
-      const next={...current,['workday-'+date]:record};
-      const id='review-workday-'+date;
-      for(const [key,rows] of Object.entries(current))if(key.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>t.id===id)){
-        const day=key.slice(6);
-        next['done-'+day]=[...new Set([...(current['done-'+day]||[]),id])];
-      }
-      return next;
-    });
+  const saveWorkday=(date,record,{base,stopIds=[]}={})=>{
+    const now=Date.now(),id=nid(),current=sdRef.current;
+    const result=workdayGuidedSave(current,date,record,now,timerDefs,base,stopIds,id);
+    if(result.error)return result.error;
+    setSd(p=>workdayGuidedSave(p,date,record,now,timerDefs,base,stopIds,id).state);
     return true;
   };
   const saveWorkdayBatch=(records,bases)=>{
@@ -195,16 +188,21 @@
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    if(!plannerTimerIsRunning(sd,day,def.key,now)&&workdayStatus(workdayRecord(sd,day))==='lunch'){alert('End lunch before starting an activity timer.');return;}
-    let association=nextTimerAssociation;
-    if(!plannerTimerIsRunning(sd,day,def.key,now)&&!timerAssociationIsCurrent(association,projects,deptProjects,sd)){
-      if(!window.confirm('The selected project/task is no longer current. Start this timer without a project link?'))return;
-      association=null;
-    }
+    const running=plannerTimerIsRunning(sd,day,def.key,now),status=workdayStatus(workdayRecord(sd,day));
+    const association=nextTimerAssociation,stale=!timerAssociationIsCurrent(association,projects,deptProjects,sd);
+    if(!running&&(status==='lunch'||stale)){setTimerStartIntent({type,day,status,association,stale});return;}
     const result = type === 'training' ? workdayToggleActivity(sd, day, def, now, id, timerDefs, association) : null;
     setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, association).state);
     if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
+  };
+  const resolveTimerStart=association=>{
+    const intent=timerStartIntent,now=Date.now(),current=sdRef.current,def=timerDefs.find(d=>d.id===intent?.type),id=nid();
+    if(!intent||!def||!timerAssociationIsCurrent(association,projects,deptProjects,current))return 'The selected timer or association changed. Choose a current link or cancel.';
+    const result=workdayGuidedStart(current,intent.day,def,now,id,timerDefs,association,intent.status);
+    if(result.error)return result.error;
+    setSd(p=>timerAssociationIsCurrent(association,projects,deptProjects,p)?workdayGuidedStart(p,intent.day,def,now,id,timerDefs,association,intent.status).state:p);
+    setNextTimerAssociation(null);setTimerStartIntent(null);return true;
   };
   const timerAdj = (type, delta) => {
     const def = timerDefs.find((x) => x.id === type);
@@ -685,7 +683,7 @@
   const notifications=allNotices.filter(n=>n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
   const snoozeNotice=id=>setSd(p=>({...p,notificationSnoozes:{...Object.fromEntries(Object.entries(p.notificationSnoozes||{}).filter(([,until])=>until>TODAY)),[id]:payPeriodAdd(TODAY,1)}}));
   useEffect(()=>{if(criticalNotice&&!allNotices.some(n=>n.id===criticalNotice.id))setCriticalNotice(null);},[criticalNotice,allNotices]);
-  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,showPhilosophy]);
+  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||timerStartIntent||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,timerStartIntent,showPhilosophy]);
   const openGrowthRow=row=>{
     const {tab:target,date,record}=row;
     if(target==='timecard'){setTimecardPeriod(date);return;}
@@ -708,7 +706,7 @@
     if(route.tab==='dept-projects'&&route.record)setDepartmentOrigin({id:route.record,bucket:route.bucket});
     if(route.tab==='meetings'&&route.record)setMeetingToOpen(route.record);
     if(route.appMode==='training'){setNavTrainingTab(route.trainingTab||'overview');setNavTrainee(route.trainee||null);}
-  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||showPhilosophy||!!criticalNotice);
+  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||!!timerStartIntent||showPhilosophy||!!criticalNotice);
   useEffect(()=>{
     if(appMode!=='schedule'||tab!=='schedule'||navRecord?.date!==ds||!String(navRecord.id).startsWith('slot:'))return;
     const minute=Number(String(navRecord.id).slice(5)),slot=Array.from(document.querySelectorAll('[data-dps-schedule-minute]')).find(el=>Number(el.dataset.dpsScheduleMinute)===minute);

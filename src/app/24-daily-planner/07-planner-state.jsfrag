@@ -434,6 +434,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const [timecardPeriod,setTimecardPeriod]=useState(null);
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
+  const [timerStartIntent,setTimerStartIntent]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);

@@ -745,8 +745,9 @@
         onUpdateAgent: updateAgent,
         onClose: () => setShowObsLog(false),
       }),
-    timecardPeriod&&React.createElement(PayPeriodModal,{key:timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:d=>{setTimecardPeriod(null);setWorkdayLogDate(d);},onClose:()=>setTimecardPeriod(null)}),
-    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow}),
+    timecardPeriod&&React.createElement(PayPeriodModal,{key:timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:setWorkdayLogDate,onClose:()=>setTimecardPeriod(null)}),
+    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow,fromTimecard:!!timecardPeriod}),
+    timerStartIntent&&timerDefs.some(d=>d.id===timerStartIntent.type)&&React.createElement(TimerStartResolution,{intent:timerStartIntent,def:timerDefs.find(d=>d.id===timerStartIntent.type),choices:timerProjectChoices(projects,deptProjects,sd,timerStartIntent.day),current:ref=>timerAssociationIsCurrent(ref,projects,deptProjects,sd),onStart:resolveTimerStart,onClose:()=>setTimerStartIntent(null)}),
     showTL &&
       /*#__PURE__*/ React.createElement(TimerLogModal, {
         key:ds, logs: timerLogs,
@@ -761,27 +762,45 @@
         associationTargets:timerDefs.filter(timerRun).map(d=>({id:d.id,label:d.label,ref:sd[d.key+'Association-'+timerToday]})),
         nextAssociation:nextTimerAssociation,
         onChangeAssociation:(ref,id)=>{if(id==='next')setNextTimerAssociation(ref);else {const active=timerDefs.find(d=>d.id===id&&timerRun(d));if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));}},
-        onDraftAction:(row,action)=>{
-          const conflict=action==='approve'&&timerDraftConflicts(sd,row).length;
-          const exact=action==='approve'&&timerDraftConflicts(sd,row).filter(r=>r.type===row.type&&r.startTime===row.startTime&&r.endTime===row.endTime&&r.duration===row.duration);
-          if(row.source==='dept'&&exact?.length){alert('Identical recorded time exists. Open the training session editor and select the recorded timer category to link it without duplicating attendee records.');return;}
-          const existingId=exact?.length===1&&window.confirm('An identical recorded interval exists. Use that existing record without adding duplicate time?')?exact[0].id:null;
-          if(conflict&&!existingId&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return;
-          setSd(p=>timerResolveDraft(p,row.id,action,Date.now(),!!conflict,existingId).state);
+        onDraftAction:(row,action,options={})=>{
+          const apply=p=>{
+            const actual=p.timerDrafts?.[row.id];
+            if(!actual||JSON.stringify(actual)!==JSON.stringify(row))return {state:p,error:'Draft changed. Reopen it and review again.'};
+            if(action==='approve'){
+              if(!timerDefs.some(d=>d.id===actual.timerId&&!d.retiredDate))return {state:p,error:'Choose an active timer first.'};
+              const conflicts=timerDraftConflicts(p,actual);
+              if(conflicts.length&&timerConflictSignature(conflicts)!==options.signature)return {state:p,error:'Recorded sessions changed. Reopen and review the overlaps.'};
+              if(actual.source==='dept'&&conflicts.some(r=>timerExactConflict(actual,r)))return {state:p,error:'Use the training session editor to link existing measured time.'};
+            }
+            return timerResolveDraft(p,row.id,action,Date.now(),!!options.allowOverlap,options.existingId||null);
+          };
+          const result=apply(sdRef.current);if(result.error)return result.error;
+          setSd(p=>apply(p).state);return true;
         },
-        onSessionSubmit:(row,mode)=>{
-          if(mode==='edit-recorded'){
-            const key='timerLogs-'+ds,existing=(sd[key]||[]).find(r=>r.id===row.id);
-            if(!existing)return false;
-            const edited=timerEditedRecord(existing,row);
-            const timingChanged=edited.startTime!==existing.startTime||edited.endTime!==existing.endTime||edited.type!==existing.type||edited.duration!==existing.duration;
-            if(timingChanged&&timerDraftConflicts(sd,{...edited,date:ds}).length&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return false;
-            setSd(p=>({...p,[key]:(p[key]||[]).map(r=>r.id===row.id?timerEditedRecord(r,row):r)}));
-            return true;
-          }
-          const conflict=mode==='approve'&&timerDraftConflicts(sd,row).length;
-          if(conflict&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return false;
-          setSd(p=>{const next={...p,timerDrafts:{...p.timerDrafts,[row.id]:row}};return mode==='approve'?timerResolveDraft(next,row.id,'approve',Date.now(),!!conflict).state:next;});
+        onSessionSubmit:(row,mode,options={})=>{
+          const apply=p=>{
+            if(mode==='edit-recorded'){
+              const key='timerLogs-'+ds,existing=(p[key]||[]).find(r=>r.id===row.id);
+              if(!existing)return {state:p,error:'The recorded session no longer exists.'};
+              if(options.original&&timerConflictSignature([existing])!==timerConflictSignature([options.original]))return {state:p,error:'The recorded session changed. Reopen it before saving.'};
+              const edited=timerEditedRecord(existing,row);
+              const timingChanged=edited.startTime!==existing.startTime||edited.endTime!==existing.endTime||edited.type!==existing.type||edited.duration!==existing.duration;
+              const conflicts=timingChanged?timerDraftConflicts(p,{...edited,date:ds}):[];
+              if(conflicts.length&&(!options.allowOverlap||timerConflictSignature(conflicts)!==options.signature))return {state:p,error:'Recorded sessions changed. Reopen and review the overlaps.'};
+              return {state:{...p,[key]:(p[key]||[]).map(r=>r.id===row.id?edited:r)}};
+            }
+            if(!timerDraftValid(row)||!timerDefs.some(d=>d.id===row.timerId&&!d.retiredDate))return {state:p,error:'Choose an active timer and a valid interval.'};
+            if(p.timerDraftOutcomes?.[row.sourceKey])return {state:p,error:'This draft was already reviewed.'};
+            if(options.original&&JSON.stringify(p.timerDrafts?.[row.id])!==JSON.stringify(options.original))return {state:p,error:'The draft changed. Reopen it before saving.'};
+            const conflicts=mode==='approve'?timerDraftConflicts(p,row):[];
+            if(conflicts.length&&timerConflictSignature(conflicts)!==options.signature)return {state:p,error:'Recorded sessions changed. Reopen and review the overlaps.'};
+            const next={...p,timerDrafts:{...p.timerDrafts,[row.id]:row}};
+            if(mode!=='approve')return {state:next};
+            const result=timerResolveDraft(next,row.id,'approve',Date.now(),!!options.allowOverlap,options.existingId||null);
+            return result.error?{state:p,error:result.error}:result;
+          };
+          const result=apply(sdRef.current);if(result.error)return result.error;
+          setSd(p=>apply(p).state);
           if(row.date!==ds){setDs(row.date);setDateInp(inputFmt(row.date));}
           return true;
         },

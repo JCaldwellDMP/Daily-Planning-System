@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-fBIaLHVWYUyc/Vos6B22TSocC2s2aSfGUGYIXMZRgPQ='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-s0SmXKbxbubPx62lpHfUfVjM66S6R5VIvUJ3VusWSsM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -3023,8 +3023,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.8.1';
+const DPS_VERSION = 'v35.9.0';
 const DPS_CHANGELOG = [
+  {v:'35.9.0',d:'2026-12-30',items:['Guided timer and lunch resolution with current project/task selection.','Edit timecard days directly and return to the selected pay period; safely resolve active timers and unsaved workday changes.','Compare conflicting timer sessions in one dialog, reuse exact recorded intervals or explicitly keep distinct activities.','Guide training collisions with existing measured or linked sessions while protecting attendee references.']},
   {v:'35.8.1',d:'2026-12-30',items:['Avoid historical timer-draft reconciliation on unrelated task-note and activity timer changes; batch automatic draft-map updates.','Preserve draft outcomes, associations and historical routines while reducing work during schedule and routine changes.','Improve Add/Edit Timer Session readability with color-coded timer choices, dark fields and responsive layout.']},
   {v:'35.8.0',d:'2026-12-30',items:['Timer drafts for scheduled events, timed routines and training sessions; review before counting recorded time.','Add-session editor, pending/recorded filters, hierarchical project picker with recently used links, recorded-session editing and draft review notifications.','Independent white outlines for all active timers and overlapping training-session review.']},
   {v:'35.7.0',d:'2026-12-29',items:['Read-only Snapshot with Action Center, daily priorities, schedule preview, time accountability and waiting dependencies.','Shared notification bell, critical pop-ups, floating date navigation and browser history.','Configurable 75% accountability baseline, skip-lunch protection and the DPS growth philosophy.','Search and filter timer associations by active project and unfinished item; retain historical links and labels in existing sessions and reports.']},
@@ -11675,6 +11676,10 @@ function timerDraftConflicts(state,row) {
  (r.type===row.type||r.type==='Away'||row.type==='Away'||r.source==='dept')&&
  timerDraftClock(r.startTime)<end&&timerDraftClock(r.startTime)+Number(r.duration)>start);
 }
+function timerConflictSignature(rows) {
+ return JSON.stringify(rows.map(r=>[String(r.id),r.type,r.startTime,r.endTime,r.duration,r.source||'',r.notes||'']).sort((a,b)=>a[0].localeCompare(b[0])));
+}
+function timerExactConflict(row,r) {return r.type===row.type&&r.startTime===row.startTime&&r.endTime===row.endTime&&r.duration===row.duration;}
 function timerResolveDraft(state,id,action,now=Date.now(),allowOverlap=false,existingId=null) {
  const row=state.timerDrafts?.[id];if(!row)return {state,error:'Draft no longer exists.'};
  if(action!=='approve'&&action!=='discard')return {state,error:'Unknown draft action.'};
@@ -11957,7 +11962,7 @@ function timerRecentAssociations(state,choices,day) {
  }
  return choices.map(c=>({...c,recentRank:recent.get(identity(c.ref))}));
 }
-function TimerProjectPicker({choices,value,onChange,label}) {
+function TimerProjectPicker({choices,value,onChange,label,allowHistorical=true}) {
  const h=React.createElement,[open,setOpen]=useState(false),[query,setQuery]=useState(''),[project,setProject]=useState(''),[expanded,setExpanded]=useState({}),[historical,setHistorical]=useState(false),[scope,setScope]=useState('all');
  const keys=['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate'];
  const identity=ref=>JSON.stringify(keys.map(k=>ref?.[k]??null));
@@ -11978,7 +11983,7 @@ function TimerProjectPicker({choices,value,onChange,label}) {
     h('select',{'aria-label':'Association type',value:scope,onChange:e=>{setScope(e.target.value);setProject('');}},h('option',{value:'all'},'All'),h('option',{value:'projects'},'Projects and project tasks'),h('option',{value:'todo'},'To-Do tasks')),
     h('select',{value:project,onChange:e=>setProject(e.target.value),'aria-label':'Filter by project',style:{...snapshotButtonStyle,width:'100%'}},h('option',{value:''},'All active projects'),...active.filter(c=>c.level===0&&c.kind!=='todo').map(c=>h('option',{key:groupKey(c),value:groupKey(c)},c.label))),
     h('button',{type:'button',style:snapshotButtonStyle,onClick:()=>select(null)},'No project/task (clear link)'),
-    h('label',null,h('input',{type:'checkbox',checked:historical,onChange:e=>setHistorical(e.target.checked)}),' Include historical choices for corrections'),
+    allowHistorical&&h('label',null,h('input',{type:'checkbox',checked:historical,onChange:e=>setHistorical(e.target.checked)}),' Include historical choices for corrections'),
     !query.trim()&&!project&&scope==='all'&&active.some(c=>c.recentRank)&&h('section',{style:{display:'grid',gap:4}},h('strong',null,'Recently used'),...active.filter(c=>c.recentRank).sort((a,b)=>a.recentRank-b.recentRank).map(c=>h('button',{key:identity(c.ref),type:'button',style:{...snapshotButtonStyle,textAlign:'left'},onClick:()=>select(c.ref)},c.label))),
     h('span',{style:{color:C.mu}},matches.length+' matching choices'),
     h('div',{style:{maxHeight:'45vh',overflowY:'auto',display:'grid',gap:4}},...matches.filter(isVisible).map(c=>h('div',{key:identity(c.ref),style:{display:'flex',gap:4,marginLeft:12*(c.level||0)}},!query.trim()&&!project&&c.level<2&&c.kind!=='todo'&&h('button',{type:'button',style:snapshotButtonStyle,'aria-label':'Expand '+c.label,'aria-expanded':!!expanded[c.level===0?groupKey(c):groupKey(c)+':'+String(c.ref.projectItemId)],onClick:()=>toggle(c.level===0?groupKey(c):groupKey(c)+':'+String(c.ref.projectItemId))},expanded[c.level===0?groupKey(c):groupKey(c)+':'+String(c.ref.projectItemId)]?'−':'+'),h('button',{type:'button',style:{...snapshotButtonStyle,padding:'8px 10px',textAlign:'left',whiteSpace:'normal',overflowWrap:'anywhere',marginLeft:12*(c.level||0),color:identity(c.ref)===current?C.te:C.tx},'aria-pressed':identity(c.ref)===current,onClick:()=>select(c.ref)},c.label+(c.historical?' (historical)':'')))),!matches.length&&h('p',{style:{color:C.mu}},'No matching current project or task.')))));
@@ -12004,6 +12009,21 @@ function timerEditedRecord(original,edited) {
  if(edited.type!==original.type){next.type=edited.type;next.timerId=edited.timerId;}
  return next;
 }
+function GuidedResolution({title,detail,onClose,children}) {
+ const h=React.createElement,ref=useRef(null);
+ useEffect(()=>{const buttons=[...(ref.current?.querySelectorAll('button:not(:disabled)')||[])];const safe=buttons.find(b=>/^(Cancel|Stay here|Keep editing)$/.test(b.textContent.trim()));(safe||buttons.at(-1))?.focus();},[]);
+ return h(Modal,{width:620,onClose},h('section',{ref,className:'dps-guided-resolution',role:'dialog','aria-label':title,onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}},style:{padding:20,display:'grid',gap:12,color:C.tx}},h('h3',{style:{margin:0}},title),h('p',{style:{color:C.mu,lineHeight:1.5}},detail),h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}},children)));
+}
+function TimerStartResolution({intent,def,choices,current,onStart,onClose}) {
+ const h=React.createElement,[ref,setRef]=useState(intent.stale?null:intent.association),[error,setError]=useState('');
+ const valid=current(ref),lunch=intent.status==='lunch';
+ return h(GuidedResolution,{title:lunch?'End lunch and start '+def.label+'?':'Choose a current project or task',detail:lunch?'End your lunch now and start the requested timer at the same time.':'The previously selected link is no longer current. Choose another or start without a link.',onClose},
+ h('div',{style:{width:'100%'}},h(TimerProjectPicker,{choices:choices.filter(c=>!c.historical),value:ref,label:'Choose replacement project or task',allowHistorical:false,onChange:setRef})),
+ !valid&&h('p',{role:'alert',style:{color:C.yl}},'Choose a current task or clear the link.'),
+ error&&h('p',{role:'alert',style:{color:C.yl}},error),
+ h(OBtn,{disabled:!valid,onClick:()=>{const result=onStart(ref);if(result!==true)setError(result);}},(lunch?'End lunch & start ':'Start ')+def.label+(intent.stale&&!ref?' without link':'')),
+ h(Btn,{onClick:onClose},'Cancel'));
+}
 function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=false}) {
  const locked=row?.source==='dept';
  const h=React.createElement, defaultDef=timerDraftDefaultDef(defs),[entry,setEntry]=useState(()=>row?{...row,date:row.date||date,timerId:row.timerId||defs.find(d=>d.logType===row.type)?.id,endTime:row.endTime==='00:00'&&timerDraftClock(row.startTime)+row.duration===1440?'24:00':row.endTime}:{id:'draft:manual:'+String(nid()),sourceKind:'manual',date,type:defaultDef?.logType||'',timerId:defaultDef?.id||'',startTime:'',endTime:'',notes:''}),[error,setError]=useState('');
@@ -12014,11 +12034,11 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
    const value={...entry,sourceKey:entry.sourceKey||entry.id,duration:locked||unchanged?row.duration:duration,edited:true};
    if(recorded){
      if(!locked&&!unchanged&&(!timerDraftValid(value)||!timerDraftReady(value)||!defs.some(d=>d.id===value.timerId&&!d.retiredDate))){setError('Choose an active timer and a completed same-day interval.');return;}
-     if(onSubmit(value,'edit-recorded')!==false)onClose();return;
+     const result=onSubmit(value,'edit-recorded');if(result===true)onClose();else if(typeof result==='string')setError(result);return;
    }
    if(!timerDraftValid(value)||!defs.some(d=>d.id===value.timerId&&!d.retiredDate)){setError('Choose an active timer and enter a valid start and end on the same date.');return;}
    if(mode==='approve'&&!timerDraftReady(value)){setError('Future sessions must remain drafts until they have ended.');return;}
-   if(onSubmit(value,mode)!==false)onClose();
+   const result=onSubmit(value,mode);if(result===true)onClose();else if(typeof result==='string')setError(result);
  };
  const field=(label,node)=>h('label',{className:'dps-session-field'},h('span',null,label),React.cloneElement(node,{'aria-label':label}));
  return h(Modal,{width:660,onClose},h('section',{className:'dps-timer-session-editor'},
@@ -12093,10 +12113,33 @@ function TimerLogModal({
   const initialLogIds=useRef(new Set(logs.map(r=>r.id)));
   const [saved, setSaved] = useState(true);
   const [sessionEditor,setSessionEditor]=useState(null);
+  const [resolution,setResolution]=useState(null),[resolutionError,setResolutionError]=useState('');
   const [sessionFilter,setSessionFilter]=useState('all');
   const [newSessionId,setNewSessionId]=useState(null);
   useEffect(()=>{if(newSessionId)document.querySelector('[data-session-id="'+CSS.escape(String(newSessionId))+'"]')?.scrollIntoView({block:'center'});},[newSessionId,logs,reportState.timerDrafts]);
   const pending=timerPendingDrafts(reportState,logDate);
+  const finishSession=(row,mode,options={})=>{
+    const result=mode==='approve-existing-draft'?onDraftAction(row,'approve',options):onSessionSubmit(row,mode,{...options,original:sessionEditor?.row});
+    if(result!==true)return result||'The session could not be saved.';
+    if(mode==='edit-recorded')setRows(p=>sortRows(p.map(r=>r.id===row.id?timerEditedRecord(r,row):r)));
+    setNewSessionId(options.existingId||row.id);setSessionFilter('all');return true;
+  };
+  const requestSession=(row,mode)=>{
+    const existing=mode==='edit-recorded'?(reportState['timerLogs-'+logDate]||[]).find(r=>r.id===row.id):null;
+    const edited=existing?timerEditedRecord(existing,row):row;
+    const timingChanged=existing&&(edited.startTime!==existing.startTime||edited.endTime!==existing.endTime||edited.type!==existing.type||edited.duration!==existing.duration);
+    const conflict=mode==='approve'||mode==='approve-existing-draft'||timingChanged?timerDraftConflicts(reportState,{...edited,date:row.date||logDate}):[];
+    if(conflict.length){setResolution({row,mode,conflict,signature:timerConflictSignature(conflict)});setResolutionError('');return false;}
+    const result=finishSession(row,mode);
+    if(mode==='approve-existing-draft'&&result!==true){setResolution({row,mode,conflict:[],signature:'[]'});setResolutionError(result);}
+    return result;
+  };
+  const confirmResolution=options=>{
+    const result=finishSession(resolution.row,resolution.mode,{...options,signature:resolution.signature});
+    if(result===true){setResolution(null);setSessionEditor(null);}else setResolutionError(result);
+  };
+  const reuseAllowed=resolution&&resolution.mode!=='edit-recorded'&&resolution.row.source!=='dept';
+  const trainingConflict=resolution&&resolution.row.source==='dept'&&resolution.conflict.some(r=>timerExactConflict(resolution.row,r));
   const pickerChoices=timerRecentAssociations(reportState,projectChoices,logDate);
   useEffect(()=>{const additions=logs.filter(row=>!initialLogIds.current.has(row.id));if(additions.length){for(const row of additions)initialLogIds.current.add(row.id);setRows(p=>sortRows([...p,...additions.filter(row=>!p.some(r=>r.id===row.id)).map(initRow)]));}},[logs]);
   const reviewRef=useRef(null);
@@ -12644,8 +12687,17 @@ function TimerLogModal({
           React.createElement('div',{className:'dps-timer-log-scroll'},
             duplicates.length>0&&h('section',{style:{padding:8,background:C.ca,border:'1px solid '+C.yl,borderRadius:6,marginBottom:8}},h('button',{style:snapshotButtonStyle,onClick:()=>setShowDuplicates(v=>!v),'aria-expanded':showDuplicates},'Resolve duplicates ('+duplicates.length+')'),showDuplicates&&duplicates.map(pair=>h('div',{key:pair.signature,style:{padding:6,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h('span',null,[pair.a,pair.b].map(r=>labelForLogType(r.type)+(r.source==='dept'?' (linked training)':' (manual)')).join(' / ')+' · '+pair.a.startTime+'–'+pair.a.endTime),(!(pair.a.source==='dept'&&pair.b.source==='dept')&&!pair.a.needsReview&&!pair.b.needsReview)&&h(Btn,{onClick:()=>reviewDuplicate(pair,'merge')},pair.a.source==='dept'||pair.b.source==='dept'?'Keep linked & merge':'Merge entries'),h(Btn,{onClick:()=>reviewDuplicate(pair,'keep-both')},'Keep both')))),
             h('div',{style:{display:'flex',gap:8,alignItems:'center',marginBottom:8}},h('strong',null,'Sessions'),h('select',{'aria-label':'Session filter',value:sessionFilter,onChange:e=>setSessionFilter(e.target.value)},h('option',{value:'all'},'All'),h('option',{value:'drafts'},'Drafts ('+pending.length+')'),h('option',{value:'recorded'},'Recorded')),h('small',{style:{color:C.mu}},'Drafts are excluded from tracked time until approved.')),
-            sessionFilter!=='recorded'&&pending.map(row=>h('div',{key:row.id,'data-session-id':row.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',border:'1px solid '+C.yl,borderRadius:5,padding:8,marginBottom:5,outline:row.id===newSessionId||row.id===reviewTarget?'2px solid '+C.yl:undefined}},h('strong',null,'Draft'),h('span',null,labelForLogType(row.type)+' '+row.startTime+'–'+row.endTime+' ('+row.duration+' min)'),h('span',{style:{flex:1}},row.notes),h(Btn,{onClick:()=>setSessionEditor({row})},'Edit'),h('button',{type:'button',title:'Approve draft','aria-label':'Approve draft',disabled:!timerDraftReady(row)||!timerDefs.some(d=>d.id===row.timerId&&!d.retiredDate),style:{...snapshotButtonStyle,color:C.gr},onClick:()=>onDraftAction(row,'approve')},'✓'),h('button',{type:'button',title:'Discard draft','aria-label':'Discard draft',style:{...snapshotButtonStyle,color:C.rd},onClick:()=>{if(window.confirm('Discard this draft? It will not be recreated automatically.'))onDraftAction(row,'discard');}},'✕'))),
-            sessionEditor&&h(TimerSessionEditor,{row:sessionEditor.row,recorded:!!sessionEditor.recorded,date:logDate,defs:timerDefs,choices:pickerChoices,onClose:()=>setSessionEditor(null),onSubmit:(row,mode)=>{const result=onSessionSubmit(row,mode);if(result!==false){if(mode==='edit-recorded')setRows(p=>sortRows(p.map(r=>r.id===row.id?timerEditedRecord(r,row):r)));setNewSessionId(row.id);setSessionFilter('all');}return result;}}),
+            sessionFilter!=='recorded'&&pending.map(row=>h('div',{key:row.id,'data-session-id':row.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',border:'1px solid '+C.yl,borderRadius:5,padding:8,marginBottom:5,outline:row.id===newSessionId||row.id===reviewTarget?'2px solid '+C.yl:undefined}},h('strong',null,'Draft'),h('span',null,labelForLogType(row.type)+' '+row.startTime+'–'+row.endTime+' ('+row.duration+' min)'),h('span',{style:{flex:1}},row.notes),h(Btn,{onClick:()=>setSessionEditor({row})},'Edit'),h('button',{type:'button',title:'Approve draft','aria-label':'Approve draft',style:{...snapshotButtonStyle,color:C.gr},onClick:()=>{if(!timerDraftReady(row)||!timerDefs.some(d=>d.id===row.timerId&&!d.retiredDate)){setSessionEditor({row});return;}requestSession(row,'approve-existing-draft');}},'✓'),h('button',{type:'button',title:'Discard draft','aria-label':'Discard draft',style:{...snapshotButtonStyle,color:C.rd},onClick:()=>{if(window.confirm('Discard this draft? It will not be recreated automatically.'))onDraftAction(row,'discard');}},'✕'))),
+            sessionEditor&&h(TimerSessionEditor,{row:sessionEditor.row,recorded:!!sessionEditor.recorded,date:logDate,defs:timerDefs,choices:pickerChoices,onClose:()=>setSessionEditor(null),onSubmit:requestSession}),
+            resolution&&h(GuidedResolution,{title:'Review overlapping timer sessions',detail:'Compare the proposed session with existing recorded time. Using an existing session preserves its original notes and link; only keep both for distinct activities.',onClose:()=>setResolution(null)},
+              h('div',{style:{width:'100%',background:C.ca,padding:10,borderRadius:6}},h('strong',null,'Proposed: '+labelForLogType(resolution.row.type)+' '+resolution.row.startTime+'–'+resolution.row.endTime+' ('+resolution.row.duration+' min)'),h('p',null,resolution.row.notes||'')),
+              ...resolution.conflict.map(r=>h('div',{key:r.id,style:{width:'100%',background:C.ca,padding:10,borderRadius:6}},h('strong',null,'Recorded: '+labelForLogType(r.type)+' '+r.startTime+'–'+r.endTime+' ('+r.duration+' min)'),h('p',null,r.notes||''),reuseAllowed&&timerExactConflict(resolution.row,r)&&h(Btn,{onClick:()=>confirmResolution({existingId:r.id})},'Use existing recorded session'))),
+              trainingConflict&&h('p',{style:{color:C.yl}},'This draft belongs to a training session. Link existing measured time in the training session editor to preserve attendee references.'),
+              resolutionError&&h('p',{role:'alert',style:{color:C.yl}},resolutionError),
+              !trainingConflict&&resolution.conflict.length>0&&h(OBtn,{onClick:()=>confirmResolution({allowOverlap:true})},'Keep distinct sessions'),
+              h(Btn,{onClick:()=>{if(resolution.mode==='approve-existing-draft')setSessionEditor({row:resolution.row});setResolution(null);}},'Edit proposed session'),
+              h(Btn,{onClick:()=>setResolution(null)},'Cancel')),
+
             sessionFilter!=='drafts'&&React.createElement('div',{className:'dps-timer-log-row dps-timer-log-heading'},
               ['TIMER','START','END','DUR (MIN)','STATUS','','','PROJECT / TASK'].map((label,i)=>React.createElement('div',{key:i},label))),
             sessionFilter!=='drafts'&&rows.map((r, i) =>
@@ -28656,6 +28708,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   const [start, setStart] = useState(timerEntry?.startTime || initial?.start || '');
   const [end, setEnd] = useState(timerEntry?.endTime || initial?.end || '');
   const [editingKey, setEditingKey] = useState(initial?.key || null);
+  const [guidedTraining,setGuidedTraining]=useState(null),[trainingError,setTrainingError]=useState('');
   const editing = sessions.get(editingKey);
   const defs=loadTimerDefs();
   const priorTimer = session => {
@@ -28733,22 +28786,29 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
       .forEach((agent) => onUpdateAgent(agent));
     removeSessionLogs(session);
   };
-  const handleSubmit = () => {
+  const handleSubmit = (approval={}) => {
+    setTrainingError('');
     if (!valid || (editingKey && !editing)) return;
     const previousId=editing?.entries.find(({timerLogId})=>isTaskId(timerLogId))?.timerLogId;
     const priorRow=previousId?(plannerState['timerLogs-'+editing.date]||[]).find(r=>r.id===previousId):null;
-    if(draftMode&&priorRow){alert('This training already has recorded time. Keep the recorded timer or choose Do not add to timer; recorded time is not silently demoted.');return;}
-    if(draftMode&&(!selectedDef||timerDraftClock(end)-timerDraftClock(start)!==duration)){alert('A draft needs a valid same-day start and end.');return;}
+    if(draftMode&&priorRow){setGuidedTraining({kind:'prior',prior:priorTimer(editing)});return;}
+    if(draftMode&&(!selectedDef||timerDraftClock(end)-timerDraftClock(start)!==duration)){setTrainingError('A draft needs a valid same-day start and end. Correct the time fields and save again.');return;}
+    if(timerChoice==='none'&&priorRow&&!approval.removePrior){setGuidedTraining({kind:'remove',signature:timerConflictSignature([priorRow])});return;}
+    if(timerChoice==='none'&&priorRow&&approval.removePrior!==timerConflictSignature([priorRow])){setTrainingError('The recorded timer changed. Review again.');return;}
     const priorUnchanged=priorRow&&editing.date===date&&priorRow.startTime===start&&priorRow.endTime===end&&Number(priorRow.duration)===duration&&(!selectedDef||priorRow.type===selectedDef.logType);
-    const matching = !timerEntry && selectedDef && !(priorRow?.trainingLinkOnly&&priorUnchanged) ? matchingTrainingTimerRows(plannerState,date,selectedDef,start,end,duration) : [];
-    if(draftMode&&matching.length===1&&!window.confirm('An identical measured timer exists. Link that recorded session instead of creating a duplicate draft?'))return;
-    if(matching.length>1){alert('Multiple matching timer sessions. Choose Do not add or adjust the intended records first.');return;}
-    if(!timerEntry&&selectedDef&&(plannerState['timerLogs-'+date]||[]).some(r=>r.source==='dept'&&r.id!==previousId&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration)){alert('This timer already has a linked training session for the same time. Edit that session to add attendees, or choose Do not add to timer for a separate trainee record.');return;}
+    let matching = !timerEntry && selectedDef && !(priorRow?.trainingLinkOnly&&priorUnchanged) ? matchingTrainingTimerRows(plannerState,date,selectedDef,start,end,duration) : [];
+    const linked=!timerEntry&&selectedDef?(plannerState['timerLogs-'+date]||[]).find(r=>r.source==='dept'&&r.id!==previousId&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration):null;
+    if(linked){const existing=[...sessions.values()].find(s=>s.entries.some(e=>e.timerLogId===linked.id&&e.date===date));setGuidedTraining({kind:'linked',existing});return;}
+    if((draftMode&&matching.length===1)||matching.length>1){
+      if(!approval.matchId){setGuidedTraining({kind:'match',rows:matching,signature:timerConflictSignature(matching)});return;}
+      if(approval.signature!==timerConflictSignature(matching)||!matching.some(r=>r.id===approval.matchId)){setTrainingError('Matching timer records changed. Review again.');return;}
+      matching=matching.filter(r=>r.id===approval.matchId);
+    }
     if(!timerEntry&&selectedDef&&!matching.length&&!priorUnchanged){
       const overlaps=(plannerState['timerLogs-'+date]||[]).filter(r=>r.id!==previousId&&r.type===selectedDef.logType&&timerDraftClock(r.startTime)<timerDraftClock(end)&&timerDraftClock(r.startTime)+Number(r.duration)>timerDraftClock(start));
-      if(overlaps.length&&!window.confirm('Existing recorded time overlaps this training. Check the Timer Log if this is the same activity. Keep a separate timer entry only if these are distinct sessions. Continue?'))return;
       const drafts=timerPendingDrafts(plannerState,date).filter(r=>r.id!==previousId&&r.type===selectedDef.logType&&timerDraftClock(r.startTime)<timerDraftClock(end)&&timerDraftClock(r.endTime)>timerDraftClock(start));
-      if(drafts.length&&!window.confirm('A pending timer draft overlaps this training. It will remain pending for review. Continue recording training?'))return;
+      const signature=JSON.stringify([timerConflictSignature(overlaps),timerConflictSignature(drafts)]);
+      if((overlaps.length||drafts.length)&&approval.overlap!==signature){setGuidedTraining({kind:'overlap',rows:overlaps,drafts,signature});return;}
     }
     const discarded=plannerState.timerDraftOutcomes?.['training:'+String(previousId)]==='discarded';
     const timerLogId = timerEntry?.id || matching[0]?.id || (discarded&&timerChoice!=='none'||priorRow?.trainingLinkOnly&&!priorUnchanged?nid():previousId) || nid();
@@ -28757,7 +28817,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
       date, start, end, duration, timerLogId, groupId,timerChoice,
     });
     if (!changes.length) return;
-    if (timerEntry && !onLinkTimer?.(date, timerLogId)) return;
+    if (timerEntry && !onLinkTimer?.(date, timerLogId)) {setTrainingError('The measured timer is no longer available. Reopen this session before saving.');return;}
     changes.forEach((agent) => onUpdateAgent(agent));
     if (editing) removeSessionLogs(editing, timerLogId);
     if (!timerEntry) {
@@ -29025,6 +29085,17 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
           })
         )
       ),
+      trainingError&&React.createElement('p',{role:'alert',style:{color:C.yl,marginBottom:8}},trainingError),
+      guidedTraining&&React.createElement(GuidedResolution,{title:({prior:'Keep the recorded training timer',remove:'Remove the training timer link?',linked:'Training session already exists',match:'Choose existing measured time',overlap:'Review overlapping training time'})[guidedTraining.kind],detail:({prior:'This training already has recorded time. Keep the recorded category or explicitly choose no timer; recorded time cannot silently become a draft.',remove:'Removing a training-owned timer can remove that recorded interval. A measured timer linked to training is preserved as an independent record.',linked:'This interval already belongs to a training session. Edit that session to add attendees, or return to the form and choose no additional timer for a separate trainee record.',match:'Choose which exact measured interval belongs to this training. No additional timer will be created.',overlap:'The following recorded or pending intervals overlap the proposed training. Keep a separate session only if it represents a distinct activity.'})[guidedTraining.kind],onClose:()=>setGuidedTraining(null)},
+        guidedTraining.kind==='prior'&&React.createElement(Btn,{onClick:()=>{setTimerChoice(guidedTraining.prior||'none');setGuidedTraining(null);}},'Keep recorded timer'),
+        guidedTraining.kind==='prior'&&React.createElement(Btn,{onClick:()=>{setTimerChoice('none');setGuidedTraining(null);}},'Choose no timer'),
+        guidedTraining.kind==='remove'&&React.createElement(OBtn,{onClick:()=>{const signature=guidedTraining.signature;setGuidedTraining(null);handleSubmit({removePrior:signature});}},'Confirm removal & save'),
+        guidedTraining.kind==='linked'&&guidedTraining.existing&&React.createElement(Btn,{onClick:()=>{const existing=guidedTraining.existing;setGuidedTraining(null);beginEdit(existing);}},'Open existing session (replace unsaved form)'),
+        guidedTraining.kind==='linked'&&React.createElement(Btn,{onClick:()=>{setTimerChoice('none');setGuidedTraining(null);}},'Choose no additional timer'),
+        ...((guidedTraining.rows||[]).map(r=>React.createElement('div',{key:r.id,style:{width:'100%',padding:8,background:C.ca}},r.type+' '+r.startTime+'–'+r.endTime+' ('+r.duration+' min) '+(r.notes||''),guidedTraining.kind==='match'&&React.createElement(Btn,{onClick:()=>{const signature=guidedTraining.signature;setGuidedTraining(null);handleSubmit({matchId:r.id,signature});}},'Link this measured session')))),
+        ...((guidedTraining.drafts||[]).map(r=>React.createElement('div',{key:r.id,style:{width:'100%',color:C.yl,padding:8}},'Pending: '+r.type+' '+r.startTime+'–'+r.endTime+' '+(r.notes||'')))),
+        guidedTraining.kind==='overlap'&&React.createElement(OBtn,{onClick:()=>{const overlap=guidedTraining.signature;setGuidedTraining(null);handleSubmit({overlap});}},'Keep distinct training session'),
+        React.createElement(Btn,{onClick:()=>setGuidedTraining(null)},'Keep editing')),
       valid &&
         React.createElement(
           'div',
@@ -29037,7 +29108,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
         React.createElement(
           'button',
           {
-            onClick: handleSubmit,
+            onClick: () => handleSubmit(),
             disabled: !valid,
             style: {
               fontFamily: MO,
@@ -64617,6 +64688,30 @@ function workdayToggleActivity(state,date,def,now,id,defs,association) {
  if(!running&&status==='off'&&def.role!=='away'&&def.id!=='away')state=workdayAction(state,date,'in',now,defs,id+'-clock');
  return togglePlannerTimer(state,date,def,now,id,defs,association);
 }
+// Guided actions are atomic: no punch or timer changes if the original intent is stale.
+function workdayGuidedStart(state,date,def,now,id,defs,association,expectedStatus) {
+ const bad=message=>({state,log:null,error:message});
+ if(date!==localISO(new Date(now))||!defs.some(d=>d.id===def.id&&d.key===def.key&&!d.retiredDate))return bad('The date or timer has changed.');
+ if(plannerTimerIsRunning(state,date,def.key,now)||workdayStatus(workdayRecord(state,date))!==expectedStatus)return bad('The clock or timer has changed. Try again.');
+ const next=expectedStatus==='lunch'?workdayAction(state,date,'lunch-end',now,defs,id+'-lunch'):state;
+ const started=workdayToggleActivity(next,date,def,now,id,defs,association);
+ return plannerTimerIsRunning(started.state,date,def.key,now)?started:bad('The timer could not start; lunch was not changed.');
+}
+function workdayGuidedSave(state,date,record,now,defs,base,stopIds=[],id='workday-correction') {
+ const error=workdayValidate(record,date,now);
+ if(error)return {state,error};
+ if(JSON.stringify(workdayRecord(state,date))!==base)return {state,error:'This workday changed since it was opened. Reopen it before saving.'};
+ const active=date===localISO(new Date(now))?defs.filter(d=>plannerTimerIsRunning(state,date,d.key,now)):[];
+ if(active.length&&JSON.stringify(active.map(d=>d.id).sort())!==JSON.stringify([...stopIds].sort()))return {state,error:'Active timers changed. Review the current list and confirm again.'};
+ let next=state;
+ for(const def of active)next=togglePlannerTimer(next,date,def,now,id+'-'+def.id,[]).state;
+ next={...next,['workday-'+date]:record};
+ const reviewId='review-workday-'+date;
+ for(const [key,rows] of Object.entries(state))if(key.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>t.id===reviewId)){
+  const day=key.slice(6);next['done-'+day]=[...new Set([...(state['done-'+day]||[]),reviewId])];
+ }
+ return {state:next};
+}
 function workdayDueTasks(state,date) {
  const ids=new Set();
  for(const [k,tasks] of Object.entries(state))if(k.startsWith('tasks-')&&Array.isArray(tasks)){
@@ -64781,7 +64876,7 @@ function PayPeriodModal({state,defs,start,now,onPeriod,onSave,onEdit,onClose}) {
  workdayNonworking(state,p.approval)&&h('div',{style:{color:C.yl,marginBottom:8}},'The approval target falls on a nonworking day. Adjust the exception if your employer requires earlier approval.'),
  h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}},h(Btn,{onClick:()=>setStatus('pending')},'Mark pending'),h(Btn,{onClick:()=>setStatus('submitted')},'Mark submitted'),h(Btn,{onClick:()=>setStatus('approved')},'Mark approved'),h(Btn,{onClick:copy},'Copy timecard'),h(Btn,{onClick:()=>setEditing(v=>!v)},'Edit deadline exceptions'),h('span',{role:'status',style:{color:C.te}},message)),
  editing&&h('section',{style:{background:C.ca,padding:10,marginBottom:10,display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}},...['targetDate','deadlineDate','payday'].map(k=>h('label',{key:k},({targetDate:'Approval date',deadlineDate:'Final deadline date',payday:'Payday'})[k],h('input',{type:'date',style:field,value:override[k],onChange:e=>setOverride({...override,[k]:e.target.value}),'aria-label':k}))),...['targetTime','deadlineTime'].map(k=>h('label',{key:k},k==='targetTime'?'Approval time':'Final deadline time',h('input',{...workdayInputProps(override[k],v=>setOverride({...override,[k]:v}),field),'aria-label':k}))),h(Btn,{onClick:saveOverride},'Save exceptions')),
- ...[0,1].map(w=>h('section',{key:w,style:{marginBottom:12}},h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},h('h3',{style:{margin:'6px 0'}},'Week '+(w+1)),h('strong',{style:{color:C.gr}},fmt(weeks[w].net)+' clocked · '+fmt(weeks[w].expected)+' expected')),h('div',{style:{overflowX:'auto'}},h('table',{style:{width:'100%',minWidth:750,borderCollapse:'collapse',fontSize:12}},h('thead',null,h('tr',null,['Date','Clock in','Lunch','Clock out','Net','Expected','Untracked','Leave / review',''].map(k=>h('th',{key:k,style:{padding:6,textAlign:'left',background:C.ca}},k)))),h('tbody',null,rows.slice(w*7,w*7+7).map(r=>h('tr',{key:r.date,style:{borderBottom:'1px solid '+C.bo,background:r.issues.length?'#33262c':undefined}},...[r.date+' '+new Date(r.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'}),r.first||'—',r.m.actualKnown?fmt(r.m.lunch):'—',r.last||'—',r.m.actualKnown?fmt(r.m.net):'—',fmt(r.m.expected),r.m.actualKnown?fmt(r.m.untracked):'—',r.record.leave.map(l=>l.label+(l.confirmed?'':' (planned)')).concat(r.issues,r.plannedOff&&!r.record.leave.length?['Off']:[],r.future?['Future']:[]).join(' · ')||'—'].map((v,j)=>h('td',{key:j,style:{padding:7,color:j===4?C.gr:j===7&&r.issues.length?C.yl:C.tx}},v)),h('td',null,h(Btn,{onClick:()=>{if(!editing||window.confirm('Discard unsaved deadline exceptions?'))onEdit(r.date);}},'Edit day'))))))))),
+ ...[0,1].map(w=>h('section',{key:w,style:{marginBottom:12}},h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},h('h3',{style:{margin:'6px 0'}},'Week '+(w+1)),h('strong',{style:{color:C.gr}},fmt(weeks[w].net)+' clocked · '+fmt(weeks[w].expected)+' expected')),h('div',{style:{overflowX:'auto'}},h('table',{style:{width:'100%',minWidth:750,borderCollapse:'collapse',fontSize:12}},h('thead',null,h('tr',null,['Date','Clock in','Lunch','Clock out','Net','Expected','Untracked','Leave / review',''].map(k=>h('th',{key:k,style:{padding:6,textAlign:'left',background:C.ca}},k)))),h('tbody',null,rows.slice(w*7,w*7+7).map(r=>h('tr',{key:r.date,style:{borderBottom:'1px solid '+C.bo,background:r.issues.length?'#33262c':undefined}},...[r.date+' '+new Date(r.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'}),r.first||'—',r.m.actualKnown?fmt(r.m.lunch):'—',r.last||'—',r.m.actualKnown?fmt(r.m.net):'—',fmt(r.m.expected),r.m.actualKnown?fmt(r.m.untracked):'—',r.record.leave.map(l=>l.label+(l.confirmed?'':' (planned)')).concat(r.issues,r.plannedOff&&!r.record.leave.length?['Off']:[],r.future?['Future']:[]).join(' · ')||'—'].map((v,j)=>h('td',{key:j,style:{padding:7,color:j===4?C.gr:j===7&&r.issues.length?C.yl:C.tx}},v)),h('td',null,h(Btn,{onClick:()=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;setEditing(false);setOverride({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday});onEdit(r.date);}},'Edit day'))))))))),
  h('p',{style:{color:C.mu,fontSize:11}},'Clocked time and leave are separate. Outside planned shift is not a payroll overtime calculation. Missing actual punches remain unknown.'))); 
 }
 
@@ -64828,28 +64923,30 @@ function WorkdayBatchEditor({state,date,now,onSave,onDirty,onOpenDate}) {
  h('div',{style:{color:C.gr,fontSize:14,marginTop:10}},'Selected valid work rows: '+fmtMs(selectedNet*60000)+' net'),h('div',{style:{marginTop:6,color:preview.errors.length?C.yl:C.mu,fontSize:12}},preview.errors.length?preview.errors.length+' selected date(s) need correction. See highlighted rows.':Object.keys(preview.records).length+' changed date(s) ready to save'+(preview.replacements.length?' · '+preview.replacements.length+' existing punch record(s) require confirmation':'')),
  h('div',{style:{position:'sticky',bottom:0,background:C.su,padding:'10px 0',display:'flex',gap:10,alignItems:'center'}},h(Btn,{onClick:save,disabled:!!preview.errors.length||!Object.keys(preview.records).length},'Save all changes'),h('span',{role:'status',style:{color:message.startsWith('Saved')?C.gr:C.yl}},message),changed&&h('span',{style:{color:C.mu}},'Unsaved batch edits')));
 }
-function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,onClose,now}) {
+function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,onClose,now,fromTimecard=false}) {
  const h=React.createElement,record=workdayRecord(state,date),[draft,setDraft]=useState(()=>JSON.parse(JSON.stringify(record))),[settings,setSettings]=useState(()=>workdaySettings(state)),[err,setErr]=useState(''),[newKind,setNewKind]=useState('pto'),[label,setLabel]=useState(''),[newStart,setNewStart]=useState(record.plan.start),[newEnd,setNewEnd]=useState(record.plan.end),[newConfirmed,setNewConfirmed]=useState(false),[newPunch,setNewPunch]=useState('in'),[newTime,setNewTime]=useState('08:00'),[custom,setCustom]=useState('');
- const [tab,setTab]=useState('Daily'),[advanced,setAdvanced]=useState(false),[dirty,setDirty]=useState(false),[batchDirty,setBatchDirty]=useState(false),[quickInput,setQuickInput]=useState(null);const settingsDirty=JSON.stringify(settings)!==JSON.stringify(workdaySettings(state));
- const edit=next=>{setQuickInput(null);setDraft(next);setDirty(true);setErr('');};
- const changeDate=d=>{if(!isPlannerDate(d))return;if((dirty||batchDirty||settingsDirty)&&!window.confirm('Discard unsaved workday edits?'))return;onDate(d);};
- const close=()=>{if((!dirty&&!batchDirty&&!settingsDirty)||window.confirm('Discard unsaved workday edits?'))onClose();};
+ const [tab,setTab]=useState('Daily'),[advanced,setAdvanced]=useState(false),[dirty,setDirty]=useState(false),[batchDirty,setBatchDirty]=useState(false),[quickInput,setQuickInput]=useState(null),[confirmStop,setConfirmStop]=useState(false),[navigation,setNavigation]=useState(null);const base=useRef(JSON.stringify(record));const settingsDirty=JSON.stringify(settings)!==JSON.stringify(workdaySettings(state));
+ const edit=next=>{setQuickInput(null);setDraft(next);setDirty(true);setErr('');setConfirmStop(false);};
+ const navigate=intent=>{if(dirty||batchDirty||settingsDirty)setNavigation(intent);else intent.run();};
+ const changeDate=d=>{if(isPlannerDate(d))navigate({run:()=>onDate(d)});};
+ const close=()=>navigate({run:onClose});
  const kinds=[['pto','PTO / Vacation'],['sick','Sick Leave'],['holiday','Holiday'],['day-off','Scheduled Day Off'],['unpaid-personal','Unpaid Personal'],['paid-personal','Paid Personal'],['other','Other Leave']];
  const events=[['in','Clock In'],['lunch-start','Start Lunch'],['lunch-end','End Lunch'],['out','Clock Out']];
  const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:6,fontFamily:MO,maxWidth:'100%'};
  const fmt=m=>fmtMs(Math.round(m*60000));
- const save=()=>{const rawCandidate=quickInput?workdayQuickRecord(draft,date,quickInput):draft;const candidate=rawCandidate&&workdayCanonicalRecord(rawCandidate);const result=!candidate?'Invalid punch sequence.':workdayValidate(candidate,date,now)||((quickInput&&candidate.punches.some((p,i)=>i&&p.at<=candidate.punches[i-1].at))?'Punch times must increase.':'');if(result){setErr(result);return;}if(quickInput&&draft.punches.length&&!candidate.punches.length&&!window.confirm('Remove all punches on '+date+'?'))return;if(!onSave(date,{...candidate,needsReview:false})){setErr('Stop active activity timers before editing today’s punches.');return;}setDraft({...candidate,needsReview:false});setQuickInput(null);setDirty(false);setErr('Saved');};
+ const active=date===localISO(new Date(now))?defs.filter(d=>plannerTimerIsRunning(state,date,d.key,now)):[];
+ const save=(stopIds=[],after=null)=>{const rawCandidate=quickInput?workdayQuickRecord(draft,date,quickInput):draft;const candidate=rawCandidate&&workdayCanonicalRecord(rawCandidate);const result=!candidate?'Invalid punch sequence.':workdayValidate(candidate,date,now)||((quickInput&&candidate.punches.some((p,i)=>i&&p.at<=candidate.punches[i-1].at))?'Punch times must increase.':'');if(result){setErr(result);return false;}if(quickInput&&draft.punches.length&&!candidate.punches.length&&!window.confirm('Remove all punches on '+date+'?'))return false;if(active.length&&!stopIds.length){setConfirmStop(true);setErr('Review the active timers before saving.');return false;}const value={...candidate,needsReview:false};const saved=onSave(date,value,{base:base.current,stopIds});if(saved!==true){setErr(typeof saved==='string'?saved:'The workday changed. Review and retry.');return false;}base.current=JSON.stringify(value);setDraft(value);setQuickInput(null);setDirty(false);setConfirmStop(false);setErr('Saved');if(after)after();else if(fromTimecard)onClose();return true;};
  const quickCandidate=quickInput&&workdayCanonicalRecord(workdayQuickRecord(draft,date,quickInput));const metricDraft=workdayCanonicalRecord(quickCandidate&&!workdayValidate(quickCandidate,date,now)?quickCandidate:draft);const m=workdayReconcile({...state,['workday-'+date]:metricDraft},defs,date,now);
  const scheduled=draft.plan.lunch>0?workdayScheduledLunch(state,date):null;
  const canConfirm=scheduled&&workdayAt(date,scheduled[1])<=now;
  const confirmLunch=()=>{if(!canConfirm)return;if(quickInput){setErr('Save clock punches before confirming scheduled lunch.');return;}const start=workdayAt(date,scheduled[0]),end=workdayAt(date,scheduled[1]);const punches=[...draft.punches,{type:'lunch-start',at:start},{type:'lunch-end',at:end}].sort((a,b)=>a.at-b.at);const next={...draft,punches};const error=workdayValidate(next,date,now);if(error){setErr('Add or correct clock-in/out punches first. '+error);return;}edit(next);};
 
  const quick=quickInput||workdayQuickFields(draft,date);
- const switchTab=t=>{if(t===tab)return;if(quickInput){setErr('Save quick punch edits before switching tabs.');return;}if(t==='Batch Entry'&&dirty){setErr('Save or discard daily edits before batch entry.');return;}if(tab==='Batch Entry'&&batchDirty){if(!window.confirm('Discard unsaved batch edits?'))return;setBatchDirty(false);}setTab(t);setErr('');};
+ const switchTab=t=>{if(t===tab)return;const go=()=>{setTab(t);setErr('');};if(quickInput||t==='Batch Entry'&&dirty||tab==='Batch Entry'&&batchDirty||tab==='Settings'&&settingsDirty)navigate({run:go,tab:t});else go();};
  const sectionStyle={background:C.ca,padding:12,borderRadius:6,marginBottom:10};
  return h(Modal,{onClose:close,width:1200},h('div',{className:'dps-workday-modal',style:{padding:16,maxHeight:'82vh',overflowY:'auto',fontFamily:MO}},
- h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h('h2',{style:{margin:0,flex:1,fontSize:20}},'Workday Log'),tab!=='Batch Entry'&&h(React.Fragment,null,h(Btn,{onClick:()=>changeDate(payPeriodAdd(date,-1))},'‹ Previous day'),h('input',{type:'date',style:field,value:date,onChange:e=>changeDate(e.target.value),'aria-label':'Workday date'}),h(Btn,{onClick:()=>changeDate(payPeriodAdd(date,1))},'Next day ›')),h(Btn,{onClick:close},'Close workday log')),
- h('div',{style:{display:'flex',gap:6,margin:'12px 0',flexWrap:'wrap'},role:'tablist','aria-label':'Workday views'},['Daily','Batch Entry','Leave','Settings'].map(t=>h('button',{key:t,role:'tab','aria-selected':t===tab,onClick:()=>switchTab(t),style:{...field,cursor:'pointer',borderColor:t===tab?C.te:C.bo,color:t===tab?C.te:C.tx,padding:'8px 16px'}},t))),
+ h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h('h2',{style:{margin:0,flex:1,fontSize:20}},fromTimecard?'Edit timecard day - '+date:'Workday Log'),!fromTimecard&&tab!=='Batch Entry'&&h(React.Fragment,null,h(Btn,{onClick:()=>changeDate(payPeriodAdd(date,-1))},'‹ Previous day'),h('input',{type:'date',style:field,value:date,onChange:e=>changeDate(e.target.value),'aria-label':'Workday date'}),h(Btn,{onClick:()=>changeDate(payPeriodAdd(date,1))},'Next day ›')),h(Btn,{onClick:close},fromTimecard?'Return to timecard':'Close workday log')),
+ h('div',{style:{display:'flex',gap:6,margin:'12px 0',flexWrap:'wrap'},role:'tablist','aria-label':'Workday views'},(fromTimecard?['Daily','Leave']:['Daily','Batch Entry','Leave','Settings']).map(t=>h('button',{key:t,role:'tab','aria-selected':t===tab,onClick:()=>switchTab(t),style:{...field,cursor:'pointer',borderColor:t===tab?C.te:C.bo,color:t===tab?C.te:C.tx,padding:'8px 16px'}},t))),
  h('p',{style:{fontSize:11,color:C.mu,margin:'6px 0 12px'}},'Personal planning only — not the official company time clock.'),
  tab==='Daily'&&h(React.Fragment,null,
  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:8,marginBottom:12}},[['Net clocked',m.net,C.gr],['Expected',m.expected,C.bl],['Untracked',m.untracked,C.yl],['Lunch',m.lunch,C.mu]].map(([l,v,c])=>h('div',{key:l,style:{...sectionStyle,margin:0}},h('div',{style:{color:C.mu,fontSize:12}},l),h('strong',{style:{fontSize:22,color:c}},m.actualKnown||l==='Expected'?fmt(v):'—')))),
@@ -64871,7 +64968,7 @@ function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,o
  h('h3',null,'Punch history'),
  draft.punches.map((p,i)=>h('div',{key:i,style:{display:'flex',gap:6,alignItems:'center',marginBottom:4}},h('select',{style:field,value:p.type,onChange:e=>edit({...draft,punches:draft.punches.map((x,j)=>i===j?{...x,type:e.target.value}:x)}),'aria-label':'Punch type '+(i+1)},events.map(([k,l])=>h('option',{key:k,value:k},l))),h('input',{style:field,value:workdayTime(date,p.at),onChange:e=>{const v=workdayAt(date,e.target.value);if(Number.isFinite(v))edit({...draft,punches:draft.punches.map((x,j)=>i===j?{...x,at:v}:x)});},type:workdayTime(date,p.at)==='24:00'?'text':'time','aria-label':'Punch time '+(i+1)}),h('span',{style:{color:C.mu,fontSize:10}},p.at===draft.autoStoppedAt?'Midnight auto-stop':''),h(Btn,{onClick:()=>edit({...draft,punches:draft.punches.filter((_,j)=>j!==i)})},'Remove punch'))),
  h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},h('select',{style:field,value:newPunch,onChange:e=>setNewPunch(e.target.value),'aria-label':'New punch type'},events.map(([k,l])=>h('option',{key:k,value:k},l))),h('input',{...workdayInputProps(newTime,setNewTime,field),'aria-label':'New punch time'}),h(Btn,{onClick:()=>{const at=workdayAt(date,newTime);if(!Number.isFinite(at)){setErr('Enter a valid time (HH:MM or 24:00).');return;}edit({...draft,punches:[...draft.punches,{type:newPunch,at}].sort((a,b)=>a.at-b.at)});}},'Add punch')))),
- tab==='Batch Entry'&&h(WorkdayBatchEditor,{state,date,now,onSave:(records,bases)=>{const ok=onSaveBatch(records,bases);if(ok&&records[date])setDraft(JSON.parse(JSON.stringify(records[date])));return ok;},onDirty:setBatchDirty,onOpenDate:d=>{if(batchDirty&&!window.confirm('Discard unsaved batch edits?'))return;setBatchDirty(false);if(d===date)setTab('Daily');else onDate(d);}}),
+ tab==='Batch Entry'&&h(WorkdayBatchEditor,{state,date,now,onSave:(records,bases)=>{const ok=onSaveBatch(records,bases);if(ok&&records[date]){setDraft(JSON.parse(JSON.stringify(records[date])));base.current=JSON.stringify(records[date]);}return ok;},onDirty:setBatchDirty,onOpenDate:d=>{if(batchDirty&&!window.confirm('Discard unsaved batch edits?'))return;setBatchDirty(false);if(d===date)setTab('Daily');else onDate(d);}}),
  tab==='Leave'&&h('section',{style:sectionStyle},
   h('h3',{style:{marginTop:0}},'Existing leave records'),!draft.leave.length&&h('p',{style:{color:C.mu}},'No leave recorded for this date.'),
  (draft.leave.length||!draft.plan.working)&&h('p',{style:{color:C.yl,fontSize:11}},workdayDueTasks(state,date)+' open tasks due on this leave / nonworking date. Review due dates in To-Do.'),
@@ -64889,7 +64986,7 @@ function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,o
  h('h3',null,'Working days'),h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',margin:'8px 0'}},['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>h('button',{key:d,'aria-pressed':settings.days.includes(i),style:{...field,background:settings.days.includes(i)?'#153b38':C.su,color:settings.days.includes(i)?C.te:C.mu,padding:'8px 14px'},onClick:()=>setSettings({...settings,days:settings.days.includes(i)?settings.days.filter(x=>x!==i):[...settings.days,i]})},d))),
  h('p',{style:{color:C.gr}},'Standard net: '+fmt(Math.max(0,(workdayMinute(settings.end)||0)-(workdayMinute(settings.start)||0)-settings.lunch))+' daily · '+fmt(Math.max(0,(workdayMinute(settings.end)||0)-(workdayMinute(settings.start)||0)-settings.lunch)*settings.days.length)+' weekly'),h('h3',null,'Custom leave classifications'),h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},h('input',{style:{...field,width:260},placeholder:'Custom leave classification',value:custom,onChange:e=>setCustom(e.target.value)}),h(Btn,{onClick:()=>{if(custom.trim()&&!settings.classes.includes(custom.trim()))setSettings({...settings,classes:[...settings.classes,custom.trim()]});setCustom('');}},'Add classification'),h('span',null,settings.classes.join(' · '))),
  h(Btn,{onClick:()=>{const a=workdayMinute(settings.start),b=workdayMinute(settings.end);if(a===null||b===null||b<=a||!Number.isInteger(settings.lunch)||settings.lunch<0||settings.lunch>b-a){setErr('Invalid default schedule');return;}if(b===1440){setErr('Default shift end must be before midnight.');return;}const canonical={...settings,start:workdayNormalizeTime(settings.start),end:workdayNormalizeTime(settings.end)};setSettings(canonical);onSettings(canonical);setErr('Default settings saved. Existing workday plans are unchanged.');}},'Save defaults')),
- tab!=='Batch Entry'&&h('div',{style:{position:'sticky',bottom:0,background:C.su,padding:'10px 0',display:'flex',gap:8,alignItems:'center'}},(tab==='Daily'||tab==='Leave')&&h('button',{onClick:save,style:{...field,background:C.te,color:'#102120',fontWeight:'bold',padding:'9px 18px'}},'Save workday'),h('span',{role:'status',style:{color:err==='Saved'?C.gr:C.yl}},err),(dirty||settingsDirty)&&h('span',{style:{color:C.yl}},'Unsaved changes'))));
+ tab!=='Batch Entry'&&h('div',{style:{position:'sticky',bottom:0,background:C.su,padding:'10px 0',display:'flex',gap:8,alignItems:'center'}},(tab==='Daily'||tab==='Leave')&&h('button',{onClick:()=>save(),style:{...field,background:C.te,color:'#102120',fontWeight:'bold',padding:'9px 18px'}},fromTimecard?'Save & return to timecard':'Save workday'),h('span',{role:'status',style:{color:err==='Saved'?C.gr:C.yl}},err),(dirty||settingsDirty)&&h('span',{style:{color:C.yl}},'Unsaved changes')),confirmStop&&h(GuidedResolution,{title:'Stop active timers and save?',detail:'These timers will stop and their elapsed time will be recorded before your workday correction is saved.',onClose:()=>setConfirmStop(false)},h('p',null,active.map(d=>d.label).join(', ')||'No timers are currently active.'),h(OBtn,{onClick:()=>{if(save(active.map(d=>d.id),navigation?.run))setNavigation(null);}},'Stop timers & save'),h(Btn,{onClick:()=>setConfirmStop(false)},'Keep editing')),navigation&&!confirmStop&&h(GuidedResolution,{title:'Unsaved workday edits',detail:'Save or discard your changes before continuing.',onClose:()=>setNavigation(null)},dirty&&!batchDirty&&!settingsDirty&&h(OBtn,{onClick:()=>{if(save([],navigation.run))setNavigation(null);}},'Save & continue'),h(Btn,{onClick:()=>{const intent=navigation;setNavigation(null);setDraft(JSON.parse(JSON.stringify(record)));base.current=JSON.stringify(record);setQuickInput(null);setDirty(false);setBatchDirty(false);setSettings(workdaySettings(state));intent.run();}},'Discard & continue'),h(Btn,{onClick:()=>setNavigation(null)},'Stay here'))));
 }
 function routineInterval(routine) {
   const n=Number(routine.repeatEvery);
@@ -67945,6 +68042,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const [timecardPeriod,setTimecardPeriod]=useState(null);
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
+  const [timerStartIntent,setTimerStartIntent]=useState(null);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
@@ -68341,18 +68439,11 @@ function DailyPlanner({ onClearSampleSession }) {
     if(!isPlannerDate(start)||payPeriodStart(start)!==start)return;
     setSd(current=>payPeriodReminderTasks({...current,['payperiod-'+start]:record},Date.now()));
   };
-  const saveWorkday=(date,record)=>{
-    if(date===localISO()&&timerDefs.some(timerRun))return false;
-    if(workdayValidate(record,date))return false;
-    setSd(current=>{
-      const next={...current,['workday-'+date]:record};
-      const id='review-workday-'+date;
-      for(const [key,rows] of Object.entries(current))if(key.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>t.id===id)){
-        const day=key.slice(6);
-        next['done-'+day]=[...new Set([...(current['done-'+day]||[]),id])];
-      }
-      return next;
-    });
+  const saveWorkday=(date,record,{base,stopIds=[]}={})=>{
+    const now=Date.now(),id=nid(),current=sdRef.current;
+    const result=workdayGuidedSave(current,date,record,now,timerDefs,base,stopIds,id);
+    if(result.error)return result.error;
+    setSd(p=>workdayGuidedSave(p,date,record,now,timerDefs,base,stopIds,id).state);
     return true;
   };
   const saveWorkdayBatch=(records,bases)=>{
@@ -68378,16 +68469,21 @@ function DailyPlanner({ onClearSampleSession }) {
     const now = Date.now();
     const id = nid();
     const day = localISO(new Date(now));
-    if(!plannerTimerIsRunning(sd,day,def.key,now)&&workdayStatus(workdayRecord(sd,day))==='lunch'){alert('End lunch before starting an activity timer.');return;}
-    let association=nextTimerAssociation;
-    if(!plannerTimerIsRunning(sd,day,def.key,now)&&!timerAssociationIsCurrent(association,projects,deptProjects,sd)){
-      if(!window.confirm('The selected project/task is no longer current. Start this timer without a project link?'))return;
-      association=null;
-    }
+    const running=plannerTimerIsRunning(sd,day,def.key,now),status=workdayStatus(workdayRecord(sd,day));
+    const association=nextTimerAssociation,stale=!timerAssociationIsCurrent(association,projects,deptProjects,sd);
+    if(!running&&(status==='lunch'||stale)){setTimerStartIntent({type,day,status,association,stale});return;}
     const result = type === 'training' ? workdayToggleActivity(sd, day, def, now, id, timerDefs, association) : null;
     setSd(current => workdayToggleActivity(current, day, def, now, id, timerDefs, association).state);
     if (!plannerTimerIsRunning(sd,day,def.key,now))setNextTimerAssociation(null);
     if (type === 'training' && result.log) setTrainingTimerTarget({ date: day, id: result.log.id });
+  };
+  const resolveTimerStart=association=>{
+    const intent=timerStartIntent,now=Date.now(),current=sdRef.current,def=timerDefs.find(d=>d.id===intent?.type),id=nid();
+    if(!intent||!def||!timerAssociationIsCurrent(association,projects,deptProjects,current))return 'The selected timer or association changed. Choose a current link or cancel.';
+    const result=workdayGuidedStart(current,intent.day,def,now,id,timerDefs,association,intent.status);
+    if(result.error)return result.error;
+    setSd(p=>timerAssociationIsCurrent(association,projects,deptProjects,p)?workdayGuidedStart(p,intent.day,def,now,id,timerDefs,association,intent.status).state:p);
+    setNextTimerAssociation(null);setTimerStartIntent(null);return true;
   };
   const timerAdj = (type, delta) => {
     const def = timerDefs.find((x) => x.id === type);
@@ -68868,7 +68964,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const notifications=allNotices.filter(n=>n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
   const snoozeNotice=id=>setSd(p=>({...p,notificationSnoozes:{...Object.fromEntries(Object.entries(p.notificationSnoozes||{}).filter(([,until])=>until>TODAY)),[id]:payPeriodAdd(TODAY,1)}}));
   useEffect(()=>{if(criticalNotice&&!allNotices.some(n=>n.id===criticalNotice.id))setCriticalNotice(null);},[criticalNotice,allNotices]);
-  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,showPhilosophy]);
+  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||timerStartIntent||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,timerStartIntent,showPhilosophy]);
   const openGrowthRow=row=>{
     const {tab:target,date,record}=row;
     if(target==='timecard'){setTimecardPeriod(date);return;}
@@ -68891,7 +68987,7 @@ function DailyPlanner({ onClearSampleSession }) {
     if(route.tab==='dept-projects'&&route.record)setDepartmentOrigin({id:route.record,bucket:route.bucket});
     if(route.tab==='meetings'&&route.record)setMeetingToOpen(route.record);
     if(route.appMode==='training'){setNavTrainingTab(route.trainingTab||'overview');setNavTrainee(route.trainee||null);}
-  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||showPhilosophy||!!criticalNotice);
+  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||!!timerStartIntent||showPhilosophy||!!criticalNotice);
   useEffect(()=>{
     if(appMode!=='schedule'||tab!=='schedule'||navRecord?.date!==ds||!String(navRecord.id).startsWith('slot:'))return;
     const minute=Number(String(navRecord.id).slice(5)),slot=Array.from(document.querySelectorAll('[data-dps-schedule-minute]')).find(el=>Number(el.dataset.dpsScheduleMinute)===minute);
@@ -69683,8 +69779,9 @@ function DailyPlanner({ onClearSampleSession }) {
         onUpdateAgent: updateAgent,
         onClose: () => setShowObsLog(false),
       }),
-    timecardPeriod&&React.createElement(PayPeriodModal,{key:timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:d=>{setTimecardPeriod(null);setWorkdayLogDate(d);},onClose:()=>setTimecardPeriod(null)}),
-    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow}),
+    timecardPeriod&&React.createElement(PayPeriodModal,{key:timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:setWorkdayLogDate,onClose:()=>setTimecardPeriod(null)}),
+    workdayLogDate&&React.createElement(WorkdayLogModal,{key:workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow,fromTimecard:!!timecardPeriod}),
+    timerStartIntent&&timerDefs.some(d=>d.id===timerStartIntent.type)&&React.createElement(TimerStartResolution,{intent:timerStartIntent,def:timerDefs.find(d=>d.id===timerStartIntent.type),choices:timerProjectChoices(projects,deptProjects,sd,timerStartIntent.day),current:ref=>timerAssociationIsCurrent(ref,projects,deptProjects,sd),onStart:resolveTimerStart,onClose:()=>setTimerStartIntent(null)}),
     showTL &&
       /*#__PURE__*/ React.createElement(TimerLogModal, {
         key:ds, logs: timerLogs,
@@ -69699,27 +69796,45 @@ function DailyPlanner({ onClearSampleSession }) {
         associationTargets:timerDefs.filter(timerRun).map(d=>({id:d.id,label:d.label,ref:sd[d.key+'Association-'+timerToday]})),
         nextAssociation:nextTimerAssociation,
         onChangeAssociation:(ref,id)=>{if(id==='next')setNextTimerAssociation(ref);else {const active=timerDefs.find(d=>d.id===id&&timerRun(d));if(active)setSd(p=>({...p,[active.key+'Association-'+timerToday]:ref}));}},
-        onDraftAction:(row,action)=>{
-          const conflict=action==='approve'&&timerDraftConflicts(sd,row).length;
-          const exact=action==='approve'&&timerDraftConflicts(sd,row).filter(r=>r.type===row.type&&r.startTime===row.startTime&&r.endTime===row.endTime&&r.duration===row.duration);
-          if(row.source==='dept'&&exact?.length){alert('Identical recorded time exists. Open the training session editor and select the recorded timer category to link it without duplicating attendee records.');return;}
-          const existingId=exact?.length===1&&window.confirm('An identical recorded interval exists. Use that existing record without adding duplicate time?')?exact[0].id:null;
-          if(conflict&&!existingId&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return;
-          setSd(p=>timerResolveDraft(p,row.id,action,Date.now(),!!conflict,existingId).state);
+        onDraftAction:(row,action,options={})=>{
+          const apply=p=>{
+            const actual=p.timerDrafts?.[row.id];
+            if(!actual||JSON.stringify(actual)!==JSON.stringify(row))return {state:p,error:'Draft changed. Reopen it and review again.'};
+            if(action==='approve'){
+              if(!timerDefs.some(d=>d.id===actual.timerId&&!d.retiredDate))return {state:p,error:'Choose an active timer first.'};
+              const conflicts=timerDraftConflicts(p,actual);
+              if(conflicts.length&&timerConflictSignature(conflicts)!==options.signature)return {state:p,error:'Recorded sessions changed. Reopen and review the overlaps.'};
+              if(actual.source==='dept'&&conflicts.some(r=>timerExactConflict(actual,r)))return {state:p,error:'Use the training session editor to link existing measured time.'};
+            }
+            return timerResolveDraft(p,row.id,action,Date.now(),!!options.allowOverlap,options.existingId||null);
+          };
+          const result=apply(sdRef.current);if(result.error)return result.error;
+          setSd(p=>apply(p).state);return true;
         },
-        onSessionSubmit:(row,mode)=>{
-          if(mode==='edit-recorded'){
-            const key='timerLogs-'+ds,existing=(sd[key]||[]).find(r=>r.id===row.id);
-            if(!existing)return false;
-            const edited=timerEditedRecord(existing,row);
-            const timingChanged=edited.startTime!==existing.startTime||edited.endTime!==existing.endTime||edited.type!==existing.type||edited.duration!==existing.duration;
-            if(timingChanged&&timerDraftConflicts(sd,{...edited,date:ds}).length&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return false;
-            setSd(p=>({...p,[key]:(p[key]||[]).map(r=>r.id===row.id?timerEditedRecord(r,row):r)}));
-            return true;
-          }
-          const conflict=mode==='approve'&&timerDraftConflicts(sd,row).length;
-          if(conflict&&!window.confirm('This overlaps existing potentially duplicate time. Keep both as distinct activities?'))return false;
-          setSd(p=>{const next={...p,timerDrafts:{...p.timerDrafts,[row.id]:row}};return mode==='approve'?timerResolveDraft(next,row.id,'approve',Date.now(),!!conflict).state:next;});
+        onSessionSubmit:(row,mode,options={})=>{
+          const apply=p=>{
+            if(mode==='edit-recorded'){
+              const key='timerLogs-'+ds,existing=(p[key]||[]).find(r=>r.id===row.id);
+              if(!existing)return {state:p,error:'The recorded session no longer exists.'};
+              if(options.original&&timerConflictSignature([existing])!==timerConflictSignature([options.original]))return {state:p,error:'The recorded session changed. Reopen it before saving.'};
+              const edited=timerEditedRecord(existing,row);
+              const timingChanged=edited.startTime!==existing.startTime||edited.endTime!==existing.endTime||edited.type!==existing.type||edited.duration!==existing.duration;
+              const conflicts=timingChanged?timerDraftConflicts(p,{...edited,date:ds}):[];
+              if(conflicts.length&&(!options.allowOverlap||timerConflictSignature(conflicts)!==options.signature))return {state:p,error:'Recorded sessions changed. Reopen and review the overlaps.'};
+              return {state:{...p,[key]:(p[key]||[]).map(r=>r.id===row.id?edited:r)}};
+            }
+            if(!timerDraftValid(row)||!timerDefs.some(d=>d.id===row.timerId&&!d.retiredDate))return {state:p,error:'Choose an active timer and a valid interval.'};
+            if(p.timerDraftOutcomes?.[row.sourceKey])return {state:p,error:'This draft was already reviewed.'};
+            if(options.original&&JSON.stringify(p.timerDrafts?.[row.id])!==JSON.stringify(options.original))return {state:p,error:'The draft changed. Reopen it before saving.'};
+            const conflicts=mode==='approve'?timerDraftConflicts(p,row):[];
+            if(conflicts.length&&timerConflictSignature(conflicts)!==options.signature)return {state:p,error:'Recorded sessions changed. Reopen and review the overlaps.'};
+            const next={...p,timerDrafts:{...p.timerDrafts,[row.id]:row}};
+            if(mode!=='approve')return {state:next};
+            const result=timerResolveDraft(next,row.id,'approve',Date.now(),!!options.allowOverlap,options.existingId||null);
+            return result.error?{state:p,error:result.error}:result;
+          };
+          const result=apply(sdRef.current);if(result.error)return result.error;
+          setSd(p=>apply(p).state);
           if(row.date!==ds){setDs(row.date);setDateInp(inputFmt(row.date));}
           return true;
         },

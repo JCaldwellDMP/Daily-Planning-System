@@ -88,6 +88,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
   const [start, setStart] = useState(timerEntry?.startTime || initial?.start || '');
   const [end, setEnd] = useState(timerEntry?.endTime || initial?.end || '');
   const [editingKey, setEditingKey] = useState(initial?.key || null);
+  const [guidedTraining,setGuidedTraining]=useState(null),[trainingError,setTrainingError]=useState('');
   const editing = sessions.get(editingKey);
   const defs=loadTimerDefs();
   const priorTimer = session => {
@@ -165,22 +166,29 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
       .forEach((agent) => onUpdateAgent(agent));
     removeSessionLogs(session);
   };
-  const handleSubmit = () => {
+  const handleSubmit = (approval={}) => {
+    setTrainingError('');
     if (!valid || (editingKey && !editing)) return;
     const previousId=editing?.entries.find(({timerLogId})=>isTaskId(timerLogId))?.timerLogId;
     const priorRow=previousId?(plannerState['timerLogs-'+editing.date]||[]).find(r=>r.id===previousId):null;
-    if(draftMode&&priorRow){alert('This training already has recorded time. Keep the recorded timer or choose Do not add to timer; recorded time is not silently demoted.');return;}
-    if(draftMode&&(!selectedDef||timerDraftClock(end)-timerDraftClock(start)!==duration)){alert('A draft needs a valid same-day start and end.');return;}
+    if(draftMode&&priorRow){setGuidedTraining({kind:'prior',prior:priorTimer(editing)});return;}
+    if(draftMode&&(!selectedDef||timerDraftClock(end)-timerDraftClock(start)!==duration)){setTrainingError('A draft needs a valid same-day start and end. Correct the time fields and save again.');return;}
+    if(timerChoice==='none'&&priorRow&&!approval.removePrior){setGuidedTraining({kind:'remove',signature:timerConflictSignature([priorRow])});return;}
+    if(timerChoice==='none'&&priorRow&&approval.removePrior!==timerConflictSignature([priorRow])){setTrainingError('The recorded timer changed. Review again.');return;}
     const priorUnchanged=priorRow&&editing.date===date&&priorRow.startTime===start&&priorRow.endTime===end&&Number(priorRow.duration)===duration&&(!selectedDef||priorRow.type===selectedDef.logType);
-    const matching = !timerEntry && selectedDef && !(priorRow?.trainingLinkOnly&&priorUnchanged) ? matchingTrainingTimerRows(plannerState,date,selectedDef,start,end,duration) : [];
-    if(draftMode&&matching.length===1&&!window.confirm('An identical measured timer exists. Link that recorded session instead of creating a duplicate draft?'))return;
-    if(matching.length>1){alert('Multiple matching timer sessions. Choose Do not add or adjust the intended records first.');return;}
-    if(!timerEntry&&selectedDef&&(plannerState['timerLogs-'+date]||[]).some(r=>r.source==='dept'&&r.id!==previousId&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration)){alert('This timer already has a linked training session for the same time. Edit that session to add attendees, or choose Do not add to timer for a separate trainee record.');return;}
+    let matching = !timerEntry && selectedDef && !(priorRow?.trainingLinkOnly&&priorUnchanged) ? matchingTrainingTimerRows(plannerState,date,selectedDef,start,end,duration) : [];
+    const linked=!timerEntry&&selectedDef?(plannerState['timerLogs-'+date]||[]).find(r=>r.source==='dept'&&r.id!==previousId&&r.type===selectedDef.logType&&r.startTime===start&&r.endTime===end&&Number(r.duration)===duration):null;
+    if(linked){const existing=[...sessions.values()].find(s=>s.entries.some(e=>e.timerLogId===linked.id&&e.date===date));setGuidedTraining({kind:'linked',existing});return;}
+    if((draftMode&&matching.length===1)||matching.length>1){
+      if(!approval.matchId){setGuidedTraining({kind:'match',rows:matching,signature:timerConflictSignature(matching)});return;}
+      if(approval.signature!==timerConflictSignature(matching)||!matching.some(r=>r.id===approval.matchId)){setTrainingError('Matching timer records changed. Review again.');return;}
+      matching=matching.filter(r=>r.id===approval.matchId);
+    }
     if(!timerEntry&&selectedDef&&!matching.length&&!priorUnchanged){
       const overlaps=(plannerState['timerLogs-'+date]||[]).filter(r=>r.id!==previousId&&r.type===selectedDef.logType&&timerDraftClock(r.startTime)<timerDraftClock(end)&&timerDraftClock(r.startTime)+Number(r.duration)>timerDraftClock(start));
-      if(overlaps.length&&!window.confirm('Existing recorded time overlaps this training. Check the Timer Log if this is the same activity. Keep a separate timer entry only if these are distinct sessions. Continue?'))return;
       const drafts=timerPendingDrafts(plannerState,date).filter(r=>r.id!==previousId&&r.type===selectedDef.logType&&timerDraftClock(r.startTime)<timerDraftClock(end)&&timerDraftClock(r.endTime)>timerDraftClock(start));
-      if(drafts.length&&!window.confirm('A pending timer draft overlaps this training. It will remain pending for review. Continue recording training?'))return;
+      const signature=JSON.stringify([timerConflictSignature(overlaps),timerConflictSignature(drafts)]);
+      if((overlaps.length||drafts.length)&&approval.overlap!==signature){setGuidedTraining({kind:'overlap',rows:overlaps,drafts,signature});return;}
     }
     const discarded=plannerState.timerDraftOutcomes?.['training:'+String(previousId)]==='discarded';
     const timerLogId = timerEntry?.id || matching[0]?.id || (discarded&&timerChoice!=='none'||priorRow?.trainingLinkOnly&&!priorUnchanged?nid():previousId) || nid();
@@ -189,7 +197,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
       date, start, end, duration, timerLogId, groupId,timerChoice,
     });
     if (!changes.length) return;
-    if (timerEntry && !onLinkTimer?.(date, timerLogId)) return;
+    if (timerEntry && !onLinkTimer?.(date, timerLogId)) {setTrainingError('The measured timer is no longer available. Reopen this session before saving.');return;}
     changes.forEach((agent) => onUpdateAgent(agent));
     if (editing) removeSessionLogs(editing, timerLogId);
     if (!timerEntry) {
@@ -457,6 +465,17 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
           })
         )
       ),
+      trainingError&&React.createElement('p',{role:'alert',style:{color:C.yl,marginBottom:8}},trainingError),
+      guidedTraining&&React.createElement(GuidedResolution,{title:({prior:'Keep the recorded training timer',remove:'Remove the training timer link?',linked:'Training session already exists',match:'Choose existing measured time',overlap:'Review overlapping training time'})[guidedTraining.kind],detail:({prior:'This training already has recorded time. Keep the recorded category or explicitly choose no timer; recorded time cannot silently become a draft.',remove:'Removing a training-owned timer can remove that recorded interval. A measured timer linked to training is preserved as an independent record.',linked:'This interval already belongs to a training session. Edit that session to add attendees, or return to the form and choose no additional timer for a separate trainee record.',match:'Choose which exact measured interval belongs to this training. No additional timer will be created.',overlap:'The following recorded or pending intervals overlap the proposed training. Keep a separate session only if it represents a distinct activity.'})[guidedTraining.kind],onClose:()=>setGuidedTraining(null)},
+        guidedTraining.kind==='prior'&&React.createElement(Btn,{onClick:()=>{setTimerChoice(guidedTraining.prior||'none');setGuidedTraining(null);}},'Keep recorded timer'),
+        guidedTraining.kind==='prior'&&React.createElement(Btn,{onClick:()=>{setTimerChoice('none');setGuidedTraining(null);}},'Choose no timer'),
+        guidedTraining.kind==='remove'&&React.createElement(OBtn,{onClick:()=>{const signature=guidedTraining.signature;setGuidedTraining(null);handleSubmit({removePrior:signature});}},'Confirm removal & save'),
+        guidedTraining.kind==='linked'&&guidedTraining.existing&&React.createElement(Btn,{onClick:()=>{const existing=guidedTraining.existing;setGuidedTraining(null);beginEdit(existing);}},'Open existing session (replace unsaved form)'),
+        guidedTraining.kind==='linked'&&React.createElement(Btn,{onClick:()=>{setTimerChoice('none');setGuidedTraining(null);}},'Choose no additional timer'),
+        ...((guidedTraining.rows||[]).map(r=>React.createElement('div',{key:r.id,style:{width:'100%',padding:8,background:C.ca}},r.type+' '+r.startTime+'–'+r.endTime+' ('+r.duration+' min) '+(r.notes||''),guidedTraining.kind==='match'&&React.createElement(Btn,{onClick:()=>{const signature=guidedTraining.signature;setGuidedTraining(null);handleSubmit({matchId:r.id,signature});}},'Link this measured session')))),
+        ...((guidedTraining.drafts||[]).map(r=>React.createElement('div',{key:r.id,style:{width:'100%',color:C.yl,padding:8}},'Pending: '+r.type+' '+r.startTime+'–'+r.endTime+' '+(r.notes||'')))),
+        guidedTraining.kind==='overlap'&&React.createElement(OBtn,{onClick:()=>{const overlap=guidedTraining.signature;setGuidedTraining(null);handleSubmit({overlap});}},'Keep distinct training session'),
+        React.createElement(Btn,{onClick:()=>setGuidedTraining(null)},'Keep editing')),
       valid &&
         React.createElement(
           'div',
@@ -469,7 +488,7 @@ function LogTrainingSessionModal({ agents, allAgents, target, onUpdateAgent, onU
         React.createElement(
           'button',
           {
-            onClick: handleSubmit,
+            onClick: () => handleSubmit(),
             disabled: !valid,
             style: {
               fontFamily: MO,
