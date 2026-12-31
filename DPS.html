@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-gFIOxU5J2aMoVeG32x7ILTdbxDrCmsbC5NEdwu8pTk0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-DLfas+IPCE628xUB33OuVznxtDh2RkB+cG3DmJpQNQM='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -17348,7 +17348,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const shown=(view==='history'?rows.filter(r=>!dcpPending(r)):pending).filter(r=>(typeFilter==='all'||type(r)===typeFilter)&&(filter==='all'||view==='history'||filter==='ready'&&r.status==='pending_ready'||filter==='review'&&r.status!=='pending_ready')&&(!query||[label(r),type(r),r.source,r.id].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))));
   const ready=shown.filter(r=>r.status==='pending_ready'&&dcpTaskFields(r));
   const btn=(text,action,opts={})=>h('button',{type:'button',className:'dps-capture-button'+(opts.primary?' primary':'')+(opts.danger?' danger':''),disabled:busy||opts.disabled,onClick:action,...(opts.label?{'aria-label':opts.label}:{})},text);
-  const field=(title,node)=>h('label',{className:'dps-capture-field'},h('span',null,title),node);
+  const field=(title,node)=>h('label',{className:'dps-capture-field'},h('span',null,title),React.cloneElement(node,{'aria-label':title}));
   const quickSave=async()=>{
     if(!quick.trim())return;
     const id=quickId.current||(quickId.current='local-'+(globalThis.crypto?.randomUUID?.()||nid())),now=new Date().toISOString();setQuickLocked(true);
@@ -17377,7 +17377,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
     const p=dcpTaskFields(r),matches=p&&dcpFieldsValid(p)&&dcpPending(r)?dcpTaskMatches(state,r,p):[],sig=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
     const proposed=r.proposal?.payload||r.manual;
     return h('div',{className:'dps-capture-detail'},
-      h('div',{className:'dps-capture-muted'},r.source+' · '+r.receivedAt.slice(0,10)+' · '+r.id),
+      h('div',{className:'dps-capture-muted'},r.source+' · '+localISO(new Date(r.receivedAt))+' · '+r.id),
       r.proposal?.corrects_capture_id&&h('p',null,'Correction to: '+r.proposal.corrects_capture_id),
       r.proposal?.depends_on?.length>0&&h('p',null,'Depends on: '+r.proposal.depends_on.join(', ')),
       proposed&&h('dl',{className:'dps-capture-fields'},Object.entries(proposed).filter(([,v])=>v!==null).map(([k,v])=>h(React.Fragment,{key:k},h('dt',null,k.replaceAll('_',' ')),h('dd',null,String(v))))),
@@ -17435,11 +17435,11 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
         shown.slice(0,200).map(r=>h('article',{key:r.id,className:'dps-capture-row'},
           h('div',{className:'dps-capture-row-head'},
             view==='inbox'&&r.status==='pending_ready'&&dcpTaskFields(r)&&h('input',{type:'checkbox','aria-label':'Select '+label(r),checked:selected.includes(r.id),disabled:busy,onChange:e=>setSelected(s=>e.target.checked?[...s,r.id].slice(0,25):s.filter(id=>id!==r.id))}),
-            h('button',{type:'button',className:'dps-capture-row-toggle','aria-expanded':expanded===r.id,onClick:()=>{setExpanded(expanded===r.id?null:r.id);setEdit(null);}},h('strong',null,label(r).slice(0,240)),h('span',{className:'dps-capture-muted'},type(r).replaceAll('_',' ')+' · '+(dcpTaskFields(r)?.date||r.proposal?.payload.date||r.receivedAt.slice(0,10)))),
+            h('button',{type:'button',className:'dps-capture-row-toggle','aria-expanded':expanded===r.id,onClick:()=>{setExpanded(expanded===r.id?null:r.id);setEdit(null);}},h('strong',null,label(r).slice(0,240)),h('span',{className:'dps-capture-muted'},type(r).replaceAll('_',' ')+' · '+(dcpTaskFields(r)?.date||r.proposal?.payload.date||localISO(new Date(r.receivedAt))))),
             h('span',{className:'dps-capture-status '+(r.status==='pending_ready'||r.status==='applied'?'good':r.status==='rejected'?'bad':'')},status(r))),
           expanded===r.id&&detail(r))),
         shown.length>200&&h('p',{className:'dps-capture-muted'},'Showing the first 200 matches. Use search or filters to find older records.'),
-        view==='history'&&h('div',{className:'dps-capture-receipt'},h('h3',null,'Package receipts'),Object.keys(ledger.packages).length?field('Select package',h('select',{value:receiptPackage,onChange:e=>{setReceiptPackage(e.target.value);setReceipt('');}},h('option',{value:''},'Choose a package'),Object.values(ledger.packages).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)).map(p=>h('option',{key:p.id,value:p.id},p.id+' · '+p.receivedAt.slice(0,10))))):h('p',null,'No imported packages.'),
+        view==='history'&&h('div',{className:'dps-capture-receipt'},h('h3',null,'Package receipts'),Object.keys(ledger.packages).length?field('Select package',h('select',{value:receiptPackage,onChange:e=>{setReceiptPackage(e.target.value);setReceipt('');}},h('option',{value:''},'Choose a package'),Object.values(ledger.packages).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)).map(p=>h('option',{key:p.id,value:p.id},p.id+' · '+localISO(new Date(p.receivedAt)))))):h('p',null,'No imported packages.'),
           receiptPackage&&ledger.packages[receiptPackage]&&h('p',{className:'dps-capture-muted'},ledger.packages[receiptPackage].entries.filter(e=>e.code==='ID_CONTENT_CONFLICT').length+' ID conflicts · '+ledger.packages[receiptPackage].entries.filter(e=>!e.id).length+' invalid rows without IDs'),
           btn('Prepare saved receipt',getReceipt,{disabled:sample||!receiptPackage}),sample&&h('p',{className:'dps-capture-muted'},'Sample sessions do not produce durable receipts.'),
           receipt&&h('div',null,field('Minimal receipt (IDs and statuses only)',h('textarea',{readOnly:true,value:receipt,rows:6,onFocus:e=>e.target.select()})),btn('Copy receipt',async()=>{try{await navigator.clipboard.writeText(receipt);setMessage('Receipt copied.');}catch(e){setMessage('Select the receipt text and copy it manually.');}})))),
