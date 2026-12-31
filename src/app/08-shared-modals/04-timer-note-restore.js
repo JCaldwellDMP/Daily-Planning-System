@@ -256,7 +256,7 @@ function FullBackupRestoreModal({ onRestore, onClose }) {
             marginBottom: 14,
           },
         },
-        'Choose how to restore record collections. Both modes replace the contents of supplied collections, not individual items. Attachments are restored separately.'
+        'Choose how to restore record collections. Both modes replace the contents of supplied collections, not individual items. Restoring older planner data may roll back Capture Inbox history and duplicate prevention; keep a current private backup. Attachments are restored separately.'
       ),
       React.createElement('div', { style: { display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' } },
         React.createElement('button', { disabled: busy, type: 'button', onClick: () => setMode('merge'), style: { padding: '7px 10px', fontFamily: MO, color: mode === 'merge' ? C.te : C.tx, background: C.su, border: '1px solid ' + (mode === 'merge' ? C.te : C.bo), borderRadius: 5 } }, 'Merge · keep omitted collections'),

@@ -1796,6 +1796,96 @@ export async function runDpsRegression(source, fixture = null) {
     const a={id:'a',type:'Meetings',startTime:'08:00',endTime:'08:30',duration:30},b={...a,id:'b',notes:'Fictional'};
     equal(f.timerConflictSignature([a,b]),f.timerConflictSignature([b,a]));assert(f.timerConflictSignature([a,b])!==f.timerConflictSignature([a,{...b,notes:'Changed'}]));assert(f.timerExactConflict(a,b));assert(!f.timerExactConflict(a,{...b,duration:31}));
   });
+
+  // Capture Inbox: exercise exact production helpers from the assembled classic script.
+  const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
+  const dcpNames=['dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','validatePlannerSession'];
+  const dcp=new Function([extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))();
+  const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
+  const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
+  const packet=(id,captures)=>({protocol:'DCP',version:'1.0',source:'Fictional assistant',package_id:id,created_at:stamp,captures});
+  const c1=capture('cap-synthetic-001'),c2=capture('cap-synthetic-002','calendar_event','create',{title:'Fictional event',date:day,start_time:'09:00',end_time:'09:30',duration_minutes:30,timer_requested:true});
+  const one=packet('pkg-synthetic-001',[c1,c2]),parse=async p=>dcp.dcpParse(JSON.stringify(p));
+  const importOne=async(s={},p=one)=>dcp.dcpImport(s,await parse(p),stamp);
+  const rejects=async fn=>{let threw=false;try{await fn();}catch(e){threw=true;}assert(threw,'Expected rejection');};
+  await test('DCP validates and previews mixed supported types, no effect until explicitly applied',async()=>{
+    const fence=String.fromCharCode(96).repeat(3),p=await dcp.dcpParse(fence+'json'+String.fromCharCode(10)+JSON.stringify(one)+String.fromCharCode(10)+fence);equal(p.rows.map(r=>r.code),[null,null]);
+    const s=dcp.dcpImport({},p,stamp);assert(!s['tasks-'+day]);equal(s.captureInbox.captures[c1.capture_id].status,'pending_ready');equal(s.captureInbox.captures[c2.capture_id].code,'ADAPTER_PENDING');
+  });
+  await test('DCP package replay and repackage preserve stable capture identity',async()=>{
+    const s=await importOne(),p=await parse(one);assert(dcp.dcpImport(s,p,stamp)===s);
+    const r=await importOne(s,packet('pkg-synthetic-002',[c1]));equal(Object.keys(r.captureInbox.captures).length,2);equal(Object.keys(r.captureInbox.packages).length,2);
+  });
+  await test('DCP same package ID with changed body rejects atomically',async()=>{
+    const s=await importOne();await rejects(()=>importOne(s,{...one,captures:[{...c1,payload:{...c1.payload,title:'Different'}}]}));equal(s.captureInbox.captures[c1.capture_id].proposal,c1);
+  });
+  await test('DCP same capture ID changed body yields conflict receipt without replacing original',async()=>{
+    const s=await importOne(),r=await importOne(s,packet('pkg-synthetic-003',[{...c1,payload:{...c1.payload,title:'Different'}}]));
+    equal(r.captureInbox.captures[c1.capture_id].proposal,c1);equal(dcp.dcpReceipt(r,'pkg-synthetic-003').captures[0].status,'conflict');
+  });
+  await test('DCP standalone task and ledger apply together and persist through JSON round trip',async()=>{
+    const s=await importOne(),r=dcp.dcpApplyTask(s,c1.capture_id,stamp),item=r['tasks-'+day][0];equal(item.text,c1.payload.title);equal(item.priority,'Medium');equal(item.source,'capture');equal(item.dcpCaptureId,c1.capture_id);
+    equal(r.captureInbox.captures[c1.capture_id].status,'applied');equal(r.captureInbox.captures[c1.capture_id].target.id,item.id);
+    const restored=JSON.parse(JSON.stringify({version:2,sd:r,sums:{},summaryIndex:[]}));dcp.validatePlannerSession(restored);assert(dcp.dcpApplyTask(restored.sd,c1.capture_id,stamp)===restored.sd);equal(restored.sd['tasks-'+day].length,1);
+    const repeat=await importOne(restored.sd);assert(repeat===restored.sd);
+  });
+  await test('DCP same-title task is review-only; explicit link preserves native record',async()=>{
+    const old={id:'native-one',text:c1.payload.title,notes:'keep native notes',priority:'High'};
+    const s=await importOne({['tasks-'+day]:[old]}),review=dcp.dcpApplyTask(s,c1.capture_id,stamp);equal(review.captureInbox.captures[c1.capture_id].code,'POSSIBLE_DUPLICATE');equal(review['tasks-'+day],[old]);
+    const matches=dcp.dcpTaskMatches(review,review.captureInbox.captures[c1.capture_id],dcp.dcpTaskFields(review.captureInbox.captures[c1.capture_id])),signature=dcp.dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
+    const linked=dcp.dcpApplyTask(review,c1.capture_id,stamp,{kind:'link',signature,date:day,id:old.id});equal(linked['tasks-'+day],[old]);equal(linked.captureInbox.captures[c1.capture_id].status,'linked_existing');
+    const separate=dcp.dcpApplyTask(review,c1.capture_id,stamp,{kind:'separate',signature});equal(separate['tasks-'+day].length,2);
+    const stale=dcp.dcpApplyTask({...review,['tasks-'+day]:[{...old,text:'Changed title'}]},c1.capture_id,stamp,{kind:'separate',signature});equal(stale['tasks-'+day].length,1);equal(stale.captureInbox.captures[c1.capture_id].code,'STALE_TARGET');
+  });
+  await test('DCP existing native provenance after older-ledger restore prevents duplicate even after rename',async()=>{
+    const s=await importOne(),r=dcp.dcpApplyTask(s,c1.capture_id,stamp),item={...r['tasks-'+day][0],text:'Native renamed'};
+    const restored=await importOne({['tasks-'+day]:[item]});const review=dcp.dcpApplyTask(restored,c1.capture_id,stamp);equal(review['tasks-'+day].length,1);
+    const matches=dcp.dcpTaskMatches(review,review.captureInbox.captures[c1.capture_id],dcp.dcpTaskFields(review.captureInbox.captures[c1.capture_id]));assert(matches[0].provenance);
+    const prohibited=dcp.dcpApplyTask(review,c1.capture_id,stamp,{kind:'separate',signature:dcp.dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]))});equal(prohibited['tasks-'+day].length,1);
+  });
+  await test('DCP incomplete proposal can be resolved locally without changing immutable original',async()=>{
+    const missing=capture('cap-synthetic-missing','task','create',{title:'Missing date',date:null});const s=await importOne({},packet('pkg-synthetic-missing',[missing]));
+    equal(s.captureInbox.captures[missing.capture_id].code,'MISSING_FIELD');
+    const r=dcp.dcpResolveTask(s,missing.capture_id,{title:'Resolved title',date:day,due_date:'2027-01-04',priority:'low',notes:'Fictional note'},stamp);
+    equal(r.captureInbox.captures[missing.capture_id].proposal,missing);const applied=dcp.dcpApplyTask(r,missing.capture_id,stamp);equal(applied['tasks-'+day][0].dueDate,'2027-01-04');equal(applied['tasks-'+day][0].notes,'Fictional note');
+  });
+  await test('DCP linked or correction proposals never create standalone task',async()=>{
+    const rows=[capture('cap-synthetic-dependent','task','create',{title:'Dependent',date:day},{depends_on:[c1.capture_id]}),capture('cap-synthetic-correct','task','create',{title:'Correction',date:day},{corrects_capture_id:c1.capture_id}),capture('cap-synthetic-parent','task','create',{title:'Child',date:day,parent_hint:'Master'})];
+    const s=await importOne({},packet('pkg-synthetic-hints',rows));for(const row of rows){equal(s.captureInbox.captures[row.capture_id].status,'pending_review');equal(dcp.dcpTaskFields(s.captureInbox.captures[row.capture_id]),null);assert(!dcp.dcpApplyTask(s,row.capture_id,stamp)['tasks-'+day]);}
+  });
+  await test('DCP mixed invalid rows retain metadata only; valid sibling remains actionable',async()=>{
+    const bad=capture('cap-synthetic-bad','settings','update',{private:'Fictional rejected text'}),wrong=capture('cap-synthetic-wrong','task','create',{title:'Fictional rejected field',execute:'do not execute'});
+    const s=await importOne({},packet('pkg-synthetic-bad',[c1,bad,wrong,{bad:'Fictional rejected raw'}]));equal(s.captureInbox.captures[bad.capture_id].status,'rejected');equal(s.captureInbox.captures[wrong.capture_id].proposal,null);
+    assert(!JSON.stringify(s).includes('Fictional rejected'));equal(s.captureInbox.captures[c1.capture_id].status,'pending_ready');dcp.validatePlannerSession({sd:s});
+  });
+  await test('DCP strict JSON rejects duplicate keys, dangerous prototype keys, oversized, malformed, nonfinite or deep input',async()=>{
+    for(const raw of ['{"x":1,"x":2}','{"x":{"__proto__":false}}','{"x":{"\\u0063onstructor":false}}','{"x":1e999}','{"x":','['.repeat(15)+'0'+']'.repeat(15),'x'.repeat(262145)])await rejects(()=>dcp.dcpStrictJson(raw));
+    await rejects(()=>parse({...one,version:'9.0'}));await rejects(()=>parse({...one,captures:[c1,c1]}));
+    await rejects(()=>parse({...one,captures:Array.from({length:101},(_,i)=>capture('cap-synthetic-'+i.toString().padStart(3,'0')))}));
+  });
+  await test('DCP invalid time/date, duration mismatch and dependency cycle reject rows',async()=>{
+    const rows=[capture('cap-synthetic-invalid-date','task','create',{title:'Bad date',date:'2026-02-30'}),capture('cap-synthetic-interval','timer_session','create',{date:day,start_time:'10:00',end_time:'09:30',duration_minutes:30,timer_hint:'Meetings'}),capture('cap-synthetic-cycle1','task','create',{title:'A',date:day},{depends_on:['cap-synthetic-cycle2']}),capture('cap-synthetic-cycle2','task','create',{title:'B',date:day},{depends_on:['cap-synthetic-cycle1']})];
+    const p=await parse(packet('pkg-synthetic-cycle',rows));equal(p.rows.map(r=>r.code),['INVALID_ROW','INVALID_ROW','DEPENDENCY_CYCLE','DEPENDENCY_CYCLE']);
+  });
+  await test('DCP manual capture idempotent, reversible dismissal and local task creation',()=>{
+    const id='local-fictional-001';const s=dcp.dcpManual({},id,'Fictional manual idea','task',stamp,day);assert(dcp.dcpManual(s,id,'Fictional manual idea','task',stamp,day)===s);
+    const dismissed=dcp.dcpDismiss(s,id,stamp);equal(dismissed.captureInbox.captures[id].status,'dismissed');const restored=dcp.dcpDismiss(dismissed,id,stamp,true);equal(restored.captureInbox.captures[id].status,'pending_local');
+    const applied=dcp.dcpApplyTask(restored,id,stamp);equal(applied['tasks-'+day].length,1);assert(dcp.dcpDismiss(applied,id,stamp)===applied);dcp.validatePlannerSession({sd:applied});
+  });
+  await test('DCP receipt excludes payload, data paths and native target identity',async()=>{
+    const s=dcp.dcpApplyTask(await importOne(),c1.capture_id,stamp);const r=dcp.dcpReceipt(s,one.package_id);equal(Object.keys(r),['protocol','version','package_id','received_at','captures']);equal(r.captures[0],{capture_id:c1.capture_id,status:'applied'});assert(!JSON.stringify(r).includes(c1.payload.title));assert(!JSON.stringify(r).includes('dcp-task-'));
+  });
+  await test('DCP ledger validates old snapshots and rejects corrupted references and invalid status/target',async()=>{
+    dcp.validatePlannerSession({sd:{['tasks-'+day]:[]}});const s=await importOne();dcp.validatePlannerSession({sd:s});
+    const broken=JSON.parse(JSON.stringify(s));delete broken.captureInbox.captures[c1.capture_id];await rejects(()=>dcp.validatePlannerSession({sd:broken}));
+    const altered=JSON.parse(JSON.stringify(s));altered.captureInbox.captures[c1.capture_id].status='applied';await rejects(()=>dcp.validatePlannerSession({sd:altered}));
+    const extra={...s,captureInbox:{...s.captureInbox,unknown:'unexpected'}};await rejects(()=>dcp.validatePlannerSession({sd:extra}));
+  });
+  await test('DCP day history restore leaves global intake ledger untouched',async()=>{
+    const s=await importOne();assert(s.captureInbox);const historySrc=source.slice(source.indexOf('function restorePlannerHistory('),source.indexOf('function plannerDaySnapshot('));assert(historySrc.includes('const next={...state,')&&historySrc.includes('{...state,')&&!historySrc.includes('captureInbox'));
+    assert(source.includes("if(inbox)store.setItem('dps-v2',JSON.stringify({sd:{...initDay(TODAY),captureInbox:inbox}"));
+  });
+
   return results;
 }
 

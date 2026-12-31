@@ -1,0 +1,251 @@
+// Capture Inbox Phase 4A: bounded, local-only intake; native standalone task adapter.
+// DCP_CORE_BEGIN
+function dcpSchemas() {
+  return {
+    'task/create':'title date due_date priority notes project_hint parent_hint',
+    'task/update':'task_hint date title due_date priority notes project_hint',
+    'task/complete':'task_hint date notes',
+    'master_task/create':'title date due_date notes',
+    'calendar_event/create':'title date start_time end_time duration_minutes task_hint notes timer_requested timer_hint',
+    'calendar_event/update':'event_hint date target_date start_time end_time duration_minutes title notes timer_requested timer_hint',
+    'project/create':'title project_kind notes',
+    'project/update':'project_hint project_kind title notes',
+    'project/complete':'project_hint project_kind notes',
+    'timer_session/create':'date start_time end_time duration_minutes timer_hint title notes project_hint task_hint related_event_capture_id',
+    'workday_correction/propose':'date clock_in lunch_start lunch_end clock_out no_lunch notes',
+    'meeting_note/create':'meeting_hint topic_hint date body',
+    'training_session/propose':'title date start_time end_time duration_minutes training_hint notes',
+    'reflection/create':'title date body reflection_kind',
+    'routine/propose':'title routine_hint date start_time end_time notes timer_requested timer_hint',
+    'deletion_request/propose':'target_kind target_hint date notes'
+  };
+}
+function dcpId(x) {
+  return typeof x==='string'&&/^[A-Za-z0-9_:-]{8,128}$/.test(x)&&!Object.hasOwn(Object.prototype,x)&&x!=='prototype';
+}
+function dcpStamp(x) {
+  return typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(x)&&isPlannerDate(x.slice(0,10))&&Number.isFinite(Date.parse(x));
+}
+function dcpKeys(x,allowed,required=[]) {
+  return isRecord(x)&&Object.keys(x).every(k=>allowed.includes(k))&&required.every(k=>Object.hasOwn(x,k));
+}
+function dcpText(x,max) {
+  return typeof x==='string'&&x.length<=max&&x.trim().length>0&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(x);
+}
+function dcpTime(x,allowMidnight=false) {
+  return typeof x==='string'&&(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x)||allowMidnight&&x==='24:00');
+}
+function dcpMinute(x) {
+  return Number(x.slice(0,2))*60+Number(x.slice(3));
+}
+// A bounded scanner rejects duplicate and prototype keys before JSON.parse can discard them.
+function dcpStrictJson(raw) {
+  if(typeof raw!=='string'||raw.length>262144||new TextEncoder().encode(raw).length>262144)throw new Error('Package exceeds the 256 KiB limit.');
+  const text=raw.trim().replace(/^\uFEFF/,'').replace(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i,'$1').trim();
+  let pos=0,nodes=0;
+  const ws=()=>{while(pos<text.length&&/[ \t\r\n]/.test(text[pos]))pos++;};
+  const fail=()=>{throw new Error('Invalid JSON, duplicate key, unsafe key, or excessive nesting.');};
+  const str=()=>{const start=pos++;while(pos<text.length){const c=text[pos++];if(c==='"'){let value;try{value=JSON.parse(text.slice(start,pos));}catch(e){fail();}if(value.length>4000)fail();return value;}if(c==='\\')pos++;}fail();};
+  const value=depth=>{
+    if(depth>12||++nodes>30000)fail();ws();const c=text[pos];
+    if(c==='"'){str();return;}
+    if(c==='{'){pos++;ws();const keys=new Set();if(text[pos]==='}'){pos++;return;}for(;;){ws();if(text[pos]!=='"')fail();const k=str();if(keys.has(k)||['__proto__','prototype','constructor'].includes(k))fail();keys.add(k);ws();if(text[pos++]!==':')fail();value(depth+1);ws();const sep=text[pos++];if(sep==='}')return;if(sep!==',')fail();}}
+    if(c==='['){pos++;ws();if(text[pos]===']'){pos++;return;}for(;;){value(depth+1);ws();const sep=text[pos++];if(sep===']')return;if(sep!==',')fail();}}
+    const match=/^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(text.slice(pos));
+    if(!match||/^-?\d/.test(match[0])&&!Number.isFinite(Number(match[0])))fail();pos+=match[0].length;
+  };
+  value(0);ws();if(pos!==text.length)fail();
+  try{return JSON.parse(text);}catch(e){fail();}
+}
+function dcpCanonical(x) {
+  if(Array.isArray(x))return '['+x.map(dcpCanonical).join(',')+']';
+  if(isRecord(x))return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+dcpCanonical(x[k])).join(',')+'}';
+  return JSON.stringify(x);
+}
+async function dcpDigest(x) {
+  if(!globalThis.crypto?.subtle)throw new Error('Secure package hashing is unavailable. Open DPS in its normal secure browser.');
+  const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(dcpCanonical(x)));
+  return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+}
+function dcpField(key,v) {
+  if(v===null)return true;
+  if(['date','due_date','target_date'].includes(key))return isPlannerDate(v);
+  if(['start_time','clock_in','lunch_start','lunch_end','clock_out','end_time'].includes(key))return dcpTime(v,['end_time','clock_out'].includes(key));
+  if(key==='duration_minutes')return Number.isInteger(v)&&v>=1&&v<=1440;
+  if(['timer_requested','no_lunch'].includes(key))return typeof v==='boolean';
+  if(key==='priority')return ['low','medium','high'].includes(v);
+  if(key==='project_kind')return ['personal','department'].includes(v);
+  if(key==='reflection_kind')return ['observation','reflection','improvement','feedback'].includes(v);
+  if(key==='target_kind')return ['task','project','calendar_event','meeting','routine','timer_session'].includes(v);
+  if(key==='related_event_capture_id')return dcpId(v);
+  return dcpText(v,['notes','body'].includes(key)?4000:240);
+}
+function dcpRowCode(row) {
+  if(!dcpKeys(row,['capture_id','type','action','payload','group_id','depends_on','corrects_capture_id'],['capture_id','type','action','payload'])||!dcpId(row.capture_id)||typeof row.type!=='string'||typeof row.action!=='string')return 'INVALID_ROW';
+  const key=row.type+'/'+row.action,schemas=dcpSchemas();
+  if(!Object.hasOwn(schemas,key))return 'UNSUPPORTED_OPERATION';
+  if(row.group_id!=null&&!dcpId(row.group_id)||row.corrects_capture_id!=null&&(!dcpId(row.corrects_capture_id)||row.corrects_capture_id===row.capture_id))return 'INVALID_ROW';
+  if(row.depends_on!==undefined&&(!Array.isArray(row.depends_on)||row.depends_on.length>10||new Set(row.depends_on).size!==row.depends_on.length||row.depends_on.some(id=>!dcpId(id)||id===row.capture_id)))return 'INVALID_ROW';
+  const p=row.payload;
+  if(!dcpKeys(p,schemas[key].split(' '))||!Object.entries(p).every(([k,v])=>dcpField(k,v)))return 'INVALID_ROW';
+  if(p.start_time&&p.end_time&&(dcpMinute(p.end_time)<=dcpMinute(p.start_time)||p.duration_minutes!=null&&p.duration_minutes!==dcpMinute(p.end_time)-dcpMinute(p.start_time)))return 'INVALID_ROW';
+  const required={'task/create':'title','task/update':'task_hint','task/complete':'task_hint','master_task/create':'title','calendar_event/create':'title','calendar_event/update':'event_hint','project/create':'title','project/update':'project_hint','project/complete':'project_hint','meeting_note/create':'body','training_session/propose':'title','reflection/create':'body','routine/propose':'title','deletion_request/propose':'target_hint'}[key];
+  if(required&&!p[required]||!Object.values(p).some(v=>v!==null))return 'INVALID_ROW';
+  return null;
+}
+async function dcpParse(raw) {
+  const root=dcpStrictJson(raw);
+  if(!dcpKeys(root,['protocol','version','source','package_id','created_at','captures'],['protocol','version','source','package_id','created_at','captures'])||root.protocol!=='DCP'||root.version!=='1.0'||!dcpText(root.source,64)||!dcpId(root.package_id)||root.created_at!==null&&!dcpStamp(root.created_at)||!Array.isArray(root.captures)||!root.captures.length||root.captures.length>100)throw new Error('Unsupported or invalid DCP 1.0 package (1–100 captures required).');
+  const ids=root.captures.map(r=>r?.capture_id).filter(dcpId);
+  if(new Set(ids).size!==ids.length)throw new Error('A capture ID occurs more than once in this package.');
+  const valid=new Map(root.captures.filter(r=>!dcpRowCode(r)).map(r=>[r.capture_id,r]));
+  const cyclic=new Set(),visiting=new Set(),visited=new Set();
+  const walk=id=>{if(visiting.has(id)){for(const v of visiting)cyclic.add(v);return;}if(visited.has(id)||!valid.has(id))return;visiting.add(id);for(const dep of valid.get(id).depends_on||[])walk(dep);visiting.delete(id);visited.add(id);};
+  for(const id of valid.keys())walk(id);
+  const rows=await Promise.all(root.captures.map(async row=>{
+    const id=dcpId(row?.capture_id)?row.capture_id:null,code=dcpRowCode(row)||(cyclic.has(id)?'DEPENDENCY_CYCLE':null);
+    return {id,fingerprint:await dcpDigest(row),code,proposal:code?null:row};
+  }));
+  return {id:root.package_id,source:root.source,createdAt:root.created_at,fingerprint:await dcpDigest(root),rows};
+}
+function dcpEmpty() {
+  return {schemaVersion:1,packages:{},captures:{},shortcut:null};
+}
+function dcpLedger(state) {
+  return state.captureInbox||dcpEmpty();
+}
+function dcpPending(row) {
+  return ['pending_ready','pending_review','pending_local'].includes(row.status);
+}
+function dcpStatus(proposal) {
+  if(proposal.type!=='task'||proposal.action!=='create')return ['pending_review','ADAPTER_PENDING'];
+  const p=proposal.payload;
+  if(proposal.corrects_capture_id||proposal.depends_on?.length||p.parent_hint||p.project_hint)return ['pending_review','LOCAL_DESTINATION'];
+  return p.date?['pending_ready',null]:['pending_review','MISSING_FIELD'];
+}
+function dcpBound(ledger) {
+  return Object.keys(ledger.captures).length<=5000&&Object.keys(ledger.packages).length<=2000&&new TextEncoder().encode(JSON.stringify(ledger)).length<=8*1024*1024;
+}
+function dcpImport(state,packet,now) {
+  const old=dcpLedger(state),existing=old.packages[packet.id];
+  if(existing){if(existing.fingerprint!==packet.fingerprint)throw new Error('This package ID already exists with different content. Request a new package ID; no records changed.');return state;}
+  const captures={...old.captures},entries=[];
+  for(const row of packet.rows){
+    const prior=row.id?captures[row.id]:null;
+    if(prior){entries.push({id:row.id,code:prior.fingerprint===row.fingerprint?null:'ID_CONTENT_CONFLICT'});continue;}
+    if(!row.id){entries.push({id:null,code:row.code||'INVALID_ROW'});continue;}
+    const [status,code]=row.code?['rejected',row.code]:dcpStatus(row.proposal);
+    captures[row.id]={id:row.id,fingerprint:row.fingerprint,source:packet.source,packageId:packet.id,proposal:row.proposal,status,code,receivedAt:now,updatedAt:now};
+    entries.push({id:row.id,code:null});
+  }
+  const ledger={...old,captures,packages:{...old.packages,[packet.id]:{id:packet.id,fingerprint:packet.fingerprint,source:packet.source,createdAt:packet.createdAt,receivedAt:now,entries}}};
+  if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached. No records imported.');
+  return {...state,captureInbox:ledger};
+}
+function dcpManual(state,id,text,kind,now,date=null) {
+  if(!dcpId(id)||!dcpText(text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(kind)||date!==null&&!isPlannerDate(date))throw new Error('Enter a valid local capture.');
+  const old=dcpLedger(state);if(old.captures[id])return state;
+  const row={id,fingerprint:null,source:'Local Quick Capture',packageId:null,proposal:null,manual:{text:text.trim(),kind,date},status:'pending_local',code:null,receivedAt:now,updatedAt:now};
+  const ledger={...old,captures:{...old.captures,[id]:row}};
+  if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached.');
+  return {...state,captureInbox:ledger};
+}
+function dcpTaskProposal(row) {
+  if(row.manual)return row.manual.kind==='task'?{title:row.manual.text.slice(0,240),date:row.manual.date,notes:row.manual.text.length>240?row.manual.text:null}:null;
+  if(!row.proposal||row.proposal.type!=='task'||row.proposal.action!=='create'||row.proposal.corrects_capture_id||row.proposal.depends_on?.length||row.proposal.payload.parent_hint||row.proposal.payload.project_hint)return null;
+  return row.proposal.payload;
+}
+function dcpTaskFields(row) {
+  const p=dcpTaskProposal(row);
+  if(!p)return null;
+  return row.resolved||{title:p.title,date:p.date||null,due_date:p.due_date||null,priority:p.priority||null,notes:p.notes||null};
+}
+function dcpFieldsValid(p) {
+  return dcpKeys(p,['title','date','due_date','priority','notes'],['title','date','due_date','priority','notes'])&&dcpText(p.title,240)&&isPlannerDate(p.date)&&Object.entries(p).every(([k,v])=>dcpField(k,v));
+}
+function dcpTaskMatches(state,row,fields) {
+  const norm=s=>String(s||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
+  const result=[];
+  for(const [key,tasks] of Object.entries(state)){
+    if(!key.startsWith('tasks-')||!isPlannerDate(key.slice(6))||!Array.isArray(tasks))continue;
+    const day=key.slice(6);
+    for(const task of tasks){
+      if(task.dcpCaptureId===row.id||String(task.id)==='dcp-task-'+row.id)result.push({day,id:task.id,text:task.text,provenance:true});
+      else if(day===fields.date&&!task.subtaskMovedTo&&norm(task.text)===norm(fields.title))result.push({day,id:task.id,text:task.text,provenance:false});
+    }
+  }
+  return result;
+}
+function dcpTarget(state,row) {
+  if(!row.target)return null;
+  const direct=(state['tasks-'+row.target.date]||[]).find(t=>String(t.id)===String(row.target.id)&&!t.subtaskMovedTo);
+  if(direct)return row.target;
+  for(const [k,tasks] of Object.entries(state)){
+    if(!k.startsWith('tasks-')||!Array.isArray(tasks))continue;
+    const task=tasks.find(t=>!t.subtaskMovedTo&&(String(t.id)===String(row.target.id)||t.dcpCaptureId===row.id));
+    if(task)return {date:k.slice(6),id:task.id};
+  }
+  return null;
+}
+function dcpUpdateRow(state,row,changes,now) {
+  const old=dcpLedger(state),ledger={...old,captures:{...old.captures,[row.id]:{...row,...changes,updatedAt:now}}};
+  if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached.');
+  return {...state,captureInbox:ledger};
+}
+function dcpResolveTask(state,id,fields,now) {
+  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row)||!dcpTaskProposal(row)||!dcpFieldsValid(fields))throw new Error('Choose a valid title and plan date.');
+  const normalized={...fields,title:fields.title.trim()};
+  return dcpUpdateRow(state,row,{resolved:normalized,status:'pending_ready',code:null},now);
+}
+function dcpApplyTask(state,id,now,decision=null) {
+  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row))return state;
+  const p=dcpTaskFields(row);if(!p||!dcpFieldsValid(p))return dcpUpdateRow(state,row,{status:'pending_review',code:'MISSING_FIELD'},now);
+  const matches=dcpTaskMatches(state,row,p),signature=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
+  if(matches.length){
+    if(!decision||decision.signature!==signature)return dcpUpdateRow(state,row,{status:'pending_review',code:'POSSIBLE_DUPLICATE'},now);
+    if(decision.kind==='link'){
+      const target=matches.find(m=>m.day===decision.date&&String(m.id)===String(decision.id));
+      if(!target)return dcpUpdateRow(state,row,{status:'pending_review',code:'POSSIBLE_DUPLICATE'},now);
+      return dcpUpdateRow(state,row,{status:'linked_existing',code:null,target:{date:target.day,id:target.id}},now);
+    }
+    if(decision.kind!=='separate'||matches.some(m=>m.provenance))return dcpUpdateRow(state,row,{status:'pending_review',code:'POSSIBLE_DUPLICATE'},now);
+  }else if(decision)return dcpUpdateRow(state,row,{status:'pending_review',code:'STALE_TARGET'},now);
+  const item={id:'dcp-task-'+row.id,text:p.title.trim(),priority:p.priority?p.priority[0].toUpperCase()+p.priority.slice(1):null,source:'capture',dcpCaptureId:row.id};
+  if(p.due_date)item.dueDate=p.due_date;if(p.notes)item.notes=p.notes;
+  const next=openPlannerDay(state,p.date),key='tasks-'+p.date;
+  return dcpUpdateRow({...next,[key]:[...(next[key]||[]),item]},row,{status:'applied',code:null,target:{date:p.date,id:item.id}},now);
+}
+function dcpDismiss(state,id,now,restore=false) {
+  const row=dcpLedger(state).captures[id];
+  if(!row||restore&&row.status!=='dismissed'||!restore&&!dcpPending(row))return state;
+  if(restore){
+    const [status,code]=row.manual?['pending_local',null]:dcpStatus(row.proposal);
+    return dcpUpdateRow(state,row,{status:row.resolved?'pending_ready':status,code:row.resolved?null:code},now);
+  }
+  return dcpUpdateRow(state,row,{status:'dismissed',code:null},now);
+}
+function dcpReceipt(state,id) {
+  const l=dcpLedger(state),p=l.packages[id];if(!p)return null;
+  return {protocol:'DCP-RECEIPT',version:'1.0',package_id:id,received_at:p.receivedAt,captures:p.entries.filter(e=>e.id).map(e=>{
+    const r=l.captures[e.id],status=e.code==='ID_CONTENT_CONFLICT'?'conflict':r?.status||'rejected',code=e.code||r?.code;
+    return {capture_id:e.id,status,...(code?{code}:{})};
+  })};
+}
+function dcpValidateLedger(l) {
+  const fail=()=>{throw new Error('Invalid Capture Inbox ledger.');};
+  if(!dcpKeys(l,['schemaVersion','packages','captures','shortcut'],['schemaVersion','packages','captures','shortcut'])||l.schemaVersion!==1||![null,'Alt+Shift+I','Alt+Shift+C'].includes(l.shortcut)||!isRecord(l.packages)||!isRecord(l.captures)||!dcpBound(l))fail();
+  const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+  const codes=[null,'INVALID_ROW','UNSUPPORTED_OPERATION','DEPENDENCY_CYCLE','MISSING_FIELD','LOCAL_DESTINATION','ADAPTER_PENDING','ID_CONTENT_CONFLICT','POSSIBLE_DUPLICATE','STALE_TARGET'];
+  for(const [id,p] of Object.entries(l.packages)){
+    if(!dcpId(id)||!dcpKeys(p,['id','fingerprint','source','createdAt','receivedAt','entries'],['id','fingerprint','source','createdAt','receivedAt','entries'])||p.id!==id||!digest(p.fingerprint)||!dcpText(p.source,64)||p.createdAt!==null&&!dcpStamp(p.createdAt)||!dcpStamp(p.receivedAt)||!Array.isArray(p.entries)||!p.entries.length||p.entries.length>100||p.entries.some(e=>!dcpKeys(e,['id','code'],['id','code'])||e.id!==null&&(!dcpId(e.id)||!Object.hasOwn(l.captures,e.id))||!codes.includes(e.code)))fail();
+  }
+  for(const [id,r] of Object.entries(l.captures)){
+    if(!dcpId(id)||!dcpKeys(r,['id','fingerprint','source','packageId','proposal','manual','status','code','receivedAt','updatedAt','resolved','target'],['id','fingerprint','source','packageId','proposal','status','code','receivedAt','updatedAt'])||r.id!==id||!dcpText(r.source,64)||!dcpStamp(r.receivedAt)||!dcpStamp(r.updatedAt)||!codes.includes(r.code)||!['pending_ready','pending_review','pending_local','applied','linked_existing','dismissed','rejected'].includes(r.status))fail();
+    if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
+    else if(!dcpId(r.packageId)||!Object.hasOwn(l.packages,r.packageId)||!digest(r.fingerprint)||(r.status==='rejected'?r.proposal!==null:dcpRowCode(r.proposal)!==null||r.proposal.capture_id!==id))fail();
+    if(r.resolved&&(!dcpTaskProposal(r)||!dcpFieldsValid(r.resolved)))fail();
+    if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id'],['date','id'])||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
+  }
+  return l;
+}
+// DCP_CORE_END

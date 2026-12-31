@@ -19,6 +19,8 @@ function DailyPlanner({ onClearSampleSession }) {
   const [navTrainingTab,setNavTrainingTab]=useState(()=>store.getItem('dps-training-subtab')||'overview');
   const [navTrainee,setNavTrainee]=useState(null);
   const [showPhilosophy,setShowPhilosophy]=useState(false);
+  const [captureView,setCaptureView]=useState(null);
+  const captureCommitBusy=useRef(false);
   const [criticalNotice,setCriticalNotice]=useState(null);
   const seenCritical=useRef(new Set());
   const [projectToOpen, setProjectToOpen] = useState(null);
@@ -33,7 +35,7 @@ function DailyPlanner({ onClearSampleSession }) {
   }, [tab, projectToOpen, meetingToOpen, departmentOrigin]);
   const [sd, setSd] = useState(() => initDay(TODAY));
   const sdRef = useRef(sd);
-  useEffect(
+  useLayoutEffect(
     function () {
       sdRef.current = sd;
     },

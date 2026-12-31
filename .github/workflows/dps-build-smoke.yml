@@ -35,4 +35,6 @@ jobs:
           node tools/smoke-dps.mjs
           DPS_EXISTING_SERVER=1 node tools/local-growth-smoke.mjs
           node tools/stability-smoke.mjs
+          node tools/capture-inbox-smoke.mjs
+
 

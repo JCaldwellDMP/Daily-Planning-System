@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-uyBuRQqmxdUw/EV7qvIRk4hglRVDm5zKMgax2l9ciic='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-ab7Zm4Go9wR+VONDeJEntiXi+cMPIGLLCN6IBYJnhrY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -327,6 +327,49 @@
 .dps-session-error { color:#fca5a5; font-size:12px; }
 .dps-timer-project-picker select option { color:#e8ebf4; background:#1c1f2b; }
 @media(max-width:520px) { .dps-timer-session-editor { padding:14px; gap:12px; } .dps-session-timer-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .dps-session-time-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .dps-session-time-grid > :last-child { grid-column:1/-1; } }
+
+/* Local Capture Inbox — compact, accessible dark controls, no scrolling outside modal. */
+.dps-capture-header-button{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dps-capture-count{background:#164e63;color:#a5f3fc;border:1px solid #0e7490;border-radius:9px;padding:1px 6px}
+.dps-capture-shell{padding:18px;color:#e8ebf4;outline:none;font-size:13px;line-height:1.45}
+.dps-capture-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.dps-capture-heading h2,.dps-capture-receipt h3{margin:0;color:#f1f5f9}
+.dps-capture-muted{font-size:12px;color:#a7afc7;overflow-wrap:anywhere}
+.dps-capture-tabs{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid #353a4b;padding:0 0 10px}
+.dps-capture-tab,.dps-capture-button{font:inherit;font-size:12px;background:#222737;color:#dce2f0;border:1px solid #41485c;border-radius:6px;padding:7px 11px;cursor:pointer}
+.dps-capture-tab.active,.dps-capture-button.primary{background:#164e63;border-color:#22d3ee;color:#ecfeff}
+.dps-capture-button.danger{color:#fca5a5;border-color:#7f1d1d;background:#351d25}
+.dps-capture-button:disabled,.dps-capture-tab:disabled{opacity:.55;cursor:not-allowed}
+.dps-capture-shell :is(button,input,select,textarea):focus-visible{outline:2px solid #67e8f9;outline-offset:2px}
+.dps-capture-pane{display:grid;gap:10px;padding:12px 0}
+.dps-capture-pane p,.dps-capture-detail p{margin:2px 0}
+.dps-capture-field{display:grid;gap:4px;font-size:12px;color:#cbd5e1;min-width:0}
+.dps-capture-shell :is(input:not([type=checkbox]),textarea,select){color-scheme:dark;background:#11151e;border:1px solid #41485c;color:#f1f5f9;font:inherit;padding:8px;border-radius:6px;box-sizing:border-box;min-width:0;width:100%}
+.dps-capture-shell textarea{resize:vertical}
+.dps-capture-shell input[type=checkbox]{accent-color:#0891b2;width:17px;height:17px;flex:none}
+.dps-capture-form-grid,.dps-capture-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dps-capture-filters{grid-template-columns:minmax(140px,2fr) minmax(120px,1fr) minmax(120px,1fr)}
+.dps-capture-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.dps-capture-message{background:#14333a;border:1px solid #155e75;border-radius:6px;margin-top:10px;padding:9px;color:#cffafe;overflow-wrap:anywhere}
+.dps-capture-message.error{background:#361d26;border-color:#7f1d1d;color:#fecaca}
+.dps-capture-message .dps-capture-actions{margin-top:7px}
+.dps-capture-preview,.dps-capture-receipt{border:1px solid #3c4356;border-radius:7px;padding:10px;display:grid;gap:8px;overflow-wrap:anywhere}
+.dps-capture-preview-row{display:flex;justify-content:space-between;gap:12px;line-height:1.5;padding-top:6px;border-top:1px solid #343a4b}
+.dps-capture-row{border:1px solid #343a4b;background:#1a1e2a;border-radius:7px;min-width:0}
+.dps-capture-row-head{display:flex;align-items:center;gap:9px;padding:8px 10px}
+.dps-capture-row-toggle{background:transparent;color:#e2e8f0;border:0;cursor:pointer;flex:1;min-width:0;text-align:left;font:inherit;display:grid;gap:2px;overflow-wrap:anywhere;padding:2px}
+.dps-capture-status{font-size:11px;background:#3b3020;color:#f7d78b;border:1px solid #6d562b;border-radius:5px;padding:3px 7px;text-align:center;max-width:140px}
+.dps-capture-status.good{background:#16352d;color:#a7f3d0;border-color:#276749}
+.dps-capture-status.bad,.dps-capture-warning{color:#fca5a5}
+.dps-capture-detail{display:grid;gap:8px;padding:10px;border-top:1px solid #343a4b;overflow-wrap:anywhere}
+.dps-capture-fields{margin:0;display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,3fr);gap:4px 12px}
+.dps-capture-fields dt{color:#a7afc7;text-transform:capitalize}
+.dps-capture-fields dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.dps-capture-edit,.dps-capture-conflict{display:grid;gap:8px;background:#11151e;border:1px solid #41485c;border-radius:6px;padding:9px}
+.dps-capture-conflict{border-color:#86652d}
+.dps-capture-match{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px solid #353a4b}
+.dps-capture-footer{border-top:1px solid #343a4b;color:#a7afc7;padding-top:9px;font-size:12px}
+@media(max-width:700px){.dps-capture-shell{padding:12px}.dps-capture-form-grid,.dps-capture-filters{grid-template-columns:1fr}.dps-capture-preview-row,.dps-capture-match{flex-direction:column;align-items:flex-start}.dps-capture-fields{grid-template-columns:1fr;gap:3px}.dps-capture-fields dd{margin-bottom:5px}.dps-capture-status{max-width:83px}.dps-capture-tabs{gap:3px}.dps-capture-tab{padding:6px 8px}}
 </style>
 
 </head>
@@ -1280,6 +1323,7 @@ function validatePlannerSession(value) {
       if(records.targetDate&&records.deadlineDate&&(records.targetDate>records.deadlineDate||records.targetDate===records.deadlineDate&&records.targetTime&&records.deadlineTime&&records.targetTime>records.deadlineTime))throw new Error('Invalid pay period deadline sequence: '+key);
       continue;
     }
+    if(key==='captureInbox'){dcpValidateLedger(records);continue;}
     if(key==='timerDrafts'){if(!isRecord(records)||!Object.entries(records).every(([id,row])=>id===String(row?.id)&&timerDraftValid(row)))throw new Error('Invalid timer drafts.');continue;}
     if(key==='timerDraftOutcomes'){if(!isRecord(records)||!Object.values(records).every(v=>v==='approved'||v==='discarded'))throw new Error('Invalid timer draft outcomes.');continue;}
     if(key==='accountabilityTarget'){if(!Number.isInteger(records)||records<0||records>100)throw new Error('Invalid accountability baseline.');continue;}
@@ -3023,8 +3067,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.10.0';
+const DPS_VERSION = 'v35.11.0';
 const DPS_CHANGELOG = [
+  {v:'35.11.0',d:'2026-12-30',items:['Local Capture Inbox with DCP 1.0 package preview, bounded validation and duplicate protection.','Quick capture, search, pending review, batch standalone task creation, history and optional minimal saved receipts.','Keep other recognized proposals pending for native review; no AI access, automatic deletion, timer approval, or remote synchronization.']},
   {v:'35.10.0',d:'2026-12-30',items:['Link master tasks to meetings for shared editing and membership without copying To-Do records.','Search active tasks across dates in the schedule editor; add a linked task to a date and time directly from To-Do, with optional timer draft.']},
   {v:'35.9.0',d:'2026-12-30',items:['Guided timer and lunch resolution with current project/task selection.','Edit timecard days directly and return to the selected pay period; safely resolve active timers and unsaved workday changes.','Compare conflicting timer sessions in one dialog, reuse exact recorded intervals or explicitly keep distinct activities.','Guide training collisions with existing measured or linked sessions while protecting attendee references.']},
   {v:'35.8.1',d:'2026-12-30',items:['Avoid historical timer-draft reconciliation on unrelated task-note and activity timer changes; batch automatic draft-map updates.','Preserve draft outcomes, associations and historical routines while reducing work during schedule and routine changes.','Improve Add/Edit Timer Session readability with color-coded timer choices, dark fields and responsive layout.']},
@@ -11298,7 +11343,7 @@ function SettingsModal({
                 onClick: function () {
                   if (
                     window.confirm(
-                      'Clear task data (dps-v2)? This removes all tasks and daily data. Other settings (agents, projects, mode) are preserved.'
+                      'Clear task data (dps-v2)? This removes all tasks and daily data. Capture Inbox identity/history stays, but links to cleared tasks may no longer work. Other settings (agents, projects, mode) are preserved.'
                     )
                   ) {
                     onClearData();
@@ -13135,7 +13180,7 @@ function FullBackupRestoreModal({ onRestore, onClose }) {
             marginBottom: 14,
           },
         },
-        'Choose how to restore record collections. Both modes replace the contents of supplied collections, not individual items. Attachments are restored separately.'
+        'Choose how to restore record collections. Both modes replace the contents of supplied collections, not individual items. Restoring older planner data may roll back Capture Inbox history and duplicate prevention; keep a current private backup. Attachments are restored separately.'
       ),
       React.createElement('div', { style: { display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' } },
         React.createElement('button', { disabled: busy, type: 'button', onClick: () => setMode('merge'), style: { padding: '7px 10px', fontFamily: MO, color: mode === 'merge' ? C.te : C.tx, background: C.su, border: '1px solid ' + (mode === 'merge' ? C.te : C.bo), borderRadius: 5 } }, 'Merge · keep omitted collections'),
@@ -17024,6 +17069,383 @@ function KeywordEditorModal({ current, onSave, onClose }) {
   );
 }
 
+// Capture Inbox Phase 4A: bounded, local-only intake; native standalone task adapter.
+// DCP_CORE_BEGIN
+function dcpSchemas() {
+  return {
+    'task/create':'title date due_date priority notes project_hint parent_hint',
+    'task/update':'task_hint date title due_date priority notes project_hint',
+    'task/complete':'task_hint date notes',
+    'master_task/create':'title date due_date notes',
+    'calendar_event/create':'title date start_time end_time duration_minutes task_hint notes timer_requested timer_hint',
+    'calendar_event/update':'event_hint date target_date start_time end_time duration_minutes title notes timer_requested timer_hint',
+    'project/create':'title project_kind notes',
+    'project/update':'project_hint project_kind title notes',
+    'project/complete':'project_hint project_kind notes',
+    'timer_session/create':'date start_time end_time duration_minutes timer_hint title notes project_hint task_hint related_event_capture_id',
+    'workday_correction/propose':'date clock_in lunch_start lunch_end clock_out no_lunch notes',
+    'meeting_note/create':'meeting_hint topic_hint date body',
+    'training_session/propose':'title date start_time end_time duration_minutes training_hint notes',
+    'reflection/create':'title date body reflection_kind',
+    'routine/propose':'title routine_hint date start_time end_time notes timer_requested timer_hint',
+    'deletion_request/propose':'target_kind target_hint date notes'
+  };
+}
+function dcpId(x) {
+  return typeof x==='string'&&/^[A-Za-z0-9_:-]{8,128}$/.test(x)&&!Object.hasOwn(Object.prototype,x)&&x!=='prototype';
+}
+function dcpStamp(x) {
+  return typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(x)&&isPlannerDate(x.slice(0,10))&&Number.isFinite(Date.parse(x));
+}
+function dcpKeys(x,allowed,required=[]) {
+  return isRecord(x)&&Object.keys(x).every(k=>allowed.includes(k))&&required.every(k=>Object.hasOwn(x,k));
+}
+function dcpText(x,max) {
+  return typeof x==='string'&&x.length<=max&&x.trim().length>0&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(x);
+}
+function dcpTime(x,allowMidnight=false) {
+  return typeof x==='string'&&(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x)||allowMidnight&&x==='24:00');
+}
+function dcpMinute(x) {
+  return Number(x.slice(0,2))*60+Number(x.slice(3));
+}
+// A bounded scanner rejects duplicate and prototype keys before JSON.parse can discard them.
+function dcpStrictJson(raw) {
+  if(typeof raw!=='string'||raw.length>262144||new TextEncoder().encode(raw).length>262144)throw new Error('Package exceeds the 256 KiB limit.');
+  const text=raw.trim().replace(/^\uFEFF/,'').replace(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i,'$1').trim();
+  let pos=0,nodes=0;
+  const ws=()=>{while(pos<text.length&&/[ \t\r\n]/.test(text[pos]))pos++;};
+  const fail=()=>{throw new Error('Invalid JSON, duplicate key, unsafe key, or excessive nesting.');};
+  const str=()=>{const start=pos++;while(pos<text.length){const c=text[pos++];if(c==='"'){let value;try{value=JSON.parse(text.slice(start,pos));}catch(e){fail();}if(value.length>4000)fail();return value;}if(c==='\\')pos++;}fail();};
+  const value=depth=>{
+    if(depth>12||++nodes>30000)fail();ws();const c=text[pos];
+    if(c==='"'){str();return;}
+    if(c==='{'){pos++;ws();const keys=new Set();if(text[pos]==='}'){pos++;return;}for(;;){ws();if(text[pos]!=='"')fail();const k=str();if(keys.has(k)||['__proto__','prototype','constructor'].includes(k))fail();keys.add(k);ws();if(text[pos++]!==':')fail();value(depth+1);ws();const sep=text[pos++];if(sep==='}')return;if(sep!==',')fail();}}
+    if(c==='['){pos++;ws();if(text[pos]===']'){pos++;return;}for(;;){value(depth+1);ws();const sep=text[pos++];if(sep===']')return;if(sep!==',')fail();}}
+    const match=/^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(text.slice(pos));
+    if(!match||/^-?\d/.test(match[0])&&!Number.isFinite(Number(match[0])))fail();pos+=match[0].length;
+  };
+  value(0);ws();if(pos!==text.length)fail();
+  try{return JSON.parse(text);}catch(e){fail();}
+}
+function dcpCanonical(x) {
+  if(Array.isArray(x))return '['+x.map(dcpCanonical).join(',')+']';
+  if(isRecord(x))return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+dcpCanonical(x[k])).join(',')+'}';
+  return JSON.stringify(x);
+}
+async function dcpDigest(x) {
+  if(!globalThis.crypto?.subtle)throw new Error('Secure package hashing is unavailable. Open DPS in its normal secure browser.');
+  const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(dcpCanonical(x)));
+  return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+}
+function dcpField(key,v) {
+  if(v===null)return true;
+  if(['date','due_date','target_date'].includes(key))return isPlannerDate(v);
+  if(['start_time','clock_in','lunch_start','lunch_end','clock_out','end_time'].includes(key))return dcpTime(v,['end_time','clock_out'].includes(key));
+  if(key==='duration_minutes')return Number.isInteger(v)&&v>=1&&v<=1440;
+  if(['timer_requested','no_lunch'].includes(key))return typeof v==='boolean';
+  if(key==='priority')return ['low','medium','high'].includes(v);
+  if(key==='project_kind')return ['personal','department'].includes(v);
+  if(key==='reflection_kind')return ['observation','reflection','improvement','feedback'].includes(v);
+  if(key==='target_kind')return ['task','project','calendar_event','meeting','routine','timer_session'].includes(v);
+  if(key==='related_event_capture_id')return dcpId(v);
+  return dcpText(v,['notes','body'].includes(key)?4000:240);
+}
+function dcpRowCode(row) {
+  if(!dcpKeys(row,['capture_id','type','action','payload','group_id','depends_on','corrects_capture_id'],['capture_id','type','action','payload'])||!dcpId(row.capture_id)||typeof row.type!=='string'||typeof row.action!=='string')return 'INVALID_ROW';
+  const key=row.type+'/'+row.action,schemas=dcpSchemas();
+  if(!Object.hasOwn(schemas,key))return 'UNSUPPORTED_OPERATION';
+  if(row.group_id!=null&&!dcpId(row.group_id)||row.corrects_capture_id!=null&&(!dcpId(row.corrects_capture_id)||row.corrects_capture_id===row.capture_id))return 'INVALID_ROW';
+  if(row.depends_on!==undefined&&(!Array.isArray(row.depends_on)||row.depends_on.length>10||new Set(row.depends_on).size!==row.depends_on.length||row.depends_on.some(id=>!dcpId(id)||id===row.capture_id)))return 'INVALID_ROW';
+  const p=row.payload;
+  if(!dcpKeys(p,schemas[key].split(' '))||!Object.entries(p).every(([k,v])=>dcpField(k,v)))return 'INVALID_ROW';
+  if(p.start_time&&p.end_time&&(dcpMinute(p.end_time)<=dcpMinute(p.start_time)||p.duration_minutes!=null&&p.duration_minutes!==dcpMinute(p.end_time)-dcpMinute(p.start_time)))return 'INVALID_ROW';
+  const required={'task/create':'title','task/update':'task_hint','task/complete':'task_hint','master_task/create':'title','calendar_event/create':'title','calendar_event/update':'event_hint','project/create':'title','project/update':'project_hint','project/complete':'project_hint','meeting_note/create':'body','training_session/propose':'title','reflection/create':'body','routine/propose':'title','deletion_request/propose':'target_hint'}[key];
+  if(required&&!p[required]||!Object.values(p).some(v=>v!==null))return 'INVALID_ROW';
+  return null;
+}
+async function dcpParse(raw) {
+  const root=dcpStrictJson(raw);
+  if(!dcpKeys(root,['protocol','version','source','package_id','created_at','captures'],['protocol','version','source','package_id','created_at','captures'])||root.protocol!=='DCP'||root.version!=='1.0'||!dcpText(root.source,64)||!dcpId(root.package_id)||root.created_at!==null&&!dcpStamp(root.created_at)||!Array.isArray(root.captures)||!root.captures.length||root.captures.length>100)throw new Error('Unsupported or invalid DCP 1.0 package (1–100 captures required).');
+  const ids=root.captures.map(r=>r?.capture_id).filter(dcpId);
+  if(new Set(ids).size!==ids.length)throw new Error('A capture ID occurs more than once in this package.');
+  const valid=new Map(root.captures.filter(r=>!dcpRowCode(r)).map(r=>[r.capture_id,r]));
+  const cyclic=new Set(),visiting=new Set(),visited=new Set();
+  const walk=id=>{if(visiting.has(id)){for(const v of visiting)cyclic.add(v);return;}if(visited.has(id)||!valid.has(id))return;visiting.add(id);for(const dep of valid.get(id).depends_on||[])walk(dep);visiting.delete(id);visited.add(id);};
+  for(const id of valid.keys())walk(id);
+  const rows=await Promise.all(root.captures.map(async row=>{
+    const id=dcpId(row?.capture_id)?row.capture_id:null,code=dcpRowCode(row)||(cyclic.has(id)?'DEPENDENCY_CYCLE':null);
+    return {id,fingerprint:await dcpDigest(row),code,proposal:code?null:row};
+  }));
+  return {id:root.package_id,source:root.source,createdAt:root.created_at,fingerprint:await dcpDigest(root),rows};
+}
+function dcpEmpty() {
+  return {schemaVersion:1,packages:{},captures:{},shortcut:null};
+}
+function dcpLedger(state) {
+  return state.captureInbox||dcpEmpty();
+}
+function dcpPending(row) {
+  return ['pending_ready','pending_review','pending_local'].includes(row.status);
+}
+function dcpStatus(proposal) {
+  if(proposal.type!=='task'||proposal.action!=='create')return ['pending_review','ADAPTER_PENDING'];
+  const p=proposal.payload;
+  if(proposal.corrects_capture_id||proposal.depends_on?.length||p.parent_hint||p.project_hint)return ['pending_review','LOCAL_DESTINATION'];
+  return p.date?['pending_ready',null]:['pending_review','MISSING_FIELD'];
+}
+function dcpBound(ledger) {
+  return Object.keys(ledger.captures).length<=5000&&Object.keys(ledger.packages).length<=2000&&new TextEncoder().encode(JSON.stringify(ledger)).length<=8*1024*1024;
+}
+function dcpImport(state,packet,now) {
+  const old=dcpLedger(state),existing=old.packages[packet.id];
+  if(existing){if(existing.fingerprint!==packet.fingerprint)throw new Error('This package ID already exists with different content. Request a new package ID; no records changed.');return state;}
+  const captures={...old.captures},entries=[];
+  for(const row of packet.rows){
+    const prior=row.id?captures[row.id]:null;
+    if(prior){entries.push({id:row.id,code:prior.fingerprint===row.fingerprint?null:'ID_CONTENT_CONFLICT'});continue;}
+    if(!row.id){entries.push({id:null,code:row.code||'INVALID_ROW'});continue;}
+    const [status,code]=row.code?['rejected',row.code]:dcpStatus(row.proposal);
+    captures[row.id]={id:row.id,fingerprint:row.fingerprint,source:packet.source,packageId:packet.id,proposal:row.proposal,status,code,receivedAt:now,updatedAt:now};
+    entries.push({id:row.id,code:null});
+  }
+  const ledger={...old,captures,packages:{...old.packages,[packet.id]:{id:packet.id,fingerprint:packet.fingerprint,source:packet.source,createdAt:packet.createdAt,receivedAt:now,entries}}};
+  if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached. No records imported.');
+  return {...state,captureInbox:ledger};
+}
+function dcpManual(state,id,text,kind,now,date=null) {
+  if(!dcpId(id)||!dcpText(text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(kind)||date!==null&&!isPlannerDate(date))throw new Error('Enter a valid local capture.');
+  const old=dcpLedger(state);if(old.captures[id])return state;
+  const row={id,fingerprint:null,source:'Local Quick Capture',packageId:null,proposal:null,manual:{text:text.trim(),kind,date},status:'pending_local',code:null,receivedAt:now,updatedAt:now};
+  const ledger={...old,captures:{...old.captures,[id]:row}};
+  if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached.');
+  return {...state,captureInbox:ledger};
+}
+function dcpTaskProposal(row) {
+  if(row.manual)return row.manual.kind==='task'?{title:row.manual.text.slice(0,240),date:row.manual.date,notes:row.manual.text.length>240?row.manual.text:null}:null;
+  if(!row.proposal||row.proposal.type!=='task'||row.proposal.action!=='create'||row.proposal.corrects_capture_id||row.proposal.depends_on?.length||row.proposal.payload.parent_hint||row.proposal.payload.project_hint)return null;
+  return row.proposal.payload;
+}
+function dcpTaskFields(row) {
+  const p=dcpTaskProposal(row);
+  if(!p)return null;
+  return row.resolved||{title:p.title,date:p.date||null,due_date:p.due_date||null,priority:p.priority||null,notes:p.notes||null};
+}
+function dcpFieldsValid(p) {
+  return dcpKeys(p,['title','date','due_date','priority','notes'],['title','date','due_date','priority','notes'])&&dcpText(p.title,240)&&isPlannerDate(p.date)&&Object.entries(p).every(([k,v])=>dcpField(k,v));
+}
+function dcpTaskMatches(state,row,fields) {
+  const norm=s=>String(s||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
+  const result=[];
+  for(const [key,tasks] of Object.entries(state)){
+    if(!key.startsWith('tasks-')||!isPlannerDate(key.slice(6))||!Array.isArray(tasks))continue;
+    const day=key.slice(6);
+    for(const task of tasks){
+      if(task.dcpCaptureId===row.id||String(task.id)==='dcp-task-'+row.id)result.push({day,id:task.id,text:task.text,provenance:true});
+      else if(day===fields.date&&!task.subtaskMovedTo&&norm(task.text)===norm(fields.title))result.push({day,id:task.id,text:task.text,provenance:false});
+    }
+  }
+  return result;
+}
+function dcpTarget(state,row) {
+  if(!row.target)return null;
+  const direct=(state['tasks-'+row.target.date]||[]).find(t=>String(t.id)===String(row.target.id)&&!t.subtaskMovedTo);
+  if(direct)return row.target;
+  for(const [k,tasks] of Object.entries(state)){
+    if(!k.startsWith('tasks-')||!Array.isArray(tasks))continue;
+    const task=tasks.find(t=>!t.subtaskMovedTo&&(String(t.id)===String(row.target.id)||t.dcpCaptureId===row.id));
+    if(task)return {date:k.slice(6),id:task.id};
+  }
+  return null;
+}
+function dcpUpdateRow(state,row,changes,now) {
+  const old=dcpLedger(state),ledger={...old,captures:{...old.captures,[row.id]:{...row,...changes,updatedAt:now}}};
+  if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached.');
+  return {...state,captureInbox:ledger};
+}
+function dcpResolveTask(state,id,fields,now) {
+  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row)||!dcpTaskProposal(row)||!dcpFieldsValid(fields))throw new Error('Choose a valid title and plan date.');
+  const normalized={...fields,title:fields.title.trim()};
+  return dcpUpdateRow(state,row,{resolved:normalized,status:'pending_ready',code:null},now);
+}
+function dcpApplyTask(state,id,now,decision=null) {
+  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row))return state;
+  const p=dcpTaskFields(row);if(!p||!dcpFieldsValid(p))return dcpUpdateRow(state,row,{status:'pending_review',code:'MISSING_FIELD'},now);
+  const matches=dcpTaskMatches(state,row,p),signature=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
+  if(matches.length){
+    if(!decision||decision.signature!==signature)return dcpUpdateRow(state,row,{status:'pending_review',code:'POSSIBLE_DUPLICATE'},now);
+    if(decision.kind==='link'){
+      const target=matches.find(m=>m.day===decision.date&&String(m.id)===String(decision.id));
+      if(!target)return dcpUpdateRow(state,row,{status:'pending_review',code:'POSSIBLE_DUPLICATE'},now);
+      return dcpUpdateRow(state,row,{status:'linked_existing',code:null,target:{date:target.day,id:target.id}},now);
+    }
+    if(decision.kind!=='separate'||matches.some(m=>m.provenance))return dcpUpdateRow(state,row,{status:'pending_review',code:'POSSIBLE_DUPLICATE'},now);
+  }else if(decision)return dcpUpdateRow(state,row,{status:'pending_review',code:'STALE_TARGET'},now);
+  const item={id:'dcp-task-'+row.id,text:p.title.trim(),priority:p.priority?p.priority[0].toUpperCase()+p.priority.slice(1):null,source:'capture',dcpCaptureId:row.id};
+  if(p.due_date)item.dueDate=p.due_date;if(p.notes)item.notes=p.notes;
+  const next=openPlannerDay(state,p.date),key='tasks-'+p.date;
+  return dcpUpdateRow({...next,[key]:[...(next[key]||[]),item]},row,{status:'applied',code:null,target:{date:p.date,id:item.id}},now);
+}
+function dcpDismiss(state,id,now,restore=false) {
+  const row=dcpLedger(state).captures[id];
+  if(!row||restore&&row.status!=='dismissed'||!restore&&!dcpPending(row))return state;
+  if(restore){
+    const [status,code]=row.manual?['pending_local',null]:dcpStatus(row.proposal);
+    return dcpUpdateRow(state,row,{status:row.resolved?'pending_ready':status,code:row.resolved?null:code},now);
+  }
+  return dcpUpdateRow(state,row,{status:'dismissed',code:null},now);
+}
+function dcpReceipt(state,id) {
+  const l=dcpLedger(state),p=l.packages[id];if(!p)return null;
+  return {protocol:'DCP-RECEIPT',version:'1.0',package_id:id,received_at:p.receivedAt,captures:p.entries.filter(e=>e.id).map(e=>{
+    const r=l.captures[e.id],status=e.code==='ID_CONTENT_CONFLICT'?'conflict':r?.status||'rejected',code=e.code||r?.code;
+    return {capture_id:e.id,status,...(code?{code}:{})};
+  })};
+}
+function dcpValidateLedger(l) {
+  const fail=()=>{throw new Error('Invalid Capture Inbox ledger.');};
+  if(!dcpKeys(l,['schemaVersion','packages','captures','shortcut'],['schemaVersion','packages','captures','shortcut'])||l.schemaVersion!==1||![null,'Alt+Shift+I','Alt+Shift+C'].includes(l.shortcut)||!isRecord(l.packages)||!isRecord(l.captures)||!dcpBound(l))fail();
+  const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+  const codes=[null,'INVALID_ROW','UNSUPPORTED_OPERATION','DEPENDENCY_CYCLE','MISSING_FIELD','LOCAL_DESTINATION','ADAPTER_PENDING','ID_CONTENT_CONFLICT','POSSIBLE_DUPLICATE','STALE_TARGET'];
+  for(const [id,p] of Object.entries(l.packages)){
+    if(!dcpId(id)||!dcpKeys(p,['id','fingerprint','source','createdAt','receivedAt','entries'],['id','fingerprint','source','createdAt','receivedAt','entries'])||p.id!==id||!digest(p.fingerprint)||!dcpText(p.source,64)||p.createdAt!==null&&!dcpStamp(p.createdAt)||!dcpStamp(p.receivedAt)||!Array.isArray(p.entries)||!p.entries.length||p.entries.length>100||p.entries.some(e=>!dcpKeys(e,['id','code'],['id','code'])||e.id!==null&&(!dcpId(e.id)||!Object.hasOwn(l.captures,e.id))||!codes.includes(e.code)))fail();
+  }
+  for(const [id,r] of Object.entries(l.captures)){
+    if(!dcpId(id)||!dcpKeys(r,['id','fingerprint','source','packageId','proposal','manual','status','code','receivedAt','updatedAt','resolved','target'],['id','fingerprint','source','packageId','proposal','status','code','receivedAt','updatedAt'])||r.id!==id||!dcpText(r.source,64)||!dcpStamp(r.receivedAt)||!dcpStamp(r.updatedAt)||!codes.includes(r.code)||!['pending_ready','pending_review','pending_local','applied','linked_existing','dismissed','rejected'].includes(r.status))fail();
+    if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
+    else if(!dcpId(r.packageId)||!Object.hasOwn(l.packages,r.packageId)||!digest(r.fingerprint)||(r.status==='rejected'?r.proposal!==null:dcpRowCode(r.proposal)!==null||r.proposal.capture_id!==id))fail();
+    if(r.resolved&&(!dcpTaskProposal(r)||!dcpFieldsValid(r.resolved)))fail();
+    if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id'],['date','id'])||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
+  }
+  return l;
+}
+// DCP_CORE_END
+// Capture Inbox is a local modal; keep editing in the native destination.
+function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onNavigate,onClose}) {
+  const h=React.createElement,ledger=state.captureInbox||dcpEmpty();
+  const [view,setView]=useState(initialView||'inbox'),[filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[typeFilter,setTypeFilter]=useState('all');
+  const [expanded,setExpanded]=useState(null),[selected,setSelected]=useState([]),[edit,setEdit]=useState(null);
+  const [raw,setRaw]=useState(''),[packet,setPacket]=useState(null),[quick,setQuick]=useState(''),[quickKind,setQuickKind]=useState('unclassified'),[quickDate,setQuickDate]=useState('');
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[receipt,setReceipt]=useState(''),[receiptPackage,setReceiptPackage]=useState('');
+  const busyRef=useRef(false),shell=useRef(null),quickId=useRef(null);
+  const [quickLocked,setQuickLocked]=useState(false);
+  const act=async(fn,success,after)=>{
+    if(busyRef.current)return false;
+    busyRef.current=true;setBusy(true);setMessage('');setError(false);setReceipt('');
+    try{const result=await onCommit(fn);if(!result.ok){setError(true);setMessage(result.message);return false;}setMessage((sample?'Temporary sample: ':'')+success);after?.();return true;}
+    catch(e){setError(true);setMessage(e.message||'Capture operation could not complete.');return false;}
+    finally{busyRef.current=false;setBusy(false);}
+  };
+  const close=()=>{if(busyRef.current)return;if((quick.trim()||raw.trim())&&!confirm('Close Capture Inbox and discard unsubmitted text?'))return;onClose();};
+  const switchView=v=>{setView(v);setExpanded(null);setEdit(null);setMessage('');setError(false);setReceipt('');};
+  useEffect(()=>{const el=document.activeElement;shell.current?.focus();return()=>{if(el?.isConnected)el.focus();};},[]);
+  const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
+  const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
+  const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:'Task created',linked_existing:'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
+  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependencies; no records created.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Automatic routing for this type is not built yet. Open its native view or keep it pending.',ID_CONTENT_CONFLICT:'This ID was already received with different content. Request a new ID.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
+  const rows=useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
+  const pending=rows.filter(dcpPending);
+  const shown=(view==='history'?rows.filter(r=>!dcpPending(r)):pending).filter(r=>(typeFilter==='all'||type(r)===typeFilter)&&(filter==='all'||view==='history'||filter==='ready'&&r.status==='pending_ready'||filter==='review'&&r.status!=='pending_ready')&&(!query||[label(r),type(r),r.source,r.id].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))));
+  const ready=shown.filter(r=>r.status==='pending_ready'&&dcpTaskFields(r));
+  const btn=(text,action,opts={})=>h('button',{type:'button',className:'dps-capture-button'+(opts.primary?' primary':'')+(opts.danger?' danger':''),disabled:busy||opts.disabled,onClick:action,...(opts.label?{'aria-label':opts.label}:{})},text);
+  const field=(title,node)=>h('label',{className:'dps-capture-field'},h('span',null,title),node);
+  const quickSave=async()=>{
+    if(!quick.trim())return;
+    const id=quickId.current||(quickId.current='local-'+(globalThis.crypto?.randomUUID?.()||nid())),now=new Date().toISOString();setQuickLocked(true);
+    await act(s=>dcpManual(s,id,quick,quickKind,now,quickDate||null),'Capture saved locally.',()=>{setQuick('');setQuickDate('');quickId.current=null;setQuickLocked(false);onClose();});
+  };
+  const preview=async()=>{
+    if(busyRef.current)return;busyRef.current=true;setBusy(true);setPacket(null);setMessage('');setError(false);
+    try{const p=await dcpParse(raw),old=ledger.packages[p.id];if(old&&old.fingerprint!==p.fingerprint)throw new Error('This package ID already exists with different content. No records changed.');setPacket(p);setMessage(old?'Already received. Re-importing this package will not duplicate records.':'Preview only. No records have been imported.');}
+    catch(e){setError(true);setMessage(e.message||'Invalid package.');}finally{busyRef.current=false;setBusy(false);}
+  };
+  const importPacket=()=>{
+    if(!packet)return;
+    const id=packet.id,now=new Date().toISOString();
+    return act(s=>dcpImport(s,packet,now),'Package received. Review the pending captures in Inbox.',()=>{setRaw('');setPacket(null);setReceiptPackage(id);setView('inbox');});
+  };
+  const getReceipt=async()=>{
+    if(sample||!receiptPackage||busyRef.current)return;
+    busyRef.current=true;setBusy(true);setError(false);setMessage('');setReceipt('');
+    try{const result=await onVerify(receiptPackage);if(!result.ok)throw new Error(result.message);setReceipt(JSON.stringify(result.receipt,null,2));setMessage('Saved receipt ready. Copy it only if you want to acknowledge the transfer.');}
+    catch(e){setError(true);setMessage(e.message||'Receipt unavailable until the data is saved.');}
+    finally{busyRef.current=false;setBusy(false);}
+  };
+  const apply=(r,decision=null)=>act(s=>dcpApplyTask(s,r.id,new Date().toISOString(),decision),'Review updated. Check Inbox or History.');
+  const resolve=(r)=>act(s=>dcpResolveTask(s,r.id,{title:edit.title.trim(),date:edit.date||null,due_date:edit.due_date||null,priority:edit.priority||null,notes:edit.notes||null},new Date().toISOString()),'Task details updated.',()=>setEdit(null));
+  const detail=r=>{
+    const p=dcpTaskFields(r),matches=p&&dcpFieldsValid(p)&&dcpPending(r)?dcpTaskMatches(state,r,p):[],sig=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
+    const proposed=r.proposal?.payload||r.manual;
+    return h('div',{className:'dps-capture-detail'},
+      h('div',{className:'dps-capture-muted'},r.source+' · '+r.receivedAt.slice(0,10)+' · '+r.id),
+      r.proposal?.corrects_capture_id&&h('p',null,'Correction to: '+r.proposal.corrects_capture_id),
+      r.proposal?.depends_on?.length>0&&h('p',null,'Depends on: '+r.proposal.depends_on.join(', ')),
+      proposed&&h('dl',{className:'dps-capture-fields'},Object.entries(proposed).filter(([,v])=>v!==null).map(([k,v])=>h(React.Fragment,{key:k},h('dt',null,k.replaceAll('_',' ')),h('dd',null,String(v))))),
+      r.resolved&&h('div',{className:'dps-capture-muted'},'Locally resolved: '+r.resolved.title+' · '+r.resolved.date),
+      r.code&&h('p',{className:'dps-capture-warning'},reason(r.code)),
+      dcpPending(r)&&p&&edit?.id===r.id&&h('div',{className:'dps-capture-edit'},
+        field('Task title',h('input',{value:edit.title,maxLength:240,onChange:e=>setEdit({...edit,title:e.target.value})})),
+        h('div',{className:'dps-capture-form-grid'},field('Plan date',h('input',{type:'date',value:edit.date||'',onChange:e=>setEdit({...edit,date:e.target.value})})),
+          field('Due date (optional)',h('input',{type:'date',value:edit.due_date||'',onChange:e=>setEdit({...edit,due_date:e.target.value})})),
+          field('Priority',h('select',{value:edit.priority||'',onChange:e=>setEdit({...edit,priority:e.target.value})},['','high','medium','low'].map(k=>h('option',{key:k,value:k},k||'Unassigned'))))),
+        field('Notes',h('textarea',{rows:3,maxLength:4000,value:edit.notes||'',onChange:e=>setEdit({...edit,notes:e.target.value})})),
+        h('div',{className:'dps-capture-actions'},btn('Save task details',()=>resolve(r),{primary:true,disabled:!edit.title.trim()||!isPlannerDate(edit.date)}),btn('Cancel edit',()=>setEdit(null)))),
+      matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
+        matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+m.day+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+m.day}))),
+        !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
+      h('div',{className:'dps-capture-actions'},
+        dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>setEdit({id:r.id,...p})),
+        dcpPending(r)&&p&&dcpFieldsValid(p)&&!matches.length&&edit?.id!==r.id&&btn('Create task',()=>apply(r),{primary:true}),
+        dcpPending(r)&&!p&&btn('Open native view',()=>{if(quick.trim()||raw.trim()){if(!confirm('Discard unsubmitted text and open the destination?'))return;}onNavigate(r);}),
+        dcpPending(r)&&btn('Dismiss',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString()),'Capture dismissed. Restore it from History.'),{danger:true}),
+        r.status==='dismissed'&&btn('Restore to Inbox',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString(),true),'Capture restored.')),
+        r.target&&(dcpTarget(state,r)?btn('Open To-Do task',()=>onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
+      )
+    );
+  };
+  return h(Modal,{onClose:close,width:900,maxH:'90vh',contentClassName:'dps-capture-modal'},
+    h('section',{ref:shell,tabIndex:-1,role:'dialog','aria-modal':true,'aria-label':'Capture Inbox',className:'dps-capture-shell',onKeyDown:e=>{
+      if(e.key==='Escape'){e.stopPropagation();close();}
+      if(view==='quick'&&e.ctrlKey&&e.key==='Enter'){e.preventDefault();quickSave();}
+      if(e.key==='Tab'){const items=Array.from(shell.current?.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')||[]).filter(el=>el.getClientRects().length);if(items.length&&e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(items.length&&!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}}
+    }},
+      h('header',{className:'dps-capture-heading'},h('div',null,h('h2',null,'Capture Inbox'),h('div',{className:'dps-capture-muted'},pending.length+' pending · '+(sample?'Temporary sample session':'Local data folder'))),btn('Close',close,{label:'Close Capture Inbox'})),
+      h('nav',{className:'dps-capture-tabs','aria-label':'Capture Inbox views'},[['inbox','Inbox'],['import','Import'],['quick','Quick Capture'],['history','History']].map(([v,name])=>h('button',{key:v,type:'button',className:'dps-capture-tab'+(view===v?' active':''),'aria-current':view===v?'page':undefined,onClick:()=>switchView(v),disabled:busy},name))),
+      message&&h('div',{role:error?'alert':'status',className:'dps-capture-message'+(error?' error':'')},message,error&&h('div',{className:'dps-capture-actions'},btn('Retry saving current data',()=>act(s=>s,'Current data saved.')))),
+      view==='import'&&h('div',{className:'dps-capture-pane'},
+        h('p',null,'Paste a DCP 1.0 package from an assistant. Only standalone task creation is automated in this version. Other supported proposals stay in review. Do not paste sensitive personnel, customer, security or credential information.'),
+        field('DCP package',h('textarea',{value:raw,rows:9,spellCheck:false,maxLength:262144,placeholder:'Paste DCP JSON here',onChange:e=>{setRaw(e.target.value);setPacket(null);setMessage('');}})),
+        h('div',{className:'dps-capture-actions'},btn('Preview package',preview,{primary:true,disabled:!raw.trim()}),packet&&btn('Import package',importPacket,{primary:true}),btn('Clear',()=>{setRaw('');setPacket(null);setMessage('');})),
+        packet&&h('div',{className:'dps-capture-preview'},h('strong',null,packet.rows.length+' capture(s) · '+packet.rows.filter(r=>!r.code).length+' valid'),
+          packet.rows.map((r,i)=>h('div',{key:i,className:'dps-capture-preview-row'},h('span',null,r.proposal?label({proposal:r.proposal}):'Rejected row '+(i+1)),h('span',{className:r.code?'dps-capture-warning':'dps-capture-muted'},r.code?reason(r.code):ledger.captures[r.id]?(ledger.captures[r.id].fingerprint===r.fingerprint?'Already received':'ID content conflict'):'Valid proposal'))))),
+      view==='quick'&&h('div',{className:'dps-capture-pane'},h('p',null,'Capture a thought locally and return to what you were doing. No AI processing.'),
+        field('Capture text',h('textarea',{value:quick,disabled:quickLocked,rows:6,maxLength:4000,placeholder:'What do you want to remember?',onChange:e=>setQuick(e.target.value)})),
+        h('div',{className:'dps-capture-form-grid'},field('Type (optional)',h('select',{value:quickKind,disabled:quickLocked,onChange:e=>setQuickKind(e.target.value)},['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),field('Plan date (optional)',h('input',{type:'date',value:quickDate,disabled:quickLocked,onChange:e=>setQuickDate(e.target.value)}))),
+        h('div',{className:'dps-capture-actions'},btn('Save & return',quickSave,{primary:true,disabled:!quick.trim()}),h('span',{className:'dps-capture-muted'},'Ctrl+Enter')),
+        field('Quick Capture shortcut (opt-in)',h('select',{value:ledger.shortcut||'',disabled:busy,onChange:e=>{const value=e.target.value||null;act(s=>({...s,captureInbox:{...dcpLedger(s),shortcut:value}}),'Shortcut preference saved.');}},h('option',{value:''},'Off'),h('option',{value:'Alt+Shift+I'},'Alt+Shift+I'),h('option',{value:'Alt+Shift+C'},'Alt+Shift+C')))),
+      ['inbox','history'].includes(view)&&h('div',{className:'dps-capture-pane'},
+        h('div',{className:'dps-capture-filters'},
+          h('input',{'aria-label':'Search captures',type:'search',placeholder:'Search captures',value:query,onChange:e=>setQuery(e.target.value)}),
+          view==='inbox'&&h('select',{'aria-label':'Capture status filter',value:filter,onChange:e=>setFilter(e.target.value)},h('option',{value:'all'},'All pending'),h('option',{value:'ready'},'Ready'),h('option',{value:'review'},'Needs review / local')),
+          h('select',{'aria-label':'Capture type filter',value:typeFilter,onChange:e=>setTypeFilter(e.target.value)},h('option',{value:'all'},'All types'),[...new Set(rows.map(type))].sort().map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),
+        view==='inbox'&&ready.length>0&&h('div',{className:'dps-capture-actions'},
+          btn('Select ready (up to 25)',()=>setSelected(ready.slice(0,25).map(r=>r.id))),
+          btn('Create selected tasks ('+ready.filter(r=>selected.includes(r.id)).length+')',()=>{const ids=ready.filter(r=>selected.includes(r.id)).slice(0,25).map(r=>r.id),now=new Date().toISOString();act(s=>ids.reduce((next,id)=>dcpApplyTask(next,id,now),s),'Selected captures reviewed. Duplicates remain in Inbox.',()=>setSelected([]));},{primary:true,disabled:!ready.some(r=>selected.includes(r.id))})),
+        !shown.length&&h('p',{className:'dps-capture-muted'},view==='history'?'No matching history.':'No matching pending captures.'),
+        shown.slice(0,200).map(r=>h('article',{key:r.id,className:'dps-capture-row'},
+          h('div',{className:'dps-capture-row-head'},
+            view==='inbox'&&r.status==='pending_ready'&&dcpTaskFields(r)&&h('input',{type:'checkbox','aria-label':'Select '+label(r),checked:selected.includes(r.id),disabled:busy,onChange:e=>setSelected(s=>e.target.checked?[...s,r.id].slice(0,25):s.filter(id=>id!==r.id))}),
+            h('button',{type:'button',className:'dps-capture-row-toggle','aria-expanded':expanded===r.id,onClick:()=>{setExpanded(expanded===r.id?null:r.id);setEdit(null);}},h('strong',null,label(r).slice(0,240)),h('span',{className:'dps-capture-muted'},type(r).replaceAll('_',' ')+' · '+(dcpTaskFields(r)?.date||r.proposal?.payload.date||r.receivedAt.slice(0,10)))),
+            h('span',{className:'dps-capture-status '+(r.status==='pending_ready'||r.status==='applied'?'good':r.status==='rejected'?'bad':'')},status(r))),
+          expanded===r.id&&detail(r))),
+        shown.length>200&&h('p',{className:'dps-capture-muted'},'Showing the first 200 matches. Use search or filters to find older records.'),
+        view==='history'&&h('div',{className:'dps-capture-receipt'},h('h3',null,'Package receipts'),Object.keys(ledger.packages).length?field('Select package',h('select',{value:receiptPackage,onChange:e=>{setReceiptPackage(e.target.value);setReceipt('');}},h('option',{value:''},'Choose a package'),Object.values(ledger.packages).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)).map(p=>h('option',{key:p.id,value:p.id},p.id+' · '+p.receivedAt.slice(0,10))))):h('p',null,'No imported packages.'),
+          receiptPackage&&ledger.packages[receiptPackage]&&h('p',{className:'dps-capture-muted'},ledger.packages[receiptPackage].entries.filter(e=>e.code==='ID_CONTENT_CONFLICT').length+' ID conflicts · '+ledger.packages[receiptPackage].entries.filter(e=>!e.id).length+' invalid rows without IDs'),
+          btn('Prepare saved receipt',getReceipt,{disabled:sample||!receiptPackage}),sample&&h('p',{className:'dps-capture-muted'},'Sample sessions do not produce durable receipts.'),
+          receipt&&h('div',null,field('Minimal receipt (IDs and statuses only)',h('textarea',{readOnly:true,value:receipt,rows:6,onFocus:e=>e.target.select()})),btn('Copy receipt',async()=>{try{await navigator.clipboard.writeText(receipt);setMessage('Receipt copied.');}catch(e){setMessage('Select the receipt text and copy it manually.');}})))),
+      h('footer',{className:'dps-capture-footer'},busy?'Saving or validating…':error?'Review the message above. No automatic retries.':'Captures are proposals; native DPS records remain authoritative.')
+    ));
+}
 // ── Section 11: Collect Tab ──
 // Captures, prioritizes, defers, and completes daily tasks. Its task list feeds Schedule and Wrap Up.
 
@@ -67802,6 +68224,8 @@ function DailyPlanner({ onClearSampleSession }) {
   const [navTrainingTab,setNavTrainingTab]=useState(()=>store.getItem('dps-training-subtab')||'overview');
   const [navTrainee,setNavTrainee]=useState(null);
   const [showPhilosophy,setShowPhilosophy]=useState(false);
+  const [captureView,setCaptureView]=useState(null);
+  const captureCommitBusy=useRef(false);
   const [criticalNotice,setCriticalNotice]=useState(null);
   const seenCritical=useRef(new Set());
   const [projectToOpen, setProjectToOpen] = useState(null);
@@ -67816,7 +68240,7 @@ function DailyPlanner({ onClearSampleSession }) {
   }, [tab, projectToOpen, meetingToOpen, departmentOrigin]);
   const [sd, setSd] = useState(() => initDay(TODAY));
   const sdRef = useRef(sd);
-  useEffect(
+  useLayoutEffect(
     function () {
       sdRef.current = sd;
     },
@@ -68546,6 +68970,43 @@ function DailyPlanner({ onClearSampleSession }) {
       throw new Error(status.error || 'Changes are still waiting to be saved to the data folder.');
     }
   };
+  // The native task and inbox ledger share dps-v2. Never acknowledge a queued-only write.
+  const capturePendingCount=React.useMemo(()=>Object.values(sd.captureInbox?.captures||{}).filter(dcpPending).length,[sd.captureInbox]);
+  const captureCommit=async mutate=>{
+    if(captureCommitBusy.current)return {ok:false,message:'A capture save is already in progress.'};
+    if(!storageReady||plannerPersistencePausedRef.current)return {ok:false,message:'Planner storage is not ready. Reconnect the data folder before saving.'};
+    captureCommitBusy.current=true;
+    try{
+      const before=sdRef.current,next=mutate(before);
+      if(next.captureInbox)dcpValidateLedger(next.captureInbox);
+      const expected=JSON.stringify(next.captureInbox||null);
+      // Force the actual React commit and its existing persistence layout effect before flushing.
+      const cached=()=>JSON.parse(store.getItem('dps-v2')||'{}').sd||{};
+      if(next!==before||JSON.stringify(cached().captureInbox||null)!==expected)
+        ReactDOM.flushSync(()=>setSd(current=>current===before?{...next}:current));
+      const queued=cached();
+      if(JSON.stringify(sdRef.current.captureInbox||null)!==expected||JSON.stringify(queued.captureInbox||null)!==expected)throw new Error('Capture changes are not queued yet. Retry saving; do not re-create records.');
+      for(const key of Object.keys(next))if(key.startsWith('tasks-')&&next[key]!==before[key]&&JSON.stringify(queued[key])!==JSON.stringify(next[key]))throw new Error('Native task changes are not queued yet.');
+      await flushCommittedData();
+      if(JSON.stringify(cached().captureInbox||null)!==expected)throw new Error('Capture state changed during save; reopen the Inbox and review.');
+      return {ok:true};
+    }catch(error){return {ok:false,message:error.message||'Capture save incomplete. Retry saving current data; no durable receipt issued.'};}
+    finally{captureCommitBusy.current=false;}
+  };
+  const verifyCaptureReceipt=async id=>{
+    if(onClearSampleSession)return {ok:false,message:'Sample data is temporary.'};
+    const result=await captureCommit(s=>s);if(!result.ok)return result;
+    const saved=JSON.parse(store.getItem('dps-v2')||'{}').sd;
+    const receipt=saved&&dcpReceipt(saved,id);
+    return receipt?{ok:true,receipt}:{ok:false,message:'No saved package found.'};
+  };
+  // Shortcut is opt-in, app-active only, and never fires during text editing or other modals.
+  useEffect(()=>{
+    const shortcut=sd.captureInbox?.shortcut;if(!shortcut||!storageReady||captureView||showSettings||showTL||workdayLogDate||timecardPeriod||showPhilosophy||criticalNotice||showHist||showRest||showFullBackup||showObsLog||timerStartIntent)return;
+    const handler=e=>{const target=e.target;if(e.repeat||e.defaultPrevented||target?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(target?.tagName))return;
+      if(e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&e.key.toUpperCase()===shortcut.slice(-1)){e.preventDefault();setCaptureView('quick');}};
+    window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);
+  },[sd.captureInbox?.shortcut,storageReady,captureView,showSettings,showTL,workdayLogDate,timecardPeriod,showPhilosophy,criticalNotice,showHist,showRest,showFullBackup,showObsLog,timerStartIntent]);
   const saveSession = async () => {
     try {
       await flushCommittedData();
@@ -68908,6 +69369,7 @@ function DailyPlanner({ onClearSampleSession }) {
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
+    if(data.sd&&sdRef.current.captureInbox&&JSON.stringify(data.sd.captureInbox||null)!==JSON.stringify(sdRef.current.captureInbox)&&!confirm('This planner snapshot replaces Capture Inbox history and may roll back duplicate prevention. Keep a current private backup. Continue with the replacement?'))return;
     if (data.sd) setSd(() => clearExpiredWorkdays(reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs())));
     if (data.sums) setSums(() => reconcileTimerAliasSummaries(data.sums,loadTimerDefs()));
     if (data.summaryIndex) setIdx(data.summaryIndex);
@@ -68983,7 +69445,9 @@ function DailyPlanner({ onClearSampleSession }) {
     const previous = store.getItem('dps-v2');
     plannerPersistencePausedRef.current = true;
     try {
-      store.removeItem('dps-v2');
+      const inbox=sdRef.current.captureInbox;
+      if(inbox)store.setItem('dps-v2',JSON.stringify({sd:{...initDay(TODAY),captureInbox:inbox},sums:{},summaryIndex:[],savedAt:new Date().toISOString()}));
+      else store.removeItem('dps-v2');
       const ok = await FolderIO.flushNow();
       const status = FolderIO.getStatus();
       if (!ok || status.state !== 'ok' || status.pending || status.saving) throw new Error(status.error || 'Folder save incomplete.');
@@ -69139,7 +69603,7 @@ function DailyPlanner({ onClearSampleSession }) {
   const notifications=allNotices.filter(n=>n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
   const snoozeNotice=id=>setSd(p=>({...p,notificationSnoozes:{...Object.fromEntries(Object.entries(p.notificationSnoozes||{}).filter(([,until])=>until>TODAY)),[id]:payPeriodAdd(TODAY,1)}}));
   useEffect(()=>{if(criticalNotice&&!allNotices.some(n=>n.id===criticalNotice.id))setCriticalNotice(null);},[criticalNotice,allNotices]);
-  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||timerStartIntent||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,timerStartIntent,showPhilosophy]);
+  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||timerStartIntent||showPhilosophy||captureView)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,timerStartIntent,showPhilosophy,captureView]);
   const openGrowthRow=row=>{
     const {tab:target,date,record}=row;
     if(target==='timecard'){setTimecardPeriod(date);return;}
@@ -69152,6 +69616,16 @@ function DailyPlanner({ onClearSampleSession }) {
       if(target==='projects'&&record)setProjectToOpen(record);
       if(target==='dept-projects'&&record)setDepartmentOrigin({id:record,bucket:row.bucket});
     }else{store.setItem('dps-training-subtab',target);setNavTrainingTab(target);setNavTrainee(null);setAppMode('training');setNavRecord(null);}
+  };
+  const openCaptureDestination=row=>{
+    const target=dcpTarget(sdRef.current,row),p=row.proposal?.payload||row.manual||{},date=target?.date||p.date||TODAY,kind=row.proposal?.type||row.manual?.kind;
+    setCaptureView(null);
+    if(target){openGrowthRow({tab:'todo',date:target.date,record:target.id});return;}
+    if(kind==='workday_correction'){setWorkdayLogDate(date);return;}
+    if(kind==='timer_session'){openGrowthRow({tab:'timer',date});return;}
+    if(kind==='training_session'){setAppMode('training');setNavTrainingTab('overview');return;}
+    const dest=kind==='calendar_event'||kind==='routine'?'schedule':kind==='project'?(p.project_kind==='department'?'dept-projects':'projects'):kind==='meeting_note'?'meetings':kind==='reflection'?'wrapup':'todo';
+    setAppMode('schedule');setTab(dest);if(isPlannerDate(date))handleDateInput(inputFmt(date));setNavRecord(null);
   };
   const route={appMode,tab,ds,record:appMode==='schedule'&&navRecord?.tab===tab&&navRecord?.date===ds?navRecord.id:null,bucket:navRecord?.tab==='dept-projects'&&tab==='dept-projects'?navRecord.bucket:null,trainingTab:appMode==='training'?navTrainingTab:null,trainee:appMode==='training'&&navTrainingTab==='new-hire'?navTrainee:null};
   useGrowthNavigation(storageReady,route,route=>{
@@ -69233,6 +69707,7 @@ function DailyPlanner({ onClearSampleSession }) {
           'div',
           { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
           React.createElement(GrowthNotificationBell,{rows:notifications,onOpen:openGrowthRow,onSnooze:snoozeNotice}),
+          React.createElement('button',{type:'button',className:'dps-capture-header-button',style:snapshotButtonStyle,'aria-label':'Capture Inbox',title:'Capture Inbox'+(capturePendingCount?' - '+capturePendingCount+' pending':''),disabled:!storageReady,onClick:()=>setCaptureView('inbox')},'\u{1F4E5} Capture Inbox',capturePendingCount>0&&React.createElement('span',{className:'dps-capture-count'},capturePendingCount)),
           React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
             'div',
@@ -69845,6 +70320,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   notes: allNotes,
                   onUpdateNotes: handleUpdateAllNotes,
                 }),
+              tab === 'wrapup' && capturePendingCount>0 && React.createElement('button',{type:'button',style:{...snapshotButtonStyle,margin:'8px 12px'},onClick:()=>setCaptureView('inbox')},'Capture Inbox: '+capturePendingCount+' pending'),
               tab === 'wrapup' &&
                 /*#__PURE__*/ React.createElement(WrapUpTab, {
                   tasks: tasks,
@@ -70056,6 +70532,7 @@ function DailyPlanner({ onClearSampleSession }) {
         onRestore: restoreFullBackup,
         onClose: () => setShowFullBackup(false),
       }),
+    captureView&&React.createElement(CaptureInboxModal,{state:sd,initialView:captureView,today:TODAY,sample:!!onClearSampleSession,onCommit:captureCommit,onVerify:verifyCaptureReceipt,onNavigate:openCaptureDestination,onClose:()=>setCaptureView(null)}),
     showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)}),
     criticalNotice&&notifications.some(n=>n.id===criticalNotice.id)&&React.createElement(Modal,{onClose:()=>setCriticalNotice(null),width:460},React.createElement('div',{style:{padding:20}},React.createElement('h2',{style:{color:C.rd}},'Critical notification'),React.createElement('p',null,criticalNotice.text),React.createElement('p',{style:{color:C.mu}},criticalNotice.detail),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>{openGrowthRow(criticalNotice);setCriticalNotice(null);}},'Open source'),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>setCriticalNotice(null)},'Dismiss'))),
     showSettings &&

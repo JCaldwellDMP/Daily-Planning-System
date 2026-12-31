@@ -24,6 +24,7 @@
           'div',
           { className: 'dps-header-actions', style: { display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' } },
           React.createElement(GrowthNotificationBell,{rows:notifications,onOpen:openGrowthRow,onSnooze:snoozeNotice}),
+          React.createElement('button',{type:'button',className:'dps-capture-header-button',style:snapshotButtonStyle,'aria-label':'Capture Inbox',title:'Capture Inbox'+(capturePendingCount?' - '+capturePendingCount+' pending':''),disabled:!storageReady,onClick:()=>setCaptureView('inbox')},'\u{1F4E5} Capture Inbox',capturePendingCount>0&&React.createElement('span',{className:'dps-capture-count'},capturePendingCount)),
           React.createElement(DailyLayoutDisclosure, { label: 'Tools' },
           /*#__PURE__*/ React.createElement(
             'div',
@@ -636,6 +637,7 @@
                   notes: allNotes,
                   onUpdateNotes: handleUpdateAllNotes,
                 }),
+              tab === 'wrapup' && capturePendingCount>0 && React.createElement('button',{type:'button',style:{...snapshotButtonStyle,margin:'8px 12px'},onClick:()=>setCaptureView('inbox')},'Capture Inbox: '+capturePendingCount+' pending'),
               tab === 'wrapup' &&
                 /*#__PURE__*/ React.createElement(WrapUpTab, {
                   tasks: tasks,
@@ -847,6 +849,7 @@
         onRestore: restoreFullBackup,
         onClose: () => setShowFullBackup(false),
       }),
+    captureView&&React.createElement(CaptureInboxModal,{state:sd,initialView:captureView,today:TODAY,sample:!!onClearSampleSession,onCommit:captureCommit,onVerify:verifyCaptureReceipt,onNavigate:openCaptureDestination,onClose:()=>setCaptureView(null)}),
     showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)}),
     criticalNotice&&notifications.some(n=>n.id===criticalNotice.id)&&React.createElement(Modal,{onClose:()=>setCriticalNotice(null),width:460},React.createElement('div',{style:{padding:20}},React.createElement('h2',{style:{color:C.rd}},'Critical notification'),React.createElement('p',null,criticalNotice.text),React.createElement('p',{style:{color:C.mu}},criticalNotice.detail),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>{openGrowthRow(criticalNotice);setCriticalNotice(null);}},'Open source'),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>setCriticalNotice(null)},'Dismiss'))),
     showSettings &&

@@ -56,6 +56,8 @@ Use exact file names below to locate a change. The original section numbers and 
 - `app/08-shared-modals/06-scenario-library.js`
 - `app/08-shared-modals/07-scenario-import-pathways.js`
 - `app/08-shared-modals/08-block-defaults-keywords.js`
+- `app/08-shared-modals/09-capture-inbox-core.js` (bounded DCP intake, ledger, standalone task adapter)
+- `app/08-shared-modals/10-capture-inbox-modal.js` (local Capture Inbox UI)
 
 ### 09-todo
 
