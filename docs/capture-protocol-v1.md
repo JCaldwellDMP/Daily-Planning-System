@@ -132,3 +132,9 @@ For task/update and task/complete, the plan date filters the exact task hint. Ch
 Calendar creation accepts an exact start with end or duration on the native quarter-hour grid. Choose an exact eligible task by source date and ID, or supply a resolved task dependency. Calendar updates require a contiguous, consistent event with a stable dcpEventId. The date identifies the source and target_date specifies a move. Linked task titles remain authoritative. Confirm distinct overlaps explicitly. Matching occupied entries block duplicate writes.
 
 Each decision is checked again before the native record and ledger outcome are saved together. Replaying a completed capture does not apply it again. Missing or conflicting destinations, fragmented or unidentified events, unsupported times, timer-linked edits, timer requests, corrections and cross-bundle operations stay pending for native review.
+
+### Phase 4B dependency and save checks
+
+Conflicting bodies for one capture ID cannot supply a destination. Keep the original history if present, retain only conflict metadata for competing new bodies, and leave dependent proposals pending. Independent proposals remain available. A cycle (including a self-reference), unknown dependency, or incompatible target never authorizes a write. Resolve conflicts with new, distinct IDs and reviewed references. Retry an unchanged package with the original IDs.
+
+A save checks the ledger and every changed planner collection, including removed keys and completion history, before and after flushing the shared bundle. After a failed write, use **Retry saving current data**. The in-memory change may already be visible. A saved receipt requires a successful flush.

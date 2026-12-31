@@ -85,7 +85,7 @@ function dcpRowCode(row) {
   const key=row.type+'/'+row.action,schemas=dcpSchemas();
   if(!Object.hasOwn(schemas,key))return 'UNSUPPORTED_OPERATION';
   if(row.group_id!=null&&!dcpId(row.group_id)||row.corrects_capture_id!=null&&(!dcpId(row.corrects_capture_id)||row.corrects_capture_id===row.capture_id))return 'INVALID_ROW';
-  if(row.depends_on!==undefined&&(!Array.isArray(row.depends_on)||row.depends_on.length>10||new Set(row.depends_on).size!==row.depends_on.length||row.depends_on.some(id=>!dcpId(id)||id===row.capture_id)))return 'INVALID_ROW';
+  if(row.depends_on!==undefined&&(!Array.isArray(row.depends_on)||row.depends_on.length>10||new Set(row.depends_on).size!==row.depends_on.length||row.depends_on.some(id=>!dcpId(id))))return 'INVALID_ROW';
   const p=row.payload;
   if(!dcpKeys(p,schemas[key].split(' '))||!Object.entries(p).every(([k,v])=>dcpField(k,v)))return 'INVALID_ROW';
   if(p.start_time&&p.end_time&&(dcpMinute(p.end_time)<=dcpMinute(p.start_time)||p.duration_minutes!=null&&p.duration_minutes!==dcpMinute(p.end_time)-dcpMinute(p.start_time)))return 'INVALID_ROW';
@@ -96,15 +96,24 @@ function dcpRowCode(row) {
 async function dcpParse(raw) {
   const root=dcpStrictJson(raw);
   if(!dcpKeys(root,['protocol','version','source','package_id','created_at','captures'],['protocol','version','source','package_id','created_at','captures'])||root.protocol!=='DCP'||root.version!=='1.0'||!dcpText(root.source,64)||!dcpId(root.package_id)||root.created_at!==null&&!dcpStamp(root.created_at)||!Array.isArray(root.captures)||!root.captures.length||root.captures.length>100)throw new Error('Unsupported or invalid DCP 1.0 package (1–100 captures required).');
-  const ids=root.captures.map(r=>r?.capture_id).filter(dcpId);
-  if(new Set(ids).size!==ids.length)throw new Error('A capture ID occurs more than once in this package.');
-  const valid=new Map(root.captures.filter(r=>!dcpRowCode(r)).map(r=>[r.capture_id,r]));
+  // Quarantine competing bodies without choosing the first one or dropping siblings.
+  const bodies=new Map(),conflicts=new Set(),duplicates=new Set();
+  for(const row of root.captures){
+    const id=row?.capture_id;
+    if(!dcpId(id))continue;
+    const body=dcpCanonical(row);
+    if(bodies.has(id)){
+      if(bodies.get(id)!==body)conflicts.add(id);else duplicates.add(id);
+    }else bodies.set(id,body);
+  }
+  for(const id of duplicates)if(!conflicts.has(id))throw new Error('A capture ID occurs more than once in this package.');
+  const valid=new Map(root.captures.filter(r=>!dcpRowCode(r)&&!conflicts.has(r.capture_id)).map(r=>[r.capture_id,r]));
   const cyclic=new Set(),visiting=new Set(),visited=new Set();
   const walk=id=>{if(visiting.has(id)){for(const v of visiting)cyclic.add(v);return;}if(visited.has(id)||!valid.has(id))return;visiting.add(id);for(const dep of valid.get(id).depends_on||[])walk(dep);visiting.delete(id);visited.add(id);};
   for(const id of valid.keys())walk(id);
   const rows=await Promise.all(root.captures.map(async row=>{
-    const id=dcpId(row?.capture_id)?row.capture_id:null,code=dcpRowCode(row)||(cyclic.has(id)?'DEPENDENCY_CYCLE':null);
-    return {id,fingerprint:await dcpDigest(row),code,proposal:code?null:row};
+    const id=dcpId(row?.capture_id)?row.capture_id:null,code=conflicts.has(id)?'ID_CONTENT_CONFLICT':dcpRowCode(row)||(cyclic.has(id)?'DEPENDENCY_CYCLE':null);
+    return {id,fingerprint:await dcpDigest(row),code,proposal:code&&code!=='DEPENDENCY_CYCLE'?null:row};
   }));
   return {id:root.package_id,source:root.source,createdAt:root.created_at,fingerprint:await dcpDigest(root),rows};
 }
@@ -132,11 +141,12 @@ function dcpImport(state,packet,now) {
   const captures={...old.captures},entries=[];
   for(const row of packet.rows){
     const prior=row.id?captures[row.id]:null;
+    if(row.code==='ID_CONTENT_CONFLICT'&&prior){entries.push({id:row.id,code:row.code});continue;}
     if(prior){entries.push({id:row.id,code:prior.fingerprint===row.fingerprint?null:'ID_CONTENT_CONFLICT'});continue;}
     if(!row.id){entries.push({id:null,code:row.code||'INVALID_ROW'});continue;}
-    const [status,code]=row.code?['rejected',row.code]:dcpStatus(row.proposal);
+    const [status,code]=row.code==='DEPENDENCY_CYCLE'?['pending_review',row.code]:row.code?['rejected',row.code]:dcpStatus(row.proposal);
     captures[row.id]={id:row.id,fingerprint:row.fingerprint,source:packet.source,packageId:packet.id,proposal:row.proposal,status,code,receivedAt:now,updatedAt:now};
-    entries.push({id:row.id,code:null});
+    entries.push({id:row.id,code:code==='ID_CONTENT_CONFLICT'?code:null});
   }
   const ledger={...old,captures,packages:{...old.packages,[packet.id]:{id:packet.id,fingerprint:packet.fingerprint,source:packet.source,createdAt:packet.createdAt,receivedAt:now,entries}}};
   if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached. No records imported.');
@@ -271,21 +281,48 @@ function dcpExact(a,b){
  return String(a).trim().replace(/\s+/g,' ').toLowerCase()===String(b).trim().replace(/\s+/g,' ').toLowerCase();
 }
 // A dependency narrows an exact match. It can never supply a different destination.
+// Inspect the combined ledger without recursion. A conflicting ID is unsafe
+// as a reference even when the original outcome remains valid in History.
+function dcpDependencyIssue(ledger,q){
+ if(!q?.depends_on?.length)return null;
+ const seen=new Set(),conflicts=new Set();
+ for(const pkg of Object.values(ledger.packages))for(const entry of pkg.entries)
+   if(entry.code==='ID_CONTENT_CONFLICT')conflicts.add(entry.id);
+ let issue=null;
+ while(q?.depends_on?.length){
+   if(seen.has(q.capture_id))return 'DEPENDENCY_CYCLE';
+   seen.add(q.capture_id);
+   if(q.depends_on.length!==1)return 'DEPENDENCY_PENDING';
+   const id=q.depends_on[0],dep=ledger.captures[id];
+   if(conflicts.has(id))return 'ID_CONTENT_CONFLICT';
+   if(!dep)return 'DEPENDENCY_PENDING';
+   const source=dep.proposal?.type||dep.manual?.kind;
+   const allowed=q.type==='calendar_event'&&q.action==='update'?['calendar_event']:
+     q.type==='task'&&q.action==='create'?['master_task']:
+     q.type==='task'?['task']:['task','master_task'];
+   if(!allowed.includes(source)||!['applied','linked_existing'].includes(dep.status)||!dep.target)issue='DEPENDENCY_PENDING';
+   q=dep.proposal;
+ }
+ return issue;
+}
 function dcpAllowsTarget(state,q,date,id,kind){
  if(!q.depends_on?.length)return true;
- if(q.depends_on.length!==1)return false;
- const dep=dcpLedger(state).captures[q.depends_on[0]],target=dep?.target;
- return target&&['applied','linked_existing'].includes(dep.status)&&target.kind===kind&&target.date===date&&target.id===id;
+ const ledger=dcpLedger(state);
+ if(dcpDependencyIssue(ledger,q))return false;
+ const target=ledger.captures[q.depends_on[0]].target;
+ return target.kind===kind&&target.date===date&&target.id===id;
 }
 function dcpTaskChanges(state,row){
  const q=row?.proposal,p=q?.payload,choices=[];
  if(!q||q.type!=='task'||!['update','complete'].includes(q.action)||!dcpPending(row)||q.corrects_capture_id||p.project_hint)return choices;
+ if(dcpDependencyIssue(dcpLedger(state),q))return choices;
+ const depTarget=q.depends_on?.length?dcpLedger(state).captures[q.depends_on[0]].target:null;
  const complete=q.action==='complete';
  for(const [key,list] of Object.entries(state)){
    const date=key.slice(6);
    if(!key.startsWith('tasks-')||!isPlannerDate(date)||p.date&&date!==p.date||!Array.isArray(list))continue;
    for(const t of list){
-     if(!isTaskId(t.id)||t.isMainTask||t.backlogArchived||t.subtaskMovedTo||!dcpExact(t.text,p.task_hint)||!dcpAllowsTarget(state,q,date,t.id))continue;
+     if(!isTaskId(t.id)||t.isMainTask||t.backlogArchived||t.subtaskMovedTo||!dcpExact(t.text,p.task_hint)||q.depends_on?.length&&(depTarget.date!==date||depTarget.id!==t.id||depTarget.kind))continue;
      if(list.filter(x=>String(x.id)===String(t.id)).length!==1)continue;
      const done=(state['done-'+date]||[]).some(id=>String(id)===String(t.id));
      const before={text:t.text,dueDate:t.dueDate??null,priority:t.priority??null,notes:t.notes??null,done};
@@ -434,7 +471,7 @@ function dcpDismiss(state,id,now,restore=false) {
 function dcpReceipt(state,id) {
   const l=dcpLedger(state),p=l.packages[id];if(!p)return null;
   return {protocol:'DCP-RECEIPT',version:'1.0',package_id:id,received_at:p.receivedAt,captures:p.entries.filter(e=>e.id).map(e=>{
-    const r=l.captures[e.id],status=e.code==='ID_CONTENT_CONFLICT'?'conflict':r?.status||'rejected',code=e.code||r?.code;
+    const r=l.captures[e.id],issue=r&&dcpPending(r)&&dcpDependencyIssue(l,r.proposal),status=e.code==='ID_CONTENT_CONFLICT'?'conflict':r?.status||'rejected',code=e.code||issue||r?.code;
     return {capture_id:e.id,status,...(code?{code}:{})};
   })};
 }

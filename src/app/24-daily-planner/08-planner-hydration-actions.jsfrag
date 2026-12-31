@@ -99,16 +99,24 @@
     try{
       const before=sdRef.current,next=mutate(before);
       if(next.captureInbox)dcpValidateLedger(next.captureInbox);
-      const expected=JSON.stringify(next.captureInbox||null);
-      // Force the actual React commit and its existing persistence layout effect before flushing.
-      const cached=()=>JSON.parse(store.getItem('dps-v2')||'{}').sd||{};
-      if(next!==before||JSON.stringify(cached().captureInbox||null)!==expected)
+      // Check every changed key, including removed keys and completion history.
+      // Unrelated layout effects may refresh other planner fields during flushSync.
+      const keys=new Set(['captureInbox',...Object.keys(before),...Object.keys(next)]);
+      const expected=new Map();
+      for(const key of keys)if(key==='captureInbox'||before[key]!==next[key])
+        expected.set(key,JSON.stringify(next[key]));
+      const queued=()=>JSON.parse(store.getItem('dps-v2')||'{}').sd||{};
+      const matches=data=>Array.from(expected).every(([key,value])=>JSON.stringify(data[key])===value);
+      const verify=()=>{
+        const current=sdRef.current,cached=queued();
+        if(!matches(current)||!matches(cached)||JSON.stringify(current)!==JSON.stringify(cached))
+          throw new Error('Planner data changed or was not queued. Review current data and retry saving before requesting a receipt.');
+      };
+      if(next!==before||JSON.stringify(queued())!==JSON.stringify(next))
         ReactDOM.flushSync(()=>setSd(current=>current===before?{...next}:current));
-      const queued=cached();
-      if(JSON.stringify(sdRef.current.captureInbox||null)!==expected||JSON.stringify(queued.captureInbox||null)!==expected)throw new Error('Capture changes are not queued yet. Retry saving; do not re-create records.');
-      for(const key of Object.keys(next))if((key.startsWith('tasks-')||key.startsWith('notes-')||key.startsWith('time-'))&&next[key]!==before[key]&&JSON.stringify(queued[key])!==JSON.stringify(next[key]))throw new Error('Native task changes are not queued yet.');
+      verify();
       await flushCommittedData();
-      if(JSON.stringify(cached().captureInbox||null)!==expected)throw new Error('Capture state changed during save; reopen the Inbox and review.');
+      verify();
       return {ok:true};
     }catch(error){return {ok:false,message:error.message||'Capture save incomplete. Retry saving current data; no durable receipt issued.'};}
     finally{captureCommitBusy.current=false;}

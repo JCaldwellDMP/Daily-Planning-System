@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-9gGp/U7xpCFJAsKe2lQOSsgKjoR5bQ6/E2Lv4XxnnvI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-yG3P/UV+Z91lFQCYgUGg7Ea8UBP0/yJ14HovbTFquxw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -17206,7 +17206,7 @@ function dcpRowCode(row) {
   const key=row.type+'/'+row.action,schemas=dcpSchemas();
   if(!Object.hasOwn(schemas,key))return 'UNSUPPORTED_OPERATION';
   if(row.group_id!=null&&!dcpId(row.group_id)||row.corrects_capture_id!=null&&(!dcpId(row.corrects_capture_id)||row.corrects_capture_id===row.capture_id))return 'INVALID_ROW';
-  if(row.depends_on!==undefined&&(!Array.isArray(row.depends_on)||row.depends_on.length>10||new Set(row.depends_on).size!==row.depends_on.length||row.depends_on.some(id=>!dcpId(id)||id===row.capture_id)))return 'INVALID_ROW';
+  if(row.depends_on!==undefined&&(!Array.isArray(row.depends_on)||row.depends_on.length>10||new Set(row.depends_on).size!==row.depends_on.length||row.depends_on.some(id=>!dcpId(id))))return 'INVALID_ROW';
   const p=row.payload;
   if(!dcpKeys(p,schemas[key].split(' '))||!Object.entries(p).every(([k,v])=>dcpField(k,v)))return 'INVALID_ROW';
   if(p.start_time&&p.end_time&&(dcpMinute(p.end_time)<=dcpMinute(p.start_time)||p.duration_minutes!=null&&p.duration_minutes!==dcpMinute(p.end_time)-dcpMinute(p.start_time)))return 'INVALID_ROW';
@@ -17217,15 +17217,24 @@ function dcpRowCode(row) {
 async function dcpParse(raw) {
   const root=dcpStrictJson(raw);
   if(!dcpKeys(root,['protocol','version','source','package_id','created_at','captures'],['protocol','version','source','package_id','created_at','captures'])||root.protocol!=='DCP'||root.version!=='1.0'||!dcpText(root.source,64)||!dcpId(root.package_id)||root.created_at!==null&&!dcpStamp(root.created_at)||!Array.isArray(root.captures)||!root.captures.length||root.captures.length>100)throw new Error('Unsupported or invalid DCP 1.0 package (1–100 captures required).');
-  const ids=root.captures.map(r=>r?.capture_id).filter(dcpId);
-  if(new Set(ids).size!==ids.length)throw new Error('A capture ID occurs more than once in this package.');
-  const valid=new Map(root.captures.filter(r=>!dcpRowCode(r)).map(r=>[r.capture_id,r]));
+  // Quarantine competing bodies without choosing the first one or dropping siblings.
+  const bodies=new Map(),conflicts=new Set(),duplicates=new Set();
+  for(const row of root.captures){
+    const id=row?.capture_id;
+    if(!dcpId(id))continue;
+    const body=dcpCanonical(row);
+    if(bodies.has(id)){
+      if(bodies.get(id)!==body)conflicts.add(id);else duplicates.add(id);
+    }else bodies.set(id,body);
+  }
+  for(const id of duplicates)if(!conflicts.has(id))throw new Error('A capture ID occurs more than once in this package.');
+  const valid=new Map(root.captures.filter(r=>!dcpRowCode(r)&&!conflicts.has(r.capture_id)).map(r=>[r.capture_id,r]));
   const cyclic=new Set(),visiting=new Set(),visited=new Set();
   const walk=id=>{if(visiting.has(id)){for(const v of visiting)cyclic.add(v);return;}if(visited.has(id)||!valid.has(id))return;visiting.add(id);for(const dep of valid.get(id).depends_on||[])walk(dep);visiting.delete(id);visited.add(id);};
   for(const id of valid.keys())walk(id);
   const rows=await Promise.all(root.captures.map(async row=>{
-    const id=dcpId(row?.capture_id)?row.capture_id:null,code=dcpRowCode(row)||(cyclic.has(id)?'DEPENDENCY_CYCLE':null);
-    return {id,fingerprint:await dcpDigest(row),code,proposal:code?null:row};
+    const id=dcpId(row?.capture_id)?row.capture_id:null,code=conflicts.has(id)?'ID_CONTENT_CONFLICT':dcpRowCode(row)||(cyclic.has(id)?'DEPENDENCY_CYCLE':null);
+    return {id,fingerprint:await dcpDigest(row),code,proposal:code&&code!=='DEPENDENCY_CYCLE'?null:row};
   }));
   return {id:root.package_id,source:root.source,createdAt:root.created_at,fingerprint:await dcpDigest(root),rows};
 }
@@ -17253,11 +17262,12 @@ function dcpImport(state,packet,now) {
   const captures={...old.captures},entries=[];
   for(const row of packet.rows){
     const prior=row.id?captures[row.id]:null;
+    if(row.code==='ID_CONTENT_CONFLICT'&&prior){entries.push({id:row.id,code:row.code});continue;}
     if(prior){entries.push({id:row.id,code:prior.fingerprint===row.fingerprint?null:'ID_CONTENT_CONFLICT'});continue;}
     if(!row.id){entries.push({id:null,code:row.code||'INVALID_ROW'});continue;}
-    const [status,code]=row.code?['rejected',row.code]:dcpStatus(row.proposal);
+    const [status,code]=row.code==='DEPENDENCY_CYCLE'?['pending_review',row.code]:row.code?['rejected',row.code]:dcpStatus(row.proposal);
     captures[row.id]={id:row.id,fingerprint:row.fingerprint,source:packet.source,packageId:packet.id,proposal:row.proposal,status,code,receivedAt:now,updatedAt:now};
-    entries.push({id:row.id,code:null});
+    entries.push({id:row.id,code:code==='ID_CONTENT_CONFLICT'?code:null});
   }
   const ledger={...old,captures,packages:{...old.packages,[packet.id]:{id:packet.id,fingerprint:packet.fingerprint,source:packet.source,createdAt:packet.createdAt,receivedAt:now,entries}}};
   if(!dcpBound(ledger))throw new Error('Capture Inbox storage limit reached. No records imported.');
@@ -17392,21 +17402,48 @@ function dcpExact(a,b){
  return String(a).trim().replace(/\s+/g,' ').toLowerCase()===String(b).trim().replace(/\s+/g,' ').toLowerCase();
 }
 // A dependency narrows an exact match. It can never supply a different destination.
+// Inspect the combined ledger without recursion. A conflicting ID is unsafe
+// as a reference even when the original outcome remains valid in History.
+function dcpDependencyIssue(ledger,q){
+ if(!q?.depends_on?.length)return null;
+ const seen=new Set(),conflicts=new Set();
+ for(const pkg of Object.values(ledger.packages))for(const entry of pkg.entries)
+   if(entry.code==='ID_CONTENT_CONFLICT')conflicts.add(entry.id);
+ let issue=null;
+ while(q?.depends_on?.length){
+   if(seen.has(q.capture_id))return 'DEPENDENCY_CYCLE';
+   seen.add(q.capture_id);
+   if(q.depends_on.length!==1)return 'DEPENDENCY_PENDING';
+   const id=q.depends_on[0],dep=ledger.captures[id];
+   if(conflicts.has(id))return 'ID_CONTENT_CONFLICT';
+   if(!dep)return 'DEPENDENCY_PENDING';
+   const source=dep.proposal?.type||dep.manual?.kind;
+   const allowed=q.type==='calendar_event'&&q.action==='update'?['calendar_event']:
+     q.type==='task'&&q.action==='create'?['master_task']:
+     q.type==='task'?['task']:['task','master_task'];
+   if(!allowed.includes(source)||!['applied','linked_existing'].includes(dep.status)||!dep.target)issue='DEPENDENCY_PENDING';
+   q=dep.proposal;
+ }
+ return issue;
+}
 function dcpAllowsTarget(state,q,date,id,kind){
  if(!q.depends_on?.length)return true;
- if(q.depends_on.length!==1)return false;
- const dep=dcpLedger(state).captures[q.depends_on[0]],target=dep?.target;
- return target&&['applied','linked_existing'].includes(dep.status)&&target.kind===kind&&target.date===date&&target.id===id;
+ const ledger=dcpLedger(state);
+ if(dcpDependencyIssue(ledger,q))return false;
+ const target=ledger.captures[q.depends_on[0]].target;
+ return target.kind===kind&&target.date===date&&target.id===id;
 }
 function dcpTaskChanges(state,row){
  const q=row?.proposal,p=q?.payload,choices=[];
  if(!q||q.type!=='task'||!['update','complete'].includes(q.action)||!dcpPending(row)||q.corrects_capture_id||p.project_hint)return choices;
+ if(dcpDependencyIssue(dcpLedger(state),q))return choices;
+ const depTarget=q.depends_on?.length?dcpLedger(state).captures[q.depends_on[0]].target:null;
  const complete=q.action==='complete';
  for(const [key,list] of Object.entries(state)){
    const date=key.slice(6);
    if(!key.startsWith('tasks-')||!isPlannerDate(date)||p.date&&date!==p.date||!Array.isArray(list))continue;
    for(const t of list){
-     if(!isTaskId(t.id)||t.isMainTask||t.backlogArchived||t.subtaskMovedTo||!dcpExact(t.text,p.task_hint)||!dcpAllowsTarget(state,q,date,t.id))continue;
+     if(!isTaskId(t.id)||t.isMainTask||t.backlogArchived||t.subtaskMovedTo||!dcpExact(t.text,p.task_hint)||q.depends_on?.length&&(depTarget.date!==date||depTarget.id!==t.id||depTarget.kind))continue;
      if(list.filter(x=>String(x.id)===String(t.id)).length!==1)continue;
      const done=(state['done-'+date]||[]).some(id=>String(id)===String(t.id));
      const before={text:t.text,dueDate:t.dueDate??null,priority:t.priority??null,notes:t.notes??null,done};
@@ -17555,7 +17592,7 @@ function dcpDismiss(state,id,now,restore=false) {
 function dcpReceipt(state,id) {
   const l=dcpLedger(state),p=l.packages[id];if(!p)return null;
   return {protocol:'DCP-RECEIPT',version:'1.0',package_id:id,received_at:p.receivedAt,captures:p.entries.filter(e=>e.id).map(e=>{
-    const r=l.captures[e.id],status=e.code==='ID_CONTENT_CONFLICT'?'conflict':r?.status||'rejected',code=e.code||r?.code;
+    const r=l.captures[e.id],issue=r&&dcpPending(r)&&dcpDependencyIssue(l,r.proposal),status=e.code==='ID_CONTENT_CONFLICT'?'conflict':r?.status||'rejected',code=e.code||issue||r?.code;
     return {capture_id:e.id,status,...(code?{code}:{})};
   })};
 }
@@ -17599,7 +17636,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
   const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
   const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.proposal?.action==='complete'?'Task completed':r.proposal?.action==='update'?(r.target?.kind?'Calendar event updated':'Task updated'):r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
-  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependencies; no records created.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Review an exact destination below. If none is available, use the native view or leave pending.',ID_CONTENT_CONFLICT:'This ID was already received with different content. Request a new ID.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
+  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependency. This capture stays pending.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Review an exact destination below. If none is available, use the native view or leave pending.',ID_CONTENT_CONFLICT:'This ID has conflicting content. Request reviewed proposals with distinct IDs.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
   const rows=React.useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
   const pending=rows.filter(dcpPending);
   const shown=(view==='history'?rows.filter(r=>!dcpPending(r)):pending).filter(r=>(typeFilter==='all'||type(r)===typeFilter)&&(filter==='all'||view==='history'||filter==='ready'&&r.status==='pending_ready'||filter==='review'&&r.status!=='pending_ready')&&(!query||[label(r),type(r),r.source,r.id].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))));
@@ -17632,10 +17669,32 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const resolve=(r)=>act(s=>dcpResolveTask(s,r.id,{title:edit.title.trim(),date:edit.date||null,due_date:edit.due_date||null,priority:edit.priority||null,notes:edit.notes||null},new Date().toISOString()),'Task details updated.',()=>setEdit(null));
   const detail=r=>{
     const p=dcpTaskFields(r),matches=p&&dcpFieldsValid(p)&&dcpPending(r)?dcpTaskMatches(state,r,p):[],sig=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
+    const taskContext=(date,id)=>{
+      const task=state['tasks-'+date]?.find(t=>t.id===id);
+      const done=state['done-'+date]?.some(value=>String(value)===String(id));
+      return [date,'ID '+id,task?.isMainTask?'Master':task?.subtaskId?'Subtask':null,task?.taskGroupId&&'Group '+task.taskGroupId,task?.priority,task?.dueDate&&'Due '+task.dueDate,done?'Completed':null].filter(Boolean).join(' · ');
+    };
     const proposed=r.proposal?.payload||r.manual;
     const grouped=dcpGroupedCreateReview(state,r);
     const calendars=[null,...dcpCalendarTasks(state,r,today)].map(task=>dcpCalendarReview(state,r,today,task)).filter(Boolean);
     const changes=[...dcpTaskChanges(state,r),...dcpEventChanges(state,r)];
+    const pendingReason=()=>{
+      const q=r.proposal;
+      if(!dcpPending(r)||!q||p||grouped||changes.length||calendars.length)return null;
+      const issue=dcpDependencyIssue(ledger,q);
+      if(issue==='ID_CONTENT_CONFLICT')return 'A referenced capture ID has conflicting content. Verify the original and request a new, unique reference. No association made.';
+      if(issue==='DEPENDENCY_CYCLE')return 'Circular dependency. Request corrected proposals with new IDs.';
+      if(issue)return 'A single compatible, saved dependency is required. Check the referenced capture and its native destination.';
+      if(q.corrects_capture_id||proposed.project_hint)return 'Corrections and project associations require native review. No destination was inferred.';
+      if(q.type==='calendar_event'){
+        if(proposed.timer_requested||proposed.timer_hint)return 'Timer requests require native review. No timer was created.';
+        if(q.action==='update')return 'Open Schedule to review this event. Historical blocks without a stable capture event ID cannot be identified by title alone. Split or timer-linked events, conflicting slots and unsupported moves also require native review.';
+        return 'Check the plan date, exact quarter-hour interval within Schedule and any linked task. Only an exact eligible task can be selected.';
+      }
+      if(q.type==='task'||q.type==='master_task')return 'Check the plan date and exact task or master title in To-Do. Missing or ineligible destinations stay pending.';
+      return reason(r.code);
+    };
+    const warning=pendingReason();
     const groupedApply=decision=>act(s=>dcpApplyGroupedCreate(s,r.id,new Date().toISOString(),{...decision,signature:grouped.signature}),'Grouped capture reviewed. Check Inbox or History.');
     return h('div',{className:'dps-capture-detail'},
       h('div',{className:'dps-capture-muted'},r.source+' · '+localISO(new Date(r.receivedAt))+' · '+r.id),
@@ -17643,7 +17702,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       r.proposal?.depends_on?.length>0&&h('p',null,'Depends on: '+r.proposal.depends_on.join(', ')),
       proposed&&h('dl',{className:'dps-capture-fields'},Object.entries(proposed).filter(([,v])=>v!==null).map(([k,v])=>h(React.Fragment,{key:k},h('dt',null,k.replaceAll('_',' ')),h('dd',null,String(v))))),
       r.resolved&&h('div',{className:'dps-capture-muted'},'Locally resolved: '+r.resolved.title+' · '+r.resolved.date),
-      r.code&&h('p',{className:'dps-capture-warning'},reason(r.code)),
+      (warning||p&&r.code)&&h('p',{className:'dps-capture-warning'},warning||reason(r.code)),
       dcpPending(r)&&p&&edit?.id===r.id&&h('div',{className:'dps-capture-edit'},
         field('Task title',h('input',{value:edit.title,maxLength:240,onChange:e=>setEdit({...edit,title:e.target.value})})),
         h('div',{className:'dps-capture-form-grid'},field('Plan date',h('input',{type:'date',value:edit.date||'',onChange:e=>setEdit({...edit,date:e.target.value})})),
@@ -17652,29 +17711,29 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
         field('Notes',h('textarea',{rows:3,maxLength:4000,value:edit.notes||'',onChange:e=>setEdit({...edit,notes:e.target.value})})),
         h('div',{className:'dps-capture-actions'},btn('Save task details',()=>resolve(r),{primary:true,disabled:!edit.title.trim()||!isPlannerDate(edit.date)}),btn('Cancel edit',()=>setEdit(null)))),
       matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
-        matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+m.day+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+m.day}))),
+        matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+taskContext(m.day,m.id)+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+taskContext(m.day,m.id)}))),
         !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
       ...changes.map(choice=>{
         const event=!!choice.slots,overlap=!!choice.occupied?.length;
         const describe=value=>Object.entries(value).map(([k,v])=>k+': '+(v??'—')).join(' · ');
         const action=event?(overlap?'Confirm distinct overlap and update event':'Update calendar event'):choice.complete?'Confirm task completion':'Update task';
         return h('section',{className:'dps-capture-conflict',key:choice.signature},
-          h('strong',null,event?'Calendar event ID '+choice.id:choice.target.date+' · Task ID '+choice.target.id),
+          h('strong',null,event?'Calendar event ID '+choice.id:taskContext(choice.target.date,choice.target.id)),
           h('p',null,'Before · '+describe(choice.before)),h('p',null,'After · '+describe(choice.after)),
           h('p',null,event?'No linked timer draft. Existing overlapping entries will be preserved.':'Native linked copies follow To-Do rules.'),
           btn(action,()=>act(s=>(event?dcpApplyEventChange:dcpApplyTaskChange)(s,r.id,new Date().toISOString(),choice.signature,overlap),'Review updated. Check Inbox or History.'),{primary:true}));
       }),
       ...calendars.map(calendar=>{
         const calendarApply=decision=>act(s=>dcpApplyCalendarCreate(s,r.id,new Date().toISOString(),today,{...decision,task:calendar.task,signature:calendar.signature}),'Calendar proposal reviewed. Check Inbox or History.');
-        return h('div',{className:'dps-capture-conflict',key:calendar.signature},h('strong',null,'Review native calendar event'),h('p',null,(calendar.task?'Linked task: '+calendar.task.text+' ('+calendar.task.date+', ID '+calendar.task.id+')':'Standalone event')+' - '+r.proposal.payload.date+' '+r.proposal.payload.start_time+' for '+calendar.slots.length*15+' min'),
+        return h('div',{className:'dps-capture-conflict',key:calendar.signature},h('strong',null,'Review native calendar event'),h('p',null,(calendar.task?'Linked task: '+calendar.task.text+' ('+taskContext(calendar.task.date,calendar.task.id)+')':'Standalone event')+' - '+r.proposal.payload.date+' '+r.proposal.payload.start_time+' for '+calendar.slots.length*15+' min'),
         calendar.existing.length===1?btn('Recover existing event link',()=>calendarApply({kind:'recover'})):
         calendar.duplicates.length?h('p',null,'A matching event or linked task already occupies this interval. Review the native schedule; no duplicate will be created.'):
         calendar.existing.length?h('p',null,'Multiple stored event identities require native review.'):
         h(React.Fragment,null,calendar.occupied.length>0&&h('p',null,calendar.occupied.length+' overlapping slot entries; existing schedule remains unchanged.'),btn(calendar.occupied.length?'Keep distinct overlapping event':'Create calendar event',()=>calendarApply({kind:'create',overlap:calendar.occupied.length>0}),{primary:true})));
       }),
       grouped&&h('div',{className:'dps-capture-conflict'},h('strong',null,grouped.master?'Create or link master task':'Choose the native master task'),
-        ...((grouped.master?[null]:grouped.parents).map(parent=>h('section',{key:parent?.group||'master'},parent&&h('p',null,parent.text+' - '+parent.date+' · ID '+parent.id),
-          ...grouped.matches.filter(match=>{const item=(state['tasks-'+match.day]||[]).find(t=>String(t.id)===String(match.id));return grouped.master?item?.isMainTask&&item.taskGroupId:item?.subtaskId&&item?.taskGroupId===parent.group;}).map(match=>btn('Use existing '+match.text+' ('+match.day+', ID '+match.id+')',()=>groupedApply({kind:'link',date:match.day,id:match.id,parentDate:parent?.date,parentId:parent?.id}))),
+        ...((grouped.master?[null]:grouped.parents).map(parent=>h('section',{key:parent?.group||'master'},parent&&h('p',null,parent.text+' - '+taskContext(parent.date,parent.id)),
+          ...grouped.matches.filter(match=>{const item=(state['tasks-'+match.day]||[]).find(t=>String(t.id)===String(match.id));return grouped.master?item?.isMainTask&&item.taskGroupId:item?.subtaskId&&item?.taskGroupId===parent.group;}).map(match=>btn('Use existing '+match.text+' ('+taskContext(match.day,match.id)+')',()=>groupedApply({kind:'link',date:match.day,id:match.id,parentDate:parent?.date,parentId:parent?.id}))),
           !grouped.provenance.length&&btn(grouped.matches.length?'Explicitly create separate '+(grouped.master?'master':'subtask'):'Create '+(grouped.master?'master task':'subtask')+(parent?' under '+parent.text:''),()=>groupedApply({kind:'create',separate:grouped.matches.length>0,parentDate:parent?.date,parentId:parent?.id}),{primary:true}))))),
       h('div',{className:'dps-capture-actions'},
         dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>setEdit({id:r.id,...p})),
@@ -69284,16 +69343,24 @@ function DailyPlanner({ onClearSampleSession }) {
     try{
       const before=sdRef.current,next=mutate(before);
       if(next.captureInbox)dcpValidateLedger(next.captureInbox);
-      const expected=JSON.stringify(next.captureInbox||null);
-      // Force the actual React commit and its existing persistence layout effect before flushing.
-      const cached=()=>JSON.parse(store.getItem('dps-v2')||'{}').sd||{};
-      if(next!==before||JSON.stringify(cached().captureInbox||null)!==expected)
+      // Check every changed key, including removed keys and completion history.
+      // Unrelated layout effects may refresh other planner fields during flushSync.
+      const keys=new Set(['captureInbox',...Object.keys(before),...Object.keys(next)]);
+      const expected=new Map();
+      for(const key of keys)if(key==='captureInbox'||before[key]!==next[key])
+        expected.set(key,JSON.stringify(next[key]));
+      const queued=()=>JSON.parse(store.getItem('dps-v2')||'{}').sd||{};
+      const matches=data=>Array.from(expected).every(([key,value])=>JSON.stringify(data[key])===value);
+      const verify=()=>{
+        const current=sdRef.current,cached=queued();
+        if(!matches(current)||!matches(cached)||JSON.stringify(current)!==JSON.stringify(cached))
+          throw new Error('Planner data changed or was not queued. Review current data and retry saving before requesting a receipt.');
+      };
+      if(next!==before||JSON.stringify(queued())!==JSON.stringify(next))
         ReactDOM.flushSync(()=>setSd(current=>current===before?{...next}:current));
-      const queued=cached();
-      if(JSON.stringify(sdRef.current.captureInbox||null)!==expected||JSON.stringify(queued.captureInbox||null)!==expected)throw new Error('Capture changes are not queued yet. Retry saving; do not re-create records.');
-      for(const key of Object.keys(next))if((key.startsWith('tasks-')||key.startsWith('notes-')||key.startsWith('time-'))&&next[key]!==before[key]&&JSON.stringify(queued[key])!==JSON.stringify(next[key]))throw new Error('Native task changes are not queued yet.');
+      verify();
       await flushCommittedData();
-      if(JSON.stringify(cached().captureInbox||null)!==expected)throw new Error('Capture state changed during save; reopen the Inbox and review.');
+      verify();
       return {ok:true};
     }catch(error){return {ok:false,message:error.message||'Capture save incomplete. Retry saving current data; no durable receipt issued.'};}
     finally{captureCommitBusy.current=false;}

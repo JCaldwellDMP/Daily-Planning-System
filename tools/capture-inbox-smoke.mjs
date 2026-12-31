@@ -86,6 +86,15 @@ try {
  await tab('History');
  for(const result of ['Task updated','Calendar event created','Calendar event updated','Task completed'])await dialog().getByText(result,{exact:true}).waitFor();
  console.log('PASS reviewed native task update, exact linked event, reschedule and completion');
+ await importPacket(make('pkg-ambiguous-names',[task('cap-ambiguity-one','Fictional capture task'),task('cap-ambiguity-two','Fictional capture task')]));
+ const filterId=dialog().getByLabel('Search captures',{exact:true});
+ await filterId.fill('cap-ambiguity-one');await expand('Fictional capture task');
+ await dialog().getByRole('button',{name:'Keep separate task'}).click();
+ await dialog().getByText(/Review updated/).waitFor();
+ await filterId.fill('cap-ambiguity-two');await expand('Fictional capture task');
+ for(const id of ['cap-smoke-task1','cap-ambiguity-one'])
+   await dialog().getByRole('button',{name:new RegExp('^Use existing task.*ID dcp-task-'+id)}).waitFor();
+ await filterId.fill('');
  await tab('Quick Capture');const quickInput=dialog().getByPlaceholder('What do you want to remember?');await quickInput.fill('Fictional local note');
  assert.equal(await quickInput.inputValue(),'Fictional local note');await quickInput.press('Control+Enter');
  await dialog().waitFor({state:'hidden'});
@@ -114,22 +123,65 @@ try {
  await close();await page.reload();const header=page.locator('.dps-planner-header'),reconnect=page.getByRole('button',{name:/^Reconnect /}),choose=page.getByRole('button',{name:'Choose a data folder',exact:true});await header.or(reconnect).or(choose).first().waitFor({timeout:20000});if(await reconnect.isVisible())await reconnect.click();else if(await choose.isVisible())await choose.click();await header.waitFor({timeout:20000});await open();await importPacket(base);
  await tab('History');await row('Fictional capture task').getByText('Task created',{exact:true}).waitFor();saved=await persisted();assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
  const dupe=make('pkg-smoke-dupe1',[task('cap-smoke-dupe1','Fictional capture task')]);await importPacket(dupe);await expand('Fictional capture task');
- await row('Fictional capture task').getByText('Possible duplicate',{exact:true}).waitFor();await row('Fictional capture task').getByRole('button',{name:/^Use existing task/}).click();
+ await row('Fictional capture task').getByText('Possible duplicate',{exact:true}).waitFor();await row('Fictional capture task').getByRole('button',{name:/^Use existing task.*ID dcp-task-cap-smoke-task1/}).click();
  await dialog().getByText('Review updated',{exact:false}).waitFor();saved=await persisted();assert.equal(saved.captureInbox.captures['cap-smoke-dupe1'].status,'linked_existing');console.log('PASS reload replay and explicit existing-task match');assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
  const failed=make('pkg-smoke-failed1',[task('cap-smoke-failed1','Fictional retry task')]);
  await tab('Import');await dialog().getByLabel('DCP package',{exact:true}).fill(JSON.stringify(failed));await dialog().getByRole('button',{name:'Preview package'}).click();
- await page.evaluate(()=>{window.__originalCaptureWritable=FileSystemFileHandle.prototype.createWritable;FileSystemFileHandle.prototype.createWritable=function(...args){if(this.name==='dps-v2.json')return Promise.reject(new Error('Fictional write failure'));return window.__originalCaptureWritable.apply(this,args);};});
+ const failWrites=()=>page.evaluate(()=>{window.__originalCaptureWritable=FileSystemFileHandle.prototype.createWritable;FileSystemFileHandle.prototype.createWritable=function(...args){if(this.name==='dps-v2.json')return Promise.reject(new Error('Fictional write failure'));return window.__originalCaptureWritable.apply(this,args);};});
+ const restoreWrites=()=>page.evaluate(()=>{FileSystemFileHandle.prototype.createWritable=window.__originalCaptureWritable;});
+ await failWrites();
  await dialog().getByRole('button',{name:'Import package'}).click();await dialog().getByRole('alert').waitFor({timeout:20000});assert.match(await dialog().getByRole('alert').innerText(),/Fictional write failure/);
  saved=await persisted();assert.ok(!saved.captureInbox.captures['cap-smoke-failed1']);
- await page.evaluate(()=>{FileSystemFileHandle.prototype.createWritable=window.__originalCaptureWritable;});await dialog().getByRole('button',{name:'Import package'}).click();
+ await restoreWrites();await dialog().getByRole('button',{name:'Import package'}).click();
  await dialog().getByText('Package received',{exact:false}).waitFor({timeout:20000});saved=await persisted();assert.ok(saved.captureInbox.captures['cap-smoke-failed1']);assert.equal(Object.keys(saved.captureInbox.captures).filter(k=>k==='cap-smoke-failed1').length,1);console.log('PASS simulated failed write and idempotent retry');
+ const nativeId=saved.captureInbox.captures['cap-smoke-task1'].target.id;
+ const title='Fictional revised native task',dest='2026-12-31';
+ const edits=make('pkg-native-retry',[
+   {capture_id:'cap-native-edit',type:'task',action:'update',payload:{date:day,task_hint:'Fictional capture task',title}},
+   {capture_id:'cap-native-book',type:'calendar_event',action:'create',payload:{date:day,title:'Fictional booking',task_hint:title,start_time:'14:00',duration_minutes:30}},
+   {capture_id:'cap-native-move',type:'calendar_event',action:'update',payload:{date:day,event_hint:title,target_date:dest,start_time:'15:00',end_time:'15:30'}},
+   {capture_id:'cap-native-done',type:'task',action:'complete',payload:{date:day,task_hint:title}},
+   {capture_id:'cap-native-history',type:'calendar_event',action:'update',payload:{date:day,event_hint:'Fictional historical event',title:'Changed'}}
+ ]);
+ await importPacket(edits);
+ await expand('Changed');
+ await dialog().getByText(/Historical blocks without a stable capture event ID/).waitFor();
+ const snapshot=sd=>Object.fromEntries(Object.entries(sd).filter(([k])=>/^(tasks-|time-|done-|captureInbox$)/.test(k)));
+ const eventId='dcp-event-cap-native-book';
+ for(const [op,action] of [['edit','Update task'],['book','Create calendar event'],['move','Update calendar event'],['done','Confirm task completion']]){
+   const id='cap-native-'+op,before=await persisted();
+   const search=dialog().getByLabel('Search captures',{exact:true});
+   await search.fill(id);
+   const entry=dialog().locator('.dps-capture-row');
+   await entry.locator('.dps-capture-row-toggle').click();
+   assert.match(before.captureInbox.captures[id].status,/^pending/);
+   await failWrites();
+   await entry.getByRole('button',{name:action,exact:true}).click({timeout:8000});
+   await dialog().getByRole('alert').filter({hasText:'Fictional write failure'}).waitFor({timeout:15000});
+   assert.deepEqual(snapshot(await persisted()),snapshot(before),'partial write during '+op);
+   await restoreWrites();
+   await dialog().getByRole('button',{name:'Retry saving current data'}).click();
+   await dialog().getByText(/Current data saved/).waitFor({timeout:15000});
+   saved=await persisted();
+   const outcome=saved.captureInbox.captures[id],items=saved['tasks-'+day].filter(t=>t.id===nativeId);
+   assert.equal(outcome.status,'applied');assert.equal(items.length,1);assert.equal(items[0].text,title);
+   assert.deepEqual(outcome.target,['edit','done'].includes(op)?{date:day,id:nativeId}:{kind:'calendar_event',date:op==='book'?day:dest,id:eventId});
+   const slots=Object.entries(saved).filter(([k])=>k.startsWith('time-')).flatMap(([k,blocks])=>Object.entries(blocks).flatMap(([slot,entries])=>[entries].flat().filter(b=>b?.dcpEventId===eventId).map(b=>[k,slot,b.itemId])));
+   const date=op==='book'?day:dest,hour=op==='book'?2:3;
+   assert.deepEqual(slots.sort(),op==='edit'?[]:['00','15'].map(min=>['time-'+date,hour+':'+min+' PM',nativeId]));
+   assert.deepEqual(saved['done-'+day]||[],[...(before['done-'+day]||[]),...(op==='done'?[nativeId]:[])]);
+   if(op==='done')assert.ok(items[0].completedAt&&items[0].completedOn);
+   await search.fill('');await importPacket(edits);
+   assert.deepEqual(snapshot(await persisted()),snapshot(saved),'replay changed '+op);
+   console.log('PASS atomic failed write, retry and replay: '+op);
+ }
  await close();
  const roundTrip=await page.evaluate(async()=>{
    const before=await FolderIO.writeCompleteBackup(),snapshot=await FolderIO.readBackup(before.name),map=FolderIO.normalizeBackup(snapshot);
    const root=await navigator.storage.getDirectory(),dest=await root.getDirectoryHandle('fictional-dps-restore',{create:true});
    await FolderIO.activate(dest,false);await FolderIO.applySnapshot(map,'replace');
    const d=await dest.getDirectoryHandle('data'),f=await d.getFileHandle('dps-v2.json'),sd=JSON.parse(JSON.parse(await(await f.getFile()).text()).items['dps-v2']).sd;
-   return {ledger:sd.captureInbox,taskCount:sd['tasks-2026-12-30'].filter(t=>t.text==='Fictional capture task').length,attachmentCount:before.attachmentCount};
+   return {ledger:sd.captureInbox,taskCount:sd['tasks-2026-12-30'].filter(t=>t.id==='dcp-task-cap-smoke-task1'&&t.text==='Fictional revised native task').length,attachmentCount:before.attachmentCount};
  });
  assert.deepEqual(roundTrip.ledger,saved.captureInbox);assert.equal(roundTrip.taskCount,1);assert.equal(roundTrip.attachmentCount,0);
  assert.deepEqual(errors.filter(e=>!e.includes('Fictional write failure')),[]);

@@ -20,7 +20,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
   const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
   const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.proposal?.action==='complete'?'Task completed':r.proposal?.action==='update'?(r.target?.kind?'Calendar event updated':'Task updated'):r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
-  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependencies; no records created.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Review an exact destination below. If none is available, use the native view or leave pending.',ID_CONTENT_CONFLICT:'This ID was already received with different content. Request a new ID.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
+  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependency. This capture stays pending.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Review an exact destination below. If none is available, use the native view or leave pending.',ID_CONTENT_CONFLICT:'This ID has conflicting content. Request reviewed proposals with distinct IDs.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
   const rows=React.useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
   const pending=rows.filter(dcpPending);
   const shown=(view==='history'?rows.filter(r=>!dcpPending(r)):pending).filter(r=>(typeFilter==='all'||type(r)===typeFilter)&&(filter==='all'||view==='history'||filter==='ready'&&r.status==='pending_ready'||filter==='review'&&r.status!=='pending_ready')&&(!query||[label(r),type(r),r.source,r.id].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))));
@@ -53,10 +53,32 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const resolve=(r)=>act(s=>dcpResolveTask(s,r.id,{title:edit.title.trim(),date:edit.date||null,due_date:edit.due_date||null,priority:edit.priority||null,notes:edit.notes||null},new Date().toISOString()),'Task details updated.',()=>setEdit(null));
   const detail=r=>{
     const p=dcpTaskFields(r),matches=p&&dcpFieldsValid(p)&&dcpPending(r)?dcpTaskMatches(state,r,p):[],sig=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
+    const taskContext=(date,id)=>{
+      const task=state['tasks-'+date]?.find(t=>t.id===id);
+      const done=state['done-'+date]?.some(value=>String(value)===String(id));
+      return [date,'ID '+id,task?.isMainTask?'Master':task?.subtaskId?'Subtask':null,task?.taskGroupId&&'Group '+task.taskGroupId,task?.priority,task?.dueDate&&'Due '+task.dueDate,done?'Completed':null].filter(Boolean).join(' · ');
+    };
     const proposed=r.proposal?.payload||r.manual;
     const grouped=dcpGroupedCreateReview(state,r);
     const calendars=[null,...dcpCalendarTasks(state,r,today)].map(task=>dcpCalendarReview(state,r,today,task)).filter(Boolean);
     const changes=[...dcpTaskChanges(state,r),...dcpEventChanges(state,r)];
+    const pendingReason=()=>{
+      const q=r.proposal;
+      if(!dcpPending(r)||!q||p||grouped||changes.length||calendars.length)return null;
+      const issue=dcpDependencyIssue(ledger,q);
+      if(issue==='ID_CONTENT_CONFLICT')return 'A referenced capture ID has conflicting content. Verify the original and request a new, unique reference. No association made.';
+      if(issue==='DEPENDENCY_CYCLE')return 'Circular dependency. Request corrected proposals with new IDs.';
+      if(issue)return 'A single compatible, saved dependency is required. Check the referenced capture and its native destination.';
+      if(q.corrects_capture_id||proposed.project_hint)return 'Corrections and project associations require native review. No destination was inferred.';
+      if(q.type==='calendar_event'){
+        if(proposed.timer_requested||proposed.timer_hint)return 'Timer requests require native review. No timer was created.';
+        if(q.action==='update')return 'Open Schedule to review this event. Historical blocks without a stable capture event ID cannot be identified by title alone. Split or timer-linked events, conflicting slots and unsupported moves also require native review.';
+        return 'Check the plan date, exact quarter-hour interval within Schedule and any linked task. Only an exact eligible task can be selected.';
+      }
+      if(q.type==='task'||q.type==='master_task')return 'Check the plan date and exact task or master title in To-Do. Missing or ineligible destinations stay pending.';
+      return reason(r.code);
+    };
+    const warning=pendingReason();
     const groupedApply=decision=>act(s=>dcpApplyGroupedCreate(s,r.id,new Date().toISOString(),{...decision,signature:grouped.signature}),'Grouped capture reviewed. Check Inbox or History.');
     return h('div',{className:'dps-capture-detail'},
       h('div',{className:'dps-capture-muted'},r.source+' · '+localISO(new Date(r.receivedAt))+' · '+r.id),
@@ -64,7 +86,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       r.proposal?.depends_on?.length>0&&h('p',null,'Depends on: '+r.proposal.depends_on.join(', ')),
       proposed&&h('dl',{className:'dps-capture-fields'},Object.entries(proposed).filter(([,v])=>v!==null).map(([k,v])=>h(React.Fragment,{key:k},h('dt',null,k.replaceAll('_',' ')),h('dd',null,String(v))))),
       r.resolved&&h('div',{className:'dps-capture-muted'},'Locally resolved: '+r.resolved.title+' · '+r.resolved.date),
-      r.code&&h('p',{className:'dps-capture-warning'},reason(r.code)),
+      (warning||p&&r.code)&&h('p',{className:'dps-capture-warning'},warning||reason(r.code)),
       dcpPending(r)&&p&&edit?.id===r.id&&h('div',{className:'dps-capture-edit'},
         field('Task title',h('input',{value:edit.title,maxLength:240,onChange:e=>setEdit({...edit,title:e.target.value})})),
         h('div',{className:'dps-capture-form-grid'},field('Plan date',h('input',{type:'date',value:edit.date||'',onChange:e=>setEdit({...edit,date:e.target.value})})),
@@ -73,29 +95,29 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
         field('Notes',h('textarea',{rows:3,maxLength:4000,value:edit.notes||'',onChange:e=>setEdit({...edit,notes:e.target.value})})),
         h('div',{className:'dps-capture-actions'},btn('Save task details',()=>resolve(r),{primary:true,disabled:!edit.title.trim()||!isPlannerDate(edit.date)}),btn('Cancel edit',()=>setEdit(null)))),
       matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
-        matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+m.day+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+m.day}))),
+        matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+taskContext(m.day,m.id)+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+taskContext(m.day,m.id)}))),
         !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
       ...changes.map(choice=>{
         const event=!!choice.slots,overlap=!!choice.occupied?.length;
         const describe=value=>Object.entries(value).map(([k,v])=>k+': '+(v??'—')).join(' · ');
         const action=event?(overlap?'Confirm distinct overlap and update event':'Update calendar event'):choice.complete?'Confirm task completion':'Update task';
         return h('section',{className:'dps-capture-conflict',key:choice.signature},
-          h('strong',null,event?'Calendar event ID '+choice.id:choice.target.date+' · Task ID '+choice.target.id),
+          h('strong',null,event?'Calendar event ID '+choice.id:taskContext(choice.target.date,choice.target.id)),
           h('p',null,'Before · '+describe(choice.before)),h('p',null,'After · '+describe(choice.after)),
           h('p',null,event?'No linked timer draft. Existing overlapping entries will be preserved.':'Native linked copies follow To-Do rules.'),
           btn(action,()=>act(s=>(event?dcpApplyEventChange:dcpApplyTaskChange)(s,r.id,new Date().toISOString(),choice.signature,overlap),'Review updated. Check Inbox or History.'),{primary:true}));
       }),
       ...calendars.map(calendar=>{
         const calendarApply=decision=>act(s=>dcpApplyCalendarCreate(s,r.id,new Date().toISOString(),today,{...decision,task:calendar.task,signature:calendar.signature}),'Calendar proposal reviewed. Check Inbox or History.');
-        return h('div',{className:'dps-capture-conflict',key:calendar.signature},h('strong',null,'Review native calendar event'),h('p',null,(calendar.task?'Linked task: '+calendar.task.text+' ('+calendar.task.date+', ID '+calendar.task.id+')':'Standalone event')+' - '+r.proposal.payload.date+' '+r.proposal.payload.start_time+' for '+calendar.slots.length*15+' min'),
+        return h('div',{className:'dps-capture-conflict',key:calendar.signature},h('strong',null,'Review native calendar event'),h('p',null,(calendar.task?'Linked task: '+calendar.task.text+' ('+taskContext(calendar.task.date,calendar.task.id)+')':'Standalone event')+' - '+r.proposal.payload.date+' '+r.proposal.payload.start_time+' for '+calendar.slots.length*15+' min'),
         calendar.existing.length===1?btn('Recover existing event link',()=>calendarApply({kind:'recover'})):
         calendar.duplicates.length?h('p',null,'A matching event or linked task already occupies this interval. Review the native schedule; no duplicate will be created.'):
         calendar.existing.length?h('p',null,'Multiple stored event identities require native review.'):
         h(React.Fragment,null,calendar.occupied.length>0&&h('p',null,calendar.occupied.length+' overlapping slot entries; existing schedule remains unchanged.'),btn(calendar.occupied.length?'Keep distinct overlapping event':'Create calendar event',()=>calendarApply({kind:'create',overlap:calendar.occupied.length>0}),{primary:true})));
       }),
       grouped&&h('div',{className:'dps-capture-conflict'},h('strong',null,grouped.master?'Create or link master task':'Choose the native master task'),
-        ...((grouped.master?[null]:grouped.parents).map(parent=>h('section',{key:parent?.group||'master'},parent&&h('p',null,parent.text+' - '+parent.date+' · ID '+parent.id),
-          ...grouped.matches.filter(match=>{const item=(state['tasks-'+match.day]||[]).find(t=>String(t.id)===String(match.id));return grouped.master?item?.isMainTask&&item.taskGroupId:item?.subtaskId&&item?.taskGroupId===parent.group;}).map(match=>btn('Use existing '+match.text+' ('+match.day+', ID '+match.id+')',()=>groupedApply({kind:'link',date:match.day,id:match.id,parentDate:parent?.date,parentId:parent?.id}))),
+        ...((grouped.master?[null]:grouped.parents).map(parent=>h('section',{key:parent?.group||'master'},parent&&h('p',null,parent.text+' - '+taskContext(parent.date,parent.id)),
+          ...grouped.matches.filter(match=>{const item=(state['tasks-'+match.day]||[]).find(t=>String(t.id)===String(match.id));return grouped.master?item?.isMainTask&&item.taskGroupId:item?.subtaskId&&item?.taskGroupId===parent.group;}).map(match=>btn('Use existing '+match.text+' ('+taskContext(match.day,match.id)+')',()=>groupedApply({kind:'link',date:match.day,id:match.id,parentDate:parent?.date,parentId:parent?.id}))),
           !grouped.provenance.length&&btn(grouped.matches.length?'Explicitly create separate '+(grouped.master?'master':'subtask'):'Create '+(grouped.master?'master task':'subtask')+(parent?' under '+parent.text:''),()=>groupedApply({kind:'create',separate:grouped.matches.length>0,parentDate:parent?.date,parentId:parent?.id}),{primary:true}))))),
       h('div',{className:'dps-capture-actions'},
         dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>setEdit({id:r.id,...p})),

@@ -1829,7 +1829,7 @@ export async function runDpsRegression(source, fixture = null) {
 
   // Capture Inbox: exercise exact production helpers from the assembled classic script.
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
-  const dcpNames=['dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
+  const dcpNames=['dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
   const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
   const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
   const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
@@ -1899,6 +1899,57 @@ export async function runDpsRegression(source, fixture = null) {
     equal(state['tasks-'+day].length,2);equal(state['tasks-'+day][1].taskGroupId,state['tasks-'+day][0].taskGroupId);equal(state['tasks-'+day][1].notes,'preserve');
     assert(dcp.dcpApplyGroupedCreate(state,child.capture_id,stamp,decision)===state);
     dcp.dcpValidateLedger(JSON.parse(JSON.stringify(state.captureInbox)));
+  });
+  await test('DCP competing bodies in one package never select a winner or suppress independent work',async()=>{
+    const child=capture('cap-conflict-child','task','complete',{task_hint:c1.payload.title,date:day},{depends_on:[c1.capture_id]});
+    const sibling=capture('cap-safe-sibling');
+    const pkg=packet('pkg-conflict-local',[c1,{...c1,payload:{title:'Other',date:day}},child,sibling]);
+    const s=await importOne({},pkg);
+    const rows=s.captureInbox.captures;
+    equal(rows[c1.capture_id].proposal,null);
+    equal(rows[child.capture_id].status,'pending_review');
+    equal(dcp.dcpReceipt(s,pkg.package_id).captures.map(r=>r.status),['conflict','conflict','pending_review','pending_ready']);
+    equal(dcp.dcpApplyTask(s,sibling.capture_id,stamp)['tasks-'+day].length,1);
+    dcp.dcpValidateLedger(s.captureInbox);
+  });
+  await test('DCP conflict vetoes a stale master selection and dependent event, leaving independent work actionable',async()=>{
+    const master=capture('cap-master-conflict','master_task','create',{title:'Original',date:day});
+    const child=capture('cap-dependent-child','task','create',{title:'Child',date:day},{depends_on:[master.capture_id]});
+    const event=capture('cap-dependent-event','calendar_event','create',{title:'Event',date:day,start_time:'09:00',duration_minutes:30},{depends_on:[master.capture_id]});
+    let s=await importOne({},packet('pkg-conflict-start',[master,child]));
+    const review=dcp.dcpGroupedCreateReview(s,s.captureInbox.captures[master.capture_id]);
+    s=dcp.dcpApplyGroupedCreate(s,master.capture_id,stamp,{kind:'create',signature:review.signature});
+    const prior=dcp.dcpGroupedCreateReview(s,s.captureInbox.captures[child.capture_id]);
+    const conflict=packet('pkg-conflict-later',[{...master,payload:{date:day,title:'Different'}},event,c1]);
+    s=await importOne(s,conflict);
+    const restored=JSON.parse(JSON.stringify(s));
+    const rows=restored.captureInbox.captures;
+    equal(rows[master.capture_id].proposal,master);
+    equal(dcp.dcpCalendarReview(restored,rows[event.capture_id],day),null);
+    equal(dcp.dcpGroupedCreateReview(restored,rows[child.capture_id]),null);
+    assert(dcp.dcpApplyGroupedCreate(restored,child.capture_id,stamp,{kind:'create',signature:prior.signature,parentDate:day,parentId:prior.parents[0].id})===restored);
+    equal(dcp.dcpReceipt(restored,conflict.package_id).captures[1].code,'ID_CONTENT_CONFLICT');
+    equal(dcp.dcpApplyTask(restored,c1.capture_id,stamp)['tasks-'+day].length,2);
+    assert(await importOne(restored,conflict)===restored);
+  });
+  await test('DCP cross-package cycles, self references and incompatible destinations stay pending',async()=>{
+    const change=(id,dep)=>capture(id,'task','update',{date:day,task_hint:c1.payload.title,title:'Revised'},{depends_on:[dep]});
+    const a=change('cap-cycle-a','cap-cycle-b'),b=change('cap-cycle-b','cap-cycle-a'),self=change('cap-cycle-self','cap-cycle-self');
+    const bad=capture('cap-wrong-kind','calendar_event','update',{event_hint:'Example',date:day,title:'New'},{depends_on:[c1.capture_id]});
+    let s=await importOne({},packet('pkg-cycle-start',[a,c1]));
+    s=dcp.dcpApplyTask(s,c1.capture_id,stamp);
+    const good=change('cap-valid-edit',c1.capture_id);
+    s=await importOne(s,packet('pkg-cycle-close',[b,self,bad,good]));
+    const rows=s.captureInbox.captures;
+    for(const q of [a,b,self]){
+      equal(rows[q.capture_id].status,'pending_review');
+      equal(dcp.dcpTaskChanges(s,rows[q.capture_id]),[]);
+      equal(dcp.dcpDependencyIssue(s.captureInbox,q),'DEPENDENCY_CYCLE');
+    }
+    equal(dcp.dcpDependencyIssue(s.captureInbox,bad),'DEPENDENCY_PENDING');
+    equal(dcp.dcpEventChanges(s,rows[bad.capture_id]),[]);
+    equal(dcp.dcpTaskChanges(s,rows[good.capture_id]).length,1);
+    dcp.dcpValidateLedger(s.captureInbox);
   });
   await test('DCP exact task review rechecks identity, applies native fields and completes once',async()=>{
     const change=capture('cap-change-task','task','update',{task_hint:'Example',date:day,title:'Edited',priority:'high',due_date:day,notes:'Synthetic'});
@@ -1975,7 +2026,7 @@ export async function runDpsRegression(source, fixture = null) {
     await rejects(()=>parse({...one,version:'9.0'}));await rejects(()=>parse({...one,captures:[c1,c1]}));
     await rejects(()=>parse({...one,captures:Array.from({length:101},(_,i)=>capture('cap-synthetic-'+i.toString().padStart(3,'0')))}));
   });
-  await test('DCP invalid time/date, duration mismatch and dependency cycle reject rows',async()=>{
+  await test('DCP invalid time/date, duration mismatch and dependency cycle diagnostics',async()=>{
     const rows=[capture('cap-synthetic-invalid-date','task','create',{title:'Bad date',date:'2026-02-30'}),capture('cap-synthetic-interval','timer_session','create',{date:day,start_time:'10:00',end_time:'09:30',duration_minutes:30,timer_hint:'Meetings'}),capture('cap-synthetic-cycle1','task','create',{title:'A',date:day},{depends_on:['cap-synthetic-cycle2']}),capture('cap-synthetic-cycle2','task','create',{title:'B',date:day},{depends_on:['cap-synthetic-cycle1']})];
     const p=await parse(packet('pkg-synthetic-cycle',rows));equal(p.rows.map(r=>r.code),['INVALID_ROW','INVALID_ROW','DEPENDENCY_CYCLE','DEPENDENCY_CYCLE']);
   });
