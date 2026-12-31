@@ -45,4 +45,55 @@ try {
  await page.locator('.dps-timer-project-picker').waitFor({state:'hidden'});
  console.log('PASS current-project picker search');
  assert.deepEqual(errors,[]);
+ // Isolated sample with the original heading on a different day than its work.
+ const audit=await browser.newPage({timezoneId:'America/Chicago'});
+ audit.setDefaultTimeout(8000);
+ audit.on('pageerror',e=>errors.push(e.message));
+ await audit.clock.install({time:new Date('2026-12-30T16:15:00Z')});
+ await audit.addInitScript(()=>{
+   const put=Map.prototype.set;
+   Map.prototype.set=function(key,value){
+     if(key==='dps-v2'&&typeof value==='string'){
+       if(!window.__taskSample){
+         const data=JSON.parse(value),sd=data.sd;
+         sd['tasks-2026-12-28']=[{id:'heading-a',text:'Sync: Fictional meeting',isMainTask:true,taskGroupId:'team-a',priority:'High',dueDate:'2026-12-27',meetingId:'unknown-meeting'}];
+         sd['tasks-2026-12-30'].push({id:'work-a',text:'Fictional follow up',taskGroupId:'team-a',subtaskId:'work-1',priority:'High'});
+         value=JSON.stringify(data);
+       }
+       window.__taskSample=value;
+     }
+     return put.call(this,key,value);
+   };
+ });
+ await audit.goto('http://127.0.0.1:8765/DPS.html');
+ await audit.getByRole('button',{name:'Explore with sample data'}).click();
+ const todo=()=>audit.locator('.dps-daily-nav').getByRole('button',{name:/To-Do/}).first().click();
+ const past=()=>audit.getByTitle('Show only past-due tasks',{exact:true}).click();
+ const saved=()=>audit.evaluate(()=>JSON.parse(window.__taskSample).sd);
+ await todo();await past();
+ await audit.getByText(/Source unavailable or ambiguous/).first().waitFor();
+ await audit.getByRole('button',{name:'Review day history'}).first().click();
+ await audit.getByText('DAY HISTORY',{exact:true}).waitFor();
+ await audit.getByRole('button',{name:'✕',exact:true}).last().click();
+ await audit.getByText('DAY HISTORY',{exact:true}).waitFor({state:'hidden'});
+ await audit.getByRole('button',{name:/Find original · Sync: Fictional meeting/}).click();
+ await audit.locator('details[open] [data-todo-task-id="heading-a"]:focus').waitFor();
+ const edit=async date=>{
+   await audit.getByRole('button',{name:'Edit due date for Sync: Fictional meeting',exact:true}).click();
+   const field=audit.getByLabel('Due date for Sync: Fictional meeting',{exact:true});
+   await field.fill(date);await field.press('Enter');
+ };
+ await edit('2027-01-04');
+ const master=sd=>sd['tasks-2026-12-28'].filter(t=>t.id==='heading-a');
+ assert.equal(master(await saved()).length,1);assert.equal(master(await saved())[0].dueDate,'2027-01-04');
+ await edit('2026-12-27');await past();
+ await audit.getByRole('button',{name:/Complete task · Fictional follow up/}).click();
+ await audit.getByRole('button',{name:/Find original · Sync: Fictional meeting/}).waitFor({state:'detached'});
+ const result=await saved();
+ assert.equal(result['done-2026-12-30'].filter(id=>id==='work-a').length,1);
+ assert.ok(result['tasks-2026-12-30'].find(t=>t.id==='work-a').completedAt);
+ assert.equal(master(result)[0].meetingId,'unknown-meeting');
+ assert.ok(!(result['done-2026-12-28']||[]).includes('heading-a'));
+ assert.deepEqual(errors,[]);
+ console.log('PASS M10 cross-date master focus, broken source, deadline edit and original subtask completion');
 } finally {await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}

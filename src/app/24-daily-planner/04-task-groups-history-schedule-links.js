@@ -1,3 +1,41 @@
+/** Resolve the exact saved row, then follow dated provenance only. Never match titles. */
+function plannerTaskLocation(state,day,id){
+  const seen=new Set();
+  let current=null;
+  while(isPlannerDate(day)&&isTaskId(id)){
+    const key=plannerTaskKey(day,id);
+    if(seen.has(key))break;
+    seen.add(key);
+    const rows=plannerTasksForDate(state,day).filter(t=>String(t.id)===String(id));
+    if(rows.length!==1)break;
+    const item=rows[0];
+    if(!current)current={day,item};
+    const refs=[[item.carrySrcDate,item.carrySrcId],[item.deferSrcDate,item.deferSrcId]]
+      .filter(([date,source])=>date!=null||source!=null);
+    if(!refs.length)return {current,original:{day,item}};
+    if(refs.some(([date,source])=>date!==refs[0][0]||String(source)!==String(refs[0][1])))break;
+    [day,id]=refs[0];
+  }
+  return {current,original:null};
+}
+
+/** A heading is a progress summary. Only a live work item can earn a completion. */
+function plannerCanFinishTask(state,day,item,groups=null){
+  if(!item||item.isMainTask||item.subtaskMovedTo||item.backlogArchived||
+    state['deferred-'+day]?.[item.id]||(state['done-'+day]||[]).some(id=>String(id)===String(item.id)))return false;
+  if(!groups&&plannerTaskLocation(state,day,item.id).current?.item!==item)return false;
+  if(item.subtaskId){
+    const group=(groups||plannerTaskGroupsForDate(state,day,day)).find(g=>g.id===item.taskGroupId);
+    const member=group?.members.find(m=>m.item.subtaskId===item.subtaskId);
+    if(!member||member.completed||member.day!==day||member.item.id!==item.id)return false;
+  }
+  return true;
+}
+function finishLocatedTask(state,day,item,now=new Date()){
+  if(!plannerCanFinishTask(state,day,item))return state;
+  return setPlannerDone(state,day,[...(state['done-'+day]||[]),String(item.id)],now);
+}
+
 function plannerTaskGroupsForDate(state, date, today) {
   const byGroup = new Map();
   for (const [key, tasks] of Object.entries(state)) {

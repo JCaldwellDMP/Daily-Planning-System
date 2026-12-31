@@ -657,7 +657,7 @@ export async function runDpsRegression(source, fixture = null) {
   });
 
   // Planning, recurrence, appointments, backlog, linked sends and history regression checks.
-  const planningNames=['plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
+  const planningNames=['plannerTaskLocation','plannerCanFinishTask','finishLocatedTask','plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
     'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
     'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','todoOriginReference','resolveTodoOrigin','isStandupType','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
@@ -861,6 +861,38 @@ export async function runDpsRegression(source, fixture = null) {
     const next=planning.restorePlannerHistory(s,summary,t,'restore');equal(next['tasks-'+t],s['tasks-'+t]);equal(next['tasks-'+p],[original]);
     equal(next['deferred-'+p],{a:mon});equal(next['notes-'+p],[{text:'note'}]);equal(next['focusMs-'+p],60000);equal(next['focusRun-'+p],false);equal(next['timerLogs-'+p],[{duration:12}]);
     equal(planning.plannerDaySnapshot(next,p).timerLogs,[{duration:12}]);
+  });
+  await test('M10 dated provenance never substitutes a same-title task or follows missing, cyclic or ambiguous links',()=>{
+    const root=task('root','Sync: Fictional'),copy=task('copy',root.text,{carrySrcDate:p,carrySrcId:root.id});
+    const state={['tasks-'+p]:[root],['tasks-'+t]:[copy,task('other',root.text)]};
+    const locate=s=>planning.plannerTaskLocation(s,t,copy.id).original;
+    equal(locate(state),{day:p,item:root});
+    equal(locate({...state,['tasks-'+p]:[]}),null);
+    equal(locate({...state,['tasks-'+p]:[root,{...root}]}),null);
+    equal(locate({...state,['tasks-'+p]:[{...root,carrySrcDate:t,carrySrcId:copy.id}]}),null);
+    const edited=planning.setPlannerTaskDueDate(state,p,root.id,mon);
+    equal(edited['tasks-'+t].map(t=>[t.id,t.dueDate||null]),[['copy',mon],['other',null]]);
+    equal(edited['tasks-'+p][0].dueDate,mon);
+  });
+  await test('M10 completing a cross-day child preserves prior history and finishes the master by progress only',()=>{
+    const master=task('heading','Sync: Fictional',{isMainTask:true,taskGroupId:'G',dueDate:p});
+    const child=task('child','Follow up',{taskGroupId:'G',subtaskId:'S',meetingId:'m1'});
+    const prior=task('prior','Completed',{completedOn:p,completedAt:p+'T12:00:00.000Z'});
+    const state={['tasks-'+p]:[master,prior],['done-'+p]:['prior'],['tasks-'+t]:[child]};
+    const finish=(s,date,item)=>planning.finishLocatedTask(s,date,item,new Date(t+'T12:00:00'));
+    assert(finish(state,p,master)===state);
+    const deferred={...state,['deferred-'+t]:{child:mon}};
+    assert(finish(deferred,t,child)===deferred);
+    assert(finish(state,t,{...child})===state);
+    const next=finish(state,t,child);
+    equal(next['done-'+t],['child']);equal(next['done-'+p],['prior']);equal(next['tasks-'+p],[master,prior]);
+    equal(next['tasks-'+t][0].meetingId,'m1');equal(next['tasks-'+t][0].completedOn,t);
+    equal(api.plannerTaskGroupsForDate(next,p,t)[0].completed,1);
+    assert(finish(next,t,next['tasks-'+t][0])===next);
+    const live={id:'m1',title:'Review',topics:[{id:'topic-a',plannerSyncGroup:'G'}]};
+    equal(planning.resolveTodoOrigin(master,[],{},[live]).topicId,'topic-a');
+    equal(planning.resolveTodoOrigin(master,[],{},[live,{...live,id:'m2'}]),null);
+    equal(planning.resolveTodoOrigin(master,[],{},[{...live,cancelled:true}]),null);
   });
   await test('Verified source links use actual IDs, support personal and department projects, meetings and standups, and reject stale or text-only references',()=>{
     const project={id:'p1',title:'Sample project',items:[{id:'m1',steps:[{id:'s1'}]}]};

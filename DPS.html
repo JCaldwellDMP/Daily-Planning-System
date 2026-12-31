@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-yG3P/UV+Z91lFQCYgUGg7Ea8UBP0/yJ14HovbTFquxw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-/Zxjo0b1mXluPXuaBWL+n7pTxPCBIngtmOZ/RkWxvu8='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -3091,7 +3091,7 @@ const ticketUp = function (c) {
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
 const DPS_VERSION = 'v35.12.0';
 const DPS_CHANGELOG = [
-  {v:'35.12.0',d:'2026-12-31',items:['Daily completion dates and unknown-date review; completion history remains tied to native tasks.','Selectable clipboard fallback and responsive Timer Log controls.','Nonconflicting workday punch corrections preserve active timers; due waiting follow-ups retain timestamped history.','Reviewed master/subtask and supported exact-slot calendar capture creation; native IDs and ledger saved together.']},
+  {v:'35.12.0',d:'2026-12-31',items:['Find original tasks and linked meeting topics, edit overdue deadlines and finish eligible subtasks directly from Past Due.','Daily completion dates and unknown-date review; completion history remains tied to native tasks.','Selectable clipboard fallback and responsive Timer Log controls.','Nonconflicting workday punch corrections preserve active timers; due waiting follow-ups retain timestamped history.','Reviewed master/subtask and supported exact-slot calendar capture creation; native IDs and ledger saved together.']},
   {v:'35.11.0',d:'2026-12-30',items:['Local Capture Inbox with DCP 1.0 package preview, bounded validation and duplicate protection.','Quick capture, search, pending review, batch standalone task creation, history and optional minimal saved receipts.','Keep other recognized proposals pending for native review; no AI access, automatic deletion, timer approval, or remote synchronization.']},
   {v:'35.10.0',d:'2026-12-30',items:['Link master tasks to meetings for shared editing and membership without copying To-Do records.','Search active tasks across dates in the schedule editor; add a linked task to a date and time directly from To-Do, with optional timer draft.']},
   {v:'35.9.0',d:'2026-12-30',items:['Guided timer and lunch resolution with current project/task selection.','Edit timecard days directly and return to the selected pay period; safely resolve active timers and unsaved workday changes.','Compare conflicting timer sessions in one dialog, reuse exact recorded intervals or explicitly keep distinct activities.','Guide training collisions with existing measured or linked sessions while protecting attendee references.']},
@@ -18858,17 +18858,28 @@ function todoOriginReference(task) {
 }
 /** Resolve only existing, unambiguous source records, not matching text. */
 function resolveTodoOrigin(task, projects, buckets, meetings) {
-  const ref = todoOriginReference(task);
-  if (!ref) return null;
   const same = (a,b) => isTaskId(a) && isTaskId(b) && String(a) === String(b);
+  const ref = todoOriginReference(task);
+  if (!ref) {
+    // A live meeting stores its link on the topic, not on the To-Do master.
+    if(!task.isMainTask||!task.taskGroupId)return null;
+    const links=meetings.filter(m=>!m.cancelled).flatMap(m=>(m.topics||[])
+      .filter(t=>t.plannerSyncGroup===task.taskGroupId).map(topic=>({m,topic})));
+    if(links.length!==1)return null;
+    const {m,topic}=links[0];
+    if(!isTaskId(m.id)||!isTaskId(topic.id)||meetings.filter(row=>!row.cancelled&&same(row.id,m.id)).length!==1||
+      m.topics.filter(row=>same(row.id,topic.id)).length!==1)return null;
+    return {type:'meeting',id:m.id,topicId:topic.id,label:'Linked meeting',title:m.title||m.type};
+  }
   if (isTaskId(ref.meetingId) || (isTaskId(ref.routineId) && isPlannerDate(ref.routineDate))) {
     const matches = meetings.filter(m => !m.cancelled && (isTaskId(ref.meetingId)
       ? same(m.id,ref.meetingId)
       : same(m.routineId,ref.routineId) && m.routineDate === ref.routineDate && isStandupType(m.type)));
     if (matches.length !== 1) return null;
     const meeting=matches[0];
-    if (isTaskId(ref.meetingActionId) && !(meeting.topics || []).some(t => (t.actionItems || []).some(a => same(a.id,ref.meetingActionId)))) return null;
-    return { type: 'meeting', id: meeting.id, label: isStandupType(meeting.type) ? 'Standup' : 'Meeting', title: meeting.title || meeting.type };
+    const topics=(meeting.topics||[]).filter(t=>(t.actionItems||[]).some(a=>same(a.id,ref.meetingActionId)));
+    if(isTaskId(ref.meetingActionId)&&topics.length!==1)return null;
+    return { type: 'meeting', id: meeting.id, topicId:topics[0]?.id, label: isStandupType(meeting.type) ? 'Standup' : 'Meeting', title: meeting.title || meeting.type };
   }
   if (!isTaskId(ref.projectId)) return null;
   const list = isTaskId(ref.projectBucketId) ? (buckets[ref.projectBucketId] || []) : projects;
@@ -19117,7 +19128,8 @@ function LinkedTaskScheduleEditor({item,sourceDate,date,onSave,onClose}){
 function CollectTab({
   tasks,
   completionRows = [], onReopenCompleted, dueWaitingRows=[], onOpenWaiting,
-  focusedTaskId,
+  plannerState, onLocateTask, onFinishTask, onReviewHistory,
+  focusedTaskId, missingTask,
   onTaskFocused,
   personalProjects = [],
   departmentProjects = {},
@@ -19178,24 +19190,30 @@ function CollectTab({
 
   features = {},
 }) {
+  const [source, setSource] = useState('dump');
   const boardRef = useRef(null);
+  const [jumpWarning,setJumpWarning]=useState(null);
   useEffect(() => {
     if (focusedTaskId == null) return;
+    if(source==='routines'){setSource('dump');return;}
     const row = Array.from(boardRef.current?.querySelectorAll('[data-todo-task-id]') || [])
       .find((element) => element.dataset.todoTaskId === String(focusedTaskId));
-    if (!row) return;
-    const details = row.closest('details');
-    if (details) details.open = true;
+    if (missingTask || !row) {
+      setJumpWarning(ds);
+      onTaskFocused();
+      return;
+    }
+    setJumpWarning(null);
+    for(let node=row.parentElement;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: 'center' });
     onTaskFocused();
-  }, [focusedTaskId, collapsedGroups, onTaskFocused]);
+  }, [focusedTaskId, missingTask, ds, source, collapsedGroups, onTaskFocused]);
   const [compactAgendaOpen, setCompactAgendaOpen] = useState(false);
   const [compactLabelsOpen, setCompactLabelsOpen] = useState(false);
   const [brainInp, setBrainInp] = useState('');
   const [effectiveDate, setEffectiveDate] = useState(null);
   const [dueDate, setDueDate] = useState('');
-  const [source, setSource] = useState('dump');
   const [editId, setEditId] = useState(null);
   const [deferDates, setDeferDates] = useState({});
   const [batch, setBatch] = useState(null);
@@ -19528,16 +19546,48 @@ function CollectTab({
       store.setItem('dps-collect-showLabels', String(v));
     } catch (e) {}
   };
+  const historyButton=()=>React.createElement('button',{type:'button',style:snapshotButtonStyle,
+    onClick:event=>{event.stopPropagation();onReviewHistory();}},'Review day history');
+  const locateButton=(day,item,label='Find original')=>React.createElement('button',{
+    type:'button',style:{...snapshotButtonStyle,color:C.te},'aria-label':label+' · '+item.text+' · '+day,
+    onClick:()=>onLocateTask(day,item.id),
+  },label);
+  const taskLocationControl=(item,day,{current,original}=plannerTaskLocation(plannerState,day,item.id))=>{
+    if(!current)return React.createElement('span',{role:'status',style:{color:C.or}},'Missing or ambiguous task on '+day+'. ',historyButton());
+    const source=original||current;
+    return React.createElement('div',{style:{display:'flex',gap:7,alignItems:'center',flexWrap:'wrap',fontSize:11,color:C.mu}},
+      locateButton(source.day,source.item,original?'Find original':'View saved task'),
+      [item.isMainTask?'Master task':item.subtaskId?'Subtask':'Task',source.day,source.item.source,'ID '+source.item.id].filter(Boolean).join(' · '),
+      original&&original.day!==day&&plannerCanFinishTask(plannerState,original.day,original.item)&&
+        React.createElement('button',{type:'button',style:{...snapshotButtonStyle,color:C.gr},
+          onClick:()=>onFinishTask(original.day,original.item)},'Complete original'),
+      !original&&React.createElement('span',{style:{color:C.or}},'Original link missing or ambiguous. ',historyButton()));
+  };
+  const finishControl=(day,item)=>plannerCanFinishTask(plannerState,day,item,taskGroups)&&
+    React.createElement('button',{type:'button',style:{...snapshotButtonStyle,color:C.gr},
+      'aria-label':'Complete task · '+item.text+' · '+day,onClick:()=>onFinishTask(day,item)},'Complete');
+  const masterProgress=group=>React.createElement('div',{style:{fontSize:11,color:C.mu,marginTop:5}},
+    group.total?group.completed+' of '+group.total+' complete · Finish the remaining subtasks to complete this master.':
+      'This master has no subtasks. Add work in To-Do or edit its deadline. Headings cannot be checked off.',
+    group.members.filter(m=>!m.completed).map(({day,item,deferredTo})=>
+      React.createElement('div',{key:item.subtaskId,style:{display:'flex',flexWrap:'wrap',gap:6,alignItems:'center',marginTop:5}},
+        React.createElement('span',{style:{color:C.tx}},item.text),
+        locateButton(day,item,'View subtask'),deferredTo?'Deferred to '+deferredTo:day,
+        finishControl(day,item))));
   const renderProjectLink = (task) => {
     if(task.timerReview && onOpenTimerReview) return React.createElement('button',{type:'button',onClick:e=>{e.stopPropagation();onOpenTimerReview(task.timerReview);},style:{...snapshotButtonStyle,color:C.te,padding:'2px 7px'}},String(task.timerReview.id).startsWith('review-timecard-')?'Open Timecard ↗':String(task.timerReview.id).startsWith('review-workday-')?'Open Workday Log ↗':'Open Timer Session ↗');
     const origin = resolveTodoOrigin(task, personalProjects, departmentProjects, meetings);
     if (!origin || !onOpenOrigin || (origin.type === 'project' && !features.projects) ||
-      (origin.type === 'department' && !features.deptProjects) || (origin.type === 'meeting' && !features.meetings)) return null;
+      (origin.type === 'department' && !features.deptProjects) || (origin.type === 'meeting' && !features.meetings)) {
+      if(!todoOriginReference(task)&&!(task.isMainTask&&task.taskGroupId&&meetings.some(m=>(m.topics||[]).some(t=>t.plannerSyncGroup===task.taskGroupId))))return null;
+      return React.createElement('span',{style:{color:C.or,fontSize:11}},
+        origin?'Source view disabled. Check Settings.':'Source unavailable or ambiguous. ',historyButton());
+    }
     return React.createElement('button', {
       type: 'button', title: origin.title, 'aria-label': 'Open ' + origin.label.toLowerCase() + ' ' + origin.title,
       onClick: (event) => { event.stopPropagation(); onOpenOrigin(origin); },
       style: { ...snapshotButtonStyle, color: C.te, padding: '2px 7px' },
-    }, origin.label + ' ↗');
+    }, origin.label + ' · '+origin.title+' ↗');
   };
   const renderTask = (item) => React.createElement(
     React.Fragment,
@@ -19546,7 +19596,8 @@ function CollectTab({
       item, editId, setEditId, editDraft, setEditDraft, done: doneIds, onToggleDone: toggle,
       deferred, onUpdateDeferred, deferDates, setDeferDates, tasks, onUpdateTasks,
       onDelete: delTask, onSkipRoutine, onUpdateTaskDueDate, onUpdateTaskWebUrl, onUpdateWaiting:(id,value)=>onUpdateWaiting?.(id,ds,value),onUpdatePriorityOrder:(id,n)=>onUpdatePriorityOrder?.(id,ds,n), onRenameTask,
-      projectControl: renderProjectLink(item),
+      projectControl: React.createElement(React.Fragment,null,renderProjectLink(item),
+        !pastDueOnly&&(item.carrySrcId!=null||item.deferSrcId!=null)&&taskLocationControl(item,ds)),
       dueDateCompleted: completedSubtaskIds.has(item.subtaskId),
       missingMaster: plannerMissingMasterLink(item, visibleGroupIds),
       batchChecked: batch?.selected.has(String(item.id)),
@@ -19608,7 +19659,7 @@ function CollectTab({
         completion && renderCompletionDate(completion.item, completion.day),
         date !== ds && isPlannerDate(date)
           ? React.createElement('button', {
-              type: 'button', onClick: () => onOpenTaskDay(date),
+              type: 'button', onClick: () => completion || moved ? onOpenTaskDay(date) : onLocateTask(day,item.id),
               'aria-label': status + ' · Open date for ' + item.text,
               style: { ...statusStyle, fontFamily: 'inherit', textDecoration: 'underline', background: 'none',
                 border: 'none', padding: 0, cursor: 'pointer' },
@@ -19621,10 +19672,14 @@ function CollectTab({
       );
     };
     if (view !== 'active') return React.createElement('section', {
-      key: group.id, style: { border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, marginBottom: 6 },
+      key: group.id, tabIndex:-1, 'data-todo-task-id':group.parent.id,
+      style: { border: '1px solid ' + C.bo, borderRadius: 6, padding: 8, marginBottom: 6 },
     }, React.createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 } },
       React.createElement('strong', { style: { flex: 1, fontSize: 12, color: C.tx } }, todoTaskTitle(group.parent.text)),
       renderProjectLink(group.parent),
+      group.parentDay!==ds&&locateButton(group.parentDay,group.parent,'View master'),
+      React.createElement(TaskDueDate,{task:group.parent,onUpdate:(id,value)=>onUpdateTaskDueDate(id,value,group.parentDay)}),
+      React.createElement('small',{style:{color:C.mu}},group.completed+' of '+group.total+' complete · Review subtasks on their planned dates.'),
       view === 'deferred' && !batch && React.createElement('button', {
         type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
         'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',
@@ -19635,7 +19690,9 @@ function CollectTab({
       {
         key: group.id,
         group,
-        originControl: renderProjectLink(group.parent),
+        originControl: React.createElement(React.Fragment,null,renderProjectLink(group.parent),
+          group.parentDay!==ds&&locateButton(group.parentDay,group.parent,'View master'),
+          !group.total&&React.createElement('small',{style:{color:C.mu}},'Add a subtask to track completion.')),
         onPin: (value) => onPinTask(group.parent.id, group.parentDay, value),
         onUpdateWaiting:value=>onUpdateWaiting?.(group.parent.id,group.parentDay,value),
         onUpdatePriorityOrder:value=>onUpdatePriorityOrder?.(group.parent.id,group.parentDay,value),
@@ -19675,16 +19732,21 @@ function CollectTab({
     );
   };
   const renderPastDueTask = ({ item, day, parent }) => {
-    // The task editor can update only active copies on the selected day.
+    const group=taskGroups.find(g=>g.id===item.taskGroupId);
+    const resolved=plannerTaskLocation(plannerState,day,item.id);
+    const location=taskLocationControl(item,day,resolved);
+    if(!resolved.current)
+      return React.createElement('li',{key:plannerTaskKey(day,item.id)},item.text,location);
     const editable = !item.isMainTask && day === ds && !isDeferred(item);
     const deferredTo = item.subtaskMovedTo || (day === ds && deferred[item.id]);
     return React.createElement(
       'li',
       { key: plannerTaskKey(day, item.id), style: { marginBottom: 6 } },
+      location,
       parent && React.createElement(
         'div',
         { style: { color: C.mu, fontSize: 10, padding: '0 10px 3px' } },
-        'Under ', parent.text
+        'Under ', parent.text,group&&locateButton(group.parentDay,group.parent,'View master')
       ),
       editable ? renderTask(item) : React.createElement(
         'div',
@@ -19697,15 +19759,15 @@ function CollectTab({
         React.createElement('span', { style: { color: C.tx, fontSize: 12, flex: 1 } }, todoTaskTitle(item.text)),
         React.createElement(TaskWebLink, { task: item, onUpdate: (id, value) => onUpdateTaskWebUrl(id, value, day) }),
         renderProjectLink(item),
-        item.isMainTask
-          ? React.createElement(TaskDueDate, { task: item, onUpdate: (id, value) => onUpdateTaskDueDate(id, value, day) })
-          : React.createElement('span', { style: { color: C.rd, fontSize: 10 } }, 'Past Due · ' + inputFmt(item.dueDate)),
+        React.createElement(TaskDueDate, { task: item, onUpdate: (id, value) => onUpdateTaskDueDate(id, value, day) }),
+        !item.isMainTask&&finishControl(day,item),
         React.createElement(
           'span',
           { style: { color: C.mu, fontSize: 10 } },
           item.isMainTask ? 'Main task' : deferredTo ? 'Deferred to ' + inputFmt(deferredTo) : 'On ' + inputFmt(day)
         )
-      )
+      ),
+      item.isMainTask&&group&&masterProgress(group)
     );
   };
   return /*#__PURE__*/ React.createElement(
@@ -20209,6 +20271,9 @@ function CollectTab({
               'Cancel'
             )
           ),
+        jumpWarning===ds&&React.createElement('div',{role:'status',style:{padding:8,color:C.or}},
+          'Task unavailable on this date. Check Completed or Deferred. ',historyButton(),
+          React.createElement('button',{type:'button',style:snapshotButtonStyle,onClick:()=>setJumpWarning(null)},'Dismiss')),
         pastDueOnly
           ? React.createElement(
               'section',
@@ -26833,7 +26898,7 @@ function MeetingActionItemRow({
  */
 function MeetingTopicRow({
   topic,
-  missingLinkedMaster,
+  missingLinkedMaster, focusTopic,
   onUnlink,
   meetingLabel,
   onUpdate,
@@ -26844,7 +26909,14 @@ function MeetingTopicRow({
   isFirst,
   isLast,
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(!!focusTopic);
+  const topicRef=useRef(null);
+  useEffect(()=>{
+    if(focusTopic&&topicRef.current){
+      topicRef.current.focus({preventScroll:true});
+      topicRef.current.scrollIntoView({block:'center'});
+    }
+  },[focusTopic]);
   const [editMode, setEditMode] = useState(false);
   const [titleDraft, setTitleDraft] = useState(topic.title);
   const [dueDraft, setDueDraft] = useState(topic.dueDate || '');
@@ -26917,7 +26989,7 @@ function MeetingTopicRow({
   });
   return /*#__PURE__*/ React.createElement(
     'div',
-    { style: { marginBottom: 6, border: `1px solid ${C.bo}`, borderRadius: 6, overflow: 'hidden' } },
+    { ref:topicRef,tabIndex:-1,style: { marginBottom: 6, border: `1px solid ${focusTopic?C.yl:C.bo}`, borderRadius: 6, overflow: 'hidden' } },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -27815,7 +27887,7 @@ function MeetingsTab({
   plannerState,
   plannerDate,
   meetings,
-  initialMeetingId,
+  initialMeetingId, initialTopicId,
   setMeetings,
   upcomingStandups,
   meetingTeams,
@@ -28506,6 +28578,7 @@ function MeetingsTab({
           (selected.topics || []).map((t, idx) =>
             /*#__PURE__*/ React.createElement(MeetingTopicRow, {
               key: t.id,
+              focusTopic:initialMeetingId===selected.id&&isTaskId(initialTopicId)&&initialTopicId===t.id,
               topic: t.plannerSyncGroup?projectLinkedMeetingTopic(plannerState,t,localISO()):t,
                 missingLinkedMaster: !!t.plannerSyncGroup&&!linkedMeetingMaster(plannerState,t,localISO()),
                 meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,
@@ -66734,6 +66807,44 @@ function moveDeptTrainingTask(state, taskId, target, copyId) {
 }
 
 /** Resolves the latest copy and completion date of each subtask in a visible group. */
+/** Resolve the exact saved row, then follow dated provenance only. Never match titles. */
+function plannerTaskLocation(state,day,id){
+  const seen=new Set();
+  let current=null;
+  while(isPlannerDate(day)&&isTaskId(id)){
+    const key=plannerTaskKey(day,id);
+    if(seen.has(key))break;
+    seen.add(key);
+    const rows=plannerTasksForDate(state,day).filter(t=>String(t.id)===String(id));
+    if(rows.length!==1)break;
+    const item=rows[0];
+    if(!current)current={day,item};
+    const refs=[[item.carrySrcDate,item.carrySrcId],[item.deferSrcDate,item.deferSrcId]]
+      .filter(([date,source])=>date!=null||source!=null);
+    if(!refs.length)return {current,original:{day,item}};
+    if(refs.some(([date,source])=>date!==refs[0][0]||String(source)!==String(refs[0][1])))break;
+    [day,id]=refs[0];
+  }
+  return {current,original:null};
+}
+
+/** A heading is a progress summary. Only a live work item can earn a completion. */
+function plannerCanFinishTask(state,day,item,groups=null){
+  if(!item||item.isMainTask||item.subtaskMovedTo||item.backlogArchived||
+    state['deferred-'+day]?.[item.id]||(state['done-'+day]||[]).some(id=>String(id)===String(item.id)))return false;
+  if(!groups&&plannerTaskLocation(state,day,item.id).current?.item!==item)return false;
+  if(item.subtaskId){
+    const group=(groups||plannerTaskGroupsForDate(state,day,day)).find(g=>g.id===item.taskGroupId);
+    const member=group?.members.find(m=>m.item.subtaskId===item.subtaskId);
+    if(!member||member.completed||member.day!==day||member.item.id!==item.id)return false;
+  }
+  return true;
+}
+function finishLocatedTask(state,day,item,now=new Date()){
+  if(!plannerCanFinishTask(state,day,item))return state;
+  return setPlannerDone(state,day,[...(state['done-'+day]||[]),String(item.id)],now);
+}
+
 function plannerTaskGroupsForDate(state, date, today) {
   const byGroup = new Map();
   for (const [key, tasks] of Object.entries(state)) {
@@ -69435,11 +69546,11 @@ function DailyPlanner({ onClearSampleSession }) {
     setDs(date);
     setDateInp(inputFmt(date));
     setSd((current) => resolveTaskDeferrals(openPlannerDay(current, date), date, TODAY));
-    setTodoJump({ id, date });
+    setTodoJump({ id, date, training:true });
     setAppMode('schedule');
     setTab('todo');
   };
-  const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
+  const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.training && todoJump.date === ds
     ? findDeptTrainingTask(sd, todoJump.id) : null;
   const clockAction=action=>{const now=Date.now(),date=localISO(new Date(now)),id=nid();setSd(current=>workdayAction(current,date,action,now,timerDefs,id));};
   const toggleLunchOverride=skip=>{const now=Date.now(),date=localISO(new Date(now));setSd(current=>{const record=workdayRecord(current,date);if(skip&&workdayNonworking(current,date))return current;const next=workdayLunchOverride(record,skip);return next===record||workdayValidate(next,date,now)?current:{...current,['workday-'+date]:next};});};
@@ -69977,8 +70088,14 @@ function DailyPlanner({ onClearSampleSession }) {
     if(target==='timer'){handleDateInput(inputFmt(date));setTimerReviewTarget(record||null);setShowTL(true);return;}
     if(['todo','schedule','stats','projects','dept-projects'].includes(target)){
       setAppMode('schedule');setTab(target);if(isPlannerDate(date))handleDateInput(inputFmt(date));
-      setNavRecord(record?{tab:target,date,id:record,bucket:row.bucket||null}:null);
-      if(target==='todo'){setPastDueFilterDate(row.id?.startsWith('overdue:')?date:null);if(record){setTodoJump({id:record,date});setCollapsedGroups(new Set());}}
+      setNavRecord(isTaskId(record)?{tab:target,date,id:record,bucket:row.bucket||null}:null);
+      if(target==='todo'){setPastDueFilterDate(row.id?.startsWith('overdue:')?date:null);if(isTaskId(record)){
+        const {current}=plannerTaskLocation(sdRef.current,date,record);
+        setTodoJump({id:record,date,missing:!current});
+        if(current?.item.taskGroupId)setCollapsedGroups(prev=>{
+          const next=new Set(prev);next.delete(current.item.taskGroupId);return next;
+        });
+      }}
       if(target==='projects'&&record)setProjectToOpen(record);
       if(target==='dept-projects'&&record)setDepartmentOrigin({id:record,bucket:row.bucket});
     }else{store.setItem('dps-training-subtab',target);setNavTrainingTab(target);setNavTrainee(null);setAppMode('training');setNavRecord(null);}
@@ -70554,12 +70671,15 @@ function DailyPlanner({ onClearSampleSession }) {
               tab === 'todo' && sd['workday-'+ds] && (workdayNonworking(sd,ds)||sd['workday-'+ds].leave.length>0) && React.createElement('div',{style:{color:C.yl,marginBottom:8,fontSize:12}},'Planned leave or nonworking day · '+workdayDueTasks(sd,ds)+' open tasks due on this date. ',React.createElement('button',{style:snapshotButtonStyle,onClick:()=>setWorkdayLogDate(ds)},'Review workday')),
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
-                  tasks: dayTasks,
+                  tasks: dayTasks, plannerState:sd, onReviewHistory:()=>setShowHist(true),
+                  onLocateTask:(date,record)=>openGrowthRow({tab:'todo',date,record}),
+                  onFinishTask:(date,item)=>setSd(current=>finishLocatedTask(current,date,item)),
                   completionRows: plannerCompletionRows(sd),
                   dueWaitingRows: waitingRows.filter(row=>row.tab==='todo'&&row.followup&&row.followup<=ds),
                   onOpenWaiting:openGrowthRow,
                   onReopenCompleted:(day,id)=>setSd(p=>setPlannerDone(p,day,(p['done-'+day]||[]).filter(x=>String(x)!==String(id)))),
                   focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : todoJump?.date===ds?todoJump.id:null,
+                  missingTask:todoJump?.missing,
                   onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
                   departmentProjects: deptProjects,
@@ -70567,7 +70687,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   onOpenOrigin: origin => {
                     if (origin.type==='project') { setProjectToOpen(origin.id); setNavRecord({tab:'projects',date:ds,id:origin.id});setTab('projects'); }
                     else if (origin.type==='department') { setDepartmentOrigin(origin); setNavRecord({tab:'dept-projects',date:ds,id:origin.id,bucket:origin.bucket});setTab('dept-projects'); }
-                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id);setNavRecord({tab:'meetings',date:ds,id:origin.id}); setTab('meetings'); }
+                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id);setNavRecord({tab:'meetings',date:ds,id:origin.id,topicId:origin.topicId}); setTab('meetings'); }
                   },
                   onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;if(String(ref.id).startsWith('review-timecard-')){setTimecardPeriod(ref.date);return;}if(String(ref.id).startsWith('review-workday-')){setWorkdayLogDate(ref.date);return;}setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
@@ -70755,6 +70875,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   plannerState: sd,
                   plannerDate: ds,
                   meetings: meetings,
+                  initialTopicId:navRecord?.tab==='meetings'?navRecord.topicId:null,
                   initialMeetingId: meetingToOpen??(navRecord?.tab==='meetings'?navRecord.id:null),
                   setMeetings: setMeetings,
                   meetingTeams, setMeetingTeams, meetingRoster,

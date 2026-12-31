@@ -2,7 +2,7 @@ function MeetingsTab({
   plannerState,
   plannerDate,
   meetings,
-  initialMeetingId,
+  initialMeetingId, initialTopicId,
   setMeetings,
   upcomingStandups,
   meetingTeams,
@@ -693,6 +693,7 @@ function MeetingsTab({
           (selected.topics || []).map((t, idx) =>
             /*#__PURE__*/ React.createElement(MeetingTopicRow, {
               key: t.id,
+              focusTopic:initialMeetingId===selected.id&&isTaskId(initialTopicId)&&initialTopicId===t.id,
               topic: t.plannerSyncGroup?projectLinkedMeetingTopic(plannerState,t,localISO()):t,
                 missingLinkedMaster: !!t.plannerSyncGroup&&!linkedMeetingMaster(plannerState,t,localISO()),
                 meetingLabel: `${selected.title || selected.type} ${fmtWhen(selected.timestamp)}`,

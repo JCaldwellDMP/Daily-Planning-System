@@ -505,12 +505,15 @@
               tab === 'todo' && sd['workday-'+ds] && (workdayNonworking(sd,ds)||sd['workday-'+ds].leave.length>0) && React.createElement('div',{style:{color:C.yl,marginBottom:8,fontSize:12}},'Planned leave or nonworking day · '+workdayDueTasks(sd,ds)+' open tasks due on this date. ',React.createElement('button',{style:snapshotButtonStyle,onClick:()=>setWorkdayLogDate(ds)},'Review workday')),
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
-                  tasks: dayTasks,
+                  tasks: dayTasks, plannerState:sd, onReviewHistory:()=>setShowHist(true),
+                  onLocateTask:(date,record)=>openGrowthRow({tab:'todo',date,record}),
+                  onFinishTask:(date,item)=>setSd(current=>finishLocatedTask(current,date,item)),
                   completionRows: plannerCompletionRows(sd),
                   dueWaitingRows: waitingRows.filter(row=>row.tab==='todo'&&row.followup&&row.followup<=ds),
                   onOpenWaiting:openGrowthRow,
                   onReopenCompleted:(day,id)=>setSd(p=>setPlannerDone(p,day,(p['done-'+day]||[]).filter(x=>String(x)!==String(id)))),
                   focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : todoJump?.date===ds?todoJump.id:null,
+                  missingTask:todoJump?.missing,
                   onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
                   departmentProjects: deptProjects,
@@ -518,7 +521,7 @@
                   onOpenOrigin: origin => {
                     if (origin.type==='project') { setProjectToOpen(origin.id); setNavRecord({tab:'projects',date:ds,id:origin.id});setTab('projects'); }
                     else if (origin.type==='department') { setDepartmentOrigin(origin); setNavRecord({tab:'dept-projects',date:ds,id:origin.id,bucket:origin.bucket});setTab('dept-projects'); }
-                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id);setNavRecord({tab:'meetings',date:ds,id:origin.id}); setTab('meetings'); }
+                    else if (origin.type==='meeting') { setMeetingToOpen(origin.id);setNavRecord({tab:'meetings',date:ds,id:origin.id,topicId:origin.topicId}); setTab('meetings'); }
                   },
                   onOpenTimerReview: ref=>{if(!isPlannerDate(ref.date)||!isTaskId(ref.id))return;if(String(ref.id).startsWith('review-timecard-')){setTimecardPeriod(ref.date);return;}if(String(ref.id).startsWith('review-workday-')){setWorkdayLogDate(ref.date);return;}setDs(ref.date);setDateInp(inputFmt(ref.date));setTimerReviewTarget(ref.id);setShowTL(true);},
                   collapsedGroups, setCollapsedGroups, meetingTeams, meetingRoster,
@@ -706,6 +709,7 @@
                   plannerState: sd,
                   plannerDate: ds,
                   meetings: meetings,
+                  initialTopicId:navRecord?.tab==='meetings'?navRecord.topicId:null,
                   initialMeetingId: meetingToOpen??(navRecord?.tab==='meetings'?navRecord.id:null),
                   setMeetings: setMeetings,
                   meetingTeams, setMeetingTeams, meetingRoster,

@@ -253,7 +253,7 @@ function MeetingActionItemRow({
  */
 function MeetingTopicRow({
   topic,
-  missingLinkedMaster,
+  missingLinkedMaster, focusTopic,
   onUnlink,
   meetingLabel,
   onUpdate,
@@ -264,7 +264,14 @@ function MeetingTopicRow({
   isFirst,
   isLast,
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(!!focusTopic);
+  const topicRef=useRef(null);
+  useEffect(()=>{
+    if(focusTopic&&topicRef.current){
+      topicRef.current.focus({preventScroll:true});
+      topicRef.current.scrollIntoView({block:'center'});
+    }
+  },[focusTopic]);
   const [editMode, setEditMode] = useState(false);
   const [titleDraft, setTitleDraft] = useState(topic.title);
   const [dueDraft, setDueDraft] = useState(topic.dueDate || '');
@@ -337,7 +344,7 @@ function MeetingTopicRow({
   });
   return /*#__PURE__*/ React.createElement(
     'div',
-    { style: { marginBottom: 6, border: `1px solid ${C.bo}`, borderRadius: 6, overflow: 'hidden' } },
+    { ref:topicRef,tabIndex:-1,style: { marginBottom: 6, border: `1px solid ${focusTopic?C.yl:C.bo}`, borderRadius: 6, overflow: 'hidden' } },
     /*#__PURE__*/ React.createElement(
       'div',
       {

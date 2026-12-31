@@ -191,11 +191,11 @@
     setDs(date);
     setDateInp(inputFmt(date));
     setSd((current) => resolveTaskDeferrals(openPlannerDay(current, date), date, TODAY));
-    setTodoJump({ id, date });
+    setTodoJump({ id, date, training:true });
     setAppMode('schedule');
     setTab('todo');
   };
-  const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.date === ds
+  const jumpTask = appMode === 'schedule' && tab === 'todo' && todoJump?.training && todoJump.date === ds
     ? findDeptTrainingTask(sd, todoJump.id) : null;
   const clockAction=action=>{const now=Date.now(),date=localISO(new Date(now)),id=nid();setSd(current=>workdayAction(current,date,action,now,timerDefs,id));};
   const toggleLunchOverride=skip=>{const now=Date.now(),date=localISO(new Date(now));setSd(current=>{const record=workdayRecord(current,date);if(skip&&workdayNonworking(current,date))return current;const next=workdayLunchOverride(record,skip);return next===record||workdayValidate(next,date,now)?current:{...current,['workday-'+date]:next};});};
@@ -733,8 +733,14 @@
     if(target==='timer'){handleDateInput(inputFmt(date));setTimerReviewTarget(record||null);setShowTL(true);return;}
     if(['todo','schedule','stats','projects','dept-projects'].includes(target)){
       setAppMode('schedule');setTab(target);if(isPlannerDate(date))handleDateInput(inputFmt(date));
-      setNavRecord(record?{tab:target,date,id:record,bucket:row.bucket||null}:null);
-      if(target==='todo'){setPastDueFilterDate(row.id?.startsWith('overdue:')?date:null);if(record){setTodoJump({id:record,date});setCollapsedGroups(new Set());}}
+      setNavRecord(isTaskId(record)?{tab:target,date,id:record,bucket:row.bucket||null}:null);
+      if(target==='todo'){setPastDueFilterDate(row.id?.startsWith('overdue:')?date:null);if(isTaskId(record)){
+        const {current}=plannerTaskLocation(sdRef.current,date,record);
+        setTodoJump({id:record,date,missing:!current});
+        if(current?.item.taskGroupId)setCollapsedGroups(prev=>{
+          const next=new Set(prev);next.delete(current.item.taskGroupId);return next;
+        });
+      }}
       if(target==='projects'&&record)setProjectToOpen(record);
       if(target==='dept-projects'&&record)setDepartmentOrigin({id:record,bucket:row.bucket});
     }else{store.setItem('dps-training-subtab',target);setNavTrainingTab(target);setNavTrainee(null);setAppMode('training');setNavRecord(null);}

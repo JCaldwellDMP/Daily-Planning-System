@@ -1068,17 +1068,28 @@ function todoOriginReference(task) {
 }
 /** Resolve only existing, unambiguous source records, not matching text. */
 function resolveTodoOrigin(task, projects, buckets, meetings) {
-  const ref = todoOriginReference(task);
-  if (!ref) return null;
   const same = (a,b) => isTaskId(a) && isTaskId(b) && String(a) === String(b);
+  const ref = todoOriginReference(task);
+  if (!ref) {
+    // A live meeting stores its link on the topic, not on the To-Do master.
+    if(!task.isMainTask||!task.taskGroupId)return null;
+    const links=meetings.filter(m=>!m.cancelled).flatMap(m=>(m.topics||[])
+      .filter(t=>t.plannerSyncGroup===task.taskGroupId).map(topic=>({m,topic})));
+    if(links.length!==1)return null;
+    const {m,topic}=links[0];
+    if(!isTaskId(m.id)||!isTaskId(topic.id)||meetings.filter(row=>!row.cancelled&&same(row.id,m.id)).length!==1||
+      m.topics.filter(row=>same(row.id,topic.id)).length!==1)return null;
+    return {type:'meeting',id:m.id,topicId:topic.id,label:'Linked meeting',title:m.title||m.type};
+  }
   if (isTaskId(ref.meetingId) || (isTaskId(ref.routineId) && isPlannerDate(ref.routineDate))) {
     const matches = meetings.filter(m => !m.cancelled && (isTaskId(ref.meetingId)
       ? same(m.id,ref.meetingId)
       : same(m.routineId,ref.routineId) && m.routineDate === ref.routineDate && isStandupType(m.type)));
     if (matches.length !== 1) return null;
     const meeting=matches[0];
-    if (isTaskId(ref.meetingActionId) && !(meeting.topics || []).some(t => (t.actionItems || []).some(a => same(a.id,ref.meetingActionId)))) return null;
-    return { type: 'meeting', id: meeting.id, label: isStandupType(meeting.type) ? 'Standup' : 'Meeting', title: meeting.title || meeting.type };
+    const topics=(meeting.topics||[]).filter(t=>(t.actionItems||[]).some(a=>same(a.id,ref.meetingActionId)));
+    if(isTaskId(ref.meetingActionId)&&topics.length!==1)return null;
+    return { type: 'meeting', id: meeting.id, topicId:topics[0]?.id, label: isStandupType(meeting.type) ? 'Standup' : 'Meeting', title: meeting.title || meeting.type };
   }
   if (!isTaskId(ref.projectId)) return null;
   const list = isTaskId(ref.projectBucketId) ? (buckets[ref.projectBucketId] || []) : projects;

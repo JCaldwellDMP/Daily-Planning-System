@@ -455,11 +455,11 @@ try{
   await newSub.press('Enter');
   await page.getByText('Fictional linked To-Do follow-up',{exact:true}).waitFor({state:'visible'});
   console.log('PASS new linked subtask saved in To-Do');
-  await nav('Standup & Meetings');
-  await page.locator('[data-meeting-id="sample-standup"]').click();
+  await masterCard.getByRole('button',{name:/^Open linked meeting /}).click();
   await page.getByText('Linked to To-Do',{exact:true}).waitFor({state:'visible'});
-  if(!await page.getByText('Fictional linked To-Do follow-up',{exact:true}).isVisible())await page.getByText('Fictional IT: Check test connection',{exact:true}).click();
   await page.getByText('Fictional linked To-Do follow-up',{exact:true}).waitFor({state:'visible'});
+  assert.ok(await page.evaluate(()=>document.activeElement.textContent.includes('Fictional linked To-Do follow-up')));
+  console.log('PASS M10 linked master opens, expands and focuses the exact meeting topic');
   await nav('To-Do');
   clean();console.log('PASS linked master additions are visible in both views');
   await page.getByRole('button',{name:'Save backup and export planner day'}).click();

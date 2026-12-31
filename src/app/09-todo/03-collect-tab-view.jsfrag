@@ -499,6 +499,9 @@
               'Cancel'
             )
           ),
+        jumpWarning===ds&&React.createElement('div',{role:'status',style:{padding:8,color:C.or}},
+          'Task unavailable on this date. Check Completed or Deferred. ',historyButton(),
+          React.createElement('button',{type:'button',style:snapshotButtonStyle,onClick:()=>setJumpWarning(null)},'Dismiss')),
         pastDueOnly
           ? React.createElement(
               'section',
