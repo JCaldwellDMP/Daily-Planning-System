@@ -14,6 +14,7 @@ function TourModal({ onSave, onClose, existing }) {
   var [dndEnabled, setDndEnabled] = useState(isEdit ? existing.dndEnabled !== false : true);
   var [dndTime, setDndTime] = useState(isEdit ? existing.dndTime : '09:30');
   var [dndEdited, setDndEdited] = useState(false);
+  const close=useEditorClose([dealer,date,time,endTime,dndEnabled,dndTime],'tour',onClose);
   var handleTimeChange = function (val) {
     setTime(val);
     if (!dndEdited) setDndTime(subtractMins(val, 30));
@@ -73,7 +74,7 @@ function TourModal({ onSave, onClose, existing }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 480 },
+    { onClose: close, width: 480 },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: 20 } },
@@ -271,7 +272,7 @@ function TourModal({ onSave, onClose, existing }) {
         /*#__PURE__*/ React.createElement(
           'button',
           {
-            onClick: onClose,
+            onClick: close,
             style: {
               fontFamily: MO,
               fontSize: 12,
@@ -376,6 +377,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
   };
   const [initialDraft] = useState(() => routine ? { ...blank, ...routine } : blank);
   var [draft, setDraft] = useState(initialDraft);
+  const close=useEditorClose(draft,'routine',onClose);
   var [confirmDel, setConfirmDel] = useState(false);
   var sf = function (k, v) {
     setDraft(function (p) {
@@ -414,7 +416,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
   var btnBase = { fontFamily: MO, fontSize: 11, padding: '5px 14px', borderRadius: 5, cursor: 'pointer' };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 500 },
+    { onClose: close, width: 500 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -434,7 +436,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
       /*#__PURE__*/ React.createElement(
         'button',
         {
-          onClick: onClose,
+          onClick: close,
           style: {
             fontFamily: MO,
             fontSize: 12,
@@ -1032,7 +1034,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
           /*#__PURE__*/ React.createElement(
             'button',
             {
-              onClick: onClose,
+              onClick: close,
               style: Object.assign({}, btnBase, {
                 border: '1px solid ' + C.bo,
                 background: 'transparent',

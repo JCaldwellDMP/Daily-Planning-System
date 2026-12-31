@@ -82,7 +82,20 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         : draft
     );
   });
-  const canSave = items.every(({ text }) => text.trim());
+  const snapshot=JSON.stringify([startSlot,endSlot,items]),original=useRef(snapshot);
+  const dirty=!!custom.trim()||snapshot!==original.current;
+  const allow=useDraftGuard(dirty,'schedule block');
+  // This portal leaves the planner header and backdrop clickable.
+  React.useLayoutEffect(()=>{
+    if(!dirty)return;
+    const outside=e=>{
+      if(e.target.closest('.dps-block-editor'))return;
+      if(!allow()){e.preventDefault();e.stopPropagation();}
+    };
+    document.addEventListener('click',outside,true);
+    return ()=>document.removeEventListener('click',outside,true);
+  },[dirty,allow]);
+  const canSave = !custom.trim()&&items.every(({ text }) => text.trim());
   const save = () => {
     if (!canSave) return;
     const si = ALL_TIME_SLOTS.indexOf(startSlot),
@@ -99,10 +112,10 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = val;
     }
-    onSave(nb, renames);
-    onClose();
+    if(onSave(nb, renames)!==false)onClose();
   };
   const clearAll = () => {
+    if(!allow())return;
     const si = ALL_TIME_SLOTS.indexOf(startSlot),
       ei = ALL_TIME_SLOTS.indexOf(endSlot);
     const nb = { ...timeBlocks };
@@ -111,8 +124,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = undefined;
     }
-    onSave(nb);
-    onClose();
+    if(onSave(nb)!==false)onClose();
   };
   const inpStyle = {
     fontFamily: MO,
@@ -235,7 +247,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         /*#__PURE__*/ React.createElement(
           'button',
           {
-            onClick: onClose,
+            onClick: ()=>{if(allow())onClose();},
             'aria-label': 'Close block editor',
             style: {
               background: 'none',
@@ -415,7 +427,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         /*#__PURE__*/ React.createElement(BlockDefaultsEditorModal, {
           current: blockDefaults || DEFAULTS,
           onSave: function (arr) {
-            onSaveDefaults(arr);
+            if(onSaveDefaults(arr)===false)return;
             setShowDefaultsEditor(false);
           },
           onClose: function () {

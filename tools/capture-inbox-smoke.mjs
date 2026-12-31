@@ -1,3 +1,4 @@
+import {rehearse,editorChecks} from './release-hardening.mjs';
 // Fictional, isolated Chromium tests: sample session and real origin-private file handles.
 // Only the isolated browser context's origin-private storage is used, never a user folder.
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ async function setup(sample){
  const context=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'America/Chicago'});
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
- page.on('dialog',d=>d.accept());
+ page.on('dialog',d=>page.keepDraft?d.dismiss():d.accept());
  if(!sample)await page.addInitScript(()=>{
    window.showDirectoryPicker=async()=>{const root=await navigator.storage.getDirectory();return root.getDirectoryHandle('fictional-dps-review',{create:true});};
  });
@@ -38,6 +39,12 @@ let session;
 try {
  session=await setup(true);
  let {page,errors,open,dialog,tab,close,row,expand,importPacket}=session;
+ await open();page.keepDraft=true;
+ for(const [view,label] of [['Import','DCP package'],['Quick Capture','Capture text']]){
+   await tab(view);const input=dialog().getByLabel(label,{exact:true});
+   await input.fill('Synthetic draft');await close();assert.equal(await input.inputValue(),'Synthetic draft');await input.fill('');
+ }
+ page.keepDraft=false;await close();
  await open();await importPacket(base);
  await row('Fictional capture task').getByText('Ready',{exact:true}).waitFor();
  await row('Fictional pending event').getByText('Needs review',{exact:true}).waitFor();
@@ -50,6 +57,10 @@ try {
  await page.getByText('Fictional capture task',{exact:true}).first().waitFor();
  await open();await expand('Fictional needs date');await row('Fictional needs date').getByRole('button',{name:'Edit task details'}).click();
  await row('Fictional needs date').getByLabel('Plan date',{exact:true}).fill(day);
+ page.keepDraft=true;
+ await expand('Fictional needs date');await tab('History');await close();
+ assert.equal(await dialog().getByLabel('Plan date',{exact:true}).inputValue(),day);
+ page.keepDraft=false;
  await row('Fictional needs date').getByRole('button',{name:'Save task details'}).click();
  await row('Fictional needs date').getByText('Ready',{exact:true}).waitFor();
  await row('Fictional needs date').getByRole('button',{name:'Create task',exact:true}).click();
@@ -131,6 +142,7 @@ try {
  const restoreWrites=()=>page.evaluate(()=>{FileSystemFileHandle.prototype.createWritable=window.__originalCaptureWritable;});
  await failWrites();
  await dialog().getByRole('button',{name:'Import package'}).click();await dialog().getByRole('alert').waitFor({timeout:20000});assert.match(await dialog().getByRole('alert').innerText(),/Fictional write failure/);
+ assert.equal(await dialog().getByLabel('DCP package',{exact:true}).inputValue(),JSON.stringify(failed));
  saved=await persisted();assert.ok(!saved.captureInbox.captures['cap-smoke-failed1']);
  await restoreWrites();await dialog().getByRole('button',{name:'Import package'}).click();
  await dialog().getByText('Package received',{exact:false}).waitFor({timeout:20000});saved=await persisted();assert.ok(saved.captureInbox.captures['cap-smoke-failed1']);assert.equal(Object.keys(saved.captureInbox.captures).filter(k=>k==='cap-smoke-failed1').length,1);console.log('PASS simulated failed write and idempotent retry');
@@ -186,4 +198,6 @@ try {
  assert.deepEqual(roundTrip.ledger,saved.captureInbox);assert.equal(roundTrip.taskCount,1);assert.equal(roundTrip.attachmentCount,0);
  assert.deepEqual(errors.filter(e=>!e.includes('Fictional write failure')),[]);
  console.log('PASS origin-private folder durable task+ledger, receipt, reload replay, existing task link, injected write failure, idempotent retry and isolated complete backup record restore; no private user data');
+ await editorChecks(browser,url);
+ await rehearse(browser,url,saved);
 }catch(error){if(session)console.log('Capture test diagnostics:',JSON.stringify(session.errors), (await session.page.locator('body').innerText().catch(()=>'' )).slice(-2500));throw error;}finally{if(session)await session.context.close();await browser.close();}

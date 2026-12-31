@@ -12,6 +12,8 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
   var [newVal, setNewVal] = useState('');
   var [editIdx, setEditIdx] = useState(null);
   var [editVal, setEditVal] = useState('');
+  const cancel=useEditorClose(draft,'block defaults',onClose,!!newVal||(editIdx!==null&&editVal!==draft[editIdx]));
+  const leaveItem=()=>editIdx===null||editVal===draft[editIdx]||confirm('Discard unsaved block label?');
   var addItem = function () {
     var v = newVal.trim();
     if (!v) return;
@@ -39,15 +41,12 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
     });
   };
   var startEdit = function (i) {
-    setEditIdx(i);
+    if(leaveItem())setEditIdx(i);else return;
     setEditVal(draft[i]);
   };
   var commitEdit = function () {
     var v = editVal.trim();
-    if (!v) {
-      setEditIdx(null);
-      return;
-    }
+    if (!v) return;
     setDraft(function (p) {
       var n = p.slice();
       n[editIdx] = v;
@@ -57,7 +56,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 440 },
+    { onClose: cancel, width: 440 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -74,7 +73,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
         { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
         'Block Defaults'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, 'x')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel, style: { padding: '4px 10px' } }, 'x')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -97,7 +96,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
                 },
                 onKeyDown: function (e) {
                   if (e.key === 'Enter') commitEdit();
-                  if (e.key === 'Escape') setEditIdx(null);
+                  if (e.key === 'Escape'&&leaveItem()) setEditIdx(null);
                 },
                 style: {
                   flex: 1,
@@ -138,6 +137,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
               Btn,
               {
                 onClick: function () {
+                  if(!leaveItem())return;setEditIdx(null);
                   moveItem(i, -1);
                 },
                 disabled: i === 0,
@@ -149,6 +149,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
               Btn,
               {
                 onClick: function () {
+                  if(!leaveItem())return;setEditIdx(null);
                   moveItem(i, 1);
                 },
                 disabled: i === draft.length - 1,
@@ -160,6 +161,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
               Btn,
               {
                 onClick: function () {
+                  if(!leaveItem())return;setEditIdx(null);
                   removeItem(i);
                 },
                 style: { fontSize: 10, padding: '2px 6px', color: C.rd },
@@ -225,12 +227,14 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
           justifyContent: 'flex-end',
         },
       },
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel'),
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel }, 'Cancel'),
       /*#__PURE__*/ React.createElement(
         OBtn,
         {
           onClick: function () {
-            onSave(draft);
+            if(editIdx!==null&&!editVal.trim())return;
+            const next=draft.map((label,i)=>i===editIdx?editVal.trim():label);
+            onSave(newVal.trim()?[...next,newVal.trim()]:next);
           },
         },
         'Save'
@@ -254,6 +258,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
     });
   });
   const [pickerIdx, setPickerIdx] = useState(null);
+  const cancel=useEditorClose(draft,'keywords',onClose);
   const ICON_LIST = [
     '📅',
     '📆',
@@ -353,7 +358,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 500 },
+    { onClose: cancel, width: 500 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -370,7 +375,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
         { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
         'Appointment Keywords'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, 'x')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel, style: { padding: '4px 10px' } }, 'x')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -616,7 +621,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { display: 'flex', gap: 8 } },
-        /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel'),
+        /*#__PURE__*/ React.createElement(Btn, { onClick: cancel }, 'Cancel'),
         /*#__PURE__*/ React.createElement(OBtn, { onClick: handleSave }, 'Save')
       )
     )

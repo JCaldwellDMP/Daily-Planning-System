@@ -244,7 +244,7 @@ function plannerCompletionRows(state) {
   return out;
 }
 function plannerDailyCompletions(state,date){return plannerCompletionRows(state).filter(row=>row.date===date);}
-function setPlannerDone(state,day,values,now=new Date()){
+function setPlannerDone(state,day,values,now=new Date(),cleanup=true){
   const key='done-'+day,old=new Set((state[key]||[]).map(String)),done=new Set(values.map(String));
   const tasks=plannerTasksForDate(state,day),stamp=now.toISOString(),date=localISO(now);
   const updated=tasks.map(item=>{
@@ -253,7 +253,8 @@ function setPlannerDone(state,day,values,now=new Date()){
     if(old.has(id)&&!done.has(id)){const {completedOn,completedAt,...open}=item;return open;}
     return item;
   });
-  return removeCompletedCarryovers({...state,[key]:values,['tasks-'+day]:updated});
+  const next={...state,[key]:values,['tasks-'+day]:updated};
+  return cleanup?removeCompletedCarryovers(next):next;
 }
 
 /** Corrects the recorded date on an already completed task while preserving its planner day. */

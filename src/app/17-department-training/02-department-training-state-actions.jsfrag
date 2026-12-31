@@ -364,7 +364,8 @@ function DeptTrainingTab({
       cardHtml +
       '</div>';
     copyClipboardReport(html)
-      .then(function () {
+      .then(ok => {
+        if(!ok)return;
         setCopiedDeptEmail(function (p) {
           return Object.assign({}, p, { [rec.id]: true });
         });
@@ -631,7 +632,8 @@ function DeptTrainingTab({
   const copyDeptReport = (agent) => {
     var html = generateDeptReport(agent);
     copyClipboardReport(html)
-      .then(() => {
+      .then(ok => {
+        if(!ok)return;
         setCopiedReport(true);
         setTimeout(() => setCopiedReport(false), 2500);
       })

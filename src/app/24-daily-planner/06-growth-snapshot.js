@@ -33,7 +33,7 @@ function useGrowthNavigation(ready,route,onRestore,blocked) {
     const pop=e=>{
       const target=e.state;
       if(!target?.dpsInternal||!isPlannerDate(target.ds)||!current.current)return;
-      if(blockedRef.current){
+      if(blockedRef.current||dirtyEditors.size){
         const delta=current.current.state.index-target.index;
         if(delta)history.go(delta);
         return;
@@ -162,13 +162,16 @@ function GrowthWaitingControl({task,onUpdate}) {
   const h=React.createElement,waiting=growthWaiting(task.waitingOn),[open,setOpen]=useState(false),[draft,setDraft]=useState(null),[note,setNote]=useState('');
   const field={...snapshotButtonStyle,color:C.tx,cursor:'text'};
   const history=Array.isArray(task.waitingOn?.history)?task.waitingOn.history:[];
-  const submit=action=>{onUpdate(growthWaitingEvent(task.waitingOn,draft,action,new Date().toISOString(),note));setOpen(false);};
+  const dirty=open&&(note||['person','expected','followup'].some(k=>(draft[k]||'')!==(waiting?.[k]||'')));
+  const allow=useDraftGuard(dirty,'Waiting on Others');
+  const cancel=()=>{if(allow())setOpen(false);};
+  const submit=action=>{if(onUpdate(growthWaitingEvent(task.waitingOn,draft,action,new Date().toISOString(),note))!==false)setOpen(false);};
   return h(React.Fragment,null,h('button',{type:'button',style:{...snapshotButtonStyle,color:waiting?C.te:C.mu},onClick:e=>{e.stopPropagation();setDraft(waiting||{person:'',expected:'',followup:''});setNote('');setOpen(true);}},waiting?'Waiting: '+waiting.person:'Waiting on.'),
-    open&&h(Modal,{onClose:()=>setOpen(false),width:480},h('div',{style:{padding:18,display:'grid',gap:10}},
+    open&&h(Modal,{onClose:cancel,width:480},h('div',{style:{padding:18,display:'grid',gap:10}},
       h('strong',null,'Waiting on Others'),h('span',{style:{color:C.mu}},task.text||task.title),
       ...[['person','Responsible person','text'],['expected','Expected completion','date'],['followup','Next follow-up','date']].map(([key,label,type])=>h('label',{key,style:{display:'grid',gap:4}},label,h('input',{type,value:draft[key],style:field,onChange:e=>setDraft({...draft,[key]:e.target.value})}))),
       h('label',null,'Follow-up note',h('textarea',{value:note,rows:3,style:{...field,width:'100%'},onChange:e=>setNote(e.target.value)})),
-      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit(waiting?'reschedule':'start')},waiting?'Save / reschedule':'Save waiting status'),waiting&&h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit('followup')},'Log follow-up'),waiting&&h('button',{style:snapshotButtonStyle,onClick:()=>submit('resolve')},'Resolve waiting'),h('button',{style:snapshotButtonStyle,onClick:()=>setOpen(false)},'Cancel')),
+      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit(waiting?'reschedule':'start')},waiting?'Save / reschedule':'Save waiting status'),waiting&&h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit('followup')},'Log follow-up'),waiting&&h('button',{style:snapshotButtonStyle,onClick:()=>submit('resolve')},'Resolve waiting'),h('button',{style:snapshotButtonStyle,onClick:cancel},'Cancel')),
       history.length>0&&h('details',null,h('summary',null,'Follow-up history ('+history.length+')'),...history.slice().reverse().map((r,i)=>h('p',{key:i,style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},r.at+' - '+r.action+(r.followup?' - Next '+r.followup:'')+(r.note?'\n'+r.note:'')))))));
 }
 function GrowthDateNavigator({date,today,dateInput,onInput,onSelect,onShift,routeKey}) {

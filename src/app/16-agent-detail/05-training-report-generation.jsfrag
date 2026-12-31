@@ -409,7 +409,8 @@
     inner += daysSectionHtml();
     const full = '<div style="' + base + '">' + inner + '</div>';
     copyClipboardReport(full)
-      .then(() => {
+      .then(ok => {
+        if(!ok)return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
       })
@@ -941,9 +942,8 @@
   const subjectEval = hire.name + ' \u2014 Training Complete, Ready for Solo Calls';
   const [copiedSubjectStage, setCopiedSubjectStage] = useState(null);
   const copySubject = (stage, subjectText) => {
-    navigator.clipboard
-      .writeText('Subject: ' + subjectText)
-      .then(() => {
+    clipboardWriteOrSelect('Subject: ' + subjectText).then(ok => {
+        if(!ok)return;
         setCopiedSubjectStage(stage);
         setTimeout(() => setCopiedSubjectStage(null), 2500);
       })
@@ -1065,7 +1065,8 @@
     const base = 'font-family:Calibri,Arial,sans-serif;font-size:14px;color:#111;';
     const full = `<div style="${base}">${html}</div>`;
     copyClipboardReport(full)
-      .then(() => {
+      .then(ok => {
+        if(!ok)return;
         setCp(true);
         setTimeout(() => setCp(false), 2500);
       })

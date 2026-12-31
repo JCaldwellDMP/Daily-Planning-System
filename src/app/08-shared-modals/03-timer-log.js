@@ -387,6 +387,7 @@ function TimerStartResolution({intent,def,choices,current,onStart,onClose}) {
 function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=false}) {
  const locked=row?.source==='dept';
  const h=React.createElement, defaultDef=timerDraftDefaultDef(defs),[entry,setEntry]=useState(()=>row?{...row,date:row.date||date,timerId:row.timerId||defs.find(d=>d.logType===row.type)?.id,endTime:row.endTime==='00:00'&&timerDraftClock(row.startTime)+row.duration===1440?'24:00':row.endTime}:{id:'draft:manual:'+String(nid()),sourceKind:'manual',date,type:defaultDef?.logType||'',timerId:defaultDef?.id||'',startTime:'',endTime:'',notes:''}),[error,setError]=useState('');
+ const cancel=useEditorClose(entry,'timer session',onClose);
  const set=(key,value)=>setEntry(p=>({...p,[key]:value}));
  const duration=timerDraftClock(entry.endTime)-timerDraftClock(entry.startTime);
  const submit=mode=>{
@@ -401,7 +402,7 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
    const result=onSubmit(value,mode);if(result===true)onClose();else if(typeof result==='string')setError(result);
  };
  const field=(label,node)=>h('label',{className:'dps-session-field'},h('span',null,label),React.cloneElement(node,{'aria-label':label}));
- return h(Modal,{width:660,onClose},h('section',{className:'dps-timer-session-editor'},
+ return h(Modal,{width:660,onClose:cancel},h('section',{className:'dps-timer-session-editor'},
   h('h3',{style:{margin:0}},recorded?'Edit recorded session':row?'Edit timer draft':'Add timer session'),
   locked&&h('small',{style:{color:C.mu}},'Training session timing and category are managed in the training editor. Notes and project links can be changed here.'),
   field('Date',h('input',{type:'date',value:entry.date,disabled:recorded||locked||!!row&&row.sourceKind!=='manual',onChange:e=>set('date',e.target.value)})),
@@ -410,7 +411,7 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
   field('Notes',h('textarea',{rows:3,placeholder:'Optional session notes',value:entry.notes||'',onChange:e=>set('notes',e.target.value)})),
   h('div',{className:'dps-session-field'},h('span',null,'Project / task'),h(TimerProjectPicker,{choices,value:entry,label:'Session project or task',onChange:ref=>setEntry(p=>{const next={...p};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate'])delete next[k];return {...next,...ref};})})),
   error&&h('p',{role:'alert',className:'dps-session-error'},error),
-  h('div',{className:'dps-session-actions'},h(Btn,{onClick:onClose},'Cancel'),recorded?h(OBtn,{onClick:()=>submit('edit-recorded')},'Save changes'):h(Btn,{onClick:()=>submit('draft')},'Save draft'),!row&&h(OBtn,{onClick:()=>submit('approve')},'Save recorded session'))));
+  h('div',{className:'dps-session-actions'},h(Btn,{onClick:cancel},'Cancel'),recorded?h(OBtn,{onClick:()=>submit('edit-recorded')},'Save changes'):h(Btn,{onClick:()=>submit('draft')},'Save draft'),!row&&h(OBtn,{onClick:()=>submit('approve')},'Save recorded session'))));
 }
 
 function TimerLogModal({
@@ -525,6 +526,12 @@ function TimerLogModal({
   const [newDescription, setNewDescription] = useState('');
   const [setErr, setSetErr] = useState('');
   const [rename, setRename] = useState(null);
+  const renameBase=useRef(null),colorBase=useRef(newColor);
+  const renameDirty=rename&&['value','color','description','shorthand'].some(k=>rename[k]!==renameBase.current[k]);
+  const leaveRename=()=>!renameDirty||confirm('Discard unsaved timer name and settings?');
+  const settingsDirty=renameDirty||newName||newShorthand||newDescription||newColor!==colorBase.current;
+  const allowClose=useDraftGuard(settingsDirty||!saved&&JSON.stringify(rows)!==JSON.stringify(sortRows(logs.map(initRow))),'timer log');
+  const closeLog=()=>{if(allowClose())onClose();};
   const isRetired = (d) => !!d.retiredDate && d.retiredDate <= todayStr;
   const activeDefs = timerDefs.filter((d) => !isRetired(d));
   const retiredDefs = timerDefs.filter(isRetired);
@@ -560,7 +567,7 @@ function TimerLogModal({
       return;
     }
     const id = 't' + Date.now().toString(36);
-    onSaveDefs([
+    if(onSaveDefs([
       ...timerDefs,
       {
         id: id,
@@ -573,7 +580,8 @@ function TimerLogModal({
         addedDate: todayStr,
         retiredDate: null,
       },
-    ]);
+    ])===false)return;
+    colorBase.current=newColor;
     setNewName('');
     setNewShorthand('');
     setNewDescription('');
@@ -588,7 +596,7 @@ function TimerLogModal({
       return;
     }
     // Logs, counters, and linked department sessions still reference the original timer identity.
-    onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: rename.shorthand.trim(), color: rename.color, description: rename.description.trim() } : timer));
+    if(onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: rename.shorthand.trim(), color: rename.color, description: rename.description.trim() } : timer))===false)return;
     setRename(null);
   };
   const upField = (i, k, v) => {
@@ -620,7 +628,7 @@ function TimerLogModal({
   const save = () => {
     const intervals=rows.map(r=>[t2m(r.startTime),t2m(r.startTime)+Math.max(0,Number.isFinite(r.elapsedMs)?r.elapsedMs/60000:Number(r.duration)||0),r.type==='Away'||timerDefs.some(d=>d.logType===r.type&&d.role==='away')]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
     if(intervals.some(([a,,away],i)=>i>0&&intervals.slice(0,i).some(([,b,priorAway])=>a<b&&away!==priorAway))&&!window.confirm('Away overlaps working time. Save these records anyway?'))return;
-    onSave(rows,Array.from(initialLogIds.current));
+    if(onSave(rows,Array.from(initialLogIds.current))===false)return;
     initialLogIds.current=new Set(rows.map(r=>r.id));
     setSaved(true);
   };
@@ -645,7 +653,7 @@ function TimerLogModal({
   const h = React.createElement;
   const editTimerButton = (def) => h('button', {
     type: 'button',
-    onClick: () => setRename({ id: def.id, value: def.label, shorthand: def.barLabel === def.label ? '' : (def.barLabel || ''), color: timerDefColor(def), description: def.description || '', error: '' }),
+    onClick: () => {if(!leaveRename())return;renameBase.current={ id: def.id, value: def.label, shorthand: def.barLabel === def.label ? '' : (def.barLabel || ''), color: timerDefColor(def), description: def.description || '', error: '' };setRename(renameBase.current);},
     style: { ...inp, width: 'auto', fontSize: 10, padding: '3px 8px', cursor: 'pointer' },
     'aria-label': 'Rename ' + def.label,
   }, 'Edit');
@@ -662,7 +670,7 @@ function TimerLogModal({
       onKeyDown: (event) => {
         if (event.key === 'Escape') {
           event.preventDefault();
-          setRename(null);
+          if(leaveRename())setRename(null);
         }
       },
       style: { ...inp, width: 'auto', flex: '1 1 140px', minWidth: 0 },
@@ -672,12 +680,12 @@ function TimerLogModal({
     h('textarea', { 'aria-label': 'Timer description', placeholder:'Timer description', value:rename.description, onChange:e=>setRename({...rename,description:e.target.value}), style:{...inp,flexBasis:'100%'} }),
     h('button', { type: 'submit', style: { ...inp, width: 'auto', cursor: 'pointer', color: C.te } }, 'Save'),
     h('button', {
-      type: 'button', onClick: () => setRename(null), style: { ...inp, width: 'auto', cursor: 'pointer' },
+      type: 'button', onClick: () => {if(leaveRename())setRename(null);}, style: { ...inp, width: 'auto', cursor: 'pointer' },
     }, 'Cancel'),
     rename.error && h('div', { role: 'alert', style: { flexBasis: '100%', color: C.rd, fontSize: 11 } }, rename.error));
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width:'min(1400px, 95vw)', height:'min(92vh, 900px)', maxH:'95vh', flex:true,contentClassName:'dps-timer-log-modal' },
+    { onClose: closeLog, width:'min(1400px, 95vw)', height:'min(92vh, 900px)', maxH:'95vh', flex:true,contentClassName:'dps-timer-log-modal' },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -709,13 +717,13 @@ function TimerLogModal({
         { style: { display: 'flex', gap: 6 } },
         /*#__PURE__*/ React.createElement(
           Btn,
-          { onClick: () => { setRename(null); setShowReport(false); setShowSettings((v) => !v); }, style: { padding: '4px 10px' } },
+          { onClick: () => { setShowReport(false); setShowSettings((v) => !v); }, style: { padding: '4px 10px' } },
           showSettings ? '← Log' : '⚙ Timers'
         ),
         h(Btn,{onClick:()=>{setShowSettings(false);setShowReport(v=>!v);}},showReport?'← Log':'Reports'),
         /*#__PURE__*/ React.createElement(
           'button',
-          { onClick: onClose, 'aria-label':'Close timer log', style: { ...inp,width:'auto',padding:'4px 10px',cursor:'pointer' } },
+          { onClick: closeLog, 'aria-label':'Close timer log', style: { ...inp,width:'auto',padding:'4px 10px',cursor:'pointer' } },
           '\u2715'
         )
       )
@@ -1224,7 +1232,7 @@ function TimerLogModal({
                 { onClick: save, disabled: saved },
                 '\uD83D\uDCBE Save Changes'
               ),
-              /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Close')
+              /*#__PURE__*/ React.createElement(Btn, { onClick: closeLog }, 'Close')
             )
           )
         ),

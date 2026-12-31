@@ -24,11 +24,14 @@ function observationHistory(agents,person,from,to,tag,query) {
 function ObservationHistoryPanel({agents,onUpdateAgent,onBack,onClose}) {
  const h=React.createElement,[person,setPerson]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[tag,setTag]=useState(''),[query,setQuery]=useState(''),[edit,setEdit]=useState(null);
  const tags=[['positive','Positive'],['coaching','Coaching'],['improvement','Growth Area'],['milestone','Milestone']];
+ const baseline=useRef(null);
+ const allow=useDraftGuard(edit&&JSON.stringify(edit)!==JSON.stringify(baseline.current),'observation');
+ const close=()=>{if(allow())onClose();};
  const rows=observationHistory(agents,person,from,to,tag,query);
  const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:7,fontFamily:MO,maxWidth:'100%'};
- const save=()=>{const a=agents.find(a=>a.id===edit.agentId),n=a?.notes?.find(n=>n.id===edit.id);if(!n||!edit.body.trim()||!isPlannerDate(edit.date))return;const {body,date,time,tag}=edit;onUpdateAgent({...a,notes:a.notes.map(r=>r.id===n.id?{...r,body:body.trim(),date,time:time||null,tag}:r)});setEdit(null);};
- return h(Modal,{onClose,width:1050},h('div',{style:{padding:16,maxHeight:'82vh',overflowY:'auto'}},
- h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}},h('h3',{style:{margin:0}},'Observation Log'),h(Btn,{onClick:onBack},'New observation'),h(Btn,{onClick:onClose},'Close')),
+ const save=()=>{const a=agents.find(a=>a.id===edit.agentId),n=a?.notes?.find(n=>n.id===edit.id);if(!n||!edit.body.trim()||!isPlannerDate(edit.date))return;const {body,date,time,tag}=edit;if(onUpdateAgent({...a,notes:a.notes.map(r=>r.id===n.id?{...r,body:body.trim(),date,time:time||null,tag}:r)})!==false)setEdit(null);};
+ return h(Modal,{onClose:close,width:1050},h('div',{style:{padding:16,maxHeight:'82vh',overflowY:'auto'}},
+ h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}},h('h3',{style:{margin:0}},'Observation Log'),h(Btn,{onClick:()=>allow()&&onBack()},'New observation'),h(Btn,{onClick:close},'Close')),
  h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,margin:'12px 0'}},
  h('input',{style:field,value:query,onChange:e=>setQuery(e.target.value),placeholder:'Search observations','aria-label':'Search observations'}),
  h('select',{style:field,value:person,onChange:e=>setPerson(e.target.value),'aria-label':'Observation person'},h('option',{value:''},'All people'),agents.map(a=>h('option',{key:a.id,value:String(a.id)},a.name))),
@@ -36,11 +39,11 @@ function ObservationHistoryPanel({agents,onUpdateAgent,onBack,onClose}) {
  h('label',null,'From ',h('input',{style:field,type:'date',value:from,onChange:e=>setFrom(e.target.value),'aria-label':'Observation from'})),h('label',null,'To ',h('input',{style:field,type:'date',value:to,onChange:e=>setTo(e.target.value),'aria-label':'Observation to'}))),
  h('p',{style:{color:C.mu}},rows.length+' observations · newest first'),
  rows.map(({agent:a,note:n})=>h('article',{key:String(a.id)+'/'+String(n.id),style:{padding:10,border:'1px solid '+C.bo,borderRadius:6,marginBottom:6,background:C.ca}},
- h('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}},h('strong',null,a.name),h('span',{style:{color:C.mu}},n.date+' '+(n.time||'')+' · '+(tags.find(t=>t[0]===n.tag)?.[1]||n.tag||'Note')+(n.parentId?' · Reply':'')),h(Btn,{onClick:()=>setEdit({agentId:a.id,id:n.id,body:n.body,date:n.date,time:n.time||'',tag:n.tag})},'Edit observation')),
+ h('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}},h('strong',null,a.name),h('span',{style:{color:C.mu}},n.date+' '+(n.time||'')+' · '+(tags.find(t=>t[0]===n.tag)?.[1]||n.tag||'Note')+(n.parentId?' · Reply':'')),h(Btn,{onClick:()=>{if(!allow())return;baseline.current={agentId:a.id,id:n.id,body:n.body,date:n.date,time:n.time||'',tag:n.tag};setEdit(baseline.current);}},'Edit observation')),
  edit?.agentId===a.id&&edit?.id===n.id?h('div',{style:{display:'grid',gap:6,marginTop:8}},
  h('select',{style:field,value:edit.tag,onChange:e=>setEdit({...edit,tag:e.target.value}),'aria-label':'Edit observation type'},[...tags,...(!tags.some(t=>t[0]===edit.tag)?[[edit.tag,edit.tag||'Note']]:[])].map(([k,l])=>h('option',{key:k,value:k},l))),
  h('input',{style:field,type:'date',value:edit.date,onChange:e=>setEdit({...edit,date:e.target.value}),'aria-label':'Edit observation date'}),h('input',{style:field,type:'time',value:edit.time,onChange:e=>setEdit({...edit,time:e.target.value}),'aria-label':'Edit observation time'}),
- h('textarea',{style:{...field,minHeight:90},value:edit.body,onChange:e=>setEdit({...edit,body:e.target.value}),'aria-label':'Edit observation details'}),h('div',null,h(Btn,{onClick:save,disabled:!edit.body.trim()||!isPlannerDate(edit.date)},'Save observation'),h(Btn,{onClick:()=>setEdit(null)},'Cancel'))):h('p',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'6px 0'}},n.body)))));
+ h('textarea',{style:{...field,minHeight:90},value:edit.body,onChange:e=>setEdit({...edit,body:e.target.value}),'aria-label':'Edit observation details'}),h('div',null,h(Btn,{onClick:save,disabled:!edit.body.trim()||!isPlannerDate(edit.date)},'Save observation'),h(Btn,{onClick:()=>allow()&&setEdit(null)},'Cancel'))):h('p',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'6px 0'}},n.body)))));
 }
 function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
   const [history,setHistory]=useState(false);
@@ -69,20 +72,26 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
   const topLevel = [...notes]
     .filter((n) => !n.parentId)
     .sort((a, b) => (b.date + (b.time || '00:00')).localeCompare(a.date + (a.time || '00:00')));
-  const resetForm = () => {
-    setTag('positive');
-    setDate(localISO());
-    setTime(new Date().toTimeString().slice(0, 5));
+  const initial=useRef(null);
+  const allow=useDraftGuard(mode!=='list'&&(body||initial.current!==JSON.stringify([tag,date,time])),'observation');
+  const close=()=>{if(allow())onClose();};
+  const resetForm = (type='positive') => {
+    const now=new Date(),day=localISO(now),clock=now.toTimeString().slice(0,5);
+    initial.current=JSON.stringify([type,day,clock]);
+    setTag(type);
+    setDate(day);
+    setTime(clock);
     setBody('');
   };
   const startNew = () => {
+    if(!allow())return;
     resetForm();
     setReplyTo(null);
     setMode('new');
   };
   const startReply = (n) => {
-    resetForm();
-    setTag(n.tag);
+    if(!allow())return;
+    resetForm(n.tag);
     setReplyTo(n);
     setMode('reply');
   };
@@ -96,7 +105,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
       body: body.trim(),
       parentId: replyTo ? replyTo.id : null,
     };
-    onUpdateAgent({ ...agent, notes: [...(agent.notes || []), newEntry] });
+    if(onUpdateAgent({ ...agent, notes: [...(agent.notes || []), newEntry] })===false)return;
     setSaved(true);
     setTimeout(() => setSaved(false), 1200);
     resetForm();
@@ -106,7 +115,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
   if(history)return React.createElement(ObservationHistoryPanel,{agents,onUpdateAgent,onBack:()=>setHistory(false),onClose});
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 520 },
+    { onClose: close, width: 520 },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: 16 } },
@@ -125,11 +134,11 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
           { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: C.pu, letterSpacing: 1 } },
           '\uD83D\uDCDD LOG OBSERVATION'
         ),
-        React.createElement(Btn,{onClick:()=>setHistory(true)},'View all observations'),
+        React.createElement(Btn,{onClick:()=>{if(allow()){setMode('list');setHistory(true);}}},'View all observations'),
         /*#__PURE__*/ React.createElement(
           'button',
           {
-            onClick: onClose,
+            onClick: close,
             style: { background: 'none', border: 'none', color: C.mu, cursor: 'pointer', fontSize: 16 },
           },
           '\u2715'
@@ -141,6 +150,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
         /*#__PURE__*/ React.createElement('input', {
           value: agent ? agent.name : search,
           onChange: (e) => {
+            if(!allow())return;
             setSearch(e.target.value);
             setAgentId(null);
             setMode('list');
@@ -207,6 +217,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
             'button',
             {
               onClick: () => {
+                if(!allow())return;
                 setAgentId(null);
                 setSearch('');
                 setMode('list');
@@ -489,6 +500,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
               'button',
               {
                 onClick: () => {
+                  if(!allow())return;
                   resetForm();
                   setReplyTo(null);
                   setMode('list');
@@ -547,22 +559,11 @@ function HistoryModal({ sums, idx, timerDefs = [], onClose, onLoad, onDelete, on
   };
   const doCopy = (data, label) => {
     const text = JSON.stringify(data, null, 2);
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopyMsg(label + ' copied!');
-        setTimeout(() => setCopyMsg(''), 2500);
-      })
-      .catch(() => {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        setCopyMsg(label + ' copied!');
-        setTimeout(() => setCopyMsg(''), 2500);
-      });
+    setCopyMsg('');
+    clipboardWriteOrSelect(text).then(ok=>{
+      setCopyMsg(ok?label+' copied!':'Select the text to copy manually.');
+      setTimeout(()=>setCopyMsg(''),2500);
+    });
   };
   const handleImport = async (event) => {
     const file = event.target.files[0];

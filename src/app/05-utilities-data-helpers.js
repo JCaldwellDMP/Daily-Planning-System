@@ -342,8 +342,9 @@ async function copyClipboardReport(html) {
       }),
     ]);
   } catch (error) {
-    await navigator.clipboard.writeText(report.text);
+    return clipboardWriteOrSelect(report.text);
   }
+  return true;
 }
 function redactFeedbackPrompt(prompt, names) {
   const identities = new Set();

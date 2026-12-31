@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-/Zxjo0b1mXluPXuaBWL+n7pTxPCBIngtmOZ/RkWxvu8='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Fckj4DwVprPKWIDwvquPNJlZVoeXknJ0nt+d7zoqcm0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -7178,8 +7178,9 @@ async function copyClipboardReport(html) {
       }),
     ]);
   } catch (error) {
-    await navigator.clipboard.writeText(report.text);
+    return clipboardWriteOrSelect(report.text);
   }
+  return true;
 }
 function redactFeedbackPrompt(prompt, names) {
   const identities = new Set();
@@ -9331,6 +9332,22 @@ function useRapidEntryDismiss(open, close) {
   },[open]);
   return ref;
 }
+const dirtyEditors=new Set();
+function useDraftGuard(dirty,label){
+  React.useLayoutEffect(()=>{
+    if(!dirty)return;
+    const warn=e=>{e.preventDefault();e.returnValue='';};
+    dirtyEditors.add(warn);
+    window.addEventListener('beforeunload',warn);
+    return ()=>{dirtyEditors.delete(warn);window.removeEventListener('beforeunload',warn);};
+  },[!!dirty]);
+  return ()=>!dirty||window.confirm('Discard unsaved '+label+' changes?');
+}
+function useEditorClose(value,label,onClose,extra=false){
+  const snapshot=JSON.stringify(value),original=useRef(snapshot);
+  const allow=useDraftGuard(extra||original.current!==snapshot,label);
+  return ()=>{if(allow())onClose();};
+}
 function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false, height, contentClassName }) {
   return /*#__PURE__*/ React.createElement(
     'div',
@@ -10082,11 +10099,14 @@ function observationHistory(agents,person,from,to,tag,query) {
 function ObservationHistoryPanel({agents,onUpdateAgent,onBack,onClose}) {
  const h=React.createElement,[person,setPerson]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[tag,setTag]=useState(''),[query,setQuery]=useState(''),[edit,setEdit]=useState(null);
  const tags=[['positive','Positive'],['coaching','Coaching'],['improvement','Growth Area'],['milestone','Milestone']];
+ const baseline=useRef(null);
+ const allow=useDraftGuard(edit&&JSON.stringify(edit)!==JSON.stringify(baseline.current),'observation');
+ const close=()=>{if(allow())onClose();};
  const rows=observationHistory(agents,person,from,to,tag,query);
  const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:7,fontFamily:MO,maxWidth:'100%'};
- const save=()=>{const a=agents.find(a=>a.id===edit.agentId),n=a?.notes?.find(n=>n.id===edit.id);if(!n||!edit.body.trim()||!isPlannerDate(edit.date))return;const {body,date,time,tag}=edit;onUpdateAgent({...a,notes:a.notes.map(r=>r.id===n.id?{...r,body:body.trim(),date,time:time||null,tag}:r)});setEdit(null);};
- return h(Modal,{onClose,width:1050},h('div',{style:{padding:16,maxHeight:'82vh',overflowY:'auto'}},
- h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}},h('h3',{style:{margin:0}},'Observation Log'),h(Btn,{onClick:onBack},'New observation'),h(Btn,{onClick:onClose},'Close')),
+ const save=()=>{const a=agents.find(a=>a.id===edit.agentId),n=a?.notes?.find(n=>n.id===edit.id);if(!n||!edit.body.trim()||!isPlannerDate(edit.date))return;const {body,date,time,tag}=edit;if(onUpdateAgent({...a,notes:a.notes.map(r=>r.id===n.id?{...r,body:body.trim(),date,time:time||null,tag}:r)})!==false)setEdit(null);};
+ return h(Modal,{onClose:close,width:1050},h('div',{style:{padding:16,maxHeight:'82vh',overflowY:'auto'}},
+ h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}},h('h3',{style:{margin:0}},'Observation Log'),h(Btn,{onClick:()=>allow()&&onBack()},'New observation'),h(Btn,{onClick:close},'Close')),
  h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,margin:'12px 0'}},
  h('input',{style:field,value:query,onChange:e=>setQuery(e.target.value),placeholder:'Search observations','aria-label':'Search observations'}),
  h('select',{style:field,value:person,onChange:e=>setPerson(e.target.value),'aria-label':'Observation person'},h('option',{value:''},'All people'),agents.map(a=>h('option',{key:a.id,value:String(a.id)},a.name))),
@@ -10094,11 +10114,11 @@ function ObservationHistoryPanel({agents,onUpdateAgent,onBack,onClose}) {
  h('label',null,'From ',h('input',{style:field,type:'date',value:from,onChange:e=>setFrom(e.target.value),'aria-label':'Observation from'})),h('label',null,'To ',h('input',{style:field,type:'date',value:to,onChange:e=>setTo(e.target.value),'aria-label':'Observation to'}))),
  h('p',{style:{color:C.mu}},rows.length+' observations · newest first'),
  rows.map(({agent:a,note:n})=>h('article',{key:String(a.id)+'/'+String(n.id),style:{padding:10,border:'1px solid '+C.bo,borderRadius:6,marginBottom:6,background:C.ca}},
- h('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}},h('strong',null,a.name),h('span',{style:{color:C.mu}},n.date+' '+(n.time||'')+' · '+(tags.find(t=>t[0]===n.tag)?.[1]||n.tag||'Note')+(n.parentId?' · Reply':'')),h(Btn,{onClick:()=>setEdit({agentId:a.id,id:n.id,body:n.body,date:n.date,time:n.time||'',tag:n.tag})},'Edit observation')),
+ h('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}},h('strong',null,a.name),h('span',{style:{color:C.mu}},n.date+' '+(n.time||'')+' · '+(tags.find(t=>t[0]===n.tag)?.[1]||n.tag||'Note')+(n.parentId?' · Reply':'')),h(Btn,{onClick:()=>{if(!allow())return;baseline.current={agentId:a.id,id:n.id,body:n.body,date:n.date,time:n.time||'',tag:n.tag};setEdit(baseline.current);}},'Edit observation')),
  edit?.agentId===a.id&&edit?.id===n.id?h('div',{style:{display:'grid',gap:6,marginTop:8}},
  h('select',{style:field,value:edit.tag,onChange:e=>setEdit({...edit,tag:e.target.value}),'aria-label':'Edit observation type'},[...tags,...(!tags.some(t=>t[0]===edit.tag)?[[edit.tag,edit.tag||'Note']]:[])].map(([k,l])=>h('option',{key:k,value:k},l))),
  h('input',{style:field,type:'date',value:edit.date,onChange:e=>setEdit({...edit,date:e.target.value}),'aria-label':'Edit observation date'}),h('input',{style:field,type:'time',value:edit.time,onChange:e=>setEdit({...edit,time:e.target.value}),'aria-label':'Edit observation time'}),
- h('textarea',{style:{...field,minHeight:90},value:edit.body,onChange:e=>setEdit({...edit,body:e.target.value}),'aria-label':'Edit observation details'}),h('div',null,h(Btn,{onClick:save,disabled:!edit.body.trim()||!isPlannerDate(edit.date)},'Save observation'),h(Btn,{onClick:()=>setEdit(null)},'Cancel'))):h('p',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'6px 0'}},n.body)))));
+ h('textarea',{style:{...field,minHeight:90},value:edit.body,onChange:e=>setEdit({...edit,body:e.target.value}),'aria-label':'Edit observation details'}),h('div',null,h(Btn,{onClick:save,disabled:!edit.body.trim()||!isPlannerDate(edit.date)},'Save observation'),h(Btn,{onClick:()=>allow()&&setEdit(null)},'Cancel'))):h('p',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'6px 0'}},n.body)))));
 }
 function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
   const [history,setHistory]=useState(false);
@@ -10127,20 +10147,26 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
   const topLevel = [...notes]
     .filter((n) => !n.parentId)
     .sort((a, b) => (b.date + (b.time || '00:00')).localeCompare(a.date + (a.time || '00:00')));
-  const resetForm = () => {
-    setTag('positive');
-    setDate(localISO());
-    setTime(new Date().toTimeString().slice(0, 5));
+  const initial=useRef(null);
+  const allow=useDraftGuard(mode!=='list'&&(body||initial.current!==JSON.stringify([tag,date,time])),'observation');
+  const close=()=>{if(allow())onClose();};
+  const resetForm = (type='positive') => {
+    const now=new Date(),day=localISO(now),clock=now.toTimeString().slice(0,5);
+    initial.current=JSON.stringify([type,day,clock]);
+    setTag(type);
+    setDate(day);
+    setTime(clock);
     setBody('');
   };
   const startNew = () => {
+    if(!allow())return;
     resetForm();
     setReplyTo(null);
     setMode('new');
   };
   const startReply = (n) => {
-    resetForm();
-    setTag(n.tag);
+    if(!allow())return;
+    resetForm(n.tag);
     setReplyTo(n);
     setMode('reply');
   };
@@ -10154,7 +10180,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
       body: body.trim(),
       parentId: replyTo ? replyTo.id : null,
     };
-    onUpdateAgent({ ...agent, notes: [...(agent.notes || []), newEntry] });
+    if(onUpdateAgent({ ...agent, notes: [...(agent.notes || []), newEntry] })===false)return;
     setSaved(true);
     setTimeout(() => setSaved(false), 1200);
     resetForm();
@@ -10164,7 +10190,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
   if(history)return React.createElement(ObservationHistoryPanel,{agents,onUpdateAgent,onBack:()=>setHistory(false),onClose});
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 520 },
+    { onClose: close, width: 520 },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: 16 } },
@@ -10183,11 +10209,11 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
           { style: { fontFamily: MO, fontSize: 13, fontWeight: 'bold', color: C.pu, letterSpacing: 1 } },
           '\uD83D\uDCDD LOG OBSERVATION'
         ),
-        React.createElement(Btn,{onClick:()=>setHistory(true)},'View all observations'),
+        React.createElement(Btn,{onClick:()=>{if(allow()){setMode('list');setHistory(true);}}},'View all observations'),
         /*#__PURE__*/ React.createElement(
           'button',
           {
-            onClick: onClose,
+            onClick: close,
             style: { background: 'none', border: 'none', color: C.mu, cursor: 'pointer', fontSize: 16 },
           },
           '\u2715'
@@ -10199,6 +10225,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
         /*#__PURE__*/ React.createElement('input', {
           value: agent ? agent.name : search,
           onChange: (e) => {
+            if(!allow())return;
             setSearch(e.target.value);
             setAgentId(null);
             setMode('list');
@@ -10265,6 +10292,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
             'button',
             {
               onClick: () => {
+                if(!allow())return;
                 setAgentId(null);
                 setSearch('');
                 setMode('list');
@@ -10547,6 +10575,7 @@ function ObservationLogModal({ agents, onUpdateAgent, onClose }) {
               'button',
               {
                 onClick: () => {
+                  if(!allow())return;
                   resetForm();
                   setReplyTo(null);
                   setMode('list');
@@ -10605,22 +10634,11 @@ function HistoryModal({ sums, idx, timerDefs = [], onClose, onLoad, onDelete, on
   };
   const doCopy = (data, label) => {
     const text = JSON.stringify(data, null, 2);
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopyMsg(label + ' copied!');
-        setTimeout(() => setCopyMsg(''), 2500);
-      })
-      .catch(() => {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        setCopyMsg(label + ' copied!');
-        setTimeout(() => setCopyMsg(''), 2500);
-      });
+    setCopyMsg('');
+    clipboardWriteOrSelect(text).then(ok=>{
+      setCopyMsg(ok?label+' copied!':'Select the text to copy manually.');
+      setTimeout(()=>setCopyMsg(''),2500);
+    });
   };
   const handleImport = async (event) => {
     const file = event.target.files[0];
@@ -12118,6 +12136,7 @@ function TimerStartResolution({intent,def,choices,current,onStart,onClose}) {
 function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=false}) {
  const locked=row?.source==='dept';
  const h=React.createElement, defaultDef=timerDraftDefaultDef(defs),[entry,setEntry]=useState(()=>row?{...row,date:row.date||date,timerId:row.timerId||defs.find(d=>d.logType===row.type)?.id,endTime:row.endTime==='00:00'&&timerDraftClock(row.startTime)+row.duration===1440?'24:00':row.endTime}:{id:'draft:manual:'+String(nid()),sourceKind:'manual',date,type:defaultDef?.logType||'',timerId:defaultDef?.id||'',startTime:'',endTime:'',notes:''}),[error,setError]=useState('');
+ const cancel=useEditorClose(entry,'timer session',onClose);
  const set=(key,value)=>setEntry(p=>({...p,[key]:value}));
  const duration=timerDraftClock(entry.endTime)-timerDraftClock(entry.startTime);
  const submit=mode=>{
@@ -12132,7 +12151,7 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
    const result=onSubmit(value,mode);if(result===true)onClose();else if(typeof result==='string')setError(result);
  };
  const field=(label,node)=>h('label',{className:'dps-session-field'},h('span',null,label),React.cloneElement(node,{'aria-label':label}));
- return h(Modal,{width:660,onClose},h('section',{className:'dps-timer-session-editor'},
+ return h(Modal,{width:660,onClose:cancel},h('section',{className:'dps-timer-session-editor'},
   h('h3',{style:{margin:0}},recorded?'Edit recorded session':row?'Edit timer draft':'Add timer session'),
   locked&&h('small',{style:{color:C.mu}},'Training session timing and category are managed in the training editor. Notes and project links can be changed here.'),
   field('Date',h('input',{type:'date',value:entry.date,disabled:recorded||locked||!!row&&row.sourceKind!=='manual',onChange:e=>set('date',e.target.value)})),
@@ -12141,7 +12160,7 @@ function TimerSessionEditor({row,date,defs,choices,onClose,onSubmit,recorded=fal
   field('Notes',h('textarea',{rows:3,placeholder:'Optional session notes',value:entry.notes||'',onChange:e=>set('notes',e.target.value)})),
   h('div',{className:'dps-session-field'},h('span',null,'Project / task'),h(TimerProjectPicker,{choices,value:entry,label:'Session project or task',onChange:ref=>setEntry(p=>{const next={...p};for(const k of ['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate'])delete next[k];return {...next,...ref};})})),
   error&&h('p',{role:'alert',className:'dps-session-error'},error),
-  h('div',{className:'dps-session-actions'},h(Btn,{onClick:onClose},'Cancel'),recorded?h(OBtn,{onClick:()=>submit('edit-recorded')},'Save changes'):h(Btn,{onClick:()=>submit('draft')},'Save draft'),!row&&h(OBtn,{onClick:()=>submit('approve')},'Save recorded session'))));
+  h('div',{className:'dps-session-actions'},h(Btn,{onClick:cancel},'Cancel'),recorded?h(OBtn,{onClick:()=>submit('edit-recorded')},'Save changes'):h(Btn,{onClick:()=>submit('draft')},'Save draft'),!row&&h(OBtn,{onClick:()=>submit('approve')},'Save recorded session'))));
 }
 
 function TimerLogModal({
@@ -12256,6 +12275,12 @@ function TimerLogModal({
   const [newDescription, setNewDescription] = useState('');
   const [setErr, setSetErr] = useState('');
   const [rename, setRename] = useState(null);
+  const renameBase=useRef(null),colorBase=useRef(newColor);
+  const renameDirty=rename&&['value','color','description','shorthand'].some(k=>rename[k]!==renameBase.current[k]);
+  const leaveRename=()=>!renameDirty||confirm('Discard unsaved timer name and settings?');
+  const settingsDirty=renameDirty||newName||newShorthand||newDescription||newColor!==colorBase.current;
+  const allowClose=useDraftGuard(settingsDirty||!saved&&JSON.stringify(rows)!==JSON.stringify(sortRows(logs.map(initRow))),'timer log');
+  const closeLog=()=>{if(allowClose())onClose();};
   const isRetired = (d) => !!d.retiredDate && d.retiredDate <= todayStr;
   const activeDefs = timerDefs.filter((d) => !isRetired(d));
   const retiredDefs = timerDefs.filter(isRetired);
@@ -12291,7 +12316,7 @@ function TimerLogModal({
       return;
     }
     const id = 't' + Date.now().toString(36);
-    onSaveDefs([
+    if(onSaveDefs([
       ...timerDefs,
       {
         id: id,
@@ -12304,7 +12329,8 @@ function TimerLogModal({
         addedDate: todayStr,
         retiredDate: null,
       },
-    ]);
+    ])===false)return;
+    colorBase.current=newColor;
     setNewName('');
     setNewShorthand('');
     setNewDescription('');
@@ -12319,7 +12345,7 @@ function TimerLogModal({
       return;
     }
     // Logs, counters, and linked department sessions still reference the original timer identity.
-    onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: rename.shorthand.trim(), color: rename.color, description: rename.description.trim() } : timer));
+    if(onSaveDefs(timerDefs.map((timer) => timer.id === def.id ? { ...timer, label: name, barLabel: rename.shorthand.trim(), color: rename.color, description: rename.description.trim() } : timer))===false)return;
     setRename(null);
   };
   const upField = (i, k, v) => {
@@ -12351,7 +12377,7 @@ function TimerLogModal({
   const save = () => {
     const intervals=rows.map(r=>[t2m(r.startTime),t2m(r.startTime)+Math.max(0,Number.isFinite(r.elapsedMs)?r.elapsedMs/60000:Number(r.duration)||0),r.type==='Away'||timerDefs.some(d=>d.logType===r.type&&d.role==='away')]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
     if(intervals.some(([a,,away],i)=>i>0&&intervals.slice(0,i).some(([,b,priorAway])=>a<b&&away!==priorAway))&&!window.confirm('Away overlaps working time. Save these records anyway?'))return;
-    onSave(rows,Array.from(initialLogIds.current));
+    if(onSave(rows,Array.from(initialLogIds.current))===false)return;
     initialLogIds.current=new Set(rows.map(r=>r.id));
     setSaved(true);
   };
@@ -12376,7 +12402,7 @@ function TimerLogModal({
   const h = React.createElement;
   const editTimerButton = (def) => h('button', {
     type: 'button',
-    onClick: () => setRename({ id: def.id, value: def.label, shorthand: def.barLabel === def.label ? '' : (def.barLabel || ''), color: timerDefColor(def), description: def.description || '', error: '' }),
+    onClick: () => {if(!leaveRename())return;renameBase.current={ id: def.id, value: def.label, shorthand: def.barLabel === def.label ? '' : (def.barLabel || ''), color: timerDefColor(def), description: def.description || '', error: '' };setRename(renameBase.current);},
     style: { ...inp, width: 'auto', fontSize: 10, padding: '3px 8px', cursor: 'pointer' },
     'aria-label': 'Rename ' + def.label,
   }, 'Edit');
@@ -12393,7 +12419,7 @@ function TimerLogModal({
       onKeyDown: (event) => {
         if (event.key === 'Escape') {
           event.preventDefault();
-          setRename(null);
+          if(leaveRename())setRename(null);
         }
       },
       style: { ...inp, width: 'auto', flex: '1 1 140px', minWidth: 0 },
@@ -12403,12 +12429,12 @@ function TimerLogModal({
     h('textarea', { 'aria-label': 'Timer description', placeholder:'Timer description', value:rename.description, onChange:e=>setRename({...rename,description:e.target.value}), style:{...inp,flexBasis:'100%'} }),
     h('button', { type: 'submit', style: { ...inp, width: 'auto', cursor: 'pointer', color: C.te } }, 'Save'),
     h('button', {
-      type: 'button', onClick: () => setRename(null), style: { ...inp, width: 'auto', cursor: 'pointer' },
+      type: 'button', onClick: () => {if(leaveRename())setRename(null);}, style: { ...inp, width: 'auto', cursor: 'pointer' },
     }, 'Cancel'),
     rename.error && h('div', { role: 'alert', style: { flexBasis: '100%', color: C.rd, fontSize: 11 } }, rename.error));
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width:'min(1400px, 95vw)', height:'min(92vh, 900px)', maxH:'95vh', flex:true,contentClassName:'dps-timer-log-modal' },
+    { onClose: closeLog, width:'min(1400px, 95vw)', height:'min(92vh, 900px)', maxH:'95vh', flex:true,contentClassName:'dps-timer-log-modal' },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -12440,13 +12466,13 @@ function TimerLogModal({
         { style: { display: 'flex', gap: 6 } },
         /*#__PURE__*/ React.createElement(
           Btn,
-          { onClick: () => { setRename(null); setShowReport(false); setShowSettings((v) => !v); }, style: { padding: '4px 10px' } },
+          { onClick: () => { setShowReport(false); setShowSettings((v) => !v); }, style: { padding: '4px 10px' } },
           showSettings ? '← Log' : '⚙ Timers'
         ),
         h(Btn,{onClick:()=>{setShowSettings(false);setShowReport(v=>!v);}},showReport?'← Log':'Reports'),
         /*#__PURE__*/ React.createElement(
           'button',
-          { onClick: onClose, 'aria-label':'Close timer log', style: { ...inp,width:'auto',padding:'4px 10px',cursor:'pointer' } },
+          { onClick: closeLog, 'aria-label':'Close timer log', style: { ...inp,width:'auto',padding:'4px 10px',cursor:'pointer' } },
           '\u2715'
         )
       )
@@ -12955,7 +12981,7 @@ function TimerLogModal({
                 { onClick: save, disabled: saved },
                 '\uD83D\uDCBE Save Changes'
               ),
-              /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Close')
+              /*#__PURE__*/ React.createElement(Btn, { onClick: closeLog }, 'Close')
             )
           )
         ),
@@ -12980,9 +13006,10 @@ function TimerLogModal({
  */
 function TimerLogNoteModal({ value, onSave, onClose }) {
   const [val, setVal] = useState(value || '');
+  const cancel=useEditorClose(val,'timer note',onClose);
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 440 },
+    { onClose: cancel, width: 440 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -12999,7 +13026,7 @@ function TimerLogNoteModal({ value, onSave, onClose }) {
         { style: { color: C.tx, fontFamily: MO, fontSize: 14, fontWeight: 'bold' } },
         '\uD83D\uDCDD Timer Notes'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, '\u2715')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel, style: { padding: '4px 10px' } }, '\u2715')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -13037,7 +13064,7 @@ function TimerLogNoteModal({ value, onSave, onClose }) {
           borderTop: '1px solid ' + C.bo,
         },
       },
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel'),
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel }, 'Cancel'),
       /*#__PURE__*/ React.createElement(OBtn, { onClick: () => onSave(val) }, 'Save')
     )
   );
@@ -13050,6 +13077,7 @@ function TimerLogNoteModal({ value, onSave, onClose }) {
  */
 function RestoreModal({ onRestore, onClose }) {
   const [val, setVal] = useState('');
+  const close=useEditorClose(val,'snapshot import',onClose);
   const [err, setErr] = useState('');
   const handle = () => {
     try {
@@ -13061,7 +13089,7 @@ function RestoreModal({ onRestore, onClose }) {
       } catch {
         throw new Error('Paste a valid planner snapshot in JSON format.');
       }
-      onRestore(validatePlannerSession(snapshot));
+      if(onRestore(validatePlannerSession(snapshot))===false)return;
       onClose();
     } catch (error) {
       setErr(error.message);
@@ -13069,7 +13097,7 @@ function RestoreModal({ onRestore, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 500 },
+    { onClose: close, width: 500 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -13085,7 +13113,7 @@ function RestoreModal({ onRestore, onClose }) {
         { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
         '\u2191 Restore Session'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, '\u2715')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: close, style: { padding: '4px 10px' } }, '\u2715')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -13130,7 +13158,7 @@ function RestoreModal({ onRestore, onClose }) {
           { onClick: handle, style: { flex: 1 } },
           '\u2191 Restore Session'
         ),
-        /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel')
+        /*#__PURE__*/ React.createElement(Btn, { onClick: close }, 'Cancel')
       )
     )
   );
@@ -13343,6 +13371,7 @@ function TourModal({ onSave, onClose, existing }) {
   var [dndEnabled, setDndEnabled] = useState(isEdit ? existing.dndEnabled !== false : true);
   var [dndTime, setDndTime] = useState(isEdit ? existing.dndTime : '09:30');
   var [dndEdited, setDndEdited] = useState(false);
+  const close=useEditorClose([dealer,date,time,endTime,dndEnabled,dndTime],'tour',onClose);
   var handleTimeChange = function (val) {
     setTime(val);
     if (!dndEdited) setDndTime(subtractMins(val, 30));
@@ -13402,7 +13431,7 @@ function TourModal({ onSave, onClose, existing }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 480 },
+    { onClose: close, width: 480 },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: 20 } },
@@ -13600,7 +13629,7 @@ function TourModal({ onSave, onClose, existing }) {
         /*#__PURE__*/ React.createElement(
           'button',
           {
-            onClick: onClose,
+            onClick: close,
             style: {
               fontFamily: MO,
               fontSize: 12,
@@ -13705,6 +13734,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
   };
   const [initialDraft] = useState(() => routine ? { ...blank, ...routine } : blank);
   var [draft, setDraft] = useState(initialDraft);
+  const close=useEditorClose(draft,'routine',onClose);
   var [confirmDel, setConfirmDel] = useState(false);
   var sf = function (k, v) {
     setDraft(function (p) {
@@ -13743,7 +13773,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
   var btnBase = { fontFamily: MO, fontSize: 11, padding: '5px 14px', borderRadius: 5, cursor: 'pointer' };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 500 },
+    { onClose: close, width: 500 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -13763,7 +13793,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
       /*#__PURE__*/ React.createElement(
         'button',
         {
-          onClick: onClose,
+          onClick: close,
           style: {
             fontFamily: MO,
             fontSize: 12,
@@ -14361,7 +14391,7 @@ function RoutineEditModal({ routine, meetingTeams, meetingRoster, onSave, onDele
           /*#__PURE__*/ React.createElement(
             'button',
             {
-              onClick: onClose,
+              onClick: close,
               style: Object.assign({}, btnBase, {
                 border: '1px solid ' + C.bo,
                 background: 'transparent',
@@ -14457,7 +14487,10 @@ function ScenarioLibraryModal({
     scenarios.find(function (s) {
       return s.id === selId;
     }) || null;
+  const allow=useDraftGuard(dirty&&JSON.stringify(sel)!==JSON.stringify(draft),'scenario');
+  const close=()=>{if(allow())onClose();};
   var openScenario = function (s) {
+    if(!allow())return;
     setSelId(s.id);
     setDraft({ ...s });
     setDirty(false);
@@ -14467,6 +14500,7 @@ function ScenarioLibraryModal({
     setActiveTab('caller');
   };
   var newScenario = function () {
+    if(!allow())return;
     var ns = {
       id: nid(),
       num: '',
@@ -14505,7 +14539,7 @@ function ScenarioLibraryModal({
       answer: '',
     };
     var updated = [...scenarios, ns];
-    onSave(updated);
+    if(onSave(updated)===false)return;
     setSelId(ns.id);
     setDraft({ ...ns });
     setDirty(false);
@@ -14519,7 +14553,7 @@ function ScenarioLibraryModal({
     var updated = scenarios.map(function (s) {
       return s.id === draft.id ? { ...draft } : s;
     });
-    onSave(updated);
+    if(onSave(updated)===false)return;
     setDirty(false);
     setEditing(false);
   };
@@ -14571,7 +14605,7 @@ function ScenarioLibraryModal({
     : sorted;
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 820, maxH: '92vh', flex: true },
+    { onClose: close, width: 820, maxH: '92vh', flex: true },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -14651,7 +14685,7 @@ function ScenarioLibraryModal({
       /*#__PURE__*/ React.createElement(
         'button',
         {
-          onClick: onClose,
+          onClick: close,
           style: {
             fontFamily: MO,
             fontSize: 12,
@@ -15232,6 +15266,7 @@ function ScenarioLibraryModal({
                     'button',
                     {
                       onClick: function () {
+                        if(!allow())return;
                         setEditing(false);
                         setDirty(false);
                         var orig = scenarios.find(function (s) {
@@ -15666,6 +15701,7 @@ function ImportScenariosModal({
   onClose,
 }) {
   var [text, setText] = useState('');
+  const close=useEditorClose(text,'scenario import',onClose);
   var [parsed, setParsed] = useState(null);
   var [stage, setStage] = useState('paste');
   var [fileError, setFileError] = useState('');
@@ -15720,7 +15756,7 @@ function ImportScenariosModal({
       var merged = Object.keys(byNum).map(function (k) {
         return byNum[k];
       });
-      onSaveScenarios(merged);
+      if(onSaveScenarios(merged)===false)return;
     }
     if (parsed.pathways.length > 0) {
       var byKey = {};
@@ -15735,14 +15771,14 @@ function ImportScenariosModal({
       var mergedP = Object.keys(byKey).map(function (k) {
         return byKey[k];
       });
-      onSavePathways(mergedP);
+      if(onSavePathways(mergedP)===false)return;
     }
-    if (parsed.bankMeta) onSaveBankMeta(parsed.bankMeta);
+    if(parsed.bankMeta&&onSaveBankMeta(parsed.bankMeta)===false)return;
     onClose();
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 720, maxH: '90vh', flex: true },
+    { onClose: close, width: 720, maxH: '90vh', flex: true },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: '14px 20px', borderBottom: '1px solid #252836', flexShrink: 0 } },
@@ -16085,13 +16121,16 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
       return a.variant.localeCompare(b.variant);
     });
   });
+  const allow=useDraftGuard(editId!==null&&(addVal||JSON.stringify(draft)!==JSON.stringify(pathways.find(p=>p.id===editId)?.callIds)),'pathway');
   var startEdit = function (pw) {
+    if(!allow())return;
     setEditId(pw.id);
     setDraft(pw.callIds.slice());
     setAddVal('');
     setErr('');
   };
   var cancelEdit = function () {
+    if(!allow())return;
     setEditId(null);
     setErr('');
   };
@@ -16138,11 +16177,12 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
       setErr('A variant needs at least 1 scenario.');
       return;
     }
-    onSavePathways(
+    if(addVal.trim()){setErr('Add or clear the scenario number before saving.');return;}
+    if(onSavePathways(
       pathways.map(function (p) {
         return p.id === editId ? Object.assign({}, p, { callIds: draft.slice() }) : p;
       })
-    );
+    )===false)return;
     setEditId(null);
     setErr('');
   };
@@ -16153,7 +16193,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
       )
     )
       return;
-    onSavePathways(mergeStandardPathways(pathways));
+    if(onSavePathways(mergeStandardPathways(pathways))===false)return;
     setEditId(null);
     setErr('');
   };
@@ -16171,7 +16211,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 720, maxH: '90vh', flex: true },
+    { onClose: ()=>allow()&&onClose(), width: 720, maxH: '90vh', flex: true },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: '14px 20px', borderBottom: '1px solid #252836', flexShrink: 0 } },
@@ -16508,6 +16548,8 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
   var [newVal, setNewVal] = useState('');
   var [editIdx, setEditIdx] = useState(null);
   var [editVal, setEditVal] = useState('');
+  const cancel=useEditorClose(draft,'block defaults',onClose,!!newVal||(editIdx!==null&&editVal!==draft[editIdx]));
+  const leaveItem=()=>editIdx===null||editVal===draft[editIdx]||confirm('Discard unsaved block label?');
   var addItem = function () {
     var v = newVal.trim();
     if (!v) return;
@@ -16535,15 +16577,12 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
     });
   };
   var startEdit = function (i) {
-    setEditIdx(i);
+    if(leaveItem())setEditIdx(i);else return;
     setEditVal(draft[i]);
   };
   var commitEdit = function () {
     var v = editVal.trim();
-    if (!v) {
-      setEditIdx(null);
-      return;
-    }
+    if (!v) return;
     setDraft(function (p) {
       var n = p.slice();
       n[editIdx] = v;
@@ -16553,7 +16592,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 440 },
+    { onClose: cancel, width: 440 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -16570,7 +16609,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
         { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
         'Block Defaults'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, 'x')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel, style: { padding: '4px 10px' } }, 'x')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -16593,7 +16632,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
                 },
                 onKeyDown: function (e) {
                   if (e.key === 'Enter') commitEdit();
-                  if (e.key === 'Escape') setEditIdx(null);
+                  if (e.key === 'Escape'&&leaveItem()) setEditIdx(null);
                 },
                 style: {
                   flex: 1,
@@ -16634,6 +16673,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
               Btn,
               {
                 onClick: function () {
+                  if(!leaveItem())return;setEditIdx(null);
                   moveItem(i, -1);
                 },
                 disabled: i === 0,
@@ -16645,6 +16685,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
               Btn,
               {
                 onClick: function () {
+                  if(!leaveItem())return;setEditIdx(null);
                   moveItem(i, 1);
                 },
                 disabled: i === draft.length - 1,
@@ -16656,6 +16697,7 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
               Btn,
               {
                 onClick: function () {
+                  if(!leaveItem())return;setEditIdx(null);
                   removeItem(i);
                 },
                 style: { fontSize: 10, padding: '2px 6px', color: C.rd },
@@ -16721,12 +16763,14 @@ function BlockDefaultsEditorModal({ current, onSave, onClose }) {
           justifyContent: 'flex-end',
         },
       },
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel'),
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel }, 'Cancel'),
       /*#__PURE__*/ React.createElement(
         OBtn,
         {
           onClick: function () {
-            onSave(draft);
+            if(editIdx!==null&&!editVal.trim())return;
+            const next=draft.map((label,i)=>i===editIdx?editVal.trim():label);
+            onSave(newVal.trim()?[...next,newVal.trim()]:next);
           },
         },
         'Save'
@@ -16750,6 +16794,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
     });
   });
   const [pickerIdx, setPickerIdx] = useState(null);
+  const cancel=useEditorClose(draft,'keywords',onClose);
   const ICON_LIST = [
     '📅',
     '📆',
@@ -16849,7 +16894,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 500 },
+    { onClose: cancel, width: 500 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -16866,7 +16911,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
         { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
         'Appointment Keywords'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, 'x')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel, style: { padding: '4px 10px' } }, 'x')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -17112,7 +17157,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
       /*#__PURE__*/ React.createElement(
         'div',
         { style: { display: 'flex', gap: 8 } },
-        /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel'),
+        /*#__PURE__*/ React.createElement(Btn, { onClick: cancel }, 'Cancel'),
         /*#__PURE__*/ React.createElement(OBtn, { onClick: handleSave }, 'Save')
       )
     )
@@ -17630,8 +17675,12 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
     catch(e){setError(true);setMessage(e.message||'Capture operation could not complete.');return false;}
     finally{busyRef.current=false;setBusy(false);}
   };
-  const close=()=>{if(busyRef.current)return;if((quick.trim()||raw.trim())&&!confirm('Close Capture Inbox and discard unsubmitted text?'))return;onClose();};
-  const switchView=v=>{setView(v);setExpanded(null);setEdit(null);setMessage('');setError(false);setReceipt('');};
+  const original=useRef(null);
+  const changed=edit&&['title','date','due_date','priority','notes'].some(k=>(edit[k]??'')!==(original.current[k]??''));
+  const allow=useDraftGuard(changed||raw||quick||quickDate||quickKind!=='unclassified','Capture Inbox');
+  const leaveEdit=()=>!busyRef.current&&(!changed||confirm('Discard unsaved task details?'));
+  const close=()=>{if(!busyRef.current&&allow())onClose();};
+  const switchView=v=>{if(!leaveEdit())return;setView(v);setExpanded(null);setEdit(null);setMessage('');setError(false);setReceipt('');};
   useEffect(()=>{const el=document.activeElement;shell.current?.focus();return()=>{if(el?.isConnected)el.focus();};},[]);
   const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
   const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
@@ -17640,13 +17689,13 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const rows=React.useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
   const pending=rows.filter(dcpPending);
   const shown=(view==='history'?rows.filter(r=>!dcpPending(r)):pending).filter(r=>(typeFilter==='all'||type(r)===typeFilter)&&(filter==='all'||view==='history'||filter==='ready'&&r.status==='pending_ready'||filter==='review'&&r.status!=='pending_ready')&&(!query||[label(r),type(r),r.source,r.id].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))));
-  const ready=shown.filter(r=>r.status==='pending_ready'&&dcpTaskFields(r));
+  const ready=shown.filter(r=>edit?.id!==r.id&&r.status==='pending_ready'&&dcpTaskFields(r));
   const btn=(text,action,opts={})=>h('button',{type:'button',className:'dps-capture-button'+(opts.primary?' primary':'')+(opts.danger?' danger':''),disabled:busy||opts.disabled,onClick:action,...(opts.label?{'aria-label':opts.label}:{})},text);
   const field=(title,node)=>h('label',{className:'dps-capture-field'},h('span',null,title),React.cloneElement(node,{'aria-label':title}));
   const quickSave=async()=>{
     if(!quick.trim())return;
     const id=quickId.current||(quickId.current='local-'+(globalThis.crypto?.randomUUID?.()||nid())),now=new Date().toISOString();setQuickLocked(true);
-    await act(s=>dcpManual(s,id,quick,quickKind,now,quickDate||null),'Capture saved locally.',()=>{setQuick('');setQuickDate('');quickId.current=null;setQuickLocked(false);onClose();});
+    await act(s=>dcpManual(s,id,quick,quickKind,now,quickDate||null),'Capture saved locally.',()=>{setQuick('');setQuickDate('');quickId.current=null;setQuickLocked(false);setQuickKind('unclassified');if(raw)setView('import');else onClose();});
   };
   const preview=async()=>{
     if(busyRef.current)return;busyRef.current=true;setBusy(true);setPacket(null);setMessage('');setError(false);
@@ -17704,13 +17753,13 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       r.resolved&&h('div',{className:'dps-capture-muted'},'Locally resolved: '+r.resolved.title+' · '+r.resolved.date),
       (warning||p&&r.code)&&h('p',{className:'dps-capture-warning'},warning||reason(r.code)),
       dcpPending(r)&&p&&edit?.id===r.id&&h('div',{className:'dps-capture-edit'},
-        field('Task title',h('input',{value:edit.title,maxLength:240,onChange:e=>setEdit({...edit,title:e.target.value})})),
-        h('div',{className:'dps-capture-form-grid'},field('Plan date',h('input',{type:'date',value:edit.date||'',onChange:e=>setEdit({...edit,date:e.target.value})})),
-          field('Due date (optional)',h('input',{type:'date',value:edit.due_date||'',onChange:e=>setEdit({...edit,due_date:e.target.value})})),
-          field('Priority',h('select',{value:edit.priority||'',onChange:e=>setEdit({...edit,priority:e.target.value})},['','high','medium','low'].map(k=>h('option',{key:k,value:k},k||'Unassigned'))))),
-        field('Notes',h('textarea',{rows:3,maxLength:4000,value:edit.notes||'',onChange:e=>setEdit({...edit,notes:e.target.value})})),
-        h('div',{className:'dps-capture-actions'},btn('Save task details',()=>resolve(r),{primary:true,disabled:!edit.title.trim()||!isPlannerDate(edit.date)}),btn('Cancel edit',()=>setEdit(null)))),
-      matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
+        field('Task title',h('input',{disabled:busy,value:edit.title,maxLength:240,onChange:e=>setEdit({...edit,title:e.target.value})})),
+        h('div',{className:'dps-capture-form-grid'},field('Plan date',h('input',{type:'date',disabled:busy,value:edit.date||'',onChange:e=>setEdit({...edit,date:e.target.value})})),
+          field('Due date (optional)',h('input',{type:'date',disabled:busy,value:edit.due_date||'',onChange:e=>setEdit({...edit,due_date:e.target.value})})),
+          field('Priority',h('select',{disabled:busy,value:edit.priority||'',onChange:e=>setEdit({...edit,priority:e.target.value})},['','high','medium','low'].map(k=>h('option',{key:k,value:k},k||'Unassigned'))))),
+        field('Notes',h('textarea',{rows:3,maxLength:4000,disabled:busy,value:edit.notes||'',onChange:e=>setEdit({...edit,notes:e.target.value})})),
+        h('div',{className:'dps-capture-actions'},btn('Save task details',()=>resolve(r),{primary:true,disabled:!edit.title.trim()||!isPlannerDate(edit.date)}),btn('Cancel edit',()=>{if(leaveEdit())setEdit(null);}))),
+      edit?.id!==r.id&&matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
         matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+taskContext(m.day,m.id)+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+taskContext(m.day,m.id)}))),
         !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
       ...changes.map(choice=>{
@@ -17736,12 +17785,12 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
           ...grouped.matches.filter(match=>{const item=(state['tasks-'+match.day]||[]).find(t=>String(t.id)===String(match.id));return grouped.master?item?.isMainTask&&item.taskGroupId:item?.subtaskId&&item?.taskGroupId===parent.group;}).map(match=>btn('Use existing '+match.text+' ('+taskContext(match.day,match.id)+')',()=>groupedApply({kind:'link',date:match.day,id:match.id,parentDate:parent?.date,parentId:parent?.id}))),
           !grouped.provenance.length&&btn(grouped.matches.length?'Explicitly create separate '+(grouped.master?'master':'subtask'):'Create '+(grouped.master?'master task':'subtask')+(parent?' under '+parent.text:''),()=>groupedApply({kind:'create',separate:grouped.matches.length>0,parentDate:parent?.date,parentId:parent?.id}),{primary:true}))))),
       h('div',{className:'dps-capture-actions'},
-        dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>setEdit({id:r.id,...p})),
+        dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>{original.current=p;setEdit({id:r.id,...p});}),
         dcpPending(r)&&p&&dcpFieldsValid(p)&&!matches.length&&edit?.id!==r.id&&btn('Create task',()=>apply(r),{primary:true}),
-        dcpPending(r)&&!p&&btn('Open native view',()=>{if(quick.trim()||raw.trim()){if(!confirm('Discard unsubmitted text and open the destination?'))return;}onNavigate(r);}),
-        dcpPending(r)&&btn('Dismiss',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString()),'Capture dismissed. Restore it from History.'),{danger:true}),
+        dcpPending(r)&&!p&&btn('Open native view',()=>{if(allow())onNavigate(r);}),
+        dcpPending(r)&&edit?.id!==r.id&&btn('Dismiss',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString()),'Capture dismissed. Restore it from History.'),{danger:true}),
         r.status==='dismissed'&&btn('Restore to Inbox',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString(),true),'Capture restored.')),
-        r.target&&(dcpTarget(state,r)?btn(r.target.kind==='calendar_event'?'Open calendar event':'Open To-Do task',()=>onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
+        r.target&&(dcpTarget(state,r)?btn(r.target.kind==='calendar_event'?'Open calendar event':'Open To-Do task',()=>allow()&&onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
       )
     );
   };
@@ -17756,20 +17805,20 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       message&&h('div',{role:error?'alert':'status',className:'dps-capture-message'+(error?' error':'')},message,error&&h('div',{className:'dps-capture-actions'},btn('Retry saving current data',()=>act(s=>s,'Current data saved.')))),
       view==='import'&&h('div',{className:'dps-capture-pane'},
         h('p',null,'Paste a DCP 1.0 package from an assistant. Review task creation, edits and completion, master tasks, subtasks and calendar changes. Other proposals stay in review. Do not paste sensitive personnel, customer, security or credential information.'),
-        field('DCP package',h('textarea',{value:raw,rows:9,spellCheck:false,maxLength:262144,placeholder:'Paste DCP JSON here',onChange:e=>{setRaw(e.target.value);setPacket(null);setMessage('');}})),
-        h('div',{className:'dps-capture-actions'},btn('Preview package',preview,{primary:true,disabled:!raw.trim()}),packet&&btn('Import package',importPacket,{primary:true}),btn('Clear',()=>{setRaw('');setPacket(null);setMessage('');})),
+        field('DCP package',h('textarea',{disabled:busy,value:raw,rows:9,spellCheck:false,maxLength:262144,placeholder:'Paste DCP JSON here',onChange:e=>{setRaw(e.target.value);setPacket(null);setMessage('');}})),
+        h('div',{className:'dps-capture-actions'},btn('Preview package',preview,{primary:true,disabled:!raw.trim()}),packet&&btn('Import package',importPacket,{primary:true}),btn('Clear',()=>{if(raw&&!confirm('Discard unsubmitted package?'))return;setRaw('');setPacket(null);setMessage('');})),
         packet&&h('div',{className:'dps-capture-preview'},h('strong',null,packet.rows.length+' capture(s) · '+packet.rows.filter(r=>!r.code).length+' valid'),
           packet.rows.map((r,i)=>h('div',{key:i,className:'dps-capture-preview-row'},h('span',null,r.proposal?label({proposal:r.proposal}):'Rejected row '+(i+1)),h('span',{className:r.code?'dps-capture-warning':'dps-capture-muted'},r.code?reason(r.code):ledger.captures[r.id]?(ledger.captures[r.id].fingerprint===r.fingerprint?'Already received':'ID content conflict'):'Valid proposal'))))),
       view==='quick'&&h('div',{className:'dps-capture-pane'},h('p',null,'Capture a thought locally and return to what you were doing. No AI processing.'),
-        field('Capture text',h('textarea',{value:quick,disabled:quickLocked,rows:6,maxLength:4000,placeholder:'What do you want to remember?',onChange:e=>setQuick(e.target.value)})),
-        h('div',{className:'dps-capture-form-grid'},field('Type (optional)',h('select',{value:quickKind,disabled:quickLocked,onChange:e=>setQuickKind(e.target.value)},['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),field('Plan date (optional)',h('input',{type:'date',value:quickDate,disabled:quickLocked,onChange:e=>setQuickDate(e.target.value)}))),
+        field('Capture text',h('textarea',{value:quick,disabled:busy||quickLocked,rows:6,maxLength:4000,placeholder:'What do you want to remember?',onChange:e=>setQuick(e.target.value)})),
+        h('div',{className:'dps-capture-form-grid'},field('Type (optional)',h('select',{value:quickKind,disabled:busy||quickLocked,onChange:e=>setQuickKind(e.target.value)},['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),field('Plan date (optional)',h('input',{type:'date',value:quickDate,disabled:busy||quickLocked,onChange:e=>setQuickDate(e.target.value)}))),
         h('div',{className:'dps-capture-actions'},btn('Save & return',quickSave,{primary:true,disabled:!quick.trim()}),h('span',{className:'dps-capture-muted'},'Ctrl+Enter')),
         field('Quick Capture shortcut (opt-in)',h('select',{value:ledger.shortcut||'',disabled:busy,onChange:e=>{const value=e.target.value||null;act(s=>({...s,captureInbox:{...dcpLedger(s),shortcut:value}}),'Shortcut preference saved.');}},h('option',{value:''},'Off'),h('option',{value:'Alt+Shift+I'},'Alt+Shift+I'),h('option',{value:'Alt+Shift+C'},'Alt+Shift+C')))),
       ['inbox','history'].includes(view)&&h('div',{className:'dps-capture-pane'},
         h('div',{className:'dps-capture-filters'},
-          h('input',{'aria-label':'Search captures',type:'search',placeholder:'Search captures',value:query,onChange:e=>setQuery(e.target.value)}),
-          view==='inbox'&&h('select',{'aria-label':'Capture status filter',value:filter,onChange:e=>setFilter(e.target.value)},h('option',{value:'all'},'All pending'),h('option',{value:'ready'},'Ready'),h('option',{value:'review'},'Needs review / local')),
-          h('select',{'aria-label':'Capture type filter',value:typeFilter,onChange:e=>setTypeFilter(e.target.value)},h('option',{value:'all'},'All types'),[...new Set(rows.map(type))].sort().map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),
+          h('input',{'aria-label':'Search captures',type:'search',placeholder:'Search captures',disabled:!!edit,value:query,onChange:e=>setQuery(e.target.value)}),
+          view==='inbox'&&h('select',{'aria-label':'Capture status filter',disabled:!!edit,value:filter,onChange:e=>setFilter(e.target.value)},h('option',{value:'all'},'All pending'),h('option',{value:'ready'},'Ready'),h('option',{value:'review'},'Needs review / local')),
+          h('select',{'aria-label':'Capture type filter',disabled:!!edit,value:typeFilter,onChange:e=>setTypeFilter(e.target.value)},h('option',{value:'all'},'All types'),[...new Set(rows.map(type))].sort().map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),
         view==='inbox'&&ready.length>0&&h('div',{className:'dps-capture-actions'},
           btn('Select ready (up to 25)',()=>setSelected(ready.slice(0,25).map(r=>r.id))),
           btn('Create selected tasks ('+ready.filter(r=>selected.includes(r.id)).length+')',()=>{const ids=ready.filter(r=>selected.includes(r.id)).slice(0,25).map(r=>r.id),now=new Date().toISOString();act(s=>ids.reduce((next,id)=>dcpApplyTask(next,id,now),s),'Selected captures reviewed. Duplicates remain in Inbox.',()=>setSelected([]));},{primary:true,disabled:!ready.some(r=>selected.includes(r.id))})),
@@ -17777,7 +17826,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
         shown.slice(0,200).map(r=>h('article',{key:r.id,className:'dps-capture-row'},
           h('div',{className:'dps-capture-row-head'},
             view==='inbox'&&r.status==='pending_ready'&&dcpTaskFields(r)&&h('input',{type:'checkbox','aria-label':'Select '+label(r),checked:selected.includes(r.id),disabled:busy,onChange:e=>setSelected(s=>e.target.checked?[...s,r.id].slice(0,25):s.filter(id=>id!==r.id))}),
-            h('button',{type:'button',className:'dps-capture-row-toggle','aria-expanded':expanded===r.id,onClick:()=>{setExpanded(expanded===r.id?null:r.id);setEdit(null);}},h('strong',null,label(r).slice(0,240)),h('span',{className:'dps-capture-muted'},type(r).replaceAll('_',' ')+' · '+(dcpTaskFields(r)?.date||r.proposal?.payload.date||localISO(new Date(r.receivedAt))))),
+            h('button',{type:'button',className:'dps-capture-row-toggle','aria-expanded':expanded===r.id,onClick:()=>{if(!leaveEdit())return;setExpanded(expanded===r.id?null:r.id);setEdit(null);}},h('strong',null,label(r).slice(0,240)),h('span',{className:'dps-capture-muted'},type(r).replaceAll('_',' ')+' · '+(dcpTaskFields(r)?.date||r.proposal?.payload.date||localISO(new Date(r.receivedAt))))),
             h('span',{className:'dps-capture-status '+(r.status==='pending_ready'||r.status==='applied'?'good':r.status==='rejected'?'bad':'')},status(r))),
           expanded===r.id&&detail(r))),
         shown.length>200&&h('p',{className:'dps-capture-muted'},'Showing the first 200 matches. Use search or filters to find older records.'),
@@ -20520,7 +20569,7 @@ function CollectTab({
         routine: editingRoutine || null,
         meetingTeams, meetingRoster,
         onSave: function (draft, keepOccurrences) {
-          if (onSaveRoutineEdit) onSaveRoutineEdit(draft, editingRoutine || null, keepOccurrences);
+          if (onSaveRoutineEdit&&onSaveRoutineEdit(draft, editingRoutine || null, keepOccurrences)===false)return;
           setEditingRoutine(null);
         },
         onDelete: function (id) {
@@ -20618,7 +20667,20 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         : draft
     );
   });
-  const canSave = items.every(({ text }) => text.trim());
+  const snapshot=JSON.stringify([startSlot,endSlot,items]),original=useRef(snapshot);
+  const dirty=!!custom.trim()||snapshot!==original.current;
+  const allow=useDraftGuard(dirty,'schedule block');
+  // This portal leaves the planner header and backdrop clickable.
+  React.useLayoutEffect(()=>{
+    if(!dirty)return;
+    const outside=e=>{
+      if(e.target.closest('.dps-block-editor'))return;
+      if(!allow()){e.preventDefault();e.stopPropagation();}
+    };
+    document.addEventListener('click',outside,true);
+    return ()=>document.removeEventListener('click',outside,true);
+  },[dirty,allow]);
+  const canSave = !custom.trim()&&items.every(({ text }) => text.trim());
   const save = () => {
     if (!canSave) return;
     const si = ALL_TIME_SLOTS.indexOf(startSlot),
@@ -20635,10 +20697,10 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = val;
     }
-    onSave(nb, renames);
-    onClose();
+    if(onSave(nb, renames)!==false)onClose();
   };
   const clearAll = () => {
+    if(!allow())return;
     const si = ALL_TIME_SLOTS.indexOf(startSlot),
       ei = ALL_TIME_SLOTS.indexOf(endSlot);
     const nb = { ...timeBlocks };
@@ -20647,8 +20709,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = undefined;
     }
-    onSave(nb);
-    onClose();
+    if(onSave(nb)!==false)onClose();
   };
   const inpStyle = {
     fontFamily: MO,
@@ -20771,7 +20832,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         /*#__PURE__*/ React.createElement(
           'button',
           {
-            onClick: onClose,
+            onClick: ()=>{if(allow())onClose();},
             'aria-label': 'Close block editor',
             style: {
               background: 'none',
@@ -20951,7 +21012,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         /*#__PURE__*/ React.createElement(BlockDefaultsEditorModal, {
           current: blockDefaults || DEFAULTS,
           onSave: function (arr) {
-            onSaveDefaults(arr);
+            if(onSaveDefaults(arr)===false)return;
             setShowDefaultsEditor(false);
           },
           onClose: function () {
@@ -32115,7 +32176,8 @@ function AgentDetail({
     inner += daysSectionHtml();
     const full = '<div style="' + base + '">' + inner + '</div>';
     copyClipboardReport(full)
-      .then(() => {
+      .then(ok => {
+        if(!ok)return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
       })
@@ -32647,9 +32709,8 @@ function AgentDetail({
   const subjectEval = hire.name + ' \u2014 Training Complete, Ready for Solo Calls';
   const [copiedSubjectStage, setCopiedSubjectStage] = useState(null);
   const copySubject = (stage, subjectText) => {
-    navigator.clipboard
-      .writeText('Subject: ' + subjectText)
-      .then(() => {
+    clipboardWriteOrSelect('Subject: ' + subjectText).then(ok => {
+        if(!ok)return;
         setCopiedSubjectStage(stage);
         setTimeout(() => setCopiedSubjectStage(null), 2500);
       })
@@ -32771,7 +32832,8 @@ function AgentDetail({
     const base = 'font-family:Calibri,Arial,sans-serif;font-size:14px;color:#111;';
     const full = `<div style="${base}">${html}</div>`;
     copyClipboardReport(full)
-      .then(() => {
+      .then(ok => {
+        if(!ok)return;
         setCp(true);
         setTimeout(() => setCp(false), 2500);
       })
@@ -33768,9 +33830,8 @@ function AgentDetail({
   };
   const copyEvalAgentEmail = function () {
     var txt = generateEvalAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(function () {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedEvalAgentEmail(true);
         setTimeout(function () {
           setCopiedEvalAgentEmail(false);
@@ -33781,9 +33842,8 @@ function AgentDetail({
   const copySupEmail = () => doCopy(generateSupEmailHtml(), setCopiedSupEmail);
   const copyAgentEmail = () => {
     const txt = generateAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(() => {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedAgentEmail(true);
         setTimeout(() => setCopiedAgentEmail(false), 2500);
       })
@@ -33916,9 +33976,8 @@ function AgentDetail({
   const copyMockSupEmail = () => doCopy(generateMockSupEmailHtml(), setCopiedMockSupEmail);
   const copyMockAgentEmail = () => {
     const txt = generateMockAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(() => {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedMockAgentEmail(true);
         setTimeout(() => setCopiedMockAgentEmail(false), 2500);
       })
@@ -34087,14 +34146,13 @@ function AgentDetail({
       setTimeout(() => setCopiedCallFeedback(null), 2500);
     };
     copyClipboardReport(full)
-      .then(done)
+      .then(ok=>{if(ok)done();})
       .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
   };
   const copyCallFeedbackAgent = (call) => {
     const flag = call.id + '-agent';
-    navigator.clipboard
-      .writeText(generateCallFeedbackAgentText(call))
-      .then(() => {
+    clipboardWriteOrSelect(generateCallFeedbackAgentText(call)).then(ok => {
+        if(!ok)return;
         setCopiedCallFeedback(flag);
         setTimeout(() => setCopiedCallFeedback(null), 2500);
       })
@@ -34220,9 +34278,8 @@ function AgentDetail({
   const copyBuddySupEmail = () => doCopy(generateBuddySupEmailHtml(), setCopiedBuddySupEmail);
   const copyBuddyAgentEmail = () => {
     const txt = generateBuddyAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(() => {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedBuddyAgentEmail(true);
         setTimeout(() => setCopiedBuddyAgentEmail(false), 2500);
       })
@@ -36343,7 +36400,8 @@ function AgentDetail({
           ';padding-top:10px;margin-top:4px;">Generated by DPS &mdash; Daily Planning System</div>' +
           '</div>';
         copyClipboardReport(html)
-          .then(() => {
+          .then(ok => {
+            if(!ok)return;
             alert('Formatted report copied to the clipboard.');
           })
           .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
@@ -46466,7 +46524,8 @@ function DeptTrainingTab({
       cardHtml +
       '</div>';
     copyClipboardReport(html)
-      .then(function () {
+      .then(ok => {
+        if(!ok)return;
         setCopiedDeptEmail(function (p) {
           return Object.assign({}, p, { [rec.id]: true });
         });
@@ -46733,7 +46792,8 @@ function DeptTrainingTab({
   const copyDeptReport = (agent) => {
     var html = generateDeptReport(agent);
     copyClipboardReport(html)
-      .then(() => {
+      .then(ok => {
+        if(!ok)return;
         setCopiedReport(true);
         setTimeout(() => setCopiedReport(false), 2500);
       })
@@ -65652,6 +65712,29 @@ function workdayCorrectionConflicts(state,date,record,now,defs){
   return d.role!=='away'&&record.leave.some(l=>l.confirmed&&l.kind!=='paid-personal'&&workdayAt(date,l.start)<now&&workdayAt(date,l.end)>start);
  });
 }
+// Preserve saved reminder copies and mark only newly completed IDs.
+function completeReviewTasks(state,ids,now,includeCopies=false){
+ return finishMatchingReviews(state,now,task=>ids.has(task.id)||
+   includeCopies&&(ids.has(task.carrySrcId)||ids.has(task.timerReview?.id)));
+}
+function completeTimerReviews(state,date,resolved,now){
+ return finishMatchingReviews(state,now,task=>task.timerReview?.date===date&&resolved.has(task.timerReview.id));
+}
+function finishMatchingReviews(state,now,matches){
+ let next=state;
+ for(const [key,rows] of Object.entries(state)){
+   if(!key.startsWith('tasks-')||!Array.isArray(rows)||!isPlannerDate(key.slice(6)))continue;
+   const day=key.slice(6),done=state['done-'+day]||[],seen=new Set(done.map(String)),values=[...done];
+   for(const task of rows){
+     if(task.isMainTask||seen.has(String(task.id)))continue;
+     if(matches(task)){
+       values.push(task.id);seen.add(String(task.id));
+     }
+   }
+   if(values.length!==done.length)next=setPlannerDone(next,day,values,new Date(now),false);
+ }
+ return next;
+}
 function workdayGuidedSave(state,date,record,now,defs,base,stopIds=[],id='workday-correction') {
  const error=workdayValidate(record,date,now);
  if(error)return {state,error};
@@ -65661,10 +65744,7 @@ function workdayGuidedSave(state,date,record,now,defs,base,stopIds=[],id='workda
  let next=state;
  for(const def of active)next=togglePlannerTimer(next,date,def,now,id+'-'+def.id,[]).state;
  next={...next,['workday-'+date]:record};
- const reviewId='review-workday-'+date;
- for(const [key,rows] of Object.entries(state))if(key.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>t.id===reviewId)){
-  const day=key.slice(6);next['done-'+day]=[...new Set([...(state['done-'+day]||[]),reviewId])];
- }
+ next=completeReviewTasks(next,new Set(['review-workday-'+date]),now);
  return {state:next};
 }
 function workdayDueTasks(state,date) {
@@ -65783,7 +65863,7 @@ function payPeriodReminderTasks(state,now=Date.now()) {
   const p=payPeriodInfo(next,start,now),id='review-timecard-'+p.start;
   const existing=Object.entries(next).filter(([k,rows])=>k.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>String(t.id)===id||String(t.carrySrcId)===id||t.timerReview?.id===id));
   if(p.status==='approved'){
-   for(const [k,rows] of existing){const ids=rows.filter(t=>String(t.id)===id||String(t.carrySrcId)===id||t.timerReview?.id===id).map(t=>t.id),doneKey='done-'+k.slice(6),done=next[doneKey]||[];if(ids.some(x=>!done.includes(x)))next={...next,[doneKey]:[...new Set([...done,...ids])]};}
+   if(existing.length)next=completeReviewTasks(next,new Set([id]),now,true);
    continue;
   }
   // Never manufacture tasks for every historical period. Only the active review window or an explicitly tracked period.
@@ -67053,7 +67133,7 @@ function plannerCompletionRows(state) {
   return out;
 }
 function plannerDailyCompletions(state,date){return plannerCompletionRows(state).filter(row=>row.date===date);}
-function setPlannerDone(state,day,values,now=new Date()){
+function setPlannerDone(state,day,values,now=new Date(),cleanup=true){
   const key='done-'+day,old=new Set((state[key]||[]).map(String)),done=new Set(values.map(String));
   const tasks=plannerTasksForDate(state,day),stamp=now.toISOString(),date=localISO(now);
   const updated=tasks.map(item=>{
@@ -67062,7 +67142,8 @@ function setPlannerDone(state,day,values,now=new Date()){
     if(old.has(id)&&!done.has(id)){const {completedOn,completedAt,...open}=item;return open;}
     return item;
   });
-  return removeCompletedCarryovers({...state,[key]:values,['tasks-'+day]:updated});
+  const next={...state,[key]:values,['tasks-'+day]:updated};
+  return cleanup?removeCompletedCarryovers(next):next;
 }
 
 /** Corrects the recorded date on an already completed task while preserving its planner day. */
@@ -68470,7 +68551,7 @@ function useGrowthNavigation(ready,route,onRestore,blocked) {
     const pop=e=>{
       const target=e.state;
       if(!target?.dpsInternal||!isPlannerDate(target.ds)||!current.current)return;
-      if(blockedRef.current){
+      if(blockedRef.current||dirtyEditors.size){
         const delta=current.current.state.index-target.index;
         if(delta)history.go(delta);
         return;
@@ -68599,13 +68680,16 @@ function GrowthWaitingControl({task,onUpdate}) {
   const h=React.createElement,waiting=growthWaiting(task.waitingOn),[open,setOpen]=useState(false),[draft,setDraft]=useState(null),[note,setNote]=useState('');
   const field={...snapshotButtonStyle,color:C.tx,cursor:'text'};
   const history=Array.isArray(task.waitingOn?.history)?task.waitingOn.history:[];
-  const submit=action=>{onUpdate(growthWaitingEvent(task.waitingOn,draft,action,new Date().toISOString(),note));setOpen(false);};
+  const dirty=open&&(note||['person','expected','followup'].some(k=>(draft[k]||'')!==(waiting?.[k]||'')));
+  const allow=useDraftGuard(dirty,'Waiting on Others');
+  const cancel=()=>{if(allow())setOpen(false);};
+  const submit=action=>{if(onUpdate(growthWaitingEvent(task.waitingOn,draft,action,new Date().toISOString(),note))!==false)setOpen(false);};
   return h(React.Fragment,null,h('button',{type:'button',style:{...snapshotButtonStyle,color:waiting?C.te:C.mu},onClick:e=>{e.stopPropagation();setDraft(waiting||{person:'',expected:'',followup:''});setNote('');setOpen(true);}},waiting?'Waiting: '+waiting.person:'Waiting on.'),
-    open&&h(Modal,{onClose:()=>setOpen(false),width:480},h('div',{style:{padding:18,display:'grid',gap:10}},
+    open&&h(Modal,{onClose:cancel,width:480},h('div',{style:{padding:18,display:'grid',gap:10}},
       h('strong',null,'Waiting on Others'),h('span',{style:{color:C.mu}},task.text||task.title),
       ...[['person','Responsible person','text'],['expected','Expected completion','date'],['followup','Next follow-up','date']].map(([key,label,type])=>h('label',{key,style:{display:'grid',gap:4}},label,h('input',{type,value:draft[key],style:field,onChange:e=>setDraft({...draft,[key]:e.target.value})}))),
       h('label',null,'Follow-up note',h('textarea',{value:note,rows:3,style:{...field,width:'100%'},onChange:e=>setNote(e.target.value)})),
-      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit(waiting?'reschedule':'start')},waiting?'Save / reschedule':'Save waiting status'),waiting&&h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit('followup')},'Log follow-up'),waiting&&h('button',{style:snapshotButtonStyle,onClick:()=>submit('resolve')},'Resolve waiting'),h('button',{style:snapshotButtonStyle,onClick:()=>setOpen(false)},'Cancel')),
+      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit(waiting?'reschedule':'start')},waiting?'Save / reschedule':'Save waiting status'),waiting&&h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit('followup')},'Log follow-up'),waiting&&h('button',{style:snapshotButtonStyle,onClick:()=>submit('resolve')},'Resolve waiting'),h('button',{style:snapshotButtonStyle,onClick:cancel},'Cancel')),
       history.length>0&&h('details',null,h('summary',null,'Follow-up history ('+history.length+')'),...history.slice().reverse().map((r,i)=>h('p',{key:i,style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},r.at+' - '+r.action+(r.followup?' - Next '+r.followup:'')+(r.note?'\n'+r.note:'')))))));
 }
 function GrowthDateNavigator({date,today,dateInput,onInput,onSelect,onShift,routeKey}) {
@@ -69574,10 +69658,7 @@ function DailyPlanner({ onClearSampleSession }) {
       const next={...current};
       for(const date of dates)next['workday-'+date]=records[date];
       const ids=new Set(dates.map(d=>'review-workday-'+d));
-      for(const [key,rows] of Object.entries(current))if(key.startsWith('tasks-')&&Array.isArray(rows)){
-        const matched=rows.filter(t=>ids.has(t.id)).map(t=>t.id);if(matched.length){const day=key.slice(6);next['done-'+day]=[...new Set([...(current['done-'+day]||[]),...matched])];}
-      }
-      return next;
+      return completeReviewTasks(next,ids,now);
     });
     return true;
   };
@@ -69850,7 +69931,7 @@ function DailyPlanner({ onClearSampleSession }) {
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if(data.sd&&sdRef.current.captureInbox&&JSON.stringify(data.sd.captureInbox||null)!==JSON.stringify(sdRef.current.captureInbox)&&!confirm('This planner snapshot replaces Capture Inbox history and may roll back duplicate prevention. Keep a current private backup. Continue with the replacement?'))return;
+    if(data.sd&&sdRef.current.captureInbox&&JSON.stringify(data.sd.captureInbox||null)!==JSON.stringify(sdRef.current.captureInbox)&&!confirm('This planner snapshot replaces Capture Inbox history and may roll back duplicate prevention. Keep a current private backup. Continue with the replacement?'))return false;
     if (data.sd) setSd(() => clearExpiredWorkdays(reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs())));
     if (data.sums) setSums(() => reconcileTimerAliasSummaries(data.sums,loadTimerDefs()));
     if (data.summaryIndex) setIdx(data.summaryIndex);
@@ -71004,12 +71085,7 @@ function DailyPlanner({ onClearSampleSession }) {
             };
             const resolved=new Set((p[key]||[]).filter(row=>row.needsReview && manualRows.some(r=>r.id===row.id&&!r.needsReview)).map(row=>row.id));
             const next=Object.assign({},p,{[key]:[...manualRows,...deptEntries].sort((a,b)=>t2m(a.startTime)-t2m(b.startTime))});
-            for(const [taskKey,tasks] of Object.entries(p)){
-              if(!taskKey.startsWith('tasks-')||!Array.isArray(tasks))continue;
-              const ids=tasks.filter(t=>t.timerReview?.date===ds&&resolved.has(t.timerReview.id)).map(t=>t.id);
-              if(ids.length){const doneKey=taskKey.replace('tasks-','done-');next[doneKey]=[...new Set([...(p[doneKey]||[]),...ids])];}
-            }
-            return next;
+            return resolved.size?completeTimerReviews(next,ds,resolved,Date.now()):next;
           });
         },
         onClose: () => {setShowTL(false);setTimerReviewTarget(null);},

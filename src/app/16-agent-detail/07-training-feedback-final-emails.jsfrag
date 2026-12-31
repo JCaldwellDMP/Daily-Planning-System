@@ -431,9 +431,8 @@
   };
   const copyEvalAgentEmail = function () {
     var txt = generateEvalAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(function () {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedEvalAgentEmail(true);
         setTimeout(function () {
           setCopiedEvalAgentEmail(false);
@@ -444,9 +443,8 @@
   const copySupEmail = () => doCopy(generateSupEmailHtml(), setCopiedSupEmail);
   const copyAgentEmail = () => {
     const txt = generateAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(() => {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedAgentEmail(true);
         setTimeout(() => setCopiedAgentEmail(false), 2500);
       })
@@ -579,9 +577,8 @@
   const copyMockSupEmail = () => doCopy(generateMockSupEmailHtml(), setCopiedMockSupEmail);
   const copyMockAgentEmail = () => {
     const txt = generateMockAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(() => {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedMockAgentEmail(true);
         setTimeout(() => setCopiedMockAgentEmail(false), 2500);
       })
@@ -750,14 +747,13 @@
       setTimeout(() => setCopiedCallFeedback(null), 2500);
     };
     copyClipboardReport(full)
-      .then(done)
+      .then(ok=>{if(ok)done();})
       .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
   };
   const copyCallFeedbackAgent = (call) => {
     const flag = call.id + '-agent';
-    navigator.clipboard
-      .writeText(generateCallFeedbackAgentText(call))
-      .then(() => {
+    clipboardWriteOrSelect(generateCallFeedbackAgentText(call)).then(ok => {
+        if(!ok)return;
         setCopiedCallFeedback(flag);
         setTimeout(() => setCopiedCallFeedback(null), 2500);
       })
@@ -883,9 +879,8 @@
   const copyBuddySupEmail = () => doCopy(generateBuddySupEmailHtml(), setCopiedBuddySupEmail);
   const copyBuddyAgentEmail = () => {
     const txt = generateBuddyAgentEmailText();
-    navigator.clipboard
-      .writeText(txt)
-      .then(() => {
+    clipboardWriteOrSelect(txt).then(ok => {
+        if(!ok)return;
         setCopiedBuddyAgentEmail(true);
         setTimeout(() => setCopiedBuddyAgentEmail(false), 2500);
       })

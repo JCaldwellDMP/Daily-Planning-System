@@ -219,10 +219,7 @@
       const next={...current};
       for(const date of dates)next['workday-'+date]=records[date];
       const ids=new Set(dates.map(d=>'review-workday-'+d));
-      for(const [key,rows] of Object.entries(current))if(key.startsWith('tasks-')&&Array.isArray(rows)){
-        const matched=rows.filter(t=>ids.has(t.id)).map(t=>t.id);if(matched.length){const day=key.slice(6);next['done-'+day]=[...new Set([...(current['done-'+day]||[]),...matched])];}
-      }
-      return next;
+      return completeReviewTasks(next,ids,now);
     });
     return true;
   };
@@ -495,7 +492,7 @@
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
-    if(data.sd&&sdRef.current.captureInbox&&JSON.stringify(data.sd.captureInbox||null)!==JSON.stringify(sdRef.current.captureInbox)&&!confirm('This planner snapshot replaces Capture Inbox history and may roll back duplicate prevention. Keep a current private backup. Continue with the replacement?'))return;
+    if(data.sd&&sdRef.current.captureInbox&&JSON.stringify(data.sd.captureInbox||null)!==JSON.stringify(sdRef.current.captureInbox)&&!confirm('This planner snapshot replaces Capture Inbox history and may roll back duplicate prevention. Keep a current private backup. Continue with the replacement?'))return false;
     if (data.sd) setSd(() => clearExpiredWorkdays(reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs())));
     if (data.sums) setSums(() => reconcileTimerAliasSummaries(data.sums,loadTimerDefs()));
     if (data.summaryIndex) setIdx(data.summaryIndex);

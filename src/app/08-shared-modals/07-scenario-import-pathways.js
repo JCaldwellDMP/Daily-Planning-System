@@ -20,6 +20,7 @@ function ImportScenariosModal({
   onClose,
 }) {
   var [text, setText] = useState('');
+  const close=useEditorClose(text,'scenario import',onClose);
   var [parsed, setParsed] = useState(null);
   var [stage, setStage] = useState('paste');
   var [fileError, setFileError] = useState('');
@@ -74,7 +75,7 @@ function ImportScenariosModal({
       var merged = Object.keys(byNum).map(function (k) {
         return byNum[k];
       });
-      onSaveScenarios(merged);
+      if(onSaveScenarios(merged)===false)return;
     }
     if (parsed.pathways.length > 0) {
       var byKey = {};
@@ -89,14 +90,14 @@ function ImportScenariosModal({
       var mergedP = Object.keys(byKey).map(function (k) {
         return byKey[k];
       });
-      onSavePathways(mergedP);
+      if(onSavePathways(mergedP)===false)return;
     }
-    if (parsed.bankMeta) onSaveBankMeta(parsed.bankMeta);
+    if(parsed.bankMeta&&onSaveBankMeta(parsed.bankMeta)===false)return;
     onClose();
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 720, maxH: '90vh', flex: true },
+    { onClose: close, width: 720, maxH: '90vh', flex: true },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: '14px 20px', borderBottom: '1px solid #252836', flexShrink: 0 } },
@@ -439,13 +440,16 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
       return a.variant.localeCompare(b.variant);
     });
   });
+  const allow=useDraftGuard(editId!==null&&(addVal||JSON.stringify(draft)!==JSON.stringify(pathways.find(p=>p.id===editId)?.callIds)),'pathway');
   var startEdit = function (pw) {
+    if(!allow())return;
     setEditId(pw.id);
     setDraft(pw.callIds.slice());
     setAddVal('');
     setErr('');
   };
   var cancelEdit = function () {
+    if(!allow())return;
     setEditId(null);
     setErr('');
   };
@@ -492,11 +496,12 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
       setErr('A variant needs at least 1 scenario.');
       return;
     }
-    onSavePathways(
+    if(addVal.trim()){setErr('Add or clear the scenario number before saving.');return;}
+    if(onSavePathways(
       pathways.map(function (p) {
         return p.id === editId ? Object.assign({}, p, { callIds: draft.slice() }) : p;
       })
-    );
+    )===false)return;
     setEditId(null);
     setErr('');
   };
@@ -507,7 +512,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
       )
     )
       return;
-    onSavePathways(mergeStandardPathways(pathways));
+    if(onSavePathways(mergeStandardPathways(pathways))===false)return;
     setEditId(null);
     setErr('');
   };
@@ -525,7 +530,7 @@ function PathwayViewerModal({ pathways, scenarios, onSavePathways, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 720, maxH: '90vh', flex: true },
+    { onClose: ()=>allow()&&onClose(), width: 720, maxH: '90vh', flex: true },
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { padding: '14px 20px', borderBottom: '1px solid #252836', flexShrink: 0 } },

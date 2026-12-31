@@ -59,7 +59,10 @@ function ScenarioLibraryModal({
     scenarios.find(function (s) {
       return s.id === selId;
     }) || null;
+  const allow=useDraftGuard(dirty&&JSON.stringify(sel)!==JSON.stringify(draft),'scenario');
+  const close=()=>{if(allow())onClose();};
   var openScenario = function (s) {
+    if(!allow())return;
     setSelId(s.id);
     setDraft({ ...s });
     setDirty(false);
@@ -69,6 +72,7 @@ function ScenarioLibraryModal({
     setActiveTab('caller');
   };
   var newScenario = function () {
+    if(!allow())return;
     var ns = {
       id: nid(),
       num: '',
@@ -107,7 +111,7 @@ function ScenarioLibraryModal({
       answer: '',
     };
     var updated = [...scenarios, ns];
-    onSave(updated);
+    if(onSave(updated)===false)return;
     setSelId(ns.id);
     setDraft({ ...ns });
     setDirty(false);
@@ -121,7 +125,7 @@ function ScenarioLibraryModal({
     var updated = scenarios.map(function (s) {
       return s.id === draft.id ? { ...draft } : s;
     });
-    onSave(updated);
+    if(onSave(updated)===false)return;
     setDirty(false);
     setEditing(false);
   };
@@ -173,7 +177,7 @@ function ScenarioLibraryModal({
     : sorted;
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 820, maxH: '92vh', flex: true },
+    { onClose: close, width: 820, maxH: '92vh', flex: true },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -253,7 +257,7 @@ function ScenarioLibraryModal({
       /*#__PURE__*/ React.createElement(
         'button',
         {
-          onClick: onClose,
+          onClick: close,
           style: {
             fontFamily: MO,
             fontSize: 12,
@@ -834,6 +838,7 @@ function ScenarioLibraryModal({
                     'button',
                     {
                       onClick: function () {
+                        if(!allow())return;
                         setEditing(false);
                         setDirty(false);
                         var orig = scenarios.find(function (s) {

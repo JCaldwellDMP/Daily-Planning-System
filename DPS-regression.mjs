@@ -1096,6 +1096,22 @@ export async function runDpsRegression(source, fixture = null) {
     assert(out.includes('Master\n  - Child')&&out.includes('Only open\n  - Still open')&&out.includes('Empty heading')&&out.includes('Follow up')&&out.includes('Deferred work'));
     for(const forbidden of ['Only complete','Finished child','Standalone complete','\n  - Done','Archived task','Priority:','Due:','Notes:','https://','[Completed','[x]','[ ]','To-Do —'])assert(!out.includes(forbidden),forbidden);
   });
+  await test('Automatic timer log reviews stamp only resolved records on the matching source day',()=>{
+    const finish=new Function('setPlannerDone','isPlannerDate',extract('finishMatchingReviews')+extract('completeTimerReviews')+';return completeTimerReviews')(planning.setPlannerDone,api.isPlannerDate);
+    const key='tasks-'+t,base={[key]:[{id:'a',timerReview:{date:p,id:'same'}},{id:'b',timerReview:{date:t,id:'same'}}]};
+    const now=new Date(t+'T15:12:00'),next=finish(base,p,new Set(['same']),now);
+    equal(next['done-'+t],['a']);equal(next[key][0].completedAt,now.toISOString());equal(next[key][1],base[key][1]);
+  });
+  await test('Batch review completion preserves historical and unknown dates and stamps only new work',()=>{
+    const finish=new Function('setPlannerDone','isPlannerDate',extract('finishMatchingReviews')+extract('completeReviewTasks')+';return completeReviewTasks')(planning.setPlannerDone,api.isPlannerDate);
+    const ids=new Set(['review-workday-'+p,'review-workday-'+t]),[a,b]=ids;
+    const prior=[{id:a,completedOn:p,completedAt:p+'T10:00:00Z'},{id:b}];
+    const base={['tasks-'+p]:prior,['done-'+p]:[a,b],['tasks-'+t]:[{id:a},{id:b},{id:'keep'}]};
+    const now=new Date(t+'T15:00:00'),next=finish(base,ids,now);
+    equal(next['tasks-'+p],prior);equal(next['done-'+t],[a,b]);
+    equal(next['tasks-'+t].map(x=>x.completedOn||null),[t,t,null]);
+    assert(finish(next,ids,Date.now())===next);
+  });
   await test('Daily completion uses local actual date, preserves native identity, supports correction/reopening and unknown legacy',()=>{
     const data={['tasks-'+p]:[task('legacy','Unknown'),task('old','Earlier')],['done-'+p]:['legacy'],['tasks-'+t]:[task('today','Today',{taskGroupId:'G',subtaskId:'S',notes:'keep'}),task('master','Master',{isMainTask:true,taskGroupId:'G'})]};
     const now=new Date(t+'T14:00:00');
@@ -1610,7 +1626,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(report.includes('Unavailable')&&report.includes('1/2')&&!report.includes('Fictional private task')&&!report.includes('Other fictional task'));
   });
   await test('Workday Clock starts on first work activity, stops all timers for lunch, and leaves them stopped',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','workdayGuidedStart','workdayCorrectionConflicts','workdayGuidedSave','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','timerWriteConfirmed','togglePlannerTimer'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','workdayGuidedStart','workdayCorrectionConflicts','workdayGuidedSave','completeReviewTasks','finishMatchingReviews','setPlannerDone','plannerTasksForDate','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','timerWriteConfirmed','togglePlannerTimer'];
     const clock=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const day='2026-12-28',at=time=>clock.workdayAt(day,time),a={id:'a',key:'a',logType:'A',role:'live'},b={id:'b',key:'b',logType:'B',role:'development'},defs=[a,b];
     let st=clock.workdayToggleActivity({},day,a,at('08:00'),'a',defs).state;
@@ -1624,6 +1640,10 @@ export async function runDpsRegression(source, fixture = null) {
     equal(guided.state['aAssociation-'+day],{projectId:'fictional'});equal(clock.workdayGuidedStart(guided.state,day,a,at('12:15'),'repeat',defs,null,'lunch').state,guided.state);
     equal(clock.workdayGuidedStart(st,day,{...a,retiredDate:day},at('12:15'),'retired',[],null,'lunch').state,st);
     const unchangedRunning={...guided.state['workday-'+day],plan:{...guided.state['workday-'+day].plan,end:'17:30'}};
+    const reviewId='review-workday-'+day,reviewKey='tasks-'+day;
+    const pending={...guided.state,[reviewKey]:[{id:reviewId,text:'Review'}]};
+    const reviewed=clock.workdayGuidedSave(pending,day,unchangedRunning,at('12:30'),defs,JSON.stringify(pending['workday-'+day]),[]);
+    equal(reviewed.state[reviewKey][0].completedAt,new Date(at('12:30')).toISOString());
     const safe=clock.workdayGuidedSave(guided.state,day,unchangedRunning,at('12:30'),defs,JSON.stringify(guided.state['workday-'+day]),[]);
     assert(!safe.error);assert(safe.state['aRun-'+day]);equal(safe.state['aStart-'+day],at('12:15'));equal(safe.state['aAssociation-'+day],{projectId:'fictional'});
     const base=JSON.stringify(guided.state['workday-'+day]),candidate={...guided.state['workday-'+day],punches:[...guided.state['workday-'+day].punches,{type:'out',at:at('12:30')}]};
@@ -1706,7 +1726,7 @@ export async function runDpsRegression(source, fixture = null) {
     const rows=c.workdayBatchRows({},[date]);rows[0]={...rows[0],selected:true,fields:['8:01am','12:00pm','1:00pm','5:04pm']};assert(!c.workdayBatchPlan({},rows,now).errors.length);rows[0].fields[1]='bad';assert(c.workdayBatchPlan({},rows,now).errors.length);
   });
   await test('Biweekly pay period dates, overrides, review totals and deduplicated approval reminders',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','plannerTimerIsRunning','plannerTimerElapsed','payPeriodAdd','payPeriodStart','payPeriodInfo','payPeriodSummary','payPeriodReminderTasks','payPeriodUpcoming'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','plannerTimerIsRunning','plannerTimerElapsed','payPeriodAdd','payPeriodStart','payPeriodInfo','payPeriodSummary','completeReviewTasks','finishMatchingReviews','setPlannerDone','plannerTasksForDate','payPeriodReminderTasks','payPeriodUpcoming'];
     const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const now=c.workdayAt('2026-12-31','10:00'),p=c.payPeriodInfo({},'2026-12-28',now);
     equal([p.start,p.end,p.approval,p.time,p.due,p.deadlineTime,p.payday],['2026-12-20','2027-01-02','2027-01-01','17:00','2027-01-04','09:00','2027-01-08']);equal(c.payPeriodStart('2026-12-19'),'2026-12-06');equal(c.payPeriodStart('2027-01-03'),'2027-01-03');
@@ -1714,6 +1734,8 @@ export async function runDpsRegression(source, fixture = null) {
     const summary=c.payPeriodSummary(st,[],date,now);equal(summary.rows.length,14);equal(summary.total.net,480);equal(summary.weeks[0].net,480);equal(summary.weeks[1].net,0);assert(summary.rows.some(row=>row.issues.includes('Missing punches')));
     const generated=c.payPeriodReminderTasks(st,now),id='review-timecard-2026-12-20',task=generated['tasks-2026-12-31'].find(t=>t.id===id);assert(task);equal(c.payPeriodReminderTasks(generated,now),generated);
     const approved=c.payPeriodReminderTasks({...generated,'payperiod-2026-12-20':{status:'approved',statusAt:now}},now);assert(approved['done-2026-12-31'].includes(id));equal(approved['workday-'+date],r);
+    equal(approved['tasks-2026-12-31'].find(t=>t.id===id).completedAt,new Date(now).toISOString());
+    equal(c.payPeriodReminderTasks(approved,now+1000),approved);
     const exception={'payperiod-2026-12-20':{status:'submitted',targetDate:'2026-12-31',targetTime:'16:30',deadlineDate:'2027-01-04',deadlineTime:'09:00',payday:'2027-01-07'}};
     equal(c.payPeriodInfo(exception,date,now).payday,'2027-01-07');equal(c.payPeriodInfo(exception,date,c.workdayAt('2027-01-04','10:00')).display,'Overdue');equal(c.payPeriodInfo(exception,date,now).status,'submitted');
     const sess={version:2,sd:{...st,...exception},sums:{},summaryIndex:[]};equal(api.validatePlannerSession(sess),sess);

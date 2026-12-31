@@ -382,6 +382,29 @@ function workdayCorrectionConflicts(state,date,record,now,defs){
   return d.role!=='away'&&record.leave.some(l=>l.confirmed&&l.kind!=='paid-personal'&&workdayAt(date,l.start)<now&&workdayAt(date,l.end)>start);
  });
 }
+// Preserve saved reminder copies and mark only newly completed IDs.
+function completeReviewTasks(state,ids,now,includeCopies=false){
+ return finishMatchingReviews(state,now,task=>ids.has(task.id)||
+   includeCopies&&(ids.has(task.carrySrcId)||ids.has(task.timerReview?.id)));
+}
+function completeTimerReviews(state,date,resolved,now){
+ return finishMatchingReviews(state,now,task=>task.timerReview?.date===date&&resolved.has(task.timerReview.id));
+}
+function finishMatchingReviews(state,now,matches){
+ let next=state;
+ for(const [key,rows] of Object.entries(state)){
+   if(!key.startsWith('tasks-')||!Array.isArray(rows)||!isPlannerDate(key.slice(6)))continue;
+   const day=key.slice(6),done=state['done-'+day]||[],seen=new Set(done.map(String)),values=[...done];
+   for(const task of rows){
+     if(task.isMainTask||seen.has(String(task.id)))continue;
+     if(matches(task)){
+       values.push(task.id);seen.add(String(task.id));
+     }
+   }
+   if(values.length!==done.length)next=setPlannerDone(next,day,values,new Date(now),false);
+ }
+ return next;
+}
 function workdayGuidedSave(state,date,record,now,defs,base,stopIds=[],id='workday-correction') {
  const error=workdayValidate(record,date,now);
  if(error)return {state,error};
@@ -391,10 +414,7 @@ function workdayGuidedSave(state,date,record,now,defs,base,stopIds=[],id='workda
  let next=state;
  for(const def of active)next=togglePlannerTimer(next,date,def,now,id+'-'+def.id,[]).state;
  next={...next,['workday-'+date]:record};
- const reviewId='review-workday-'+date;
- for(const [key,rows] of Object.entries(state))if(key.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>t.id===reviewId)){
-  const day=key.slice(6);next['done-'+day]=[...new Set([...(state['done-'+day]||[]),reviewId])];
- }
+ next=completeReviewTasks(next,new Set(['review-workday-'+date]),now);
  return {state:next};
 }
 function workdayDueTasks(state,date) {
@@ -513,7 +533,7 @@ function payPeriodReminderTasks(state,now=Date.now()) {
   const p=payPeriodInfo(next,start,now),id='review-timecard-'+p.start;
   const existing=Object.entries(next).filter(([k,rows])=>k.startsWith('tasks-')&&Array.isArray(rows)&&rows.some(t=>String(t.id)===id||String(t.carrySrcId)===id||t.timerReview?.id===id));
   if(p.status==='approved'){
-   for(const [k,rows] of existing){const ids=rows.filter(t=>String(t.id)===id||String(t.carrySrcId)===id||t.timerReview?.id===id).map(t=>t.id),doneKey='done-'+k.slice(6),done=next[doneKey]||[];if(ids.some(x=>!done.includes(x)))next={...next,[doneKey]:[...new Set([...done,...ids])]};}
+   if(existing.length)next=completeReviewTasks(next,new Set([id]),now,true);
    continue;
   }
   // Never manufacture tasks for every historical period. Only the active review window or an explicitly tracked period.

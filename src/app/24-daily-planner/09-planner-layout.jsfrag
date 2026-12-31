@@ -838,12 +838,7 @@
             };
             const resolved=new Set((p[key]||[]).filter(row=>row.needsReview && manualRows.some(r=>r.id===row.id&&!r.needsReview)).map(row=>row.id));
             const next=Object.assign({},p,{[key]:[...manualRows,...deptEntries].sort((a,b)=>t2m(a.startTime)-t2m(b.startTime))});
-            for(const [taskKey,tasks] of Object.entries(p)){
-              if(!taskKey.startsWith('tasks-')||!Array.isArray(tasks))continue;
-              const ids=tasks.filter(t=>t.timerReview?.date===ds&&resolved.has(t.timerReview.id)).map(t=>t.id);
-              if(ids.length){const doneKey=taskKey.replace('tasks-','done-');next[doneKey]=[...new Set([...(p[doneKey]||[]),...ids])];}
-            }
-            return next;
+            return resolved.size?completeTimerReviews(next,ds,resolved,Date.now()):next;
           });
         },
         onClose: () => {setShowTL(false);setTimerReviewTarget(null);},

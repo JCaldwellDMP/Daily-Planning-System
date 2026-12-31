@@ -440,6 +440,22 @@ function useRapidEntryDismiss(open, close) {
   },[open]);
   return ref;
 }
+const dirtyEditors=new Set();
+function useDraftGuard(dirty,label){
+  React.useLayoutEffect(()=>{
+    if(!dirty)return;
+    const warn=e=>{e.preventDefault();e.returnValue='';};
+    dirtyEditors.add(warn);
+    window.addEventListener('beforeunload',warn);
+    return ()=>{dirtyEditors.delete(warn);window.removeEventListener('beforeunload',warn);};
+  },[!!dirty]);
+  return ()=>!dirty||window.confirm('Discard unsaved '+label+' changes?');
+}
+function useEditorClose(value,label,onClose,extra=false){
+  const snapshot=JSON.stringify(value),original=useRef(snapshot);
+  const allow=useDraftGuard(extra||original.current!==snapshot,label);
+  return ()=>{if(allow())onClose();};
+}
 function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false, height, contentClassName }) {
   return /*#__PURE__*/ React.createElement(
     'div',

@@ -748,7 +748,7 @@
         routine: editingRoutine || null,
         meetingTeams, meetingRoster,
         onSave: function (draft, keepOccurrences) {
-          if (onSaveRoutineEdit) onSaveRoutineEdit(draft, editingRoutine || null, keepOccurrences);
+          if (onSaveRoutineEdit&&onSaveRoutineEdit(draft, editingRoutine || null, keepOccurrences)===false)return;
           setEditingRoutine(null);
         },
         onDelete: function (id) {

@@ -7,9 +7,10 @@
  */
 function TimerLogNoteModal({ value, onSave, onClose }) {
   const [val, setVal] = useState(value || '');
+  const cancel=useEditorClose(val,'timer note',onClose);
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 440 },
+    { onClose: cancel, width: 440 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -26,7 +27,7 @@ function TimerLogNoteModal({ value, onSave, onClose }) {
         { style: { color: C.tx, fontFamily: MO, fontSize: 14, fontWeight: 'bold' } },
         '\uD83D\uDCDD Timer Notes'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, '\u2715')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel, style: { padding: '4px 10px' } }, '\u2715')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -64,7 +65,7 @@ function TimerLogNoteModal({ value, onSave, onClose }) {
           borderTop: '1px solid ' + C.bo,
         },
       },
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel'),
+      /*#__PURE__*/ React.createElement(Btn, { onClick: cancel }, 'Cancel'),
       /*#__PURE__*/ React.createElement(OBtn, { onClick: () => onSave(val) }, 'Save')
     )
   );
@@ -77,6 +78,7 @@ function TimerLogNoteModal({ value, onSave, onClose }) {
  */
 function RestoreModal({ onRestore, onClose }) {
   const [val, setVal] = useState('');
+  const close=useEditorClose(val,'snapshot import',onClose);
   const [err, setErr] = useState('');
   const handle = () => {
     try {
@@ -88,7 +90,7 @@ function RestoreModal({ onRestore, onClose }) {
       } catch {
         throw new Error('Paste a valid planner snapshot in JSON format.');
       }
-      onRestore(validatePlannerSession(snapshot));
+      if(onRestore(validatePlannerSession(snapshot))===false)return;
       onClose();
     } catch (error) {
       setErr(error.message);
@@ -96,7 +98,7 @@ function RestoreModal({ onRestore, onClose }) {
   };
   return /*#__PURE__*/ React.createElement(
     Modal,
-    { onClose: onClose, width: 500 },
+    { onClose: close, width: 500 },
     /*#__PURE__*/ React.createElement(
       'div',
       {
@@ -112,7 +114,7 @@ function RestoreModal({ onRestore, onClose }) {
         { style: { fontFamily: MO, fontSize: 15, fontWeight: 'bold', color: C.tx } },
         '\u2191 Restore Session'
       ),
-      /*#__PURE__*/ React.createElement(Btn, { onClick: onClose, style: { padding: '4px 10px' } }, '\u2715')
+      /*#__PURE__*/ React.createElement(Btn, { onClick: close, style: { padding: '4px 10px' } }, '\u2715')
     ),
     /*#__PURE__*/ React.createElement(
       'div',
@@ -157,7 +159,7 @@ function RestoreModal({ onRestore, onClose }) {
           { onClick: handle, style: { flex: 1 } },
           '\u2191 Restore Session'
         ),
-        /*#__PURE__*/ React.createElement(Btn, { onClick: onClose }, 'Cancel')
+        /*#__PURE__*/ React.createElement(Btn, { onClick: close }, 'Cancel')
       )
     )
   );
