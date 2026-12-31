@@ -278,7 +278,7 @@ function SettingsModal({
                 onClick: function () {
                   if (
                     window.confirm(
-                      'Clear task data (dps-v2)? This removes all tasks and daily data. Other settings (agents, projects, mode) are preserved.'
+                      'Clear task data (dps-v2)? This removes all tasks and daily data. Capture Inbox identity/history stays, but links to cleared tasks may no longer work. Other settings (agents, projects, mode) are preserved.'
                     )
                   ) {
                     onClearData();

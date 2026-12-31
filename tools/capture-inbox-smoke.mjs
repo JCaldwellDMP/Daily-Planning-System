@@ -1,0 +1,118 @@
+// Fictional, isolated Chromium tests: sample session and real origin-private file handles.
+// Only the isolated browser context's origin-private storage is used, never a user folder.
+import assert from 'node:assert/strict';
+const {chromium}=await import(process.env.DPS_PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({headless:true,...(process.env.DPS_BROWSER_PATH&&{executablePath:process.env.DPS_BROWSER_PATH})});
+const url='http://127.0.0.1:8765/DPS.html';
+const day='2026-12-30',stamp='2026-12-30T16:30:00-06:00';
+const task=(id,title,date=day)=>({capture_id:id,type:'task',action:'create',payload:{title,date,priority:'medium'}});
+const event={capture_id:'cap-smoke-event1',type:'calendar_event',action:'create',payload:{title:'Fictional pending event',date:day,start_time:'10:00',end_time:'10:30',duration_minutes:30,timer_requested:true}};
+const make=(id,captures)=>({protocol:'DCP',version:'1.0',source:'Fictional browser test',package_id:id,created_at:stamp,captures});
+const base=make('pkg-smoke-base1',[task('cap-smoke-task1','Fictional capture task'),event,task('cap-smoke-missing1','Fictional needs date',null)]);
+async function setup(sample){
+ const context=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'America/Chicago'});
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+ page.on('dialog',d=>d.accept());
+ if(!sample)await page.addInitScript(()=>{
+   window.showDirectoryPicker=async()=>{const root=await navigator.storage.getDirectory();return root.getDirectoryHandle('fictional-dps-review',{create:true});};
+ });
+ await page.goto(url);
+ if(sample)await page.getByRole('button',{name:'Explore with sample data'}).click({timeout:20000});
+ else{try{await page.getByRole('button',{name:'Choose a data folder',exact:true}).click({timeout:20000});await page.getByRole('button',{name:'Start fresh (empty)',exact:true}).click({timeout:20000});}catch(e){console.log('Isolated folder setup diagnostics:',JSON.stringify(errors),(await page.locator('body').innerText()).slice(-1800));await context.close();throw e;}}
+ await page.locator('.dps-planner-header').waitFor({timeout:20000});
+ const open=async()=>{await page.getByRole('button',{name:'Capture Inbox',exact:true}).click();await page.getByRole('dialog',{name:'Capture Inbox'}).waitFor();};
+ const dialog=()=>page.getByRole('dialog',{name:'Capture Inbox'});
+ const tab=async name=>dialog().getByRole('button',{name,exact:true}).click();
+ const close=async()=>dialog().getByRole('button',{name:'Close Capture Inbox'}).click();
+ const row=title=>dialog().locator('.dps-capture-row').filter({has:page.getByRole('button',{name:new RegExp('^'+title)})});
+ const expand=async title=>row(title).locator('.dps-capture-row-toggle').click();
+ const importPacket=async(p,expect='Package received')=>{
+   await tab('Import');await dialog().getByLabel('DCP package',{exact:true}).fill(JSON.stringify(p));
+   await dialog().getByRole('button',{name:'Preview package',exact:true}).click();await dialog().getByRole('button',{name:'Import package',exact:true}).click();
+   await dialog().getByText(expect,{exact:false}).waitFor({timeout:20000});
+ };
+ return {context,page,errors,open,dialog,tab,close,row,expand,importPacket};
+}
+let session;
+try {
+ session=await setup(true);
+ let {page,errors,open,dialog,tab,close,row,expand,importPacket}=session;
+ await open();await importPacket(base);
+ await row('Fictional capture task').getByText('Ready',{exact:true}).waitFor();
+ await row('Fictional pending event').getByText('Needs review',{exact:true}).waitFor();
+ await expand('Fictional capture task');await row('Fictional capture task').getByRole('button',{name:'Create task',exact:true}).click();
+ await dialog().getByText('Review updated',{exact:false}).waitFor();
+ await tab('History');await row('Fictional capture task').getByText('Task created',{exact:true}).waitFor();
+ await dialog().getByText('Sample sessions do not produce durable receipts.').waitFor();
+ await expand('Fictional capture task');await row('Fictional capture task').getByRole('button',{name:'Open To-Do task'}).click();
+ await page.getByRole('dialog',{name:'Capture Inbox'}).waitFor({state:'hidden'});
+ await page.getByText('Fictional capture task',{exact:true}).first().waitFor();
+ await open();await expand('Fictional needs date');await row('Fictional needs date').getByRole('button',{name:'Edit task details'}).click();
+ await row('Fictional needs date').getByLabel('Plan date',{exact:true}).fill(day);
+ await row('Fictional needs date').getByRole('button',{name:'Save task details'}).click();
+ await row('Fictional needs date').getByText('Ready',{exact:true}).waitFor();
+ await row('Fictional needs date').getByRole('button',{name:'Create task',exact:true}).click();
+ await dialog().getByText('Review updated',{exact:false}).waitFor();
+ await expand('Fictional pending event');await row('Fictional pending event').getByRole('button',{name:'Dismiss',exact:true}).click();
+ await dialog().getByText('Capture dismissed',{exact:false}).waitFor();await tab('History');await expand('Fictional pending event');
+ await row('Fictional pending event').getByRole('button',{name:'Restore to Inbox'}).click();
+ await dialog().getByText('Capture restored',{exact:false}).waitFor();
+ await importPacket(make('pkg-smoke-batch1',[task('cap-smoke-batch1','Fictional batch unique'),task('cap-smoke-batch2','Fictional capture task')]));
+ await dialog().getByRole('button',{name:'Select ready (up to 25)',exact:true}).click();
+ await dialog().getByRole('button',{name:'Create selected tasks (2)',exact:true}).click();
+ await dialog().getByText('Selected captures reviewed',{exact:false}).waitFor();
+ await row('Fictional capture task').getByText('Needs review',{exact:true}).waitFor();
+ await dialog().getByLabel('Search captures',{exact:true}).fill('Fictional pending event');
+ await row('Fictional pending event').getByText('Needs review',{exact:true}).waitFor();
+ assert.equal(await dialog().locator('.dps-capture-row').count(),1);await dialog().getByLabel('Search captures',{exact:true}).fill('');
+ await tab('History');await row('Fictional batch unique').getByText('Task created',{exact:true}).waitFor();
+ await tab('Quick Capture');const quickInput=dialog().getByPlaceholder('What do you want to remember?');await quickInput.fill('Fictional local note');
+ assert.equal(await quickInput.inputValue(),'Fictional local note');await quickInput.press('Control+Enter');
+ await dialog().waitFor({state:'hidden'});
+ await open();await row('Fictional local note').getByText('Local capture',{exact:true}).waitFor();
+ await tab('Quick Capture');await dialog().getByLabel('Quick Capture shortcut (opt-in)').selectOption('Alt+Shift+I');
+ await dialog().getByText('Shortcut preference saved',{exact:false}).waitFor();await close();
+ await page.keyboard.press('Alt+Shift+i');await dialog().getByLabel('Capture text',{exact:true}).waitFor();await close();
+ await open();await tab('Import');await dialog().getByLabel('DCP package',{exact:true}).fill('{"protocol":"DCP","protocol":"OTHER"}');
+ await dialog().getByRole('button',{name:'Preview package'}).click();await dialog().getByRole('alert').waitFor();assert.match(await dialog().getByRole('alert').innerText(),/Invalid JSON/);
+ await dialog().getByRole('button',{name:'Clear',exact:true}).click();
+ await page.setViewportSize({width:600,height:820});assert.ok(await dialog().evaluate(el=>el.getBoundingClientRect().width<=innerWidth));await close();
+ assert.deepEqual(errors,[]);
+ console.log('PASS sample Capture Inbox preview, native task creation, missing date edit, dismiss/restore, quick-save/shortcut, invalid JSON, narrow modal and sample receipt boundary');
+ await session.context.close();session=null;
+ session=await setup(false);
+ ({page,errors,open,dialog,tab,close,row,expand,importPacket}=session);
+ const persisted=()=>page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),folder=await root.getDirectoryHandle('fictional-dps-review'),data=await folder.getDirectoryHandle('data'),f=await data.getFileHandle('dps-v2.json');return JSON.parse(JSON.parse(await(await f.getFile()).text()).items['dps-v2']).sd;});
+ await open();await importPacket(base);
+ let saved=await persisted();assert.equal(saved.captureInbox.captures['cap-smoke-task1'].status,'pending_ready');
+ await expand('Fictional capture task');await row('Fictional capture task').getByRole('button',{name:'Create task',exact:true}).click();
+ await dialog().getByText('Review updated',{exact:false}).waitFor({timeout:20000});saved=await persisted();assert.equal(saved.captureInbox.captures['cap-smoke-task1'].status,'applied');assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
+ console.log('PASS actual origin-private folder contains task and capture ledger in one bundle');
+ await tab('History');const packageSelect=dialog().locator('.dps-capture-receipt select');await packageSelect.selectOption(base.package_id);assert.equal(await packageSelect.inputValue(),base.package_id);await dialog().getByRole('button',{name:'Prepare saved receipt'}).click();
+ const receipt=JSON.parse(await dialog().locator('.dps-capture-receipt textarea[readonly]').inputValue({timeout:20000}));
+ assert.equal(receipt.captures[0].status,'applied');assert.ok(!JSON.stringify(receipt).includes('Fictional capture task'));console.log('PASS durable minimal receipt');
+ await close();await page.reload();const header=page.locator('.dps-planner-header'),reconnect=page.getByRole('button',{name:/^Reconnect /}),choose=page.getByRole('button',{name:'Choose a data folder',exact:true});await header.or(reconnect).or(choose).first().waitFor({timeout:20000});if(await reconnect.isVisible())await reconnect.click();else if(await choose.isVisible())await choose.click();await header.waitFor({timeout:20000});await open();await importPacket(base);
+ await tab('History');await row('Fictional capture task').getByText('Task created',{exact:true}).waitFor();saved=await persisted();assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
+ const dupe=make('pkg-smoke-dupe1',[task('cap-smoke-dupe1','Fictional capture task')]);await importPacket(dupe);await expand('Fictional capture task');
+ await row('Fictional capture task').getByText('Possible duplicate',{exact:true}).waitFor();await row('Fictional capture task').getByRole('button',{name:/^Use existing task/}).click();
+ await dialog().getByText('Review updated',{exact:false}).waitFor();saved=await persisted();assert.equal(saved.captureInbox.captures['cap-smoke-dupe1'].status,'linked_existing');console.log('PASS reload replay and explicit existing-task match');assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
+ const failed=make('pkg-smoke-failed1',[task('cap-smoke-failed1','Fictional retry task')]);
+ await tab('Import');await dialog().getByLabel('DCP package',{exact:true}).fill(JSON.stringify(failed));await dialog().getByRole('button',{name:'Preview package'}).click();
+ await page.evaluate(()=>{window.__originalCaptureWritable=FileSystemFileHandle.prototype.createWritable;FileSystemFileHandle.prototype.createWritable=function(...args){if(this.name==='dps-v2.json')return Promise.reject(new Error('Fictional write failure'));return window.__originalCaptureWritable.apply(this,args);};});
+ await dialog().getByRole('button',{name:'Import package'}).click();await dialog().getByRole('alert').waitFor({timeout:20000});assert.match(await dialog().getByRole('alert').innerText(),/Fictional write failure/);
+ saved=await persisted();assert.ok(!saved.captureInbox.captures['cap-smoke-failed1']);
+ await page.evaluate(()=>{FileSystemFileHandle.prototype.createWritable=window.__originalCaptureWritable;});await dialog().getByRole('button',{name:'Import package'}).click();
+ await dialog().getByText('Package received',{exact:false}).waitFor({timeout:20000});saved=await persisted();assert.ok(saved.captureInbox.captures['cap-smoke-failed1']);assert.equal(Object.keys(saved.captureInbox.captures).filter(k=>k==='cap-smoke-failed1').length,1);console.log('PASS simulated failed write and idempotent retry');
+ await close();
+ const roundTrip=await page.evaluate(async()=>{
+   const before=await FolderIO.writeCompleteBackup(),snapshot=await FolderIO.readBackup(before.name),map=FolderIO.normalizeBackup(snapshot);
+   const root=await navigator.storage.getDirectory(),dest=await root.getDirectoryHandle('fictional-dps-restore',{create:true});
+   await FolderIO.activate(dest,false);await FolderIO.applySnapshot(map,'replace');
+   const d=await dest.getDirectoryHandle('data'),f=await d.getFileHandle('dps-v2.json'),sd=JSON.parse(JSON.parse(await(await f.getFile()).text()).items['dps-v2']).sd;
+   return {ledger:sd.captureInbox,taskCount:sd['tasks-2026-12-30'].filter(t=>t.text==='Fictional capture task').length,attachmentCount:before.attachmentCount};
+ });
+ assert.deepEqual(roundTrip.ledger,saved.captureInbox);assert.equal(roundTrip.taskCount,1);assert.equal(roundTrip.attachmentCount,0);
+ assert.deepEqual(errors.filter(e=>!e.includes('Fictional write failure')),[]);
+ console.log('PASS origin-private folder durable task+ledger, receipt, reload replay, existing task link, injected write failure, idempotent retry and isolated complete backup record restore; no private user data');
+}catch(error){if(session)console.log('Capture test diagnostics:',JSON.stringify(session.errors), (await session.page.locator('body').innerText().catch(()=>'' )).slice(-2500));throw error;}finally{if(session)await session.context.close();await browser.close();}

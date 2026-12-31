@@ -41,6 +41,10 @@ try {
  await page.locator('button[title="Notes"]').first().click();
  const note=page.getByPlaceholder('Task notes...').first();
  await note.fill('Synthetic note typed while two timers run');
+ await page.getByRole('button',{name:'Capture Inbox',exact:true}).click();
+ await page.getByRole('dialog',{name:'Capture Inbox'}).waitFor();
+ await page.getByRole('button',{name:'Close Capture Inbox'}).click();
+ await page.getByRole('dialog',{name:'Capture Inbox'}).waitFor({state:'hidden'});
  await page.clock.setSystemTime(new Date('2026-12-30T16:17:00Z'));
  await page.getByRole('button',{name:/^Stop Admin(?:istration)?$/}).click({timeout:10000});
  await page.getByRole('button',{name:/^Start Admin(?:istration)?$/}).waitFor({timeout:10000});

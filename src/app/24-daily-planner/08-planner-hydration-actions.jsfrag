@@ -90,6 +90,43 @@
       throw new Error(status.error || 'Changes are still waiting to be saved to the data folder.');
     }
   };
+  // The native task and inbox ledger share dps-v2. Never acknowledge a queued-only write.
+  const capturePendingCount=React.useMemo(()=>Object.values(sd.captureInbox?.captures||{}).filter(dcpPending).length,[sd.captureInbox]);
+  const captureCommit=async mutate=>{
+    if(captureCommitBusy.current)return {ok:false,message:'A capture save is already in progress.'};
+    if(!storageReady||plannerPersistencePausedRef.current)return {ok:false,message:'Planner storage is not ready. Reconnect the data folder before saving.'};
+    captureCommitBusy.current=true;
+    try{
+      const before=sdRef.current,next=mutate(before);
+      if(next.captureInbox)dcpValidateLedger(next.captureInbox);
+      const expected=JSON.stringify(next.captureInbox||null);
+      // Force the actual React commit and its existing persistence layout effect before flushing.
+      const cached=()=>JSON.parse(store.getItem('dps-v2')||'{}').sd||{};
+      if(next!==before||JSON.stringify(cached().captureInbox||null)!==expected)
+        ReactDOM.flushSync(()=>setSd(current=>current===before?{...next}:current));
+      const queued=cached();
+      if(JSON.stringify(sdRef.current.captureInbox||null)!==expected||JSON.stringify(queued.captureInbox||null)!==expected)throw new Error('Capture changes are not queued yet. Retry saving; do not re-create records.');
+      for(const key of Object.keys(next))if(key.startsWith('tasks-')&&next[key]!==before[key]&&JSON.stringify(queued[key])!==JSON.stringify(next[key]))throw new Error('Native task changes are not queued yet.');
+      await flushCommittedData();
+      if(JSON.stringify(cached().captureInbox||null)!==expected)throw new Error('Capture state changed during save; reopen the Inbox and review.');
+      return {ok:true};
+    }catch(error){return {ok:false,message:error.message||'Capture save incomplete. Retry saving current data; no durable receipt issued.'};}
+    finally{captureCommitBusy.current=false;}
+  };
+  const verifyCaptureReceipt=async id=>{
+    if(onClearSampleSession)return {ok:false,message:'Sample data is temporary.'};
+    const result=await captureCommit(s=>s);if(!result.ok)return result;
+    const saved=JSON.parse(store.getItem('dps-v2')||'{}').sd;
+    const receipt=saved&&dcpReceipt(saved,id);
+    return receipt?{ok:true,receipt}:{ok:false,message:'No saved package found.'};
+  };
+  // Shortcut is opt-in, app-active only, and never fires during text editing or other modals.
+  useEffect(()=>{
+    const shortcut=sd.captureInbox?.shortcut;if(!shortcut||!storageReady||captureView||showSettings||showTL||workdayLogDate||timecardPeriod||showPhilosophy||criticalNotice||showHist||showRest||showFullBackup||showObsLog||timerStartIntent)return;
+    const handler=e=>{const target=e.target;if(e.repeat||e.defaultPrevented||target?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(target?.tagName))return;
+      if(e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&e.key.toUpperCase()===shortcut.slice(-1)){e.preventDefault();setCaptureView('quick');}};
+    window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);
+  },[sd.captureInbox?.shortcut,storageReady,captureView,showSettings,showTL,workdayLogDate,timecardPeriod,showPhilosophy,criticalNotice,showHist,showRest,showFullBackup,showObsLog,timerStartIntent]);
   const saveSession = async () => {
     try {
       await flushCommittedData();
@@ -452,6 +489,7 @@
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
+    if(data.sd&&sdRef.current.captureInbox&&JSON.stringify(data.sd.captureInbox||null)!==JSON.stringify(sdRef.current.captureInbox)&&!confirm('This planner snapshot replaces Capture Inbox history and may roll back duplicate prevention. Keep a current private backup. Continue with the replacement?'))return;
     if (data.sd) setSd(() => clearExpiredWorkdays(reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs())));
     if (data.sums) setSums(() => reconcileTimerAliasSummaries(data.sums,loadTimerDefs()));
     if (data.summaryIndex) setIdx(data.summaryIndex);
@@ -527,7 +565,9 @@
     const previous = store.getItem('dps-v2');
     plannerPersistencePausedRef.current = true;
     try {
-      store.removeItem('dps-v2');
+      const inbox=sdRef.current.captureInbox;
+      if(inbox)store.setItem('dps-v2',JSON.stringify({sd:{...initDay(TODAY),captureInbox:inbox},sums:{},summaryIndex:[],savedAt:new Date().toISOString()}));
+      else store.removeItem('dps-v2');
       const ok = await FolderIO.flushNow();
       const status = FolderIO.getStatus();
       if (!ok || status.state !== 'ok' || status.pending || status.saving) throw new Error(status.error || 'Folder save incomplete.');
@@ -683,7 +723,7 @@
   const notifications=allNotices.filter(n=>n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
   const snoozeNotice=id=>setSd(p=>({...p,notificationSnoozes:{...Object.fromEntries(Object.entries(p.notificationSnoozes||{}).filter(([,until])=>until>TODAY)),[id]:payPeriodAdd(TODAY,1)}}));
   useEffect(()=>{if(criticalNotice&&!allNotices.some(n=>n.id===criticalNotice.id))setCriticalNotice(null);},[criticalNotice,allNotices]);
-  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||timerStartIntent||showPhilosophy)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,timerStartIntent,showPhilosophy]);
+  useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||timerStartIntent||showPhilosophy||captureView)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,timerStartIntent,showPhilosophy,captureView]);
   const openGrowthRow=row=>{
     const {tab:target,date,record}=row;
     if(target==='timecard'){setTimecardPeriod(date);return;}
@@ -696,6 +736,16 @@
       if(target==='projects'&&record)setProjectToOpen(record);
       if(target==='dept-projects'&&record)setDepartmentOrigin({id:record,bucket:row.bucket});
     }else{store.setItem('dps-training-subtab',target);setNavTrainingTab(target);setNavTrainee(null);setAppMode('training');setNavRecord(null);}
+  };
+  const openCaptureDestination=row=>{
+    const target=dcpTarget(sdRef.current,row),p=row.proposal?.payload||row.manual||{},date=target?.date||p.date||TODAY,kind=row.proposal?.type||row.manual?.kind;
+    setCaptureView(null);
+    if(target){openGrowthRow({tab:'todo',date:target.date,record:target.id});return;}
+    if(kind==='workday_correction'){setWorkdayLogDate(date);return;}
+    if(kind==='timer_session'){openGrowthRow({tab:'timer',date});return;}
+    if(kind==='training_session'){setAppMode('training');setNavTrainingTab('overview');return;}
+    const dest=kind==='calendar_event'||kind==='routine'?'schedule':kind==='project'?(p.project_kind==='department'?'dept-projects':'projects'):kind==='meeting_note'?'meetings':kind==='reflection'?'wrapup':'todo';
+    setAppMode('schedule');setTab(dest);if(isPlannerDate(date))handleDateInput(inputFmt(date));setNavRecord(null);
   };
   const route={appMode,tab,ds,record:appMode==='schedule'&&navRecord?.tab===tab&&navRecord?.date===ds?navRecord.id:null,bucket:navRecord?.tab==='dept-projects'&&tab==='dept-projects'?navRecord.bucket:null,trainingTab:appMode==='training'?navTrainingTab:null,trainee:appMode==='training'&&navTrainingTab==='new-hire'?navTrainee:null};
   useGrowthNavigation(storageReady,route,route=>{

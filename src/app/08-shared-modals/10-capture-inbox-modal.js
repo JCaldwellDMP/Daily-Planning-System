@@ -1,0 +1,126 @@
+// Capture Inbox is a local modal; keep editing in the native destination.
+function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onNavigate,onClose}) {
+  const h=React.createElement,ledger=state.captureInbox||dcpEmpty();
+  const [view,setView]=useState(initialView||'inbox'),[filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[typeFilter,setTypeFilter]=useState('all');
+  const [expanded,setExpanded]=useState(null),[selected,setSelected]=useState([]),[edit,setEdit]=useState(null);
+  const [raw,setRaw]=useState(''),[packet,setPacket]=useState(null),[quick,setQuick]=useState(''),[quickKind,setQuickKind]=useState('unclassified'),[quickDate,setQuickDate]=useState('');
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[receipt,setReceipt]=useState(''),[receiptPackage,setReceiptPackage]=useState('');
+  const busyRef=useRef(false),shell=useRef(null),quickId=useRef(null);
+  const [quickLocked,setQuickLocked]=useState(false);
+  const act=async(fn,success,after)=>{
+    if(busyRef.current)return false;
+    busyRef.current=true;setBusy(true);setMessage('');setError(false);setReceipt('');
+    try{const result=await onCommit(fn);if(!result.ok){setError(true);setMessage(result.message);return false;}setMessage((sample?'Temporary sample: ':'')+success);after?.();return true;}
+    catch(e){setError(true);setMessage(e.message||'Capture operation could not complete.');return false;}
+    finally{busyRef.current=false;setBusy(false);}
+  };
+  const close=()=>{if(busyRef.current)return;if((quick.trim()||raw.trim())&&!confirm('Close Capture Inbox and discard unsubmitted text?'))return;onClose();};
+  const switchView=v=>{setView(v);setExpanded(null);setEdit(null);setMessage('');setError(false);setReceipt('');};
+  useEffect(()=>{const el=document.activeElement;shell.current?.focus();return()=>{if(el?.isConnected)el.focus();};},[]);
+  const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
+  const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
+  const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:'Task created',linked_existing:'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
+  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependencies; no records created.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Automatic routing for this type is not built yet. Open its native view or keep it pending.',ID_CONTENT_CONFLICT:'This ID was already received with different content. Request a new ID.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
+  const rows=React.useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
+  const pending=rows.filter(dcpPending);
+  const shown=(view==='history'?rows.filter(r=>!dcpPending(r)):pending).filter(r=>(typeFilter==='all'||type(r)===typeFilter)&&(filter==='all'||view==='history'||filter==='ready'&&r.status==='pending_ready'||filter==='review'&&r.status!=='pending_ready')&&(!query||[label(r),type(r),r.source,r.id].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))));
+  const ready=shown.filter(r=>r.status==='pending_ready'&&dcpTaskFields(r));
+  const btn=(text,action,opts={})=>h('button',{type:'button',className:'dps-capture-button'+(opts.primary?' primary':'')+(opts.danger?' danger':''),disabled:busy||opts.disabled,onClick:action,...(opts.label?{'aria-label':opts.label}:{})},text);
+  const field=(title,node)=>h('label',{className:'dps-capture-field'},h('span',null,title),React.cloneElement(node,{'aria-label':title}));
+  const quickSave=async()=>{
+    if(!quick.trim())return;
+    const id=quickId.current||(quickId.current='local-'+(globalThis.crypto?.randomUUID?.()||nid())),now=new Date().toISOString();setQuickLocked(true);
+    await act(s=>dcpManual(s,id,quick,quickKind,now,quickDate||null),'Capture saved locally.',()=>{setQuick('');setQuickDate('');quickId.current=null;setQuickLocked(false);onClose();});
+  };
+  const preview=async()=>{
+    if(busyRef.current)return;busyRef.current=true;setBusy(true);setPacket(null);setMessage('');setError(false);
+    try{const p=await dcpParse(raw),old=ledger.packages[p.id];if(old&&old.fingerprint!==p.fingerprint)throw new Error('This package ID already exists with different content. No records changed.');setPacket(p);setMessage(old?'Already received. Re-importing this package will not duplicate records.':'Preview only. No records have been imported.');}
+    catch(e){setError(true);setMessage(e.message||'Invalid package.');}finally{busyRef.current=false;setBusy(false);}
+  };
+  const importPacket=()=>{
+    if(!packet)return;
+    const id=packet.id,now=new Date().toISOString();
+    return act(s=>dcpImport(s,packet,now),'Package received. Review the pending captures in Inbox.',()=>{setRaw('');setPacket(null);setReceiptPackage(id);setView('inbox');});
+  };
+  const getReceipt=async()=>{
+    if(sample||!receiptPackage||busyRef.current)return;
+    busyRef.current=true;setBusy(true);setError(false);setMessage('');setReceipt('');
+    try{const result=await onVerify(receiptPackage);if(!result.ok)throw new Error(result.message);setReceipt(JSON.stringify(result.receipt,null,2));setMessage('Saved receipt ready. Copy it only if you want to acknowledge the transfer.');}
+    catch(e){setError(true);setMessage(e.message||'Receipt unavailable until the data is saved.');}
+    finally{busyRef.current=false;setBusy(false);}
+  };
+  const apply=(r,decision=null)=>act(s=>dcpApplyTask(s,r.id,new Date().toISOString(),decision),'Review updated. Check Inbox or History.');
+  const resolve=(r)=>act(s=>dcpResolveTask(s,r.id,{title:edit.title.trim(),date:edit.date||null,due_date:edit.due_date||null,priority:edit.priority||null,notes:edit.notes||null},new Date().toISOString()),'Task details updated.',()=>setEdit(null));
+  const detail=r=>{
+    const p=dcpTaskFields(r),matches=p&&dcpFieldsValid(p)&&dcpPending(r)?dcpTaskMatches(state,r,p):[],sig=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
+    const proposed=r.proposal?.payload||r.manual;
+    return h('div',{className:'dps-capture-detail'},
+      h('div',{className:'dps-capture-muted'},r.source+' · '+localISO(new Date(r.receivedAt))+' · '+r.id),
+      r.proposal?.corrects_capture_id&&h('p',null,'Correction to: '+r.proposal.corrects_capture_id),
+      r.proposal?.depends_on?.length>0&&h('p',null,'Depends on: '+r.proposal.depends_on.join(', ')),
+      proposed&&h('dl',{className:'dps-capture-fields'},Object.entries(proposed).filter(([,v])=>v!==null).map(([k,v])=>h(React.Fragment,{key:k},h('dt',null,k.replaceAll('_',' ')),h('dd',null,String(v))))),
+      r.resolved&&h('div',{className:'dps-capture-muted'},'Locally resolved: '+r.resolved.title+' · '+r.resolved.date),
+      r.code&&h('p',{className:'dps-capture-warning'},reason(r.code)),
+      dcpPending(r)&&p&&edit?.id===r.id&&h('div',{className:'dps-capture-edit'},
+        field('Task title',h('input',{value:edit.title,maxLength:240,onChange:e=>setEdit({...edit,title:e.target.value})})),
+        h('div',{className:'dps-capture-form-grid'},field('Plan date',h('input',{type:'date',value:edit.date||'',onChange:e=>setEdit({...edit,date:e.target.value})})),
+          field('Due date (optional)',h('input',{type:'date',value:edit.due_date||'',onChange:e=>setEdit({...edit,due_date:e.target.value})})),
+          field('Priority',h('select',{value:edit.priority||'',onChange:e=>setEdit({...edit,priority:e.target.value})},['','high','medium','low'].map(k=>h('option',{key:k,value:k},k||'Unassigned'))))),
+        field('Notes',h('textarea',{rows:3,maxLength:4000,value:edit.notes||'',onChange:e=>setEdit({...edit,notes:e.target.value})})),
+        h('div',{className:'dps-capture-actions'},btn('Save task details',()=>resolve(r),{primary:true,disabled:!edit.title.trim()||!isPlannerDate(edit.date)}),btn('Cancel edit',()=>setEdit(null)))),
+      matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
+        matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+m.day+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+m.day}))),
+        !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
+      h('div',{className:'dps-capture-actions'},
+        dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>setEdit({id:r.id,...p})),
+        dcpPending(r)&&p&&dcpFieldsValid(p)&&!matches.length&&edit?.id!==r.id&&btn('Create task',()=>apply(r),{primary:true}),
+        dcpPending(r)&&!p&&btn('Open native view',()=>{if(quick.trim()||raw.trim()){if(!confirm('Discard unsubmitted text and open the destination?'))return;}onNavigate(r);}),
+        dcpPending(r)&&btn('Dismiss',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString()),'Capture dismissed. Restore it from History.'),{danger:true}),
+        r.status==='dismissed'&&btn('Restore to Inbox',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString(),true),'Capture restored.')),
+        r.target&&(dcpTarget(state,r)?btn('Open To-Do task',()=>onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
+      )
+    );
+  };
+  return h(Modal,{onClose:close,width:900,maxH:'90vh',contentClassName:'dps-capture-modal'},
+    h('section',{ref:shell,tabIndex:-1,role:'dialog','aria-modal':true,'aria-label':'Capture Inbox',className:'dps-capture-shell',onKeyDown:e=>{
+      if(e.key==='Escape'){e.stopPropagation();close();}
+      if(view==='quick'&&e.ctrlKey&&e.key==='Enter'){e.preventDefault();quickSave();}
+      if(e.key==='Tab'){const items=Array.from(shell.current?.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')||[]).filter(el=>el.getClientRects().length);if(items.length&&e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(items.length&&!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}}
+    }},
+      h('header',{className:'dps-capture-heading'},h('div',null,h('h2',null,'Capture Inbox'),h('div',{className:'dps-capture-muted'},pending.length+' pending · '+(sample?'Temporary sample session':'Local data folder'))),btn('Close',close,{label:'Close Capture Inbox'})),
+      h('nav',{className:'dps-capture-tabs','aria-label':'Capture Inbox views'},[['inbox','Inbox'],['import','Import'],['quick','Quick Capture'],['history','History']].map(([v,name])=>h('button',{key:v,type:'button',className:'dps-capture-tab'+(view===v?' active':''),'aria-current':view===v?'page':undefined,onClick:()=>switchView(v),disabled:busy},name))),
+      message&&h('div',{role:error?'alert':'status',className:'dps-capture-message'+(error?' error':'')},message,error&&h('div',{className:'dps-capture-actions'},btn('Retry saving current data',()=>act(s=>s,'Current data saved.')))),
+      view==='import'&&h('div',{className:'dps-capture-pane'},
+        h('p',null,'Paste a DCP 1.0 package from an assistant. Only standalone task creation is automated in this version. Other supported proposals stay in review. Do not paste sensitive personnel, customer, security or credential information.'),
+        field('DCP package',h('textarea',{value:raw,rows:9,spellCheck:false,maxLength:262144,placeholder:'Paste DCP JSON here',onChange:e=>{setRaw(e.target.value);setPacket(null);setMessage('');}})),
+        h('div',{className:'dps-capture-actions'},btn('Preview package',preview,{primary:true,disabled:!raw.trim()}),packet&&btn('Import package',importPacket,{primary:true}),btn('Clear',()=>{setRaw('');setPacket(null);setMessage('');})),
+        packet&&h('div',{className:'dps-capture-preview'},h('strong',null,packet.rows.length+' capture(s) · '+packet.rows.filter(r=>!r.code).length+' valid'),
+          packet.rows.map((r,i)=>h('div',{key:i,className:'dps-capture-preview-row'},h('span',null,r.proposal?label({proposal:r.proposal}):'Rejected row '+(i+1)),h('span',{className:r.code?'dps-capture-warning':'dps-capture-muted'},r.code?reason(r.code):ledger.captures[r.id]?(ledger.captures[r.id].fingerprint===r.fingerprint?'Already received':'ID content conflict'):'Valid proposal'))))),
+      view==='quick'&&h('div',{className:'dps-capture-pane'},h('p',null,'Capture a thought locally and return to what you were doing. No AI processing.'),
+        field('Capture text',h('textarea',{value:quick,disabled:quickLocked,rows:6,maxLength:4000,placeholder:'What do you want to remember?',onChange:e=>setQuick(e.target.value)})),
+        h('div',{className:'dps-capture-form-grid'},field('Type (optional)',h('select',{value:quickKind,disabled:quickLocked,onChange:e=>setQuickKind(e.target.value)},['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),field('Plan date (optional)',h('input',{type:'date',value:quickDate,disabled:quickLocked,onChange:e=>setQuickDate(e.target.value)}))),
+        h('div',{className:'dps-capture-actions'},btn('Save & return',quickSave,{primary:true,disabled:!quick.trim()}),h('span',{className:'dps-capture-muted'},'Ctrl+Enter')),
+        field('Quick Capture shortcut (opt-in)',h('select',{value:ledger.shortcut||'',disabled:busy,onChange:e=>{const value=e.target.value||null;act(s=>({...s,captureInbox:{...dcpLedger(s),shortcut:value}}),'Shortcut preference saved.');}},h('option',{value:''},'Off'),h('option',{value:'Alt+Shift+I'},'Alt+Shift+I'),h('option',{value:'Alt+Shift+C'},'Alt+Shift+C')))),
+      ['inbox','history'].includes(view)&&h('div',{className:'dps-capture-pane'},
+        h('div',{className:'dps-capture-filters'},
+          h('input',{'aria-label':'Search captures',type:'search',placeholder:'Search captures',value:query,onChange:e=>setQuery(e.target.value)}),
+          view==='inbox'&&h('select',{'aria-label':'Capture status filter',value:filter,onChange:e=>setFilter(e.target.value)},h('option',{value:'all'},'All pending'),h('option',{value:'ready'},'Ready'),h('option',{value:'review'},'Needs review / local')),
+          h('select',{'aria-label':'Capture type filter',value:typeFilter,onChange:e=>setTypeFilter(e.target.value)},h('option',{value:'all'},'All types'),[...new Set(rows.map(type))].sort().map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),
+        view==='inbox'&&ready.length>0&&h('div',{className:'dps-capture-actions'},
+          btn('Select ready (up to 25)',()=>setSelected(ready.slice(0,25).map(r=>r.id))),
+          btn('Create selected tasks ('+ready.filter(r=>selected.includes(r.id)).length+')',()=>{const ids=ready.filter(r=>selected.includes(r.id)).slice(0,25).map(r=>r.id),now=new Date().toISOString();act(s=>ids.reduce((next,id)=>dcpApplyTask(next,id,now),s),'Selected captures reviewed. Duplicates remain in Inbox.',()=>setSelected([]));},{primary:true,disabled:!ready.some(r=>selected.includes(r.id))})),
+        !shown.length&&h('p',{className:'dps-capture-muted'},view==='history'?'No matching history.':'No matching pending captures.'),
+        shown.slice(0,200).map(r=>h('article',{key:r.id,className:'dps-capture-row'},
+          h('div',{className:'dps-capture-row-head'},
+            view==='inbox'&&r.status==='pending_ready'&&dcpTaskFields(r)&&h('input',{type:'checkbox','aria-label':'Select '+label(r),checked:selected.includes(r.id),disabled:busy,onChange:e=>setSelected(s=>e.target.checked?[...s,r.id].slice(0,25):s.filter(id=>id!==r.id))}),
+            h('button',{type:'button',className:'dps-capture-row-toggle','aria-expanded':expanded===r.id,onClick:()=>{setExpanded(expanded===r.id?null:r.id);setEdit(null);}},h('strong',null,label(r).slice(0,240)),h('span',{className:'dps-capture-muted'},type(r).replaceAll('_',' ')+' · '+(dcpTaskFields(r)?.date||r.proposal?.payload.date||localISO(new Date(r.receivedAt))))),
+            h('span',{className:'dps-capture-status '+(r.status==='pending_ready'||r.status==='applied'?'good':r.status==='rejected'?'bad':'')},status(r))),
+          expanded===r.id&&detail(r))),
+        shown.length>200&&h('p',{className:'dps-capture-muted'},'Showing the first 200 matches. Use search or filters to find older records.'),
+        view==='history'&&h('div',{className:'dps-capture-receipt'},h('h3',null,'Package receipts'),Object.keys(ledger.packages).length?field('Select package',h('select',{value:receiptPackage,onChange:e=>{setReceiptPackage(e.target.value);setReceipt('');}},h('option',{value:''},'Choose a package'),Object.values(ledger.packages).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)).map(p=>h('option',{key:p.id,value:p.id},p.id+' · '+localISO(new Date(p.receivedAt)))))):h('p',null,'No imported packages.'),
+          receiptPackage&&ledger.packages[receiptPackage]&&h('p',{className:'dps-capture-muted'},ledger.packages[receiptPackage].entries.filter(e=>e.code==='ID_CONTENT_CONFLICT').length+' ID conflicts · '+ledger.packages[receiptPackage].entries.filter(e=>!e.id).length+' invalid rows without IDs'),
+          btn('Prepare saved receipt',getReceipt,{disabled:sample||!receiptPackage}),sample&&h('p',{className:'dps-capture-muted'},'Sample sessions do not produce durable receipts.'),
+          receipt&&h('div',null,field('Minimal receipt (IDs and statuses only)',h('textarea',{readOnly:true,value:receipt,rows:6,onFocus:e=>e.target.select()})),btn('Copy receipt',async()=>{try{await navigator.clipboard.writeText(receipt);setMessage('Receipt copied.');}catch(e){setMessage('Select the receipt text and copy it manually.');}})))),
+      h('footer',{className:'dps-capture-footer'},busy?'Saving or validating…':error?'Review the message above. No automatic retries.':'Captures are proposals; native DPS records remain authoritative.')
+    ));
+}

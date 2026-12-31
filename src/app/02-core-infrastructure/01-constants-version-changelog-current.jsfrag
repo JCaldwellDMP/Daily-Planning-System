@@ -25,8 +25,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.10.0';
+const DPS_VERSION = 'v35.11.0';
 const DPS_CHANGELOG = [
+  {v:'35.11.0',d:'2026-12-30',items:['Local Capture Inbox with DCP 1.0 package preview, bounded validation and duplicate protection.','Quick capture, search, pending review, batch standalone task creation, history and optional minimal saved receipts.','Keep other recognized proposals pending for native review; no AI access, automatic deletion, timer approval, or remote synchronization.']},
   {v:'35.10.0',d:'2026-12-30',items:['Link master tasks to meetings for shared editing and membership without copying To-Do records.','Search active tasks across dates in the schedule editor; add a linked task to a date and time directly from To-Do, with optional timer draft.']},
   {v:'35.9.0',d:'2026-12-30',items:['Guided timer and lunch resolution with current project/task selection.','Edit timecard days directly and return to the selected pay period; safely resolve active timers and unsaved workday changes.','Compare conflicting timer sessions in one dialog, reuse exact recorded intervals or explicitly keep distinct activities.','Guide training collisions with existing measured or linked sessions while protecting attendee references.']},
   {v:'35.8.1',d:'2026-12-30',items:['Avoid historical timer-draft reconciliation on unrelated task-note and activity timer changes; batch automatic draft-map updates.','Preserve draft outcomes, associations and historical routines while reducing work during schedule and routine changes.','Improve Add/Edit Timer Session readability with color-coded timer choices, dark fields and responsive layout.']},

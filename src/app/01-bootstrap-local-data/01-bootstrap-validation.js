@@ -531,6 +531,7 @@ function validatePlannerSession(value) {
       if(records.targetDate&&records.deadlineDate&&(records.targetDate>records.deadlineDate||records.targetDate===records.deadlineDate&&records.targetTime&&records.deadlineTime&&records.targetTime>records.deadlineTime))throw new Error('Invalid pay period deadline sequence: '+key);
       continue;
     }
+    if(key==='captureInbox'){dcpValidateLedger(records);continue;}
     if(key==='timerDrafts'){if(!isRecord(records)||!Object.entries(records).every(([id,row])=>id===String(row?.id)&&timerDraftValid(row)))throw new Error('Invalid timer drafts.');continue;}
     if(key==='timerDraftOutcomes'){if(!isRecord(records)||!Object.values(records).every(v=>v==='approved'||v==='discarded'))throw new Error('Invalid timer draft outcomes.');continue;}
     if(key==='accountabilityTarget'){if(!Number.isInteger(records)||records<0||records>100)throw new Error('Invalid accountability baseline.');continue;}
