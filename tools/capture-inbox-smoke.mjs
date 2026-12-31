@@ -19,7 +19,7 @@ async function setup(sample){
  });
  await page.goto(url);
  if(sample)await page.getByRole('button',{name:'Explore with sample data'}).click({timeout:20000});
- else{await page.getByRole('button',{name:'Choose data folder',exact:true}).click({timeout:20000});await page.getByRole('button',{name:'Start fresh (empty)',exact:true}).click({timeout:20000});}
+ else{try{await page.getByRole('button',{name:'Choose a data folder',exact:true}).click({timeout:20000});await page.getByRole('button',{name:'Start fresh (empty)',exact:true}).click({timeout:20000});}catch(e){console.log('Isolated folder setup diagnostics:',JSON.stringify(errors),(await page.locator('body').innerText()).slice(-1800));await context.close();throw e;}}
  await page.locator('.dps-planner-header').waitFor({timeout:20000});
  const open=async()=>{await page.getByRole('button',{name:'Capture Inbox',exact:true}).click();await page.getByRole('dialog',{name:'Capture Inbox'}).waitFor();};
  const dialog=()=>page.getByRole('dialog',{name:'Capture Inbox'});
@@ -82,7 +82,7 @@ try {
  await tab('History');await dialog().getByLabel('Select package',{exact:true}).selectOption(base.package_id);await dialog().getByRole('button',{name:'Prepare saved receipt'}).click();
  const receipt=JSON.parse(await dialog().locator('.dps-capture-receipt textarea[readonly]').inputValue({timeout:20000}));
  assert.equal(receipt.captures[0].status,'applied');assert.ok(!JSON.stringify(receipt).includes('Fictional capture task'));
- await close();await page.reload();await page.locator('.dps-planner-header').waitFor({timeout:20000});await open();await importPacket(base);
+ await close();await page.reload();const header=page.locator('.dps-planner-header'),reconnect=page.getByRole('button',{name:/^Reconnect /}),choose=page.getByRole('button',{name:'Choose a data folder',exact:true});await header.or(reconnect).or(choose).first().waitFor({timeout:20000});if(await reconnect.isVisible())await reconnect.click();else if(await choose.isVisible())await choose.click();await header.waitFor({timeout:20000});await open();await importPacket(base);
  await tab('History');await row('Fictional capture task').getByText('Task created',{exact:true}).waitFor();saved=await persisted();assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
  const dupe=make('pkg-smoke-dupe1',[task('cap-smoke-dupe1','Fictional capture task')]);await importPacket(dupe);await expand('Fictional capture task');
  await row('Fictional capture task').getByText('Possible duplicate',{exact:true}).waitFor();await row('Fictional capture task').getByRole('button',{name:/^Use existing task/}).click();
