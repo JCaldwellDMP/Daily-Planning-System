@@ -366,12 +366,12 @@ try{
   const approved=page.locator('.dps-timer-log-row[data-session-id="'+approveId+'"]');
   await approved.waitFor();
   console.log('PASS manual draft approved');
-  await approved.getByRole('button',{name:'Edit',exact:true}).click();
+  await approved.getByRole('button',{name:'Edit session',exact:true}).click();
   await editor.getByLabel('Notes',{exact:true}).fill('Fictional edited session');
   await editor.getByRole('button',{name:'Save changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   console.log('PASS recorded edit modal saved');
-  await approved.getByRole('button',{name:'✕',exact:true}).click();
+  await approved.getByRole('button',{name:'Delete session',exact:true}).click();
   const acceptSave=dialog=>dialog.accept();page.on('dialog',acceptSave);
   await page.getByRole('button',{name:/Save Changes/}).click();page.off('dialog',acceptSave);
   console.log('PASS Add Session cancel, pending isolation, approval and recorded editing');
