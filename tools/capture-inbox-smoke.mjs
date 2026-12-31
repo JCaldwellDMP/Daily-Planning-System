@@ -67,6 +67,25 @@ try {
  await row('Fictional pending event').getByText('Needs review',{exact:true}).waitFor();
  assert.equal(await dialog().locator('.dps-capture-row').count(),1);await dialog().getByLabel('Search captures',{exact:true}).fill('');
  await tab('History');await row('Fictional batch unique').getByText('Task created',{exact:true}).waitFor();
+ const changed='Fictional revised task';
+ await importPacket(make('pkg-smoke-edits',[
+   {capture_id:'cap-smoke-edit1',type:'task',action:'update',payload:{date:day,task_hint:'Fictional batch unique',title:changed}},
+   {capture_id:'cap-smoke-book1',type:'calendar_event',action:'create',payload:{date:day,title:'Fictional schedule',task_hint:changed,start_time:'19:00',duration_minutes:30}},
+   {capture_id:'cap-smoke-move1',type:'calendar_event',action:'update',payload:{date:day,event_hint:changed,start_time:'19:30',end_time:'20:00'}},
+   {capture_id:'cap-smoke-done1',type:'task',action:'complete',payload:{date:day,task_hint:changed}}
+ ]));
+ for(const [id,action] of [['edit1','Update task'],['book1','Create calendar event'],['move1','Update calendar event'],['done1','Confirm task completion']]){
+   const search=dialog().getByLabel('Search captures',{exact:true});
+   await search.fill('cap-smoke-'+id);
+   const entry=dialog().locator('.dps-capture-row');
+   await entry.locator('.dps-capture-row-toggle').click();
+   await entry.getByRole('button',{name:action,exact:true}).click({timeout:8000});
+   await entry.waitFor({state:'detached',timeout:8000});
+   await search.fill('');
+ }
+ await tab('History');
+ for(const result of ['Task updated','Calendar event created','Calendar event updated','Task completed'])await dialog().getByText(result,{exact:true}).waitFor();
+ console.log('PASS reviewed native task update, exact linked event, reschedule and completion');
  await tab('Quick Capture');const quickInput=dialog().getByPlaceholder('What do you want to remember?');await quickInput.fill('Fictional local note');
  assert.equal(await quickInput.inputValue(),'Fictional local note');await quickInput.press('Control+Enter');
  await dialog().waitFor({state:'hidden'});

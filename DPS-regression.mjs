@@ -1829,8 +1829,8 @@ export async function runDpsRegression(source, fixture = null) {
 
   // Capture Inbox: exercise exact production helpers from the assembled classic script.
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
-  const dcpNames=['dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
-  const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions',[extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),"const ALL_TIME_SLOTS=Array.from({length:96},(_,i)=>toSlot(String(Math.floor(i/4)).padStart(2,'0')+':'+String((i%4)*15).padStart(2,'0')));",dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions);
+  const dcpNames=['dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
+  const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
   const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
   const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
   const packet=(id,captures)=>({protocol:'DCP',version:'1.0',source:'Fictional assistant',package_id:id,created_at:stamp,captures});
@@ -1899,6 +1899,55 @@ export async function runDpsRegression(source, fixture = null) {
     equal(state['tasks-'+day].length,2);equal(state['tasks-'+day][1].taskGroupId,state['tasks-'+day][0].taskGroupId);equal(state['tasks-'+day][1].notes,'preserve');
     assert(dcp.dcpApplyGroupedCreate(state,child.capture_id,stamp,decision)===state);
     dcp.dcpValidateLedger(JSON.parse(JSON.stringify(state.captureInbox)));
+  });
+  await test('DCP exact task review rechecks identity, applies native fields and completes once',async()=>{
+    const change=capture('cap-change-task','task','update',{task_hint:'Example',date:day,title:'Edited',priority:'high',due_date:day,notes:'Synthetic'});
+    const done=capture('cap-finish-task','task','complete',{task_hint:'Edited',date:day},{depends_on:[change.capture_id]});
+    const key='tasks-'+day,original={[key]:[{text:'Example',id:12},{text:'Example',id:13}]};
+    let s=await importOne(original,packet('pkg-task-change',[change,done]));
+    const options=(s,c)=>dcp.dcpTaskChanges(s,s.captureInbox.captures[c.capture_id]);
+    equal(options(s,done),[]);equal(options(s,change).length,2);
+    const sig=options(s,change)[1].signature;
+    const stale={...s,[key]:[...original[key].slice(0,1),{text:'Example',id:13,notes:'Changed'}]};
+    assert(dcp.dcpApplyTaskChange(stale,change.capture_id,stamp,sig)===stale);
+    s=dcp.dcpApplyTaskChange(s,change.capture_id,stamp,sig);
+    equal(s[key],[original[key][0],{text:'Edited',id:13,priority:'High',dueDate:day,notes:'Synthetic'}]);
+    const confirm=options(s,done)[0].signature;
+    s=dcp.dcpApplyTaskChange(s,done.capture_id,stamp,confirm);
+    equal(s['done-'+day],[13]);equal(s[key][1].completedAt,stamp);
+    assert(dcp.dcpApplyTaskChange(s,done.capture_id,stamp,confirm)===s);
+    dcp.dcpValidateLedger(JSON.parse(JSON.stringify(s.captureInbox)));
+  });
+  await test('DCP calendar requires explicit exact task, rejects stale choices and preserves event identity on move',async()=>{
+    const create=capture('cap-linked-event','calendar_event','create',{title:'Planning',task_hint:'Example',date:day,start_time:'10:00',duration_minutes:30});
+    const dest='2027-01-01';
+    const move=capture('cap-update-event','calendar_event','update',{date:day,event_hint:'Example',target_date:dest,start_time:'11:00',end_time:'11:30'},{depends_on:[create.capture_id]});
+    let s=await importOne({['tasks-'+day]:[{text:'Example',id:12},{text:'Example',id:13}]},packet('pkg-linked-event',[create,move]));
+    const row=s.captureInbox.captures[create.capture_id],tasks=dcp.dcpCalendarTasks(s,row,day);
+    equal(tasks.length,2);equal(dcp.dcpCalendarReview(s,row,day),null);
+    const early={...row,proposal:{...create,payload:{...create.payload,start_time:'02:00'}}};
+    equal(dcp.dcpCalendarReview(s,early,day,tasks[0]),null);
+    const task=tasks[1],review=dcp.dcpCalendarReview(s,row,day,task);
+    const decision={kind:'create',task,signature:review.signature};
+    assert(dcp.dcpApplyCalendarCreate(s,row.id,stamp,day,{...decision,task:tasks[0]})===s);
+    s=dcp.dcpApplyCalendarCreate(s,row.id,stamp,day,decision);
+    const changes=s=>dcp.dcpEventChanges(s,s.captureInbox.captures[move.capture_id]);
+    const choice=changes(s)[0],key='time-'+day,to='time-'+dest;
+    const blocked={...s,[to]:{[choice.slots[0]]:[{text:'Example'}]}};
+    equal(changes(blocked),[]);
+    const edited={...s,[key]:{...s[key],[review.slots[0]]:[{...choice.item,timerDraftEnabled:true}]}};
+    equal(changes(edited),[]);
+    const overlap={...s,[to]:{[choice.slots[0]]:[{text:'Unrelated'}]}};
+    const apply=(state,sig,ok)=>dcp.dcpApplyEventChange(state,move.capture_id,stamp,sig,ok);
+    assert(apply(overlap,choice.signature,true)===overlap);
+    const sig=changes(overlap)[0].signature;
+    assert(apply(overlap,sig,false)===overlap);
+    s=apply(overlap,sig,true);
+    equal(s[key],{});equal(s[to][choice.slots[0]].length,2);
+    equal(s[to][choice.slots[1]][0].itemId,task.id);
+    equal(dcp.dcpTarget(s,s.captureInbox.captures[row.id]),{kind:'calendar_event',date:dest,id:review.eventId});
+    assert(apply(s,sig,true)===s);
+    dcp.dcpValidateLedger(JSON.parse(JSON.stringify(s.captureInbox)));
   });
   await test('DCP calendar exact slots and overlap review are atomic and idempotent',async()=>{
     const event=capture('cap-calendar-synthetic','calendar_event','create',{title:'Fictional event',date:day,start_time:'09:00',end_time:'09:30',duration_minutes:30});

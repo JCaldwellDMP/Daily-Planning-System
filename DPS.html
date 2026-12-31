@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-VZK6wYNyefutSc9OvQgjOMD3xneQzmqmYFA2i8DYWgs='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-9gGp/U7xpCFJAsKe2lQOSsgKjoR5bQ6/E2Lv4XxnnvI='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -17119,7 +17119,7 @@ function KeywordEditorModal({ current, onSave, onClose }) {
   );
 }
 
-// Capture Inbox Phase 4A: bounded, local-only intake; native standalone task adapter.
+// Capture Inbox Phase 4B: local intake and reviewed native task and calendar adapters.
 // DCP_CORE_BEGIN
 function dcpSchemas() {
   return {
@@ -17355,7 +17355,7 @@ function dcpGroupedCreateReview(state,row){
      // Only a single resolved master identity is sufficient. All other dependencies remain pending.
      if(deps.length!==1)return null;
      const dep=dcpLedger(state).captures[deps[0]],target=dep&&dcpTarget(state,dep);
-     if(!target||!['applied','linked_existing'].includes(dep.status))return null;
+     if(!target||target.kind||!dcpAllowsTarget(state,q,target.date,target.id))return null;
      const item=(state['tasks-'+target.date]||[]).find(t=>String(t.id)===String(target.id));
      if(!item?.isMainTask||!item.taskGroupId||item.backlogArchived)return null;
      parents=[{date:target.date,id:item.id,text:item.text,group:item.taskGroupId}];
@@ -17388,30 +17388,153 @@ function dcpApplyGroupedCreate(state,id,now,decision){
  if(!(created[key]||[]).some(t=>t.id===item.id&&t.dcpCaptureId===id))return state;
  return dcpUpdateRow(created,row,{status:'applied',code:null,target:{date:p.date,id:item.id}},now);
 }
-// Calendar creation: exact supported 15-minute native slots, stable event ID, explicit overlap review.
-function dcpCalendarReview(state,row,today){
- const q=row?.proposal,p=q?.payload;
- if(!q||!p||!dcpPending(row)||q.type!=='calendar_event'||q.action!=='create'||q.corrects_capture_id||p.timer_requested||p.timer_hint||!isPlannerDate(p.date)||!p.start_time||!p.end_time)return null;
- const a=dcpMinute(p.start_time),b=dcpMinute(p.end_time);
- if(!(b>a)||a%15||b%15||p.duration_minutes!=null&&p.duration_minutes!==b-a)return null;
+function dcpExact(a,b){
+ return String(a).trim().replace(/\s+/g,' ').toLowerCase()===String(b).trim().replace(/\s+/g,' ').toLowerCase();
+}
+// A dependency narrows an exact match. It can never supply a different destination.
+function dcpAllowsTarget(state,q,date,id,kind){
+ if(!q.depends_on?.length)return true;
+ if(q.depends_on.length!==1)return false;
+ const dep=dcpLedger(state).captures[q.depends_on[0]],target=dep?.target;
+ return target&&['applied','linked_existing'].includes(dep.status)&&target.kind===kind&&target.date===date&&target.id===id;
+}
+function dcpTaskChanges(state,row){
+ const q=row?.proposal,p=q?.payload,choices=[];
+ if(!q||q.type!=='task'||!['update','complete'].includes(q.action)||!dcpPending(row)||q.corrects_capture_id||p.project_hint)return choices;
+ const complete=q.action==='complete';
+ for(const [key,list] of Object.entries(state)){
+   const date=key.slice(6);
+   if(!key.startsWith('tasks-')||!isPlannerDate(date)||p.date&&date!==p.date||!Array.isArray(list))continue;
+   for(const t of list){
+     if(!isTaskId(t.id)||t.isMainTask||t.backlogArchived||t.subtaskMovedTo||!dcpExact(t.text,p.task_hint)||!dcpAllowsTarget(state,q,date,t.id))continue;
+     if(list.filter(x=>String(x.id)===String(t.id)).length!==1)continue;
+     const done=(state['done-'+date]||[]).some(id=>String(id)===String(t.id));
+     const before={text:t.text,dueDate:t.dueDate??null,priority:t.priority??null,notes:t.notes??null,done};
+     const after={...before};
+     if(complete)after.done=true;
+     else{
+       if(p.title)after.text=p.title.trim();
+       if(p.priority)after.priority=p.priority[0].toUpperCase()+p.priority.slice(1);
+       if(p.due_date)after.dueDate=p.due_date;
+       if(p.notes)after.notes=p.notes;
+       if(!p.title&&!p.priority&&!p.due_date&&!p.notes)continue;
+     }
+     const target={date,id:t.id};
+     choices.push({target,before,after,complete,signature:dcpCanonical([q,target,t,done])});
+   }
+ }
+ return choices;
+}
+function dcpApplyTaskChange(state,id,now,signature){
+ const row=dcpLedger(state).captures[id],choice=dcpTaskChanges(state,row).find(c=>c.signature===signature);
+ if(!choice)return state;
+ const {target,before,after,complete}=choice;
+ let next=state;
+ if(complete){
+   if(!before.done)next=setPlannerDone(state,target.date,[...(state['done-'+target.date]||[]),target.id],new Date(now));
+ }else{
+   if(before.text!==after.text)next=renamePlannerTask(next,target.date,target.id,after.text);
+   for(const field of ['priority','dueDate','notes'])if(before[field]!==after[field])
+     next=setLinkedPlannerTaskField(next,target.date,target.id,field,after[field]);
+ }
+ return dcpUpdateRow(next,row,{status:next===state?'linked_existing':'applied',code:null,target},now);
+}
+
+function dcpSlots(start,end,duration){
+ const a=dcpMinute(start),b=end?dcpMinute(end):a+duration;
+ if(!(b>a)||b>1440||a%15||b%15||duration!=null&&duration!==b-a)return null;
  const slots=ALL_TIME_SLOTS.filter(slot=>slotToMin(slot)>=a&&slotToMin(slot)<b);
- if(slots.length!==(b-a)/15)return null;
+ return slots.length===(b-a)/15?slots:null;
+}
+function dcpCalendarTasks(state,row,today){
+ const q=row?.proposal,p=q?.payload;
+ if(q?.type!=='calendar_event'||q.action!=='create'||!dcpPending(row)||!isPlannerDate(p.date)||!p.task_hint||q.depends_on?.length)return [];
+ return crossDateScheduleTaskOptions(state,p.date,today).filter(t=>dcpExact(t.text,p.task_hint))
+   .map(t=>({date:t.scheduleSourceDate,id:t.id,text:t.text}));
+}
+// Only a unique, contiguous event with identical native entries can be moved.
+// Never infer event boundaries from adjacent labels or detach timer drafts.
+function dcpEventChanges(state,row){
+ const q=row?.proposal,p=q?.payload,choices=[];
+ if(q?.type!=='calendar_event'||q.action!=='update'||!dcpPending(row)||q.corrects_capture_id||p.timer_requested||p.timer_hint)return choices;
+ if(!p.target_date&&!p.start_time&&!p.end_time&&!p.duration_minutes&&!p.title&&!p.notes)return choices;
+ const events=new Map();
+ for(const [key,blocks] of Object.entries(state)){
+   if(!key.startsWith('time-')||!isPlannerDate(key.slice(5))||!isRecord(blocks))continue;
+   for(const [slot,entries] of Object.entries(blocks))for(const item of slotArr(entries)){
+     if(!item?.dcpEventId)continue;
+     if(!events.has(item.dcpEventId))events.set(item.dcpEventId,[]);
+     events.get(item.dcpEventId).push({date:key.slice(5),slot,item});
+   }
+ }
+ const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ for(const [id,entries] of events){
+   const {date,item}=entries[0];
+   if(!isTaskId(id)||p.date&&p.date!==date||!dcpExact(item.text,p.event_hint)||!dcpAllowsTarget(state,q,date,id,'calendar_event'))continue;
+   if(item.timerDraftEnabled||item.timerDraftEventId||item.routineId||entries.some(e=>e.date!==date||!ALL_TIME_SLOTS.includes(e.slot)||dcpCanonical(e.item)!==dcpCanonical(item)))continue;
+   const old=entries.map(e=>e.slot).sort((a,b)=>slotToMin(a)-slotToMin(b));
+   const start=slotToMin(old[0]);
+   if(old.some((s,i)=>slotToMin(s)!==start+i*15))continue;
+   const dest=p.target_date||date;
+   if(item.itemId!=null){
+     const source=scheduledTaskDate(state,date,item.itemId);
+     if(!source||scheduledTaskDate(state,dest,item.itemId)!==source||p.title&&p.title.trim()!==item.text)continue;
+     const linked=state['tasks-'+source].filter(t=>String(t.id)===String(item.itemId));
+     if(linked.length!==1||linked[0].subtaskMovedTo||linked[0].backlogArchived||linked[0].text!==item.text)continue;
+   }
+   const before={date,start:clock(start),end:clock(start+old.length*15),title:item.text,notes:item.notes||''};
+   const after={date:dest,start:p.start_time||before.start,end:p.end_time||before.end,title:p.title?.trim()||item.text,notes:p.notes||before.notes};
+   const slots=dcpSlots(after.start,p.duration_minutes&&!p.end_time?null:after.end,p.duration_minutes);
+   if(!slots)continue;
+   after.end=clock(dcpMinute(after.start)+slots.length*15);
+   const occupied=slots.flatMap(slot=>slotArr(state['time-'+dest]?.[slot]).filter(b=>b?.dcpEventId!==id).map(block=>({slot,block})));
+   if(occupied.some(({block})=>dcpExact(block?.text??block,after.title)||item.itemId!=null&&String(block?.itemId)===String(item.itemId)))continue;
+   choices.push({id,item,old,slots,before,after,occupied,signature:dcpCanonical([q,id,item,before,after,occupied])});
+ }
+ return choices;
+}
+function dcpApplyEventChange(state,id,now,signature,overlap=false){
+ const row=dcpLedger(state).captures[id],choice=dcpEventChanges(state,row).find(c=>c.signature===signature);
+ if(!choice||choice.occupied.length&&!overlap)return state;
+ const {before,after,old,slots,item}=choice;
+ const target={kind:'calendar_event',id:choice.id,date:after.date};
+ if(dcpCanonical(before)===dcpCanonical(after))return dcpUpdateRow(state,row,{status:'linked_existing',target,code:null},now);
+ const next={...openPlannerDay(state,after.date)},from='time-'+before.date,to='time-'+after.date;
+ next[from]={...next[from]};
+ for(const slot of old){
+   const kept=slotArr(next[from][slot]).filter(b=>b?.dcpEventId!==choice.id);
+   if(kept.length)next[from][slot]=kept;else delete next[from][slot];
+ }
+ next[to]={...next[to]};
+ const updated={...item,text:after.title,notes:after.notes};
+ for(const slot of slots)next[to][slot]=[...slotArr(next[to][slot]),updated];
+ return dcpUpdateRow(next,row,{status:'applied',target,code:null},now);
+}
+// Calendar creation: exact supported 15-minute native slots, stable event ID, explicit overlap review.
+function dcpCalendarReview(state,row,today,selection=null){
+ const q=row?.proposal,p=q?.payload;
+ if(!q||!p||!dcpPending(row)||q.type!=='calendar_event'||q.action!=='create'||q.corrects_capture_id||p.timer_requested||p.timer_hint||!isPlannerDate(p.date)||!p.start_time||!p.end_time&&!p.duration_minutes)return null;
+ const slots=dcpSlots(p.start_time,p.end_time,p.duration_minutes);
+ if(!slots)return null;
  const norm=t=>String(t||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
  let task=null;
  if(q.depends_on?.length){
    if(q.depends_on.length!==1)return null;
    const dep=dcpLedger(state).captures[q.depends_on[0]],target=dep&&dcpTarget(state,dep);
-   if(!target||target.kind||!['applied','linked_existing'].includes(dep.status))return null;
-   const candidate=crossDateScheduleTaskOptions(state,target.date,today).find(t=>String(t.id)===String(target.id)&&t.scheduleSourceDate===target.date);
+   if(!target||target.kind||!dcpAllowsTarget(state,q,target.date,target.id))return null;
+   const candidate=crossDateScheduleTaskOptions(state,p.date,today).find(t=>String(t.id)===String(target.id)&&t.scheduleSourceDate===target.date);
    if(!candidate||p.task_hint&&norm(p.task_hint)!==norm(candidate.text))return null;task={date:target.date,id:candidate.id,text:candidate.text};
- }else if(p.task_hint)return null; // ambiguous title-only link stays in native review
+ }else if(p.task_hint){
+   task=dcpCalendarTasks(state,row,today).find(t=>t.date===selection?.date&&t.id===selection.id);
+   if(!task)return null;
+ }
  const eventId='dcp-event-'+row.id,existing=Object.entries(state).filter(([key,blocks])=>key.startsWith('time-')&&blocks&&typeof blocks==='object'&&Object.values(blocks).some(entries=>slotArr(entries).some(block=>block?.dcpEventId===eventId))).map(([key])=>key.slice(5));
  const blocks=state['time-'+p.date]||{},occupied=slots.flatMap(slot=>slotArr(blocks[slot]).map(block=>({slot,block})));
  const duplicates=occupied.filter(({block})=>norm(typeof block==='string'?block:block?.text)===norm(task?.text||p.title)||task&&String(block?.itemId)===String(task.id));
- return {slots,task,eventId,existing,occupied,duplicates,signature:dcpCanonical({slots,task,existing,occupied})};
+ return {slots,task,eventId,existing,occupied,duplicates,signature:dcpCanonical({q,slots,task,existing,occupied})};
 }
 function dcpApplyCalendarCreate(state,id,now,today,decision){
- const row=dcpLedger(state).captures[id],review=dcpCalendarReview(state,row,today);if(!review||!decision||decision.signature!==review.signature)return state;
+ const row=dcpLedger(state).captures[id],review=dcpCalendarReview(state,row,today,decision?.task);if(!review||!decision||decision.signature!==review.signature)return state;
  if(review.existing.length===1&&decision.kind==='recover')return dcpUpdateRow(state,row,{status:'linked_existing',code:null,target:{kind:'calendar_event',date:review.existing[0],id:review.eventId}},now);
  if(review.existing.length||decision.kind!=='create'||review.duplicates.length||review.occupied.length&&!decision.overlap)return state;
  const p=row.proposal.payload,next=openPlannerDay(state,p.date),key='time-'+p.date,blocks={...(next[key]||{})};
@@ -17475,8 +17598,8 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   useEffect(()=>{const el=document.activeElement;shell.current?.focus();return()=>{if(el?.isConnected)el.focus();};},[]);
   const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
   const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
-  const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
-  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependencies; no records created.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Automatic routing for this type is not built yet. Open its native view or keep it pending.',ID_CONTENT_CONFLICT:'This ID was already received with different content. Request a new ID.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
+  const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.proposal?.action==='complete'?'Task completed':r.proposal?.action==='update'?(r.target?.kind?'Calendar event updated':'Task updated'):r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
+  const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependencies; no records created.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Review an exact destination below. If none is available, use the native view or leave pending.',ID_CONTENT_CONFLICT:'This ID was already received with different content. Request a new ID.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
   const rows=React.useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
   const pending=rows.filter(dcpPending);
   const shown=(view==='history'?rows.filter(r=>!dcpPending(r)):pending).filter(r=>(typeFilter==='all'||type(r)===typeFilter)&&(filter==='all'||view==='history'||filter==='ready'&&r.status==='pending_ready'||filter==='review'&&r.status!=='pending_ready')&&(!query||[label(r),type(r),r.source,r.id].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))));
@@ -17511,8 +17634,8 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
     const p=dcpTaskFields(r),matches=p&&dcpFieldsValid(p)&&dcpPending(r)?dcpTaskMatches(state,r,p):[],sig=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
     const proposed=r.proposal?.payload||r.manual;
     const grouped=dcpGroupedCreateReview(state,r);
-    const calendar=dcpCalendarReview(state,r,today);
-    const calendarApply=decision=>act(s=>dcpApplyCalendarCreate(s,r.id,new Date().toISOString(),today,{...decision,signature:calendar.signature}),'Calendar proposal reviewed. Check Inbox or History.');
+    const calendars=[null,...dcpCalendarTasks(state,r,today)].map(task=>dcpCalendarReview(state,r,today,task)).filter(Boolean);
+    const changes=[...dcpTaskChanges(state,r),...dcpEventChanges(state,r)];
     const groupedApply=decision=>act(s=>dcpApplyGroupedCreate(s,r.id,new Date().toISOString(),{...decision,signature:grouped.signature}),'Grouped capture reviewed. Check Inbox or History.');
     return h('div',{className:'dps-capture-detail'},
       h('div',{className:'dps-capture-muted'},r.source+' · '+localISO(new Date(r.receivedAt))+' · '+r.id),
@@ -17531,14 +17654,27 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
         matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+m.day+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+m.day}))),
         !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
-      calendar&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Review native calendar event'),h('p',null,(calendar.task?'Linked task: '+calendar.task.text:'Standalone event')+' - '+r.proposal.payload.date+' '+r.proposal.payload.start_time+' to '+r.proposal.payload.end_time),
+      ...changes.map(choice=>{
+        const event=!!choice.slots,overlap=!!choice.occupied?.length;
+        const describe=value=>Object.entries(value).map(([k,v])=>k+': '+(v??'—')).join(' · ');
+        const action=event?(overlap?'Confirm distinct overlap and update event':'Update calendar event'):choice.complete?'Confirm task completion':'Update task';
+        return h('section',{className:'dps-capture-conflict',key:choice.signature},
+          h('strong',null,event?'Calendar event ID '+choice.id:choice.target.date+' · Task ID '+choice.target.id),
+          h('p',null,'Before · '+describe(choice.before)),h('p',null,'After · '+describe(choice.after)),
+          h('p',null,event?'No linked timer draft. Existing overlapping entries will be preserved.':'Native linked copies follow To-Do rules.'),
+          btn(action,()=>act(s=>(event?dcpApplyEventChange:dcpApplyTaskChange)(s,r.id,new Date().toISOString(),choice.signature,overlap),'Review updated. Check Inbox or History.'),{primary:true}));
+      }),
+      ...calendars.map(calendar=>{
+        const calendarApply=decision=>act(s=>dcpApplyCalendarCreate(s,r.id,new Date().toISOString(),today,{...decision,task:calendar.task,signature:calendar.signature}),'Calendar proposal reviewed. Check Inbox or History.');
+        return h('div',{className:'dps-capture-conflict',key:calendar.signature},h('strong',null,'Review native calendar event'),h('p',null,(calendar.task?'Linked task: '+calendar.task.text+' ('+calendar.task.date+', ID '+calendar.task.id+')':'Standalone event')+' - '+r.proposal.payload.date+' '+r.proposal.payload.start_time+' for '+calendar.slots.length*15+' min'),
         calendar.existing.length===1?btn('Recover existing event link',()=>calendarApply({kind:'recover'})):
         calendar.duplicates.length?h('p',null,'A matching event or linked task already occupies this interval. Review the native schedule; no duplicate will be created.'):
         calendar.existing.length?h('p',null,'Multiple stored event identities require native review.'):
-        h(React.Fragment,null,calendar.occupied.length>0&&h('p',null,calendar.occupied.length+' overlapping slot entries; existing schedule remains unchanged.'),btn(calendar.occupied.length?'Keep distinct overlapping event':'Create calendar event',()=>calendarApply({kind:'create',overlap:calendar.occupied.length>0}),{primary:true}))),
+        h(React.Fragment,null,calendar.occupied.length>0&&h('p',null,calendar.occupied.length+' overlapping slot entries; existing schedule remains unchanged.'),btn(calendar.occupied.length?'Keep distinct overlapping event':'Create calendar event',()=>calendarApply({kind:'create',overlap:calendar.occupied.length>0}),{primary:true})));
+      }),
       grouped&&h('div',{className:'dps-capture-conflict'},h('strong',null,grouped.master?'Create or link master task':'Choose the native master task'),
-        ...((grouped.master?[null]:grouped.parents).map(parent=>h('section',{key:parent?.group||'master'},parent&&h('p',null,parent.text+' - '+parent.date),
-          ...grouped.matches.filter(match=>{const item=(state['tasks-'+match.day]||[]).find(t=>String(t.id)===String(match.id));return grouped.master?item?.isMainTask&&item.taskGroupId:item?.subtaskId&&item?.taskGroupId===parent.group;}).map(match=>btn('Use existing '+match.text+' ('+match.day+')',()=>groupedApply({kind:'link',date:match.day,id:match.id,parentDate:parent?.date,parentId:parent?.id}))),
+        ...((grouped.master?[null]:grouped.parents).map(parent=>h('section',{key:parent?.group||'master'},parent&&h('p',null,parent.text+' - '+parent.date+' · ID '+parent.id),
+          ...grouped.matches.filter(match=>{const item=(state['tasks-'+match.day]||[]).find(t=>String(t.id)===String(match.id));return grouped.master?item?.isMainTask&&item.taskGroupId:item?.subtaskId&&item?.taskGroupId===parent.group;}).map(match=>btn('Use existing '+match.text+' ('+match.day+', ID '+match.id+')',()=>groupedApply({kind:'link',date:match.day,id:match.id,parentDate:parent?.date,parentId:parent?.id}))),
           !grouped.provenance.length&&btn(grouped.matches.length?'Explicitly create separate '+(grouped.master?'master':'subtask'):'Create '+(grouped.master?'master task':'subtask')+(parent?' under '+parent.text:''),()=>groupedApply({kind:'create',separate:grouped.matches.length>0,parentDate:parent?.date,parentId:parent?.id}),{primary:true}))))),
       h('div',{className:'dps-capture-actions'},
         dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>setEdit({id:r.id,...p})),
@@ -17560,7 +17696,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       h('nav',{className:'dps-capture-tabs','aria-label':'Capture Inbox views'},[['inbox','Inbox'],['import','Import'],['quick','Quick Capture'],['history','History']].map(([v,name])=>h('button',{key:v,type:'button',className:'dps-capture-tab'+(view===v?' active':''),'aria-current':view===v?'page':undefined,onClick:()=>switchView(v),disabled:busy},name))),
       message&&h('div',{role:error?'alert':'status',className:'dps-capture-message'+(error?' error':'')},message,error&&h('div',{className:'dps-capture-actions'},btn('Retry saving current data',()=>act(s=>s,'Current data saved.')))),
       view==='import'&&h('div',{className:'dps-capture-pane'},
-        h('p',null,'Paste a DCP 1.0 package from an assistant. Standalone tasks, master tasks, reviewed subtasks and supported calendar events can be created. Other proposals stay in review. Do not paste sensitive personnel, customer, security or credential information.'),
+        h('p',null,'Paste a DCP 1.0 package from an assistant. Review task creation, edits and completion, master tasks, subtasks and calendar changes. Other proposals stay in review. Do not paste sensitive personnel, customer, security or credential information.'),
         field('DCP package',h('textarea',{value:raw,rows:9,spellCheck:false,maxLength:262144,placeholder:'Paste DCP JSON here',onChange:e=>{setRaw(e.target.value);setPacket(null);setMessage('');}})),
         h('div',{className:'dps-capture-actions'},btn('Preview package',preview,{primary:true,disabled:!raw.trim()}),packet&&btn('Import package',importPacket,{primary:true}),btn('Clear',()=>{setRaw('');setPacket(null);setMessage('');})),
         packet&&h('div',{className:'dps-capture-preview'},h('strong',null,packet.rows.length+' capture(s) · '+packet.rows.filter(r=>!r.code).length+' valid'),

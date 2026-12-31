@@ -632,7 +632,7 @@ try{
   await taskEntry.fill('Fictional task two');await taskEntry.press('Enter');await taskEntry.press('Escape');
   await page.getByRole('checkbox',{name:'Complete Fictional task two',exact:true}).check();
   await page.getByRole('button',{name:'Edit completion time for Fictional task two'}).click();
-  await page.getByLabel('Completion date and time for Fictional task two').fill('2026-12-20T10:15:00');
+  await page.getByLabel('Completion date and time for Fictional task two').fill('2026-12-20T10:15');
   await page.getByRole('button',{name:'Save completion',exact:true}).click();
   assert.match(await page.getByRole('button',{name:'Edit completion time for Fictional task two'}).innerText(),/10:15/);
   await page.getByRole('checkbox',{name:'Complete Fictional task two',exact:true}).uncheck();

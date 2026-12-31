@@ -1,4 +1,4 @@
-// Capture Inbox Phase 4A: bounded, local-only intake; native standalone task adapter.
+// Capture Inbox Phase 4B: local intake and reviewed native task and calendar adapters.
 // DCP_CORE_BEGIN
 function dcpSchemas() {
   return {
@@ -234,7 +234,7 @@ function dcpGroupedCreateReview(state,row){
      // Only a single resolved master identity is sufficient. All other dependencies remain pending.
      if(deps.length!==1)return null;
      const dep=dcpLedger(state).captures[deps[0]],target=dep&&dcpTarget(state,dep);
-     if(!target||!['applied','linked_existing'].includes(dep.status))return null;
+     if(!target||target.kind||!dcpAllowsTarget(state,q,target.date,target.id))return null;
      const item=(state['tasks-'+target.date]||[]).find(t=>String(t.id)===String(target.id));
      if(!item?.isMainTask||!item.taskGroupId||item.backlogArchived)return null;
      parents=[{date:target.date,id:item.id,text:item.text,group:item.taskGroupId}];
@@ -267,30 +267,153 @@ function dcpApplyGroupedCreate(state,id,now,decision){
  if(!(created[key]||[]).some(t=>t.id===item.id&&t.dcpCaptureId===id))return state;
  return dcpUpdateRow(created,row,{status:'applied',code:null,target:{date:p.date,id:item.id}},now);
 }
-// Calendar creation: exact supported 15-minute native slots, stable event ID, explicit overlap review.
-function dcpCalendarReview(state,row,today){
- const q=row?.proposal,p=q?.payload;
- if(!q||!p||!dcpPending(row)||q.type!=='calendar_event'||q.action!=='create'||q.corrects_capture_id||p.timer_requested||p.timer_hint||!isPlannerDate(p.date)||!p.start_time||!p.end_time)return null;
- const a=dcpMinute(p.start_time),b=dcpMinute(p.end_time);
- if(!(b>a)||a%15||b%15||p.duration_minutes!=null&&p.duration_minutes!==b-a)return null;
+function dcpExact(a,b){
+ return String(a).trim().replace(/\s+/g,' ').toLowerCase()===String(b).trim().replace(/\s+/g,' ').toLowerCase();
+}
+// A dependency narrows an exact match. It can never supply a different destination.
+function dcpAllowsTarget(state,q,date,id,kind){
+ if(!q.depends_on?.length)return true;
+ if(q.depends_on.length!==1)return false;
+ const dep=dcpLedger(state).captures[q.depends_on[0]],target=dep?.target;
+ return target&&['applied','linked_existing'].includes(dep.status)&&target.kind===kind&&target.date===date&&target.id===id;
+}
+function dcpTaskChanges(state,row){
+ const q=row?.proposal,p=q?.payload,choices=[];
+ if(!q||q.type!=='task'||!['update','complete'].includes(q.action)||!dcpPending(row)||q.corrects_capture_id||p.project_hint)return choices;
+ const complete=q.action==='complete';
+ for(const [key,list] of Object.entries(state)){
+   const date=key.slice(6);
+   if(!key.startsWith('tasks-')||!isPlannerDate(date)||p.date&&date!==p.date||!Array.isArray(list))continue;
+   for(const t of list){
+     if(!isTaskId(t.id)||t.isMainTask||t.backlogArchived||t.subtaskMovedTo||!dcpExact(t.text,p.task_hint)||!dcpAllowsTarget(state,q,date,t.id))continue;
+     if(list.filter(x=>String(x.id)===String(t.id)).length!==1)continue;
+     const done=(state['done-'+date]||[]).some(id=>String(id)===String(t.id));
+     const before={text:t.text,dueDate:t.dueDate??null,priority:t.priority??null,notes:t.notes??null,done};
+     const after={...before};
+     if(complete)after.done=true;
+     else{
+       if(p.title)after.text=p.title.trim();
+       if(p.priority)after.priority=p.priority[0].toUpperCase()+p.priority.slice(1);
+       if(p.due_date)after.dueDate=p.due_date;
+       if(p.notes)after.notes=p.notes;
+       if(!p.title&&!p.priority&&!p.due_date&&!p.notes)continue;
+     }
+     const target={date,id:t.id};
+     choices.push({target,before,after,complete,signature:dcpCanonical([q,target,t,done])});
+   }
+ }
+ return choices;
+}
+function dcpApplyTaskChange(state,id,now,signature){
+ const row=dcpLedger(state).captures[id],choice=dcpTaskChanges(state,row).find(c=>c.signature===signature);
+ if(!choice)return state;
+ const {target,before,after,complete}=choice;
+ let next=state;
+ if(complete){
+   if(!before.done)next=setPlannerDone(state,target.date,[...(state['done-'+target.date]||[]),target.id],new Date(now));
+ }else{
+   if(before.text!==after.text)next=renamePlannerTask(next,target.date,target.id,after.text);
+   for(const field of ['priority','dueDate','notes'])if(before[field]!==after[field])
+     next=setLinkedPlannerTaskField(next,target.date,target.id,field,after[field]);
+ }
+ return dcpUpdateRow(next,row,{status:next===state?'linked_existing':'applied',code:null,target},now);
+}
+
+function dcpSlots(start,end,duration){
+ const a=dcpMinute(start),b=end?dcpMinute(end):a+duration;
+ if(!(b>a)||b>1440||a%15||b%15||duration!=null&&duration!==b-a)return null;
  const slots=ALL_TIME_SLOTS.filter(slot=>slotToMin(slot)>=a&&slotToMin(slot)<b);
- if(slots.length!==(b-a)/15)return null;
+ return slots.length===(b-a)/15?slots:null;
+}
+function dcpCalendarTasks(state,row,today){
+ const q=row?.proposal,p=q?.payload;
+ if(q?.type!=='calendar_event'||q.action!=='create'||!dcpPending(row)||!isPlannerDate(p.date)||!p.task_hint||q.depends_on?.length)return [];
+ return crossDateScheduleTaskOptions(state,p.date,today).filter(t=>dcpExact(t.text,p.task_hint))
+   .map(t=>({date:t.scheduleSourceDate,id:t.id,text:t.text}));
+}
+// Only a unique, contiguous event with identical native entries can be moved.
+// Never infer event boundaries from adjacent labels or detach timer drafts.
+function dcpEventChanges(state,row){
+ const q=row?.proposal,p=q?.payload,choices=[];
+ if(q?.type!=='calendar_event'||q.action!=='update'||!dcpPending(row)||q.corrects_capture_id||p.timer_requested||p.timer_hint)return choices;
+ if(!p.target_date&&!p.start_time&&!p.end_time&&!p.duration_minutes&&!p.title&&!p.notes)return choices;
+ const events=new Map();
+ for(const [key,blocks] of Object.entries(state)){
+   if(!key.startsWith('time-')||!isPlannerDate(key.slice(5))||!isRecord(blocks))continue;
+   for(const [slot,entries] of Object.entries(blocks))for(const item of slotArr(entries)){
+     if(!item?.dcpEventId)continue;
+     if(!events.has(item.dcpEventId))events.set(item.dcpEventId,[]);
+     events.get(item.dcpEventId).push({date:key.slice(5),slot,item});
+   }
+ }
+ const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ for(const [id,entries] of events){
+   const {date,item}=entries[0];
+   if(!isTaskId(id)||p.date&&p.date!==date||!dcpExact(item.text,p.event_hint)||!dcpAllowsTarget(state,q,date,id,'calendar_event'))continue;
+   if(item.timerDraftEnabled||item.timerDraftEventId||item.routineId||entries.some(e=>e.date!==date||!ALL_TIME_SLOTS.includes(e.slot)||dcpCanonical(e.item)!==dcpCanonical(item)))continue;
+   const old=entries.map(e=>e.slot).sort((a,b)=>slotToMin(a)-slotToMin(b));
+   const start=slotToMin(old[0]);
+   if(old.some((s,i)=>slotToMin(s)!==start+i*15))continue;
+   const dest=p.target_date||date;
+   if(item.itemId!=null){
+     const source=scheduledTaskDate(state,date,item.itemId);
+     if(!source||scheduledTaskDate(state,dest,item.itemId)!==source||p.title&&p.title.trim()!==item.text)continue;
+     const linked=state['tasks-'+source].filter(t=>String(t.id)===String(item.itemId));
+     if(linked.length!==1||linked[0].subtaskMovedTo||linked[0].backlogArchived||linked[0].text!==item.text)continue;
+   }
+   const before={date,start:clock(start),end:clock(start+old.length*15),title:item.text,notes:item.notes||''};
+   const after={date:dest,start:p.start_time||before.start,end:p.end_time||before.end,title:p.title?.trim()||item.text,notes:p.notes||before.notes};
+   const slots=dcpSlots(after.start,p.duration_minutes&&!p.end_time?null:after.end,p.duration_minutes);
+   if(!slots)continue;
+   after.end=clock(dcpMinute(after.start)+slots.length*15);
+   const occupied=slots.flatMap(slot=>slotArr(state['time-'+dest]?.[slot]).filter(b=>b?.dcpEventId!==id).map(block=>({slot,block})));
+   if(occupied.some(({block})=>dcpExact(block?.text??block,after.title)||item.itemId!=null&&String(block?.itemId)===String(item.itemId)))continue;
+   choices.push({id,item,old,slots,before,after,occupied,signature:dcpCanonical([q,id,item,before,after,occupied])});
+ }
+ return choices;
+}
+function dcpApplyEventChange(state,id,now,signature,overlap=false){
+ const row=dcpLedger(state).captures[id],choice=dcpEventChanges(state,row).find(c=>c.signature===signature);
+ if(!choice||choice.occupied.length&&!overlap)return state;
+ const {before,after,old,slots,item}=choice;
+ const target={kind:'calendar_event',id:choice.id,date:after.date};
+ if(dcpCanonical(before)===dcpCanonical(after))return dcpUpdateRow(state,row,{status:'linked_existing',target,code:null},now);
+ const next={...openPlannerDay(state,after.date)},from='time-'+before.date,to='time-'+after.date;
+ next[from]={...next[from]};
+ for(const slot of old){
+   const kept=slotArr(next[from][slot]).filter(b=>b?.dcpEventId!==choice.id);
+   if(kept.length)next[from][slot]=kept;else delete next[from][slot];
+ }
+ next[to]={...next[to]};
+ const updated={...item,text:after.title,notes:after.notes};
+ for(const slot of slots)next[to][slot]=[...slotArr(next[to][slot]),updated];
+ return dcpUpdateRow(next,row,{status:'applied',target,code:null},now);
+}
+// Calendar creation: exact supported 15-minute native slots, stable event ID, explicit overlap review.
+function dcpCalendarReview(state,row,today,selection=null){
+ const q=row?.proposal,p=q?.payload;
+ if(!q||!p||!dcpPending(row)||q.type!=='calendar_event'||q.action!=='create'||q.corrects_capture_id||p.timer_requested||p.timer_hint||!isPlannerDate(p.date)||!p.start_time||!p.end_time&&!p.duration_minutes)return null;
+ const slots=dcpSlots(p.start_time,p.end_time,p.duration_minutes);
+ if(!slots)return null;
  const norm=t=>String(t||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
  let task=null;
  if(q.depends_on?.length){
    if(q.depends_on.length!==1)return null;
    const dep=dcpLedger(state).captures[q.depends_on[0]],target=dep&&dcpTarget(state,dep);
-   if(!target||target.kind||!['applied','linked_existing'].includes(dep.status))return null;
-   const candidate=crossDateScheduleTaskOptions(state,target.date,today).find(t=>String(t.id)===String(target.id)&&t.scheduleSourceDate===target.date);
+   if(!target||target.kind||!dcpAllowsTarget(state,q,target.date,target.id))return null;
+   const candidate=crossDateScheduleTaskOptions(state,p.date,today).find(t=>String(t.id)===String(target.id)&&t.scheduleSourceDate===target.date);
    if(!candidate||p.task_hint&&norm(p.task_hint)!==norm(candidate.text))return null;task={date:target.date,id:candidate.id,text:candidate.text};
- }else if(p.task_hint)return null; // ambiguous title-only link stays in native review
+ }else if(p.task_hint){
+   task=dcpCalendarTasks(state,row,today).find(t=>t.date===selection?.date&&t.id===selection.id);
+   if(!task)return null;
+ }
  const eventId='dcp-event-'+row.id,existing=Object.entries(state).filter(([key,blocks])=>key.startsWith('time-')&&blocks&&typeof blocks==='object'&&Object.values(blocks).some(entries=>slotArr(entries).some(block=>block?.dcpEventId===eventId))).map(([key])=>key.slice(5));
  const blocks=state['time-'+p.date]||{},occupied=slots.flatMap(slot=>slotArr(blocks[slot]).map(block=>({slot,block})));
  const duplicates=occupied.filter(({block})=>norm(typeof block==='string'?block:block?.text)===norm(task?.text||p.title)||task&&String(block?.itemId)===String(task.id));
- return {slots,task,eventId,existing,occupied,duplicates,signature:dcpCanonical({slots,task,existing,occupied})};
+ return {slots,task,eventId,existing,occupied,duplicates,signature:dcpCanonical({q,slots,task,existing,occupied})};
 }
 function dcpApplyCalendarCreate(state,id,now,today,decision){
- const row=dcpLedger(state).captures[id],review=dcpCalendarReview(state,row,today);if(!review||!decision||decision.signature!==review.signature)return state;
+ const row=dcpLedger(state).captures[id],review=dcpCalendarReview(state,row,today,decision?.task);if(!review||!decision||decision.signature!==review.signature)return state;
  if(review.existing.length===1&&decision.kind==='recover')return dcpUpdateRow(state,row,{status:'linked_existing',code:null,target:{kind:'calendar_event',date:review.existing[0],id:review.eventId}},now);
  if(review.existing.length||decision.kind!=='create'||review.duplicates.length||review.occupied.length&&!decision.overlap)return state;
  const p=row.proposal.payload,next=openPlannerDay(state,p.date),key='time-'+p.date,blocks={...(next[key]||{})};
