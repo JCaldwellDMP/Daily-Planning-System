@@ -58,15 +58,15 @@ try {
  await dialog().getByText('Capture dismissed',{exact:false}).waitFor();await tab('History');await expand('Fictional pending event');
  await row('Fictional pending event').getByRole('button',{name:'Restore to Inbox'}).click();
  await dialog().getByText('Capture restored',{exact:false}).waitFor();
- await tab('Quick Capture');await dialog().getByLabel('Capture text',{exact:true}).fill('Fictional local note');
- await dialog().getByLabel('Capture text',{exact:true}).press('Control+Enter');
+ await tab('Quick Capture');const quickInput=dialog().getByPlaceholder('What do you want to remember?');await quickInput.fill('Fictional local note');
+ assert.equal(await quickInput.inputValue(),'Fictional local note');await quickInput.press('Control+Enter');
  await dialog().waitFor({state:'hidden'});
  await open();await row('Fictional local note').getByText('Local capture',{exact:true}).waitFor();
  await tab('Quick Capture');await dialog().getByLabel('Quick Capture shortcut (opt-in)').selectOption('Alt+Shift+I');
  await dialog().getByText('Shortcut preference saved',{exact:false}).waitFor();await close();
  await page.keyboard.press('Alt+Shift+i');await dialog().getByLabel('Capture text',{exact:true}).waitFor();await close();
  await open();await tab('Import');await dialog().getByLabel('DCP package',{exact:true}).fill('{"protocol":"DCP","protocol":"OTHER"}');
- await dialog().getByRole('button',{name:'Preview package'}).click();await dialog().getByRole('alert').getByText('Invalid JSON',{exact:false}).waitFor();
+ await dialog().getByRole('button',{name:'Preview package'}).click();await dialog().getByRole('alert').waitFor();assert.match(await dialog().getByRole('alert').innerText(),/Invalid JSON/);
  await dialog().getByRole('button',{name:'Clear',exact:true}).click();
  await page.setViewportSize({width:600,height:820});assert.ok(await dialog().evaluate(el=>el.getBoundingClientRect().width<=innerWidth));await close();
  assert.deepEqual(errors,[]);
@@ -80,7 +80,7 @@ try {
  await expand('Fictional capture task');await row('Fictional capture task').getByRole('button',{name:'Create task',exact:true}).click();
  await dialog().getByText('Review updated',{exact:false}).waitFor({timeout:20000});saved=await persisted();assert.equal(saved.captureInbox.captures['cap-smoke-task1'].status,'applied');assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
  await tab('History');await dialog().getByLabel('Select package',{exact:true}).selectOption(base.package_id);await dialog().getByRole('button',{name:'Prepare saved receipt'}).click();
- const receipt=JSON.parse(await dialog().getByLabel('Minimal receipt (IDs and statuses only)').inputValue({timeout:20000}));
+ const receipt=JSON.parse(await dialog().locator('.dps-capture-receipt textarea[readonly]').inputValue({timeout:20000}));
  assert.equal(receipt.captures[0].status,'applied');assert.ok(!JSON.stringify(receipt).includes('Fictional capture task'));
  await close();await page.reload();await page.locator('.dps-planner-header').waitFor({timeout:20000});await open();await importPacket(base);
  await tab('History');await row('Fictional capture task').getByText('Task created',{exact:true}).waitFor();saved=await persisted();assert.equal(saved['tasks-'+day].filter(t=>t.text==='Fictional capture task').length,1);
@@ -90,7 +90,7 @@ try {
  const failed=make('pkg-smoke-failed1',[task('cap-smoke-failed1','Fictional retry task')]);
  await tab('Import');await dialog().getByLabel('DCP package',{exact:true}).fill(JSON.stringify(failed));await dialog().getByRole('button',{name:'Preview package'}).click();
  await page.evaluate(()=>{window.__originalCaptureWritable=FileSystemFileHandle.prototype.createWritable;FileSystemFileHandle.prototype.createWritable=function(...args){if(this.name==='dps-v2.json')return Promise.reject(new Error('Fictional write failure'));return window.__originalCaptureWritable.apply(this,args);};});
- await dialog().getByRole('button',{name:'Import package'}).click();await dialog().getByRole('alert').getByText('Fictional write failure',{exact:false}).waitFor({timeout:20000});
+ await dialog().getByRole('button',{name:'Import package'}).click();await dialog().getByRole('alert').waitFor({timeout:20000});assert.match(await dialog().getByRole('alert').innerText(),/Fictional write failure/);
  saved=await persisted();assert.ok(!saved.captureInbox.captures['cap-smoke-failed1']);
  await page.evaluate(()=>{FileSystemFileHandle.prototype.createWritable=window.__originalCaptureWritable;});await dialog().getByRole('button',{name:'Import package'}).click();
  await dialog().getByText('Package received',{exact:false}).waitFor({timeout:20000});saved=await persisted();assert.ok(saved.captureInbox.captures['cap-smoke-failed1']);assert.equal(Object.keys(saved.captureInbox.captures).filter(k=>k==='cap-smoke-failed1').length,1);
