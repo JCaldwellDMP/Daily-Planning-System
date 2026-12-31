@@ -105,4 +105,4 @@ try {
  assert.deepEqual(roundTrip.ledger,saved.captureInbox);assert.equal(roundTrip.taskCount,1);assert.equal(roundTrip.attachmentCount,0);
  assert.deepEqual(errors.filter(e=>!e.includes('Fictional write failure')),[]);
  console.log('PASS origin-private folder durable task+ledger, receipt, reload replay, existing task link, injected write failure, idempotent retry and isolated complete backup record restore; no private user data');
-}finally{if(session)await session.context.close();await browser.close();}
+}catch(error){if(session)console.log('Capture test diagnostics:',JSON.stringify(session.errors), (await session.page.locator('body').innerText().catch(()=>'' )).slice(-2500));throw error;}finally{if(session)await session.context.close();await browser.close();}

@@ -1,5 +1,5 @@
 # DPS Capture Protocol (DCP) v1.0 — proposed wire contract
-2026-12-30 | design specification, not yet accepted by an implemented importer
+2026-12-30 | DCP 1.0 implementation specification; Phase 4A scope below, later adapters reserved
 Companion: DPS-Capture-Inbox-technical-audit-2026-12-30.md
 This protocol is provider-neutral. Constantine is the initial producer; future approved assistants can produce the same format. A package carries proposals, never trusted commands. DPS does not contact an AI, website, bot, or server.
 
