@@ -392,7 +392,7 @@ try{
   await duplicatePanel.getByRole('button',{name:'Keep both',exact:true}).first().click();
   assert.ok(await page.locator('[data-session-id="'+duplicateId+'"]').count());
   // Delete only the extra fictional test row so subsequent lane expectations are unchanged.
-  await page.locator('[data-session-id="'+duplicateId+'"]').getByRole('button',{name:'✕',exact:true}).click();
+  await page.locator('[data-session-id="'+duplicateId+'"]').getByRole('button',{name:'Delete session',exact:true}).click();
   console.log('PASS suspected exact duplicates can be reviewed without deleting a row');
   const allowAwayWarning=dialog=>dialog.accept();page.on('dialog',allowAwayWarning);
   await page.getByRole('button',{name:/Save Changes/}).click();page.off('dialog',allowAwayWarning);
