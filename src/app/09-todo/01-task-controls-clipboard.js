@@ -1269,11 +1269,12 @@ function formatTodoClipboardItem(item, indent, status, statusDate, format='detai
   if(plannerTaskWebUrl(item.webUrl))lines.push(indent+'  URL: '+item.webUrl);
   return lines;
 }
+function formatDailyCompletionClipboard(rows){return rows.map(({item,parent})=>(parent?parent.text+' / ':'')+item.text).join('\n');}
 function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSubtasks,includeDateHeading=true) {
   const lines=[];
   const doneSet=new Set(done.map(String)),visibleGroupIds=new Set(groups.map(group=>group.id));
   const included=status=>format==='detailed'||(format==='completed'?status==='done':status!=='done'&&status!=='archived');
-  const completionDate=(item,day)=>isPlannerDate(item.completedOn)?item.completedOn:day;
+  const completionDate=(item,day)=>plannerCompletedDate(item);
   const append=(item,indent,status,day)=>lines.push(...formatTodoClipboardItem(item,indent,status,day,format));
   const order=(a,b)=>Number(a.status==='done')-Number(b.status==='done')||compareTodoTasks(a.item,b.item,date);
   for(const group of [...groups].sort((a,b)=>compareTodoTasks(a.parent,b.parent,date))){
@@ -1284,7 +1285,7 @@ function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSub
       const day=member.completed?completionDate(item,member.completion?.day||member.day):target||(active?date:member.day);
       const status=member.completed?'done':item.backlogArchived?'archived':target?'deferred':day===date?'open':'other';
       return {item,day,status};
-    }).filter(member=>included(member.status)).sort(order);
+    }).filter(member=>included(member.status)&&(format!=='completed'||member.day===date)).sort(order);
     if(!members.length&&!(format!=='completed'&&group.members.length===0))continue;
     append(group.parent,'','heading',null);
     for(const member of members)append(member.item,'  - ',member.status,member.day);
@@ -1294,7 +1295,7 @@ function buildTodoClipboard(date,format,groups,workItems,done,deferred,activeSub
     const target=deferred[item.id]||item.subtaskMovedTo;
     const status=doneSet.has(String(item.id))?'done':item.backlogArchived?'archived':target?'deferred':'open';
     return {item,status,day:status==='done'?completionDate(item,date):target||date};
-  }).filter(row=>included(row.status)).sort(order);
+  }).filter(row=>included(row.status)&&(format!=='completed'||row.day===date)).sort(order);
   for(const {item,status,day} of standalone)append(item,'',status,day);
   if(!lines.length)return '';
   return (format==='detailed'&&includeDateHeading?['To-Do — '+date,'',...lines]:lines).join('\n').trim();

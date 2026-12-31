@@ -180,7 +180,7 @@
     var supDisc = supDiscFull ? supDiscFull.split('/')[0].trim() : '';
     const calls = mockCallsGraded(hire); // graded calls only — pending / ungraded slots are ignored
     if (!calls.length) {
-      navigator.clipboard.writeText('No graded calls yet.').catch(function () {});
+      clipboardWriteOrSelect('No graded calls yet.');
       setCopiedFeedback(true);
       setTimeout(function () {
         setCopiedFeedback(false);
@@ -281,7 +281,7 @@
     var supDisc = supDiscFull ? supDiscFull.split('/')[0].trim() : '';
     const calls = hire.buddyCalls || [];
     if (!calls.length) {
-      navigator.clipboard.writeText('No buddy calls logged yet.').catch(function () {});
+      clipboardWriteOrSelect('No buddy calls logged yet.');
       setCopiedBuddyFeedback(true);
       setTimeout(function () {
         setCopiedBuddyFeedback(false);
@@ -446,7 +446,7 @@
       );
     }
     if (!sections.length) {
-      navigator.clipboard.writeText('No phase narratives entered yet.').catch(function () {});
+      clipboardWriteOrSelect('No phase narratives entered yet.');
       setCopiedEvalFeedback(true);
       setTimeout(function () {
         setCopiedEvalFeedback(false);
@@ -526,7 +526,7 @@
     if (hire.doingWell) narrative += 'Strengths: ' + hire.doingWell + '\n';
     if (hire.areasOfImprovement) narrative += 'Areas to Develop: ' + hire.areasOfImprovement + '\n';
     if (!narrative.trim()) {
-      navigator.clipboard.writeText('No training days narrative entered yet.').catch(function () {});
+      clipboardWriteOrSelect('No training days narrative entered yet.');
       return;
     }
     var discToneMap = {

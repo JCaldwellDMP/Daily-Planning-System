@@ -50,8 +50,8 @@ function useGrowthNavigation(ready,route,onRestore,blocked) {
   },[ready]);
 }
 function growthWaiting(value) {
-  return value&&typeof value==='object'&&typeof value.person==='string'&&value.person.trim()
-    ? {person:value.person.trim(),expected:isPlannerDate(value.expected)?value.expected:'',followup:isPlannerDate(value.followup)?value.followup:''}:null;
+  return value&&typeof value==='object'&&typeof value.person==='string'&&value.person.trim()&&!value.resolvedAt
+    ? {person:value.person.trim(),expected:isPlannerDate(value.expected)?value.expected:'',followup:isPlannerDate(value.followup)?value.followup:'',...(Array.isArray(value.history)?{history:value.history}:{})}:null;
 }
 function growthProjectItems(projects,buckets,date) {
   const out=[];
@@ -85,7 +85,7 @@ function growthWaitingRows(state,projects,date,buckets={}) {
       const copies=linkedPlannerTaskKeys(linked,day,item.id);
       for(const copy of copies)seen.add(copy);
       if([...copies].some(copy=>completed.has(copy)))continue;
-      result.push({...waiting,id:'task:'+id,text:item.text,tab:'todo',date:day,record:item.id,source:'To-Do',ref:todoOriginReference(item)});
+      result.push({...waiting,item,id:'task:'+id,text:item.text,tab:'todo',date:day,record:item.id,source:'To-Do',ref:todoOriginReference(item)});
     }
   }
   const refKey=r=>r?.projectId&&r?.projectItemId?JSON.stringify([r.projectId,r.projectBucketId??null,r.projectItemId]):null;
@@ -137,7 +137,10 @@ function growthNotifications(state, snapshot, waiting, today, now,projectItems=[
     add('timecard:'+due.start,due.display==='Overdue'?'critical':due.display==='Past target'?'action':'upcoming','Timecard '+(due.display==='Overdue'?'deadline overdue':due.display==='Past target'?'approval target passed':'approval approaching'),due.approval+' '+due.time+' · final '+due.due,'timecard',due.start);
   }
   if(snapshot.pastDue.length)add('overdue:'+today,'action',snapshot.pastDue.length+' overdue task'+(snapshot.pastDue.length===1?'':'s'),'Review task deadlines','todo',today,null);
-  for(const row of waiting)if(row.followup&&row.followup<=today)rows.push({...row,id:'followup:'+row.id,severity:'action',text:'Follow up: '+row.text,detail:row.person+' · '+row.followup});
+  for(const row of waiting){
+    if(row.followup&&row.followup<=today)rows.push({...row,id:'followup:'+row.id,severity:'action',persistent:true,text:'Follow up: '+row.text,detail:row.person+' - '+row.followup});
+    if(row.expected&&row.expected<today)rows.push({...row,id:'waiting-overdue:'+row.id,severity:'action',persistent:true,text:'Waiting past expected completion: '+row.text,detail:row.person+' - '+row.expected});
+  }
   for(const row of projectItems)if(isPlannerDate(row.item.dueDate)&&row.item.dueDate<=payPeriodAdd(today,3))rows.push({...row,id:'deadline:'+row.id,severity:row.item.dueDate<today?'action':'upcoming',text:'Project deadline: '+row.text,detail:row.source+' · '+row.item.dueDate});
   for(const [key,record] of Object.entries(state)) {
     if(key.startsWith('workday-')&&isPlannerDate(key.slice(8))&&key.slice(8)<today&&record?.punches?.length&&(record.needsReview||workdayStatus(record)!=='off'))
@@ -150,14 +153,23 @@ function growthNotifications(state, snapshot, waiting, today, now,projectItems=[
   const rank={critical:0,action:1,upcoming:2};
   return rows.sort((a,b)=>rank[a.severity]-rank[b.severity]||a.id.localeCompare(b.id));
 }
+function growthWaitingEvent(value,draft,action,now=new Date().toISOString(),note=''){
+  const current=growthWaiting(value),history=Array.isArray(value?.history)?value.history:[];
+  const entry={at:now,action,person:draft.person,expected:draft.expected,followup:draft.followup,...(note.trim()?{note:note.trim()}: {})};
+  return action==='resolve'?{...value,history:[...history,entry],resolvedAt:now}: {person:draft.person.trim(),expected:draft.expected||'',followup:draft.followup||'',history:[...history,entry]};
+}
 function GrowthWaitingControl({task,onUpdate}) {
-  const h=React.createElement,waiting=growthWaiting(task.waitingOn),[open,setOpen]=useState(false),[draft,setDraft]=useState(null);
+  const h=React.createElement,waiting=growthWaiting(task.waitingOn),[open,setOpen]=useState(false),[draft,setDraft]=useState(null),[note,setNote]=useState('');
   const field={...snapshotButtonStyle,color:C.tx,cursor:'text'};
-  return h(React.Fragment,null,h('button',{type:'button',style:{...snapshotButtonStyle,color:waiting?C.te:C.mu},onClick:e=>{e.stopPropagation();setDraft(waiting||{person:'',expected:'',followup:''});setOpen(true);}},waiting?'Waiting: '+waiting.person:'Waiting on…'),
-    open&&h(Modal,{onClose:()=>setOpen(false),width:430},h('div',{style:{padding:18,display:'grid',gap:10}},
+  const history=Array.isArray(task.waitingOn?.history)?task.waitingOn.history:[];
+  const submit=action=>{onUpdate(growthWaitingEvent(task.waitingOn,draft,action,new Date().toISOString(),note));setOpen(false);};
+  return h(React.Fragment,null,h('button',{type:'button',style:{...snapshotButtonStyle,color:waiting?C.te:C.mu},onClick:e=>{e.stopPropagation();setDraft(waiting||{person:'',expected:'',followup:''});setNote('');setOpen(true);}},waiting?'Waiting: '+waiting.person:'Waiting on.'),
+    open&&h(Modal,{onClose:()=>setOpen(false),width:480},h('div',{style:{padding:18,display:'grid',gap:10}},
       h('strong',null,'Waiting on Others'),h('span',{style:{color:C.mu}},task.text||task.title),
       ...[['person','Responsible person','text'],['expected','Expected completion','date'],['followup','Next follow-up','date']].map(([key,label,type])=>h('label',{key,style:{display:'grid',gap:4}},label,h('input',{type,value:draft[key],style:field,onChange:e=>setDraft({...draft,[key]:e.target.value})}))),
-      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>{onUpdate(growthWaiting(draft));setOpen(false);}},'Save waiting status'),waiting&&h('button',{style:snapshotButtonStyle,onClick:()=>{onUpdate(null);setOpen(false);}},'Clear waiting status'),h('button',{style:snapshotButtonStyle,onClick:()=>setOpen(false)},'Cancel')))));
+      h('label',null,'Follow-up note',h('textarea',{value:note,rows:3,style:{...field,width:'100%'},onChange:e=>setNote(e.target.value)})),
+      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit(waiting?'reschedule':'start')},waiting?'Save / reschedule':'Save waiting status'),waiting&&h('button',{style:snapshotButtonStyle,disabled:!draft.person.trim(),onClick:()=>submit('followup')},'Log follow-up'),waiting&&h('button',{style:snapshotButtonStyle,onClick:()=>submit('resolve')},'Resolve waiting'),h('button',{style:snapshotButtonStyle,onClick:()=>setOpen(false)},'Cancel')),
+      history.length>0&&h('details',null,h('summary',null,'Follow-up history ('+history.length+')'),...history.slice().reverse().map((r,i)=>h('p',{key:i,style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},r.at+' - '+r.action+(r.followup?' - Next '+r.followup:'')+(r.note?'\n'+r.note:'')))))));
 }
 function GrowthDateNavigator({date,today,dateInput,onInput,onSelect,onShift,routeKey}) {
   const h=React.createElement,[pinned,setPinned]=useState(false),[hover,setHover]=useState(false),root=useRef(null),trigger=useRef(null);
@@ -180,7 +192,7 @@ function GrowthNotificationBell({rows,onOpen,onSnooze}) {
     ...rows.map(row=>h('div',{key:row.id,className:'dps-notification-row'},
       h('button',{style:snapshotButtonStyle,onClick:()=>onOpen(row)},row.text),
       h('span',{style:{color:C.mu,fontSize:11}},row.detail),
-      row.severity!=='critical'&&h('button',{style:snapshotButtonStyle,onClick:()=>onSnooze(row.id)},'Snooze until tomorrow'))));
+      row.severity!=='critical'&&!row.persistent&&h('button',{style:snapshotButtonStyle,onClick:()=>onSnooze(row.id)},'Snooze until tomorrow'))));
 }
 function GrowthPhilosophy({onClose}) {
   const h=React.createElement,nodes=[['Observe',180,25,C.bl],['Reflect',300,105,'#818cf8'],['Identify',255,215,C.pu],['Improve',105,215,C.te],['Evaluate',60,105,C.gr]];
@@ -211,7 +223,7 @@ function GrowthSnapshot({data,state,defs,now,waiting,notifications,projectItems=
   const projectPriorities=projectItems.filter(r=>!linked.has(key(r.ref))&&(!growthWaiting(r.item.waitingOn)||r.item.pinned)&&(r.item.pinned||r.item.dueDate===date||r.item.priority==='High')).map(r=>({...r,detail:[r.source,r.item.dueDate&&'Due '+r.item.dueDate].filter(Boolean).join(' · '),badge:r.item.pinned?'Pinned':r.item.priority||'Due today'}));
   const priorities=[...taskPriorities,...projectPriorities].sort((a,b)=>Number(!!b.item.pinned)-Number(!!a.item.pinned)||(a.item.snapshotOrder||9999)-(b.item.snapshotOrder||9999)||((priOrder[a.item.priority]??3)-(priOrder[b.item.priority]??3)));
   const done=new Set((state['done-'+date]||[]).map(String));
-  const completed=(state['tasks-'+date]||[]).filter(t=>done.has(String(t.id))&&(t.pinned||t.priority==='High'||t.dueDate===date)).map(t=>({text:t.text,detail:'Completed',tab:'todo',date,record:t.id,completed:true}));
+  const completed=plannerDailyCompletions(state,date).map(({item:t,day})=>({text:t.text,detail:'Completed',tab:'todo',date:day,record:t.id,completed:true}));
   const renderRow=(row,i)=>h('button',{key:row.id||i,type:'button',className:'dps-growth-row',onClick:()=>onOpen(row),title:row.text,style:{opacity:row.completed?0.65:1}},
     h('span',{style:{minWidth:0,flex:1}},h('strong',{style:{textDecoration:row.completed?'line-through':undefined}},row.text),row.detail&&h('small',null,row.detail)),
     row.badge&&h('small',{style:{color:row.badge==='Critical'?C.rd:row.badge==='Past Due'||row.badge==='Action'?C.yl:C.bl}},row.badge),h('span',{style:{color:C.mu}},'›'));

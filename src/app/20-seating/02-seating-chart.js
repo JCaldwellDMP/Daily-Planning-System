@@ -274,7 +274,8 @@ function SeatingChart({ agents, onUpdateAgent, departmentName, department, onCha
   const copyArray = () => {
     const lines = SEATS.map(([id, x, y, fx]) => `  ['${id}', ${x}, ${y}${fx ? ', true' : ''}],`).join('\n');
     const out = `const SEATS = [\n${lines}\n];`;
-    navigator.clipboard.writeText(out).then(() => {
+    clipboardWriteOrSelect(out).then(ok => {
+      if(!ok)return;
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     });

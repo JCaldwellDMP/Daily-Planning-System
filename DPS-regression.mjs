@@ -93,9 +93,9 @@ export async function runDpsRegression(source, fixture = null) {
     assert(api.undeferPlannerTaskToDate(n,t,p,'a')===n); assert(api.repairMovedDeferrals(n)===n);
   });
   await test('To-Do sections use collapsed details and wire individual and group restore', () => {
-    const c=source.slice(source.indexOf('function CollectTab('),source.indexOf('function CollectTab(')+55000);
+    const c=source.slice(source.indexOf('function CollectTab('),source.indexOf('function CollectTab(')+65000);
     assert(c.includes("'details',\n                  { key: 'deferred-' + ds, 'aria-label': 'Deferred' }"));
-    assert(c.includes("'details',\n                  { key: 'completed-' + ds, 'aria-label': 'Completed' }"));
+    assert(c.includes("'details',{key:'completed-'+ds,'aria-label':'Completed'}"));
     assert(c.includes("group.members.filter(member => memberView(member) === view)"));
     assert(c.includes("onUndeferTask(day, item.id)")); assert(c.includes("onUndeferGroup(group.id)"));
   });
@@ -661,7 +661,7 @@ export async function runDpsRegression(source, fixture = null) {
     'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
     'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','todoOriginReference','resolveTodoOrigin','isStandupType','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
-    'plannerTasksForDate','scheduleBlockTaskOptions','scheduledTaskDate','crossDateScheduleTaskOptions','addLinkedTaskSchedule','meetingTodoImportOptions','importPlannerTaskToMeeting','linkPlannerMasterToMeeting','linkedMeetingMaster','projectLinkedMeetingTopic','updateLinkedMeetingMaster','renamePlannerTask','setLinkedPlannerTaskField','setPlannerTaskDueDate','setPlannerTaskWebUrl','removeCompletedCarryovers','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
+    'plannerTasksForDate','plannerCompletedDate','plannerCompletionRows','plannerDailyCompletions','setPlannerDone','setPlannerCompletedDate','formatDailyCompletionClipboard','scheduleBlockTaskOptions','scheduledTaskDate','crossDateScheduleTaskOptions','addLinkedTaskSchedule','meetingTodoImportOptions','importPlannerTaskToMeeting','linkPlannerMasterToMeeting','linkedMeetingMaster','projectLinkedMeetingTopic','updateLinkedMeetingMaster','renamePlannerTask','setLinkedPlannerTaskField','setPlannerTaskDueDate','setPlannerTaskWebUrl','removeCompletedCarryovers','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
     'const {isRecord,isPlannerDate,isTaskId,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerIdentityKeys,hasPlannerIdentity,plannerTaskGroupsForDate,plannerTimerElapsed,todoGroupMemberView,plannerTaskSources}=api;'+
@@ -1064,9 +1064,29 @@ export async function runDpsRegression(source, fixture = null) {
     assert(out.includes('Master\n  - Child')&&out.includes('Only open\n  - Still open')&&out.includes('Empty heading')&&out.includes('Follow up')&&out.includes('Deferred work'));
     for(const forbidden of ['Only complete','Finished child','Standalone complete','\n  - Done','Archived task','Priority:','Due:','Notes:','https://','[Completed','[x]','[ ]','To-Do —'])assert(!out.includes(forbidden),forbidden);
   });
-  await test('Completed clipboard contains only completed titles and their master headings',()=>{
+  await test('Daily completion uses local actual date, preserves native identity, supports correction/reopening and unknown legacy',()=>{
+    const data={['tasks-'+p]:[task('legacy','Unknown'),task('old','Earlier')],['done-'+p]:['legacy'],['tasks-'+t]:[task('today','Today',{taskGroupId:'G',subtaskId:'S',notes:'keep'}),task('master','Master',{isMainTask:true,taskGroupId:'G'})]};
+    const now=new Date(t+'T14:00:00');
+    let updated=planning.setPlannerDone(data,p,['legacy','old'],new Date(t+'T08:00:00'));
+    updated=planning.setPlannerDone(updated,t,['today'],now);
+    equal(planning.plannerDailyCompletions(updated,t).map(r=>r.item.id).join(','),'today,old');
+    equal(planning.plannerDailyCompletions(updated,p).length,0);
+    equal(planning.plannerCompletionRows(updated).find(r=>r.item.id==='legacy').date,null);
+    equal(planning.formatDailyCompletionClipboard(planning.plannerDailyCompletions(updated,t)),'Master / Today\nEarlier');
+    updated=planning.setPlannerCompletedDate(updated,p,'old',p,t);
+    equal(planning.plannerDailyCompletions(updated,p)[0].item.id,'old');
+    updated=planning.setPlannerDone(updated,t,[],now);
+    equal(planning.plannerDailyCompletions(updated,t).length,0);
+    equal(updated['tasks-'+t][0].notes,'keep');assert(!updated['tasks-'+t][0].completedAt);
+    equal(planning.plannerDailyCompletions(JSON.parse(JSON.stringify(updated)),p).length,1);
+  });
+  await test('Completion counting deduplicates carryovers and grouped members, not similar titles',()=>{
+    const s={['tasks-'+p]:[task('a','Same',{completedOn:t}),task('b','Same',{completedOn:t})],['done-'+p]:['a','b'],['tasks-'+t]:[task('c','Same',{carrySrcDate:p,carrySrcId:'a',completedOn:t,completedAt:new Date(t+'T12:00:00').toISOString()})],['done-'+t]:['c']};
+    const rows=planning.plannerDailyCompletions(s,t);equal(rows.length,2);equal(rows[0].item.id,'c');
+  });
+  await test('Completed clipboard contains only selected-date completed titles',()=>{
     const out=makeClipboard('completed');
-    equal(out,'Master\n  - Done\n\nOnly complete\n  - Finished child\n\nStandalone complete');
+    equal(out,'Standalone complete');
   });
   await test('Clipboard returns no content when simple or completed format has no matching tasks',()=>{
     equal(planning.buildTodoClipboard(t,'completed',[clipboardGroups[1],clipboardGroups[3]],[],[],{},new Map()),'');
@@ -1501,6 +1521,13 @@ export async function runDpsRegression(source, fixture = null) {
     const found=rows(state,projects,t);equal(found.length,2);assert(found.some(r=>r.record==='c'&&r.tab==='todo'));assert(found.some(r=>r.record==='p'&&r.tab==='projects'));assert(found.every(r=>r.followup===t));
     equal(state['tasks-'+p][0].waitingOn,waitingOn);
   });
+  await test('Waiting follow-up history survives reschedule and resolution without creating tasks',()=>{
+    const api2=new Function('isPlannerDate',extract('growthWaiting')+'\n'+extract('growthWaitingEvent')+'\nreturn {growthWaiting,growthWaitingEvent};')(api.isPlannerDate);
+    let value=api2.growthWaitingEvent(null,{person:'Fictional reviewer',expected:t,followup:t},'start','2026-12-18T10:00:00Z');
+    value=api2.growthWaitingEvent(value,{...value,followup:mon},'followup','2026-12-18T11:00:00Z','Checked in');
+    equal(value.history.length,2);equal(value.history[1].note,'Checked in');equal(api2.growthWaiting(value).followup,mon);
+    value=api2.growthWaitingEvent(value,value,'resolve','2026-12-18T12:00:00Z');equal(value.history.length,3);equal(api2.growthWaiting(JSON.parse(JSON.stringify(value))),null);
+  });
   await test('Named deletion confirmation preserves cancellation and states scope',()=>{
     let prompt='';
     const confirm=new Function('window',extract('confirmPlannerDeletion')+'\nreturn confirmPlannerDeletion;')({confirm:message=>{prompt=message;return false;}});
@@ -1551,7 +1578,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(report.includes('Unavailable')&&report.includes('1/2')&&!report.includes('Fictional private task')&&!report.includes('Other fictional task'));
   });
   await test('Workday Clock starts on first work activity, stops all timers for lunch, and leaves them stopped',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','workdayGuidedStart','workdayGuidedSave','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','timerWriteConfirmed','togglePlannerTimer'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayValidate','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','clearExpiredWorkdays','workdayLunchOverride','workdayAction','workdayToggleActivity','workdayGuidedStart','workdayCorrectionConflicts','workdayGuidedSave','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerTimerElapsed','timerWriteConfirmed','togglePlannerTimer'];
     const clock=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const day='2026-12-28',at=time=>clock.workdayAt(day,time),a={id:'a',key:'a',logType:'A',role:'live'},b={id:'b',key:'b',logType:'B',role:'development'},defs=[a,b];
     let st=clock.workdayToggleActivity({},day,a,at('08:00'),'a',defs).state;
@@ -1564,6 +1591,9 @@ export async function runDpsRegression(source, fixture = null) {
     assert(!guided.error);equal(clock.workdayStatus(guided.state['workday-'+day]),'working');equal(guided.state['aStart-'+day],at('12:15'));equal(guided.state['workday-'+day].punches.at(-1).at,at('12:15'));
     equal(guided.state['aAssociation-'+day],{projectId:'fictional'});equal(clock.workdayGuidedStart(guided.state,day,a,at('12:15'),'repeat',defs,null,'lunch').state,guided.state);
     equal(clock.workdayGuidedStart(st,day,{...a,retiredDate:day},at('12:15'),'retired',[],null,'lunch').state,st);
+    const unchangedRunning={...guided.state['workday-'+day],plan:{...guided.state['workday-'+day].plan,end:'17:30'}};
+    const safe=clock.workdayGuidedSave(guided.state,day,unchangedRunning,at('12:30'),defs,JSON.stringify(guided.state['workday-'+day]),[]);
+    assert(!safe.error);assert(safe.state['aRun-'+day]);equal(safe.state['aStart-'+day],at('12:15'));equal(safe.state['aAssociation-'+day],{projectId:'fictional'});
     const base=JSON.stringify(guided.state['workday-'+day]),candidate={...guided.state['workday-'+day],punches:[...guided.state['workday-'+day].punches,{type:'out',at:at('12:30')}]};
     equal(clock.workdayGuidedSave(guided.state,day,candidate,at('12:30'),defs,base,[]).state,guided.state);
     equal(clock.workdayGuidedSave(guided.state,day,candidate,at('12:30'),defs,'stale',['a']).state,guided.state);
@@ -1799,8 +1829,8 @@ export async function runDpsRegression(source, fixture = null) {
 
   // Capture Inbox: exercise exact production helpers from the assembled classic script.
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
-  const dcpNames=['dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','validatePlannerSession'];
-  const dcp=new Function([extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))();
+  const dcpNames=['dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
+  const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions',[extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),"const ALL_TIME_SLOTS=Array.from({length:96},(_,i)=>toSlot(String(Math.floor(i/4)).padStart(2,'0')+':'+String((i%4)*15).padStart(2,'0')));",dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions);
   const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
   const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
   const packet=(id,captures)=>({protocol:'DCP',version:'1.0',source:'Fictional assistant',package_id:id,created_at:stamp,captures});
@@ -1852,6 +1882,39 @@ export async function runDpsRegression(source, fixture = null) {
   await test('DCP linked or correction proposals never create standalone task',async()=>{
     const rows=[capture('cap-synthetic-dependent','task','create',{title:'Dependent',date:day},{depends_on:[c1.capture_id]}),capture('cap-synthetic-correct','task','create',{title:'Correction',date:day},{corrects_capture_id:c1.capture_id}),capture('cap-synthetic-parent','task','create',{title:'Child',date:day,parent_hint:'Master'})];
     const s=await importOne({},packet('pkg-synthetic-hints',rows));for(const row of rows){equal(s.captureInbox.captures[row.capture_id].status,'pending_review');equal(dcp.dcpTaskFields(s.captureInbox.captures[row.capture_id]),null);assert(!dcp.dcpApplyTask(s,row.capture_id,stamp)['tasks-'+day]);}
+  });
+  await test('DCP grouped task adapter requires local review, immutable master dependency and stable native IDs',async()=>{
+    const master=capture('cap-master-synthetic','master_task','create',{title:'Fictional master',date:day});
+    const child=capture('cap-child-synthetic','task','create',{title:'Fictional child',date:day,notes:'preserve'},{depends_on:[master.capture_id]});
+    let state=await importOne({},packet('pkg-grouped-synthetic',[master,child]));
+    equal(dcp.dcpGroupedCreateReview(state,state.captureInbox.captures[child.capture_id]),null);
+    const review=dcp.dcpGroupedCreateReview(state,state.captureInbox.captures[master.capture_id]);
+    assert(dcp.dcpApplyGroupedCreate(state,master.capture_id,stamp,{kind:'create',signature:'wrong'})===state);
+    state=dcp.dcpApplyGroupedCreate(state,master.capture_id,stamp,{kind:'create',signature:review.signature});
+    equal(state['tasks-'+day].length,1);assert(state['tasks-'+day][0].isMainTask);
+    const follow=dcp.dcpGroupedCreateReview(state,state.captureInbox.captures[child.capture_id]);
+    const parent=follow.parents[0];equal(parent.id,'dcp-task-'+master.capture_id);
+    const decision={kind:'create',signature:follow.signature,parentDate:parent.date,parentId:parent.id};
+    state=dcp.dcpApplyGroupedCreate(state,child.capture_id,stamp,decision);
+    equal(state['tasks-'+day].length,2);equal(state['tasks-'+day][1].taskGroupId,state['tasks-'+day][0].taskGroupId);equal(state['tasks-'+day][1].notes,'preserve');
+    assert(dcp.dcpApplyGroupedCreate(state,child.capture_id,stamp,decision)===state);
+    dcp.dcpValidateLedger(JSON.parse(JSON.stringify(state.captureInbox)));
+  });
+  await test('DCP calendar exact slots and overlap review are atomic and idempotent',async()=>{
+    const event=capture('cap-calendar-synthetic','calendar_event','create',{title:'Fictional event',date:day,start_time:'09:00',end_time:'09:30',duration_minutes:30});
+    const nonSlot=capture('cap-calendar-offgrid','calendar_event','create',{title:'Off grid',date:day,start_time:'09:01',end_time:'09:30'});
+    let state=await importOne({},packet('pkg-calendar-synthetic',[event,nonSlot]));
+    let review=dcp.dcpCalendarReview(state,state.captureInbox.captures[event.capture_id],day);equal(review.slots.length,2);
+    state={...state,['time-'+day]:{[review.slots[0]]:[{text:'Other event'}]}};
+    assert(dcp.dcpApplyCalendarCreate(state,event.capture_id,stamp,day,{kind:'create',signature:review.signature})===state);
+    review=dcp.dcpCalendarReview(state,state.captureInbox.captures[event.capture_id],day);
+    assert(dcp.dcpApplyCalendarCreate(state,event.capture_id,stamp,day,{kind:'create',signature:review.signature})===state);
+    const decision={kind:'create',signature:review.signature,overlap:true};
+    state=dcp.dcpApplyCalendarCreate(state,event.capture_id,stamp,day,decision);
+    equal(state['time-'+day][review.slots[0]].length,2);equal(state['time-'+day][review.slots[1]].length,1);
+    assert(dcp.dcpApplyCalendarCreate(state,event.capture_id,stamp,day,decision)===state);
+    equal(dcp.dcpTarget(state,state.captureInbox.captures[event.capture_id]).kind,'calendar_event');dcp.dcpValidateLedger(JSON.parse(JSON.stringify(state.captureInbox)));
+    equal(dcp.dcpCalendarReview(state,state.captureInbox.captures[nonSlot.capture_id],day),null);
   });
   await test('DCP mixed invalid rows retain metadata only; valid sibling remains actionable',async()=>{
     const bad=capture('cap-synthetic-bad','settings','update',{private:'Fictional rejected text'}),wrong=capture('cap-synthetic-wrong','task','create',{title:'Fictional rejected field',execute:'do not execute'});

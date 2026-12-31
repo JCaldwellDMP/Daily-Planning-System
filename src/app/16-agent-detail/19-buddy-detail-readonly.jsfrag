@@ -534,14 +534,7 @@
                                   (call.agentNotes ? '\n\nObserver Notes:\n' + call.agentNotes : '') +
                                   (call.traineeNotes ? '\n\nTrainee Notes:\n' + call.traineeNotes : '');
                           var doExport = function () {
-                            navigator.clipboard.writeText(exportTxt).catch(function () {
-                              var ta = document.createElement('textarea');
-                              ta.value = exportTxt;
-                              document.body.appendChild(ta);
-                              ta.select();
-                              document.execCommand('copy');
-                              document.body.removeChild(ta);
-                            });
+                            clipboardWriteOrSelect(exportTxt);
                           };
                           return /*#__PURE__*/ React.createElement(
                             'button',

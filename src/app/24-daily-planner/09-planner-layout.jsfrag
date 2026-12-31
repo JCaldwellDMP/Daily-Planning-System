@@ -506,6 +506,10 @@
               tab === 'todo' &&
                 /*#__PURE__*/ React.createElement(CollectTab, {
                   tasks: dayTasks,
+                  completionRows: plannerCompletionRows(sd),
+                  dueWaitingRows: waitingRows.filter(row=>row.tab==='todo'&&row.followup&&row.followup<=ds),
+                  onOpenWaiting:openGrowthRow,
+                  onReopenCompleted:(day,id)=>setSd(p=>setPlannerDone(p,day,(p['done-'+day]||[]).filter(x=>String(x)!==String(id)))),
                   focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : todoJump?.date===ds?todoJump.id:null,
                   onTaskFocused: () => setTodoJump(null),
                   personalProjects: projects,
@@ -634,8 +638,10 @@
                 }),
               tab === 'notes' &&
                 /*#__PURE__*/ React.createElement(NotesTab, {
-                  notes: allNotes,
-                  onUpdateNotes: handleUpdateAllNotes,
+                  notes:allNotes,
+                  onUpdateNotes:handleUpdateAllNotes,
+                  guardRef:notesGuard,
+                  onGuardSave:mutate=>captureCommit(mutate),
                 }),
               tab === 'wrapup' && capturePendingCount>0 && React.createElement('button',{type:'button',style:{...snapshotButtonStyle,margin:'8px 12px'},onClick:()=>setCaptureView('inbox')},'Capture Inbox: '+capturePendingCount+' pending'),
               tab === 'wrapup' &&
@@ -849,6 +855,7 @@
         onRestore: restoreFullBackup,
         onClose: () => setShowFullBackup(false),
       }),
+    notesNavigation&&React.createElement(GuidedResolution,{title:'Unsaved notes',detail:'Save or discard the current note edits before leaving.',onClose:()=>{if(!notesSaveBusy)setNotesNavigation(null);}},notesSaveError&&React.createElement('p',{role:'alert',style:{color:C.yl}},notesSaveError),React.createElement(OBtn,{disabled:notesSaveBusy,onClick:async()=>{setNotesSaveBusy(true);const result=await notesGuard.current?.save();setNotesSaveBusy(false);if(!result?.ok){setNotesSaveError(result?.message||'The notes could not be saved. Your edits are retained.');return;}const run=notesNavigation;setNotesNavigation(null);notesGuard.current=null;run();}},'Save & Continue'),React.createElement(Btn,{disabled:notesSaveBusy,onClick:()=>{const run=notesNavigation;setNotesNavigation(null);notesGuard.current=null;run();}},'Discard & Continue'),React.createElement(Btn,{disabled:notesSaveBusy,onClick:()=>setNotesNavigation(null)},'Stay')),
     captureView&&React.createElement(CaptureInboxModal,{state:sd,initialView:captureView,today:TODAY,sample:!!onClearSampleSession,onCommit:captureCommit,onVerify:verifyCaptureReceipt,onNavigate:openCaptureDestination,onClose:()=>setCaptureView(null)}),
     showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)}),
     criticalNotice&&notifications.some(n=>n.id===criticalNotice.id)&&React.createElement(Modal,{onClose:()=>setCriticalNotice(null),width:460},React.createElement('div',{style:{padding:20}},React.createElement('h2',{style:{color:C.rd}},'Critical notification'),React.createElement('p',null,criticalNotice.text),React.createElement('p',{style:{color:C.mu}},criticalNotice.detail),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>{openGrowthRow(criticalNotice);setCriticalNotice(null);}},'Open source'),React.createElement('button',{style:snapshotButtonStyle,onClick:()=>setCriticalNotice(null)},'Dismiss'))),

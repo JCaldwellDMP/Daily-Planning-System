@@ -486,7 +486,7 @@ function Modal({ children, onClose, width = 600, maxH = '90vh', flex = false, he
  * @param {string} value - Current time value in HH:MM format.
  * @param {Function} onChange - Callback with new HH:MM value on change.
  */
-function TimePicker({ value, onChange }) {
+function TimePicker({ value, onChange, ariaLabel, disabled=false }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const btnRef = useRef();
@@ -716,13 +716,18 @@ function TimePicker({ value, onChange }) {
       type: 'text',
       value: value || '',
       placeholder: 'HH:MM',
-      onChange: (e) => onChange(e.target.value),
+      'aria-label':ariaLabel,
+      readOnly:disabled||!onChange,
+      onChange: (e) => onChange?.(e.target.value),
       style: { ...inp, width: 70, boxSizing: 'border-box' },
     }),
     /*#__PURE__*/ React.createElement(
       'button',
       {
         ref: btnRef,
+        disabled:disabled||!onChange,
+        title:ariaLabel,
+        'aria-label':ariaLabel,
         onClick: handleOpen,
         style: {
           width: 24,
@@ -1144,3 +1149,19 @@ const AddForm = ({
 };
 
 // ── Critical Thinking Components ─────────────────────────────────────────────
+
+// Clipboard fallback stays local; no HTML interpolation and no false success indicator.
+function showManualClipboard(text) {
+  const previous=document.activeElement,dialog=document.createElement('dialog');
+  dialog.className='dps-manual-clipboard';dialog.setAttribute('aria-label','Copy text manually');
+  const title=document.createElement('h3');title.textContent='Copy text manually';
+  const note=document.createElement('p');note.textContent='Clipboard access is unavailable. Select the text and press Ctrl+C (or your device copy command).';
+  const area=document.createElement('textarea');area.readOnly=true;area.value=String(text);area.rows=10;area.setAttribute('aria-label','Text to copy');
+  const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
+  dialog.append(title,note,area,close);document.body.appendChild(dialog);
+  dialog.addEventListener('close',()=>{dialog.remove();previous?.focus?.();},{once:true});dialog.showModal();area.focus();area.select();
+}
+async function clipboardWriteOrSelect(text) {
+  try {await navigator.clipboard.writeText(text);return true;}
+  catch(error){showManualClipboard(text);return false;}
+}

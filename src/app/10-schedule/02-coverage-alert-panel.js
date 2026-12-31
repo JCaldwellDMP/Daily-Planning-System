@@ -74,16 +74,7 @@ function CoverageAlertPanel({ agents, date, nowMin }) {
       .map((q) => q.label.split('/')[0].trim())
       .join(', ') || 'None';
   const doCopy = (text, key) => {
-    navigator.clipboard.writeText(text).catch(() => {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-    });
-    setCopied(key);
-    setTimeout(() => setCopied(null), 2000);
+    clipboardWriteOrSelect(text).then(ok=>{if(ok){setCopied(key);setTimeout(()=>setCopied(null),2000);}});
   };
   const fmtT = (t) => {
     if (!t) return '—';

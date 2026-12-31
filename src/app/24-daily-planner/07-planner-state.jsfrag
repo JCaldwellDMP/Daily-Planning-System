@@ -15,6 +15,11 @@ function DailyPlanner({ onClearSampleSession }) {
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   const [todoJump, setTodoJump] = useState(null);
   const [tab, setTab] = useState('snapshot');
+  const notesGuard=useRef(null);
+  const [notesNavigation,setNotesNavigation]=useState(null);
+  const [notesSaveError,setNotesSaveError]=useState('');
+  const [notesSaveBusy,setNotesSaveBusy]=useState(false);
+  const guardNotesNavigation=run=>{if(notesGuard.current?.dirty){setNotesSaveError('');setNotesNavigation(()=>run);return;}run();};
   const [navRecord,setNavRecord]=useState(null);
   const [navTrainingTab,setNavTrainingTab]=useState(()=>store.getItem('dps-training-subtab')||'overview');
   const [navTrainee,setNavTrainee]=useState(null);
@@ -463,19 +468,7 @@ function DailyPlanner({ onClearSampleSession }) {
       const key = `${k}-${ds}`;
       const next = { ...current, [key]: v };
       if (k !== 'done') return next;
-      const doneIds = new Set(v.map(String));
-      const reopened = new Set((current[key] || []).map(String).filter((id) => !doneIds.has(id)));
-      if (reopened.size) {
-        const tasks = plannerTasksForDate(current, ds);
-        if (tasks.some((task) => task.completedOn && reopened.has(String(task.id)))) {
-          next['tasks-' + ds] = tasks.map((task) => {
-            if (!task.completedOn || !reopened.has(String(task.id))) return task;
-            const { completedOn, ...openTask } = task;
-            return openTask;
-          });
-        }
-      }
-      return removeCompletedCarryovers(next);
+      return setPlannerDone(current,ds,v);
     });
   }, [ds]);
   const addTimeBlockForDate = useCallback(function (date, slot, blockItem) {

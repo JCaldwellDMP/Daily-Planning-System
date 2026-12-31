@@ -160,14 +160,11 @@ try{
   assert.equal(await page.getByRole('button',{name:'End Lunch',exact:true}).count(),0);
   await page.getByRole('button',{name:'Workday Log',exact:true}).click();
   await page.getByRole('button',{name:'Save workday',exact:true}).click();
-  const stopDialog=page.getByRole('dialog',{name:'Stop active timers and save?'});
-  await stopDialog.getByRole('button',{name:'Keep editing',exact:true}).click();
-  await page.getByRole('button',{name:'Save workday',exact:true}).click();
-  await stopDialog.getByRole('button',{name:'Stop timers & save',exact:true}).click();
+  await page.getByRole('button',{name:'Stop Meetings',exact:true}).waitFor({state:'visible'});
   await page.getByText('Saved',{exact:true}).last().waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close workday log',exact:true}).click();
-  await page.getByRole('button',{name:'Start Meetings',exact:true}).waitFor({state:'visible'});
-  console.log('PASS guided lunch cancellation and atomic end-lunch/start-timer and stop/save');
+  await page.getByRole('button',{name:'Stop Meetings',exact:true}).waitFor({state:'visible'});
+  console.log('PASS guided lunch cancellation, atomic end-lunch/start-timer and nonconflicting workday save');
   await page.getByRole('button',{name:'Clock Out',exact:true}).click();
   await page.getByRole('button',{name:'Clock In',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Workday Log',exact:true}).click();

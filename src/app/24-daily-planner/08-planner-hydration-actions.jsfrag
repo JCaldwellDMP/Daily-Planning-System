@@ -106,7 +106,7 @@
         ReactDOM.flushSync(()=>setSd(current=>current===before?{...next}:current));
       const queued=cached();
       if(JSON.stringify(sdRef.current.captureInbox||null)!==expected||JSON.stringify(queued.captureInbox||null)!==expected)throw new Error('Capture changes are not queued yet. Retry saving; do not re-create records.');
-      for(const key of Object.keys(next))if(key.startsWith('tasks-')&&next[key]!==before[key]&&JSON.stringify(queued[key])!==JSON.stringify(next[key]))throw new Error('Native task changes are not queued yet.');
+      for(const key of Object.keys(next))if((key.startsWith('tasks-')||key.startsWith('notes-')||key.startsWith('time-'))&&next[key]!==before[key]&&JSON.stringify(queued[key])!==JSON.stringify(next[key]))throw new Error('Native task changes are not queued yet.');
       await flushCommittedData();
       if(JSON.stringify(cached().captureInbox||null)!==expected)throw new Error('Capture state changed during save; reopen the Inbox and review.');
       return {ok:true};
@@ -318,7 +318,7 @@
   useEffect(() => {
     autoHistSaveRef.current = function () {
       if (!storageReady || plannerPersistencePausedRef.current || historyDeleted || (historyPinned && sumsRef.current[ds])) return;
-      const hasActivity=tasks.length||timerLogs.length||notes.length||Object.keys(timeBlocks).length||awayMs||trainMs||watchMs||pullMs||timerDefs.some(def=>timerMs(def)>0)||sumsRef.current[ds];
+      const hasActivity=plannerDailyCompletions(sd,ds).length||tasks.length||timerLogs.length||notes.length||Object.keys(timeBlocks).length||awayMs||trainMs||watchMs||pullMs||timerDefs.some(def=>timerMs(def)>0)||sumsRef.current[ds];
       if(!hasActivity)return;
       var doneSet = {};
       done.forEach(function (id) {
@@ -367,9 +367,7 @@
         dateKey: ds,
         dateLabel: fmtDate(ds),
         savedAt: new Date().toISOString(),
-        completed: activeTasks.filter(function (i) {
-          return doneSet[String(i.id)];
-        }),
+        completed: plannerDailyCompletions(sd,ds).map(row=>row.item),
         undone: activeTasks.filter(function (i) {
           return !doneSet[String(i.id)];
         }),
@@ -688,12 +686,8 @@
       key: target, type: 'button', 'aria-current': active ? 'page' : undefined,
       onClick: (event) => {
         flash(event);
-        setAppMode(area);
-        setNavRecord(null);
-        if (area === 'schedule') {
-          setNavRecord(null);
-          setTab(target === 'projects' ? projectDestination : target);
-        }
+        const run=()=>{setAppMode(area);setNavRecord(null);if(area==='schedule')setTab(target==='projects'?projectDestination:target);};
+        if(active)run();else guardNotesNavigation(run);
       },
       style: {
         fontFamily: MO, fontSize: 12, lineHeight: '1.3', padding: '5px 12px', borderRadius: 20, cursor: 'pointer',
@@ -720,11 +714,11 @@
   const waitingRows=React.useMemo(()=>storageReady?growthWaitingRows(sd,projects,ds,deptProjects):[],[storageReady,sd,projects,deptProjects,ds]);
   const projectItems=React.useMemo(()=>growthProjectItems(projects,deptProjects,ds),[projects,deptProjects,ds]);
   const allNotices=React.useMemo(()=>currentSnapshot?growthNotifications(sd,currentSnapshot,ds===TODAY?waitingRows:growthWaitingRows(sd,projects,TODAY,deptProjects),TODAY,clock.getTime(),growthProjectItems(projects,deptProjects,TODAY)):[],[sd,currentSnapshot,projects,deptProjects,waitingRows,ds,TODAY,clock]);
-  const notifications=allNotices.filter(n=>n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
+  const notifications=allNotices.filter(n=>n.persistent||n.severity==='critical'||!(sd.notificationSnoozes?.[n.id]>TODAY));
   const snoozeNotice=id=>setSd(p=>({...p,notificationSnoozes:{...Object.fromEntries(Object.entries(p.notificationSnoozes||{}).filter(([,until])=>until>TODAY)),[id]:payPeriodAdd(TODAY,1)}}));
   useEffect(()=>{if(criticalNotice&&!allNotices.some(n=>n.id===criticalNotice.id))setCriticalNotice(null);},[criticalNotice,allNotices]);
   useEffect(()=>{if(!storageReady||criticalNotice||showSettings||showTL||workdayLogDate||timecardPeriod||timerStartIntent||showPhilosophy||captureView)return;const item=notifications.find(n=>n.severity==='critical'&&!seenCritical.current.has(n.id));if(item){seenCritical.current.add(item.id);setCriticalNotice(item);}},[storageReady,allNotices,criticalNotice,showSettings,showTL,workdayLogDate,timecardPeriod,timerStartIntent,showPhilosophy,captureView]);
-  const openGrowthRow=row=>{
+  const openGrowthRow=row=>guardNotesNavigation(()=>{
     const {tab:target,date,record}=row;
     if(target==='timecard'){setTimecardPeriod(date);return;}
     if(target==='workday'){setWorkdayLogDate(date);return;}
@@ -736,17 +730,17 @@
       if(target==='projects'&&record)setProjectToOpen(record);
       if(target==='dept-projects'&&record)setDepartmentOrigin({id:record,bucket:row.bucket});
     }else{store.setItem('dps-training-subtab',target);setNavTrainingTab(target);setNavTrainee(null);setAppMode('training');setNavRecord(null);}
-  };
-  const openCaptureDestination=row=>{
+  });
+  const openCaptureDestination=row=>guardNotesNavigation(()=>{
     const target=dcpTarget(sdRef.current,row),p=row.proposal?.payload||row.manual||{},date=target?.date||p.date||TODAY,kind=row.proposal?.type||row.manual?.kind;
     setCaptureView(null);
-    if(target){openGrowthRow({tab:'todo',date:target.date,record:target.id});return;}
+    if(target){if(target.kind==='calendar_event')openGrowthRow({tab:'schedule',date:target.date});else openGrowthRow({tab:'todo',date:target.date,record:target.id});return;}
     if(kind==='workday_correction'){setWorkdayLogDate(date);return;}
     if(kind==='timer_session'){openGrowthRow({tab:'timer',date});return;}
     if(kind==='training_session'){setAppMode('training');setNavTrainingTab('overview');return;}
     const dest=kind==='calendar_event'||kind==='routine'?'schedule':kind==='project'?(p.project_kind==='department'?'dept-projects':'projects'):kind==='meeting_note'?'meetings':kind==='reflection'?'wrapup':'todo';
     setAppMode('schedule');setTab(dest);if(isPlannerDate(date))handleDateInput(inputFmt(date));setNavRecord(null);
-  };
+  });
   const route={appMode,tab,ds,record:appMode==='schedule'&&navRecord?.tab===tab&&navRecord?.date===ds?navRecord.id:null,bucket:navRecord?.tab==='dept-projects'&&tab==='dept-projects'?navRecord.bucket:null,trainingTab:appMode==='training'?navTrainingTab:null,trainee:appMode==='training'&&navTrainingTab==='new-hire'?navTrainee:null};
   useGrowthNavigation(storageReady,route,route=>{
     setAppMode(route.appMode);setTab(route.tab);setDs(route.ds);setDateInp(inputFmt(route.ds));setSd(p=>openPlannerDay(p,route.ds));
@@ -756,7 +750,7 @@
     if(route.tab==='dept-projects'&&route.record)setDepartmentOrigin({id:route.record,bucket:route.bucket});
     if(route.tab==='meetings'&&route.record)setMeetingToOpen(route.record);
     if(route.appMode==='training'){setNavTrainingTab(route.trainingTab||'overview');setNavTrainee(route.trainee||null);}
-  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||!!timerStartIntent||showPhilosophy||!!criticalNotice);
+  },showTL||showSettings||!!workdayLogDate||!!timecardPeriod||!!timerStartIntent||showPhilosophy||!!criticalNotice||!!notesNavigation||!!notesGuard.current?.dirty);
   useEffect(()=>{
     if(appMode!=='schedule'||tab!=='schedule'||navRecord?.date!==ds||!String(navRecord.id).startsWith('slot:'))return;
     const minute=Number(String(navRecord.id).slice(5)),slot=Array.from(document.querySelectorAll('[data-dps-schedule-minute]')).find(el=>Number(el.dataset.dpsScheduleMinute)===minute);

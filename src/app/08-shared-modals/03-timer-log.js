@@ -307,7 +307,7 @@ function TimerReportPanel({state,defs,choices,start,end,onStart,onEnd,selectedDa
   h('p',null,lines.slice(1,6).join(' · ')),clocks.length>0&&h('p',null,'Actual Workday Clock ('+clocks.length+' days): '+hm(clockTotals.net)+' net · '+hm(clockTotals.work)+' tracked · '+hm(clockTotals.untracked)+' untracked · '+hm(clockTotals.lunch)+' lunch'),
   h('p',{style:{color:C.mu,fontSize:11}},'Prior comparable period: '+hm(previous.work)+' working · change '+(r.work>=previous.work?'+':'−')+hm(Math.abs(r.work-previous.work))),
   h('h4',null,'By timer'),r.categories.map((c,i)=>h('div',{key:i,style:{display:'flex',justifyContent:'space-between',borderBottom:'1px solid '+C.bo,padding:'4px 0'}},h('span',null,c.label),h('span',null,hm(c.minutes)+' · '+(sum?Math.round(100*c.minutes/sum):0)+'%'+(c.unconfirmed?' · review '+hm(c.unconfirmed):'')))),
-  h('h4',{style:{marginTop:12}},'Project totals'),r.projectTotals.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h('h4',{style:{marginTop:12}},'Project/task allocation'),r.projects.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h(Btn,{onClick:()=>navigator.clipboard.writeText([...lines,...(clocks.length?['Actual Workday Clock net: '+hm(clockTotals.net),'Actual tracked: '+hm(clockTotals.work),'Actual untracked: '+hm(clockTotals.untracked),'Actual lunch: '+hm(clockTotals.lunch)]:[])].join('\n'))},'Copy summary'));
+  h('h4',{style:{marginTop:12}},'Project totals'),r.projectTotals.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h('h4',{style:{marginTop:12}},'Project/task allocation'),r.projects.map((p,i)=>h('div',{key:i},choiceLabel(p.ref)+' · '+hm(p.minutes))),h(Btn,{onClick:()=>clipboardWriteOrSelect([...lines,...(clocks.length?['Actual Workday Clock net: '+hm(clockTotals.net),'Actual tracked: '+hm(clockTotals.work),'Actual untracked: '+hm(clockTotals.untracked),'Actual lunch: '+hm(clockTotals.lunch)]:[])].join('\n'))},'Copy summary'));
 }
 function timerRecentAssociations(state,choices,day) {
  const identity=ref=>JSON.stringify(['projectId','projectBucketId','projectItemId','projectMilestoneId','todoTaskId','todoTaskDate'].map(k=>ref?.[k]??null));
@@ -762,7 +762,7 @@ function TimerLogModal({
                 d.label
               ),
               editTimerButton(d),
-              h('button',{type:'button',style:{...inp,width:'auto'},title:'Copy timer description',onClick:()=>navigator.clipboard.writeText(d.description||'')},'Copy description'),
+              h('button',{type:'button',style:{...inp,width:'auto'},title:'Copy timer description',onClick:()=>clipboardWriteOrSelect(d.description||'')},'Copy description'),
               /*#__PURE__*/ React.createElement(
                 'button',
                 {
@@ -1046,7 +1046,7 @@ function TimerLogModal({
           ),
           React.createElement('div',{className:'dps-timer-log-scroll'},
             duplicates.length>0&&h('section',{style:{padding:8,background:C.ca,border:'1px solid '+C.yl,borderRadius:6,marginBottom:8}},h('button',{style:snapshotButtonStyle,onClick:()=>setShowDuplicates(v=>!v),'aria-expanded':showDuplicates},'Resolve duplicates ('+duplicates.length+')'),showDuplicates&&duplicates.map(pair=>h('div',{key:pair.signature,style:{padding:6,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h('span',null,[pair.a,pair.b].map(r=>labelForLogType(r.type)+(r.source==='dept'?' (linked training)':' (manual)')).join(' / ')+' · '+pair.a.startTime+'–'+pair.a.endTime),(!(pair.a.source==='dept'&&pair.b.source==='dept')&&!pair.a.needsReview&&!pair.b.needsReview)&&h(Btn,{onClick:()=>reviewDuplicate(pair,'merge')},pair.a.source==='dept'||pair.b.source==='dept'?'Keep linked & merge':'Merge entries'),h(Btn,{onClick:()=>reviewDuplicate(pair,'keep-both')},'Keep both')))),
-            h('div',{style:{display:'flex',gap:8,alignItems:'center',marginBottom:8}},h('strong',null,'Sessions'),h('select',{'aria-label':'Session filter',value:sessionFilter,onChange:e=>setSessionFilter(e.target.value)},h('option',{value:'all'},'All'),h('option',{value:'drafts'},'Drafts ('+pending.length+')'),h('option',{value:'recorded'},'Recorded')),h('small',{style:{color:C.mu}},'Drafts are excluded from tracked time until approved.')),
+            h('div',{className:'dps-session-filter'},h('strong',null,'Sessions'),h('select',{'aria-label':'Session filter',value:sessionFilter,onChange:e=>setSessionFilter(e.target.value)},h('option',{value:'all'},'All'),h('option',{value:'drafts'},'Drafts ('+pending.length+')'),h('option',{value:'recorded'},'Recorded')),h('small',{style:{color:C.mu}},'Drafts are excluded from tracked time until approved.')),
             sessionFilter!=='recorded'&&pending.map(row=>h('div',{key:row.id,'data-session-id':row.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',border:'1px solid '+C.yl,borderRadius:5,padding:8,marginBottom:5,outline:row.id===newSessionId||row.id===reviewTarget?'2px solid '+C.yl:undefined}},h('strong',null,'Draft'),h('span',null,labelForLogType(row.type)+' '+row.startTime+'–'+row.endTime+' ('+row.duration+' min)'),h('span',{style:{flex:1}},row.notes),h(Btn,{onClick:()=>setSessionEditor({row})},'Edit'),h('button',{type:'button',title:'Approve draft','aria-label':'Approve draft',style:{...snapshotButtonStyle,color:C.gr},onClick:()=>{if(!timerDraftReady(row)||!timerDefs.some(d=>d.id===row.timerId&&!d.retiredDate)){setSessionEditor({row});return;}requestSession(row,'approve-existing-draft');}},'✓'),h('button',{type:'button',title:'Discard draft','aria-label':'Discard draft',style:{...snapshotButtonStyle,color:C.rd},onClick:()=>{if(window.confirm('Discard this draft? It will not be recreated automatically.'))onDraftAction(row,'discard');}},'✕'))),
             sessionEditor&&h(TimerSessionEditor,{row:sessionEditor.row,recorded:!!sessionEditor.recorded,date:logDate,defs:timerDefs,choices:pickerChoices,onClose:()=>setSessionEditor(null),onSubmit:requestSession}),
             resolution&&h(GuidedResolution,{title:'Review overlapping timer sessions',detail:'Compare the proposed session with existing recorded time. Using an existing session preserves its original notes and link; only keep both for distinct activities.',onClose:()=>setResolution(null)},
@@ -1059,7 +1059,7 @@ function TimerLogModal({
               h(Btn,{onClick:()=>setResolution(null)},'Cancel')),
 
             sessionFilter!=='drafts'&&React.createElement('div',{className:'dps-timer-log-row dps-timer-log-heading'},
-              ['TIMER','START','END','DUR (MIN)','STATUS','','','PROJECT / TASK'].map((label,i)=>React.createElement('div',{key:i},label))),
+              ['TIMER','START','END','MIN','STATUS','','','PROJECT / TASK'].map((label,i)=>React.createElement('div',{key:i},label))),
             sessionFilter!=='drafts'&&rows.map((r, i) =>
               /*#__PURE__*/ React.createElement(
                 'div',
@@ -1111,16 +1111,19 @@ function TimerLogModal({
                     ),
                 /*#__PURE__*/ React.createElement(TimePicker, {
                   value: r.startTime || '',
+                  ariaLabel:'Session start time',
                   onChange: r.source === 'dept' ? undefined : (v) => upField(i, 'startTime', v),
                   disabled: r.source === 'dept',
                 }),
                 /*#__PURE__*/ React.createElement(TimePicker, {
                   value: r.endTime || '',
+                  ariaLabel:'Session end time',
                   onChange: r.source === 'dept' ? undefined : (v) => upField(i, 'endTime', v),
                   disabled: r.source === 'dept',
                 }),
                 /*#__PURE__*/ React.createElement('input', {
                   type: 'number',
+                  'aria-label':'Session duration in minutes',
                   value: r.duration,
                   min: 0,
                   onChange:
@@ -1145,6 +1148,7 @@ function TimerLogModal({
                           setNoteEditIdx(i);
                         },
                         title: r.notes ? 'Edit notes' : 'Add notes',
+                        'aria-label':r.notes?'Edit notes':'Add notes',
                         style: {
                           background: 'none',
                           border: 'none',
@@ -1170,6 +1174,7 @@ function TimerLogModal({
                           flash(e);
                           del(i);
                         },
+                        title:'Delete session','aria-label':'Delete session',
                         style: {
                           background: '#2a1515',
                           border: '1px solid ' + C.rd + '44',
@@ -1185,9 +1190,9 @@ function TimerLogModal({
                     ),
                 h('div',{className:'dps-timer-log-association'},
                   h(TimerProjectPicker,{choices:pickerChoices,value:r,onChange:ref=>updateAssociation(i,ref),label:'Project/task for session '+(i+1)}),
-                  !r.needsReview&&h(Btn,{onClick:()=>setSessionEditor({row:r,recorded:true})},'Edit'),
-                  r.source!=='dept'&&h(Btn,{onClick:()=>splitRow(i),disabled:r.needsReview||r.duration<2},'Split'),
-                  h(Btn,{onClick:()=>navigator.clipboard.writeText('- '+labelForLogType(r.type)+'\n- '+(defByLogType.get(r.type)?.description||''))},'Copy'))
+                  !r.needsReview&&h('button',{type:'button',className:'dps-log-action',title:'Edit session','aria-label':'Edit session',onClick:()=>setSessionEditor({row:r,recorded:true})},'\u270E'),
+                  r.source!=='dept'&&h('button',{type:'button',className:'dps-log-action',title:'Split session','aria-label':'Split session',onClick:()=>splitRow(i),disabled:r.needsReview||r.duration<2},'\u2702'),
+                  h('button',{type:'button',className:'dps-log-action',title:'Copy session description','aria-label':'Copy session description',onClick:()=>clipboardWriteOrSelect('- '+labelForLogType(r.type)+'\n- '+(defByLogType.get(r.type)?.description||''))},'\u2398'))
               )
             )
           ),

@@ -55,12 +55,12 @@ function WrapUpTab({
   const combined=clock?.actualKnown?{...legacy,...clock}:legacy;
   const clockIssues=[...(clock?.needsReview?['Unconfirmed midnight clock-out']:[]),...(clock?.open?['Workday is still open']:[]),...(clock?.outside?['Activity outside clocked hours']:[]),...(clock?.leaveConflict?['Work overlaps lunch or leave']:[]),...(!clock?.actualKnown&&legacy.work>0?['No workday punches; time is estimated']:[])];
   const h=React.createElement;
-  const doneSet = new Set(done);
+  const doneSet = new Set(done.map(String));
   const deferredSet = new Set(Object.keys(deferred).map(String));
   const activeTasks = tasks.filter((i) => !deferredSet.has(String(i.id)) && !i.subtaskMovedTo);
-  const compItems = activeTasks.filter((i) => doneSet.has(i.id));
-  const undoItems = activeTasks.filter((i) => !doneSet.has(i.id));
-  const pct = activeTasks.length > 0 ? Math.round((compItems.length / activeTasks.length) * 100) : 0;
+  const compItems = plannerDailyCompletions(plannerState,ds).map(row=>row.item);
+  const undoItems = activeTasks.filter((i) => !doneSet.has(String(i.id)));
+  const pct = compItems.length+undoItems.length > 0 ? Math.round((compItems.length / (compItems.length+undoItems.length)) * 100) : 0;
   const logAway =
     timerLogs.filter((r) => r.type === 'Away').reduce((s, r) => s + (Number.isFinite(r.elapsedMs)&&r.elapsedMs>=0?r.elapsedMs/60000:(parseInt(r.duration)||0)), 0) * 60000;
   const logTrain =
@@ -141,22 +141,7 @@ function WrapUpTab({
   const generateCopy=()=>buildEodReport({date:fmtDate(ds),style:copyStyle,platform:copyPlatform,completed:compItems,undone:undoItems,deferredCount:deferredSet.size,timers:breakdown.map(t=>[t.label,t.ms,t.k]),metrics:{...combined,workday:clock?.actualKnown?clock:null,duplicates:duplicates.length}});
   const doCopy = () => {
     const text = generateCopy();
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2500);
-      })
-      .catch(() => {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2500);
-      });
+    clipboardWriteOrSelect(text).then(ok=>{if(ok){setCopied(true);setTimeout(()=>setCopied(false),2500);}});
   };
   useEffect(() => {
     setSaved(!!sums[ds]);
@@ -366,7 +351,7 @@ function WrapUpTab({
  * @param {Function} onUpdateNotes - Persist updated notes array.
  * @param {number} fontSize - Base font size in pixels for note content.
  */
-function NotesTab({ notes = [], onUpdateNotes, fontSize }) {
+function NotesTab({ notes = [], onUpdateNotes, fontSize, guardRef, onGuardSave }) {
   const PRESET_TAGS = ['Idea', 'Observation', 'FYI'];
   const [body, setBody] = useState('');
   const [tag, setTag] = useState('');
@@ -379,6 +364,30 @@ function NotesTab({ notes = [], onUpdateNotes, fontSize }) {
   const [search, setSearch] = useState('');
   const activeTag = tag === 'custom' ? customTag.trim() : tag;
   const editActiveTag = editTag === 'custom' ? editCustom.trim() : editTag;
+  const guardedId=useRef(null),guardRetry=useRef(false);
+  const original=notes.find(n=>n.id===editId);
+  const dirty=Boolean(guardRetry.current||body.trim()||editId&&(editBody!==original?.body||editActiveTag!==(original?.tag||'')));
+  useLayoutEffect(()=>{
+    if(!guardRef)return;
+    guardRef.current={dirty,save:async()=>{
+      if(editId&&!editBody.trim())return {ok:false,message:'Enter note text before saving.'};
+      if(!body.trim()&&!editId)return {ok:true};
+      const addition=body.trim()?{id:guardedId.current||(guardedId.current=nid()),body:body.trim(),tag:activeTag||'',createdAt:new Date().toISOString()}:null;
+      guardRetry.current=true;
+      const result=await onGuardSave(current=>{
+        const next={...current};let matched=!editId;
+        for(const [key,items] of Object.entries(current))if(key.startsWith('notes-')&&Array.isArray(items)){
+          if(editId&&items.some(n=>n.id===editId)){matched=true;next[key]=items.map(n=>n.id===editId?{...n,body:editBody.trim(),tag:editActiveTag||''}:n);}
+        }
+        if(!matched)throw new Error('The note no longer exists. Your edit is retained.');
+        if(addition&&!Object.entries(next).some(([key,items])=>key.startsWith('notes-')&&Array.isArray(items)&&items.some(n=>n.id===addition.id))){const key='notes-'+localISO();next[key]=[addition,...(next[key]||[])];}
+        return next;
+      });
+      if(result.ok){guardRetry.current=false;guardedId.current=null;setBody('');setTag('');setCustomTag('');setEditId(null);}
+      return result;
+    }};
+    return()=>{guardRef.current=null;};
+  },[guardRef,dirty,body,editId,editBody,editActiveTag,activeTag,onGuardSave]);
   const addNote = () => {
     if (!body.trim()) return;
     const note = {

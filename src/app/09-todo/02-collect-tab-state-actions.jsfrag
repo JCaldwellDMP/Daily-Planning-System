@@ -1,5 +1,6 @@
 function CollectTab({
   tasks,
+  completionRows = [], onReopenCompleted, dueWaitingRows=[], onOpenWaiting,
   focusedTaskId,
   onTaskFocused,
   personalProjects = [],
@@ -135,6 +136,8 @@ function CollectTab({
   const isDeferred = (item) => deferredSet.has(String(item.id)) || item.subtaskMovedTo;
   const deferredItems = openItems.filter(isDeferred).sort((a,b)=>compareTodoTasks(a,b,ds));
   const completedItems = workItems.filter((item) => doneSet.has(String(item.id)));
+  const dailyCompleted=completionRows.filter(row=>row.date===ds);
+  const unknownCompleted=completionRows.filter(row=>!row.date&&row.day===ds);
   const activeItems = openItems.filter((item) => !isDeferred(item)).sort((a,b)=>compareTodoTasks(a,b,ds));
   const visibleGroupIds = new Set(taskGroups.map((group) => group.id));
   const standaloneCompleted = completedItems.filter((item) => !visibleGroupIds.has(item.taskGroupId));
@@ -194,7 +197,7 @@ function CollectTab({
   const copyTodoList = async (format) => {
     setShowCopyFormats(false);
     setCopyTodoStatus('');setCopyTodoManual(null);
-    const content=buildTodoClipboard(ds,format,taskGroups,workItems,done,deferred,activeSubtasks);
+    const content=format==='completed'?formatDailyCompletionClipboard(dailyCompleted):buildTodoClipboard(ds,format,taskGroups,workItems,done,deferred,activeSubtasks);
     if(!content){setCopyTodoStatus(format==='completed'?'No completed tasks to copy':'No tasks to copy');return;}
     try {
       await navigator.clipboard.writeText(content);
@@ -441,10 +444,13 @@ function CollectTab({
   const renderCompletionDate = (item, day) => {
     const date = plannerCompletedDate(item, day);
     return React.createElement(PlannerDateControl, {
-      buttonText: 'Completed ' + fmtShortDate(date), fieldLabel: 'Completed date', context: item.text,
-      initialDate: date, max: today, onSave: (value) => onEditCompletedDate(day, item.id, value),
+      buttonText: date?'Completed ' + fmtShortDate(date):'Completion date unknown', fieldLabel: 'Completed date', context: item.text,
+      initialDate: date || '', max: today, onSave: (value) => onEditCompletedDate(day, item.id, value),
     });
   };
+  const renderDailyCompletion=({item,day,parent})=>React.createElement('div',{key:plannerTaskKey(day,item.id)},
+    parent&&React.createElement('small',{style:{color:C.mu}},parent.text),
+    React.createElement(CompletedTaskRow,{item,onToggle:()=>onReopenCompleted(day,item.id),onUpdateTaskDueDate:(id,value)=>onUpdateTaskDueDate(id,value,day),onUpdateTaskWebUrl:(id,value)=>onUpdateTaskWebUrl(id,value,day),projectControl:renderProjectLink(item),completionDateControl:renderCompletionDate(item,day)}));
   const renderMainTask = (group, view = 'active') => {
     // Each row corresponds to one subtask in the group total, even across multiple saved days.
     const members = group.members.filter(member => memberView(member) === view).map((member) => {

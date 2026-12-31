@@ -357,6 +357,7 @@
       /*#__PURE__*/ React.createElement(
         'div',
         { className: 'dps-todo-main', style: { flex: 1, minWidth: 0 } },
+        dueWaitingRows.length>0&&React.createElement('section',{style:{border:'1px solid '+C.yl,borderRadius:6,padding:8,marginBottom:8},'aria-label':'Waiting follow-ups due'},React.createElement('strong',null,'Waiting follow-ups due ('+dueWaitingRows.length+')'),...dueWaitingRows.map(row=>React.createElement('div',{key:row.id,style:{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginTop:6}},React.createElement('button',{style:{...snapshotButtonStyle,flex:1,textAlign:'left'},onClick:()=>onOpenWaiting(row)},row.text+' - '+row.person+' - '+row.followup),React.createElement(GrowthWaitingControl,{task:row.item,onUpdate:value=>onUpdateWaiting(row.record,row.date,value)})))),
         /*#__PURE__*/ React.createElement(
           'div',
           {
@@ -645,40 +646,10 @@
                     );
                   })
                 ),
-              (standaloneCompleted.length > 0 || completedGroups.length > 0) &&
-                /*#__PURE__*/ React.createElement(
-                  'details',
-                  { key: 'completed-' + ds, 'aria-label': 'Completed' },
-                  /*#__PURE__*/ React.createElement(
-                    'summary',
-                    {
-                      style: {
-                        cursor: 'pointer',
-                        fontFamily: MO,
-                        fontSize: 10,
-                        color: C.mu,
-                        letterSpacing: 2,
-                        margin: '10px 0 5px',
-                        paddingTop: 6,
-                        borderTop: '1px solid ' + C.bo,
-                      },
-                    },
-                    'COMPLETED (' + (standaloneCompleted.length + completedGroups.reduce((n,g)=>n+g.members.filter(m=>memberView(m)==='completed').length,0)) + ')'
-                  ),
-                  completedGroups.map(group => renderMainTask(group, 'completed')),
-                  standaloneCompleted.map(function (item) {
-                    return /*#__PURE__*/ React.createElement(CompletedTaskRow, {
-                      key: item.id,
-                      item: item,
-                      onToggle: toggle,
-                      onUpdateTaskDueDate,
-                      onUpdateTaskWebUrl,
-                      projectControl: renderProjectLink(item),
-                      missingMaster: plannerMissingMasterLink(item, visibleGroupIds),
-                      completionDateControl: renderCompletionDate(item, ds),
-                    });
-                  })
-                )
+              (dailyCompleted.length > 0 || unknownCompleted.length > 0) && React.createElement('details',{key:'completed-'+ds,'aria-label':'Completed'},
+                React.createElement('summary',{style:{cursor:'pointer',fontFamily:MO,color:C.mu,margin:'10px 0 5px',paddingTop:6,borderTop:'1px solid '+C.bo}},'COMPLETED ('+dailyCompleted.length+')'),
+                ...dailyCompleted.map(renderDailyCompletion),
+                unknownCompleted.length>0&&React.createElement('details',null,React.createElement('summary',null,'Completion date unknown ('+unknownCompleted.length+')'),...unknownCompleted.map(renderDailyCompletion)))
             )
       ),
       tagEntries.length > 0 &&

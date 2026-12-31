@@ -170,7 +170,8 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
     const h = Math.floor(m / 60);
     return h > 0 ? h + 'h ' + (m % 60) + 'm' : (m % 60) + 'm';
   };
-  const filtered = statsHistoryDays([...idx,...Object.keys(plannerState).filter(k=>/^workday-\d{4}-\d{2}-\d{2}$/.test(k)).map(k=>k.slice(8))], today, range, customFrom, customTo);
+  const completionIndex=React.useMemo(()=>plannerCompletionRows(plannerState),[plannerState]);
+  const filtered = statsHistoryDays([...idx,...completionIndex.map(r=>r.date).filter(Boolean),...Object.keys(plannerState).filter(k=>/^workday-\d{4}-\d{2}-\d{2}$/.test(k)).map(k=>k.slice(8))], today, range, customFrom, customTo);
   const getActiveTasks = (s) => {
     const deferredIds = new Set(Object.keys((s.snapshot || {}).deferred || {}).map(String));
     if (!deferredIds.size) return { comp: s.completed || [], undo: s.undone || [] };
@@ -182,7 +183,10 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
   const fullDaysOff=filtered.filter(d=>plannerState['workday-'+d]&&workdayNonworking(plannerState,d)&&!(workdayReconcile(plannerState,timerDefs,d)?.net>0));
   const dayData = filtered.map((d) => {
     const s = sums[d] || {};
-    const { comp, undo } = fullDaysOff.includes(d)?{comp:[],undo:[]}:getActiveTasks(s);
+    const saved=getActiveTasks(s);
+    const comp=completionIndex.filter(row=>row.date===d).map(row=>row.item);
+    const undo=fullDaysOff.includes(d)?[]:saved.undo;
+    // Saved summaries retain their original historical records; dated outcomes follow current native records.
     const total = comp.length + undo.length;
     const pct = total > 0 ? Math.round((comp.length / total) * 100) : null;
     const tt = s.timerTotals || (()=>{const raw=plannerState['timerLogs-'+d]||[],total=def=>raw.filter(r=>r.type===def.logType).reduce((n,r)=>n+(Number.isFinite(r.elapsedMs)?r.elapsedMs:(Number(r.duration)||0)*60000),0);const custom={};for(const def of timerDefs)if(!BUILTIN_TIMER_IDS[def.id])custom[def.id]={ms:total(def),label:def.label,color:timerDefColor(def)};return {training:total({logType:'Training'}),away:total({logType:'Away'}),watching:total({logType:'Watching'}),pulling:total({logType:'Pull Calls'}),custom};})();
@@ -215,7 +219,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
   const seriesWithRole=timerSeries.map(t=>({...t,role:t.key==='training'?'training':t.key==='pulling'?'pull':timerDefs.find(d=>'c_'+d.id===t.key)?.role}));
   const [exportStatus,setExportStatus]=useState('');
   const exportText=()=>buildStatsExport({days:dayData,series:seriesWithRole,intervals,taskMetrics,highDone:priComp.High,highTotal:priComp.High+priUndo.High,rangeLabel:range==='custom'?customFrom+' – '+customTo:range==='all'?'All saved days': 'Last '+range+' days through '+today});
-  const copyStats=async()=>{try{await navigator.clipboard.writeText(exportText());setExportStatus('Copied. Paste into ChatGPT after reviewing timer labels.');}catch{setExportStatus('Clipboard unavailable. Use Download Markdown.');}};
+  const copyStats=async()=>{const ok=await clipboardWriteOrSelect(exportText());setExportStatus(ok?'Copied. Paste into ChatGPT after reviewing timer labels.':'Manual copy available.');};
   const downloadStats=()=>{const url=URL.createObjectURL(new Blob([exportText()],{type:'text/markdown;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='DPS-Stats-'+today+'.md';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   const visibleSoloTimer = timerSeries.some(({ key }) => key === soloTimer) ? soloTimer : null;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

@@ -1164,7 +1164,8 @@ function ScenarioLibraryModal({
                           'button',
                           {
                             onClick: function () {
-                              navigator.clipboard.writeText(val).then(function () {
+                              clipboardWriteOrSelect(val).then(function (ok) {
+                                if(!ok)return;
                                 setCopiedField(f.key);
                                 setTimeout(function () {
                                   setCopiedField(null);

@@ -180,9 +180,42 @@ function todoGroupMemberView(member, activeSubtasks) {
   return member.completed ? 'completed' : activeSubtasks.has(member.item.subtaskId) ? 'active' : 'deferred';
 }
 
-/** Uses the original planner day for completions saved before editable dates. */
-function plannerCompletedDate(item, day) {
-  return isPlannerDate(item.completedOn) ? item.completedOn : day;
+/** Never infer the completion date from a task's planned day. */
+function plannerCompletedDate(item) {
+  return isPlannerDate(item.completedOn) ? item.completedOn : null;
+}
+function plannerCompletionRows(state) {
+  const lists=Object.entries(state).filter(([key,rows])=>key.startsWith('tasks-')&&isPlannerDate(key.slice(6))&&Array.isArray(rows));
+  const links=plannerTaskLinkIndex(lists),parents=new Map(),rows=[];
+  for(const [key,tasks] of lists){
+    const day=key.slice(6),done=new Set((state['done-'+day]||[]).map(String));
+    for(const item of tasks){
+      if(item.isMainTask&&item.taskGroupId&&!parents.has(item.taskGroupId))parents.set(item.taskGroupId,item);
+      if(!item.isMainTask&&done.has(String(item.id)))rows.push({item,day,date:plannerCompletedDate(item)});
+    }
+  }
+  const seen=new Set(),groups=new Set(),out=[];
+  rows.sort((a,b)=>Number(!!b.date)-Number(!!a.date)||(b.item.completedAt||'').localeCompare(a.item.completedAt||'')||(b.date||'').localeCompare(a.date||'')||b.day.localeCompare(a.day));
+  for(const row of rows){
+    const identity=plannerTaskKey(row.day,row.item.id),group=row.item.subtaskId?JSON.stringify([row.item.taskGroupId,row.item.subtaskId]):null;
+    if(seen.has(identity)||(group&&groups.has(group)))continue;
+    for(const id of linkedPlannerTaskKeys(links,row.day,row.item.id))seen.add(id);
+    if(group)groups.add(group);
+    out.push({...row,parent:parents.get(row.item.taskGroupId)||null});
+  }
+  return out;
+}
+function plannerDailyCompletions(state,date){return plannerCompletionRows(state).filter(row=>row.date===date);}
+function setPlannerDone(state,day,values,now=new Date()){
+  const key='done-'+day,old=new Set((state[key]||[]).map(String)),done=new Set(values.map(String));
+  const tasks=plannerTasksForDate(state,day),stamp=now.toISOString(),date=localISO(now);
+  const updated=tasks.map(item=>{
+    const id=String(item.id);if(item.isMainTask)return item;
+    if(done.has(id)&&!old.has(id))return {...item,completedOn:date,completedAt:stamp};
+    if(old.has(id)&&!done.has(id)){const {completedOn,completedAt,...open}=item;return open;}
+    return item;
+  });
+  return removeCompletedCarryovers({...state,[key]:values,['tasks-'+day]:updated});
 }
 
 /** Corrects the recorded date on an already completed task while preserving its planner day. */

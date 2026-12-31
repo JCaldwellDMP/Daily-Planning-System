@@ -384,11 +384,7 @@ function updateLinkedMeetingMaster(state,topic,changes,date,today){
    for(const field of ['text','notes','priority','dueDate','webUrl','owner'])if(Object.hasOwn(action,field)&&action[field]!==old[field])write(day,id,field,action[field]);
    if(Boolean(action.done)!==old.done){
      const key='done-'+day,done=(next[key]||[]).map(String);
-     next={...next,[key]:action.done?[...new Set([...done,String(id)])]:done.filter(x=>x!==String(id))};
-     if(!action.done){
-       const taskKey='tasks-'+day;
-       next={...next,[taskKey]:(next[taskKey]||[]).map(t=>{if(String(t.id)!==String(id))return t;const {completedOn,...open}=t;return open;})};
-     }else next=removeCompletedCarryovers(next);
+     next=setPlannerDone(next,day,action.done?[...new Set([...done,String(id)])]:done.filter(x=>x!==String(id)));
    }
  }
  return next;

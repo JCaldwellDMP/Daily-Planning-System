@@ -178,6 +178,10 @@ function dcpTaskMatches(state,row,fields) {
 }
 function dcpTarget(state,row) {
   if(!row.target)return null;
+  if(row.target.kind==='calendar_event'){
+    for(const [key,blocks] of Object.entries(state))if(key.startsWith('time-')&&isPlannerDate(key.slice(5))&&blocks&&typeof blocks==='object'&&Object.values(blocks).some(entries=>slotArr(entries).some(block=>block?.dcpEventId===row.target.id)))return {...row.target,date:key.slice(5)};
+    return null;
+  }
   const direct=(state['tasks-'+row.target.date]||[]).find(t=>String(t.id)===String(row.target.id)&&!t.subtaskMovedTo);
   if(direct)return row.target;
   for(const [k,tasks] of Object.entries(state)){
@@ -215,6 +219,86 @@ function dcpApplyTask(state,id,now,decision=null) {
   const next=openPlannerDay(state,p.date),key='tasks-'+p.date;
   return dcpUpdateRow({...next,[key]:[...(next[key]||[]),item]},row,{status:'applied',code:null,target:{date:p.date,id:item.id}},now);
 }
+// Phase 4B: explicit master/subtask native creation. Never promote a title match automatically.
+function dcpGroupedCreateReview(state,row){
+ const q=row?.proposal,p=q?.payload;
+ if(!q||!dcpPending(row)||q.action!=='create'||q.corrects_capture_id||!p||!isPlannerDate(p.date)||p.project_hint)return null;
+ const master=q.type==='master_task',child=q.type==='task'&&(q.depends_on?.length||p.parent_hint);
+ if(!master&&!child||master&&q.depends_on?.length)return null;
+ const norm=v=>String(v||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
+ const matches=dcpTaskMatches(state,row,p),provenance=matches.filter(r=>r.provenance);
+ let parents=[];
+ if(child){
+   const deps=q.depends_on||[];
+   if(deps.length){
+     // Only a single resolved master identity is sufficient. All other dependencies remain pending.
+     if(deps.length!==1)return null;
+     const dep=dcpLedger(state).captures[deps[0]],target=dep&&dcpTarget(state,dep);
+     if(!target||!['applied','linked_existing'].includes(dep.status))return null;
+     const item=(state['tasks-'+target.date]||[]).find(t=>String(t.id)===String(target.id));
+     if(!item?.isMainTask||!item.taskGroupId||item.backlogArchived)return null;
+     parents=[{date:target.date,id:item.id,text:item.text,group:item.taskGroupId}];
+     if(p.parent_hint&&norm(p.parent_hint)!==norm(item.text))return null;
+   }else if(p.parent_hint){
+     const groups=new Set();
+     for(const [key,items] of Object.entries(state).sort(([a],[b])=>a.localeCompare(b)))if(key.startsWith('tasks-')&&isPlannerDate(key.slice(6))&&Array.isArray(items))for(const item of items){
+       if(item.isMainTask&&item.taskGroupId&&!item.backlogArchived&&norm(item.text)===norm(p.parent_hint)&&!groups.has(item.taskGroupId)){groups.add(item.taskGroupId);parents.push({date:key.slice(6),id:item.id,text:item.text,group:item.taskGroupId});}
+     }
+   }
+   if(!parents.length)return null;
+ }
+ return {master,parents,matches,provenance,signature:dcpCanonical({parents,matches})};
+}
+function dcpApplyGroupedCreate(state,id,now,decision){
+ const row=dcpLedger(state).captures[id],review=dcpGroupedCreateReview(state,row);
+ if(!review||!decision||review.signature!==decision.signature)return state;
+ const p=row.proposal.payload,master=review.master,parent=review.parents.find(r=>r.date===decision.parentDate&&String(r.id)===String(decision.parentId));
+ if(!master&&!parent)return state;
+ const candidates=review.matches.filter(m=>{const t=(state['tasks-'+m.day]||[]).find(t=>String(t.id)===String(m.id));return master?t?.isMainTask&&t.taskGroupId:!t?.isMainTask&&t?.taskGroupId===parent.group&&t?.subtaskId;});
+ if(decision.kind==='link'){
+   const match=candidates.find(m=>m.day===decision.date&&String(m.id)===String(decision.id));
+   return match?dcpUpdateRow(state,row,{status:'linked_existing',code:null,target:{date:match.day,id:match.id}},now):state;
+ }
+ if(decision.kind!=='create'||review.provenance.length||review.matches.length&&!decision.separate)return state;
+ const item={id:'dcp-task-'+id,text:p.title.trim(),priority:p.priority?p.priority[0].toUpperCase()+p.priority.slice(1):null,source:'capture',dcpCaptureId:id};
+ if(p.due_date)item.dueDate=p.due_date;if(p.notes)item.notes=p.notes;
+ const next=openPlannerDay(state,p.date),key='tasks-'+p.date;
+ const created=master?{...next,[key]:[...(next[key]||[]),{...item,isMainTask:true,taskGroupId:'dcp-group-'+id}]}:assignPlannerSubtasks(next,p.date,parent.date,parent.id,[{newChild:item,subtaskId:'dcp-subtask-'+id}],parent.group);
+ if(!(created[key]||[]).some(t=>t.id===item.id&&t.dcpCaptureId===id))return state;
+ return dcpUpdateRow(created,row,{status:'applied',code:null,target:{date:p.date,id:item.id}},now);
+}
+// Calendar creation: exact supported 15-minute native slots, stable event ID, explicit overlap review.
+function dcpCalendarReview(state,row,today){
+ const q=row?.proposal,p=q?.payload;
+ if(!q||!p||!dcpPending(row)||q.type!=='calendar_event'||q.action!=='create'||q.corrects_capture_id||p.timer_requested||p.timer_hint||!isPlannerDate(p.date)||!p.start_time||!p.end_time)return null;
+ const a=dcpMinute(p.start_time),b=dcpMinute(p.end_time);
+ if(!(b>a)||a%15||b%15||p.duration_minutes!=null&&p.duration_minutes!==b-a)return null;
+ const slots=ALL_TIME_SLOTS.filter(slot=>slotToMin(slot)>=a&&slotToMin(slot)<b);
+ if(slots.length!==(b-a)/15)return null;
+ const norm=t=>String(t||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
+ let task=null;
+ if(q.depends_on?.length){
+   if(q.depends_on.length!==1)return null;
+   const dep=dcpLedger(state).captures[q.depends_on[0]],target=dep&&dcpTarget(state,dep);
+   if(!target||target.kind||!['applied','linked_existing'].includes(dep.status))return null;
+   const candidate=crossDateScheduleTaskOptions(state,target.date,today).find(t=>String(t.id)===String(target.id)&&t.scheduleSourceDate===target.date);
+   if(!candidate||p.task_hint&&norm(p.task_hint)!==norm(candidate.text))return null;task={date:target.date,id:candidate.id,text:candidate.text};
+ }else if(p.task_hint)return null; // ambiguous title-only link stays in native review
+ const eventId='dcp-event-'+row.id,existing=Object.entries(state).filter(([key,blocks])=>key.startsWith('time-')&&blocks&&typeof blocks==='object'&&Object.values(blocks).some(entries=>slotArr(entries).some(block=>block?.dcpEventId===eventId))).map(([key])=>key.slice(5));
+ const blocks=state['time-'+p.date]||{},occupied=slots.flatMap(slot=>slotArr(blocks[slot]).map(block=>({slot,block})));
+ const duplicates=occupied.filter(({block})=>norm(typeof block==='string'?block:block?.text)===norm(task?.text||p.title)||task&&String(block?.itemId)===String(task.id));
+ return {slots,task,eventId,existing,occupied,duplicates,signature:dcpCanonical({slots,task,existing,occupied})};
+}
+function dcpApplyCalendarCreate(state,id,now,today,decision){
+ const row=dcpLedger(state).captures[id],review=dcpCalendarReview(state,row,today);if(!review||!decision||decision.signature!==review.signature)return state;
+ if(review.existing.length===1&&decision.kind==='recover')return dcpUpdateRow(state,row,{status:'linked_existing',code:null,target:{kind:'calendar_event',date:review.existing[0],id:review.eventId}},now);
+ if(review.existing.length||decision.kind!=='create'||review.duplicates.length||review.occupied.length&&!decision.overlap)return state;
+ const p=row.proposal.payload,next=openPlannerDay(state,p.date),key='time-'+p.date,blocks={...(next[key]||{})};
+ // Preserve requested title and notes as provenance, without altering the linked native task's title.
+ const item={text:review.task?.text||p.title.trim(),dcpEventId:review.eventId,dcpCaptureId:id,...(review.task?{itemId:review.task.id,dcpProposedTitle:p.title}:{}),...(p.notes?{notes:p.notes}:{})};
+ for(const slot of review.slots)blocks[slot]=[...slotArr(blocks[slot]),item];
+ return dcpUpdateRow({...next,[key]:blocks},row,{status:'applied',code:null,target:{kind:'calendar_event',date:p.date,id:review.eventId}},now);
+}
 function dcpDismiss(state,id,now,restore=false) {
   const row=dcpLedger(state).captures[id];
   if(!row||restore&&row.status!=='dismissed'||!restore&&!dcpPending(row))return state;
@@ -244,7 +328,7 @@ function dcpValidateLedger(l) {
     if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
     else if(!dcpId(r.packageId)||!Object.hasOwn(l.packages,r.packageId)||!digest(r.fingerprint)||(r.status==='rejected'?r.proposal!==null:dcpRowCode(r.proposal)!==null||r.proposal.capture_id!==id))fail();
     if(r.resolved&&(!dcpTaskProposal(r)||!dcpFieldsValid(r.resolved)))fail();
-    if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id'],['date','id'])||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
+    if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id','kind'],['date','id'])||r.target.kind!==undefined&&r.target.kind!=='calendar_event'||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
   }
   return l;
 }
