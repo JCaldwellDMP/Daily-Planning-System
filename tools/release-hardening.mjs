@@ -54,7 +54,10 @@ export async function editorChecks(browser,url){
    await p.evaluate(()=>{
      const div=document.body.appendChild(document.createElement('div'));
      window.testRoot=ReactDOM.createRoot(div);
-     window.mount=(type,props)=>testRoot.render(React.createElement(type,{onClose:()=>testRoot.render(null),...props}));
+     // Adjacent editors can share selectors. Commit the new root before Playwright fills it.
+     window.mount=(type,props)=>ReactDOM.flushSync(()=>{
+       testRoot.render(React.createElement(type,{onClose:()=>testRoot.render(null),...props}));
+     });
      mount(HistoryModal,{idx:[],sums:{}});
    });
    const click=name=>p.getByRole('button',{name,exact:typeof name==='string'}).click();
