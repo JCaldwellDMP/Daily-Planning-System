@@ -69,6 +69,8 @@ function InventoryTab() {
   var [showAdd, setShowAdd] = useState(false);
   var [editId, setEditId] = useState(null);
   var [draft, setDraft] = useState(blankInvItem());
+  const [formError,setFormError]=useState(''),draftBase=useRef(''),nameRef=useRef(null);
+  const allowClose=useDraftGuard(showAdd&&draftBase.current!==JSON.stringify(draft),'inventory device');
   var [showLocEdit, setShowLocEdit] = useState(false);
   var [newLoc, setNewLoc] = useState('');
   var [newIdLabel, setNewIdLabel] = useState('');
@@ -98,18 +100,18 @@ function InventoryTab() {
     return d;
   }
   function openAdd() {
-    setDraft(hydrateIds(blankInvItem(), identifiers));
+    const next=hydrateIds(blankInvItem(),identifiers);draftBase.current=JSON.stringify(next);setDraft(next);setFormError('');
     setEditId(null);
     setShowAdd(true);
   }
   function openEdit(item) {
-    setDraft(hydrateIds(JSON.parse(JSON.stringify(item)), identifiers));
+    const next=hydrateIds(JSON.parse(JSON.stringify(item)),identifiers);draftBase.current=JSON.stringify(next);setDraft(next);setFormError('');
     setEditId(item.id);
     setShowAdd(true);
   }
   function handleSave() {
     if (!draft.name.trim()) {
-      alert('Product name is required.');
+      setFormError('Enter a product name.');nameRef.current?.focus();
       return;
     }
     if (editId) {
@@ -499,15 +501,16 @@ function InventoryTab() {
             { style: { fontFamily: MO2, fontSize: 14, fontWeight: 'bold', color: C.tx, marginBottom: 14 } },
             editId ? 'Edit Device' : 'Add Device'
           ),
+          formError&&React.createElement('p',{role:'alert',style:{color:C.yl}},formError),
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { fontFamily: MO2, fontSize: 10, color: C.mu, marginBottom: 4 } },
             'Product Name *'
           ),
           /*#__PURE__*/ React.createElement('input', {
-            value: draft.name,
+            ref:nameRef,'aria-label':'Product name','aria-invalid':!!formError&&!draft.name.trim(),value: draft.name,
             onChange: function (e) {
-              setField('name', e.target.value);
+              setFormError('');setField('name', e.target.value);
             },
             style: {
               fontFamily: MO2,
@@ -778,7 +781,7 @@ function InventoryTab() {
               'button',
               {
                 onClick: function () {
-                  setShowAdd(false);
+                  if(allowClose())setShowAdd(false);
                 },
                 style: {
                   fontFamily: MO2,

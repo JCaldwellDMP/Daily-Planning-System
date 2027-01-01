@@ -204,4 +204,64 @@ try {
  await tc.getByRole('button',{name:'Close timecard'}).click();
  assert.deepEqual(errors,[]);
  console.log('PASS v35.14.2 sticky historical date, selected punches, exact Away discrepancy acknowledgment, submitted/approved and unchanged records');
+ // Guided reset uses actual planner controls, with no real data.
+ const guided=await browser.newPage({viewport:{width:1366,height:768},timezoneId:'America/Chicago'});
+ guided.setDefaultTimeout(10000);guided.on('pageerror',e=>errors.push(e.message));
+ await guided.clock.install({time:new Date('2027-01-01T16:00:00Z')});
+ await guided.goto('http://127.0.0.1:8765/DPS.html');
+ await guided.getByRole('button',{name:'Explore with sample data'}).click();
+ await guided.getByRole('button',{name:'Start Meetings',exact:true}).click();
+ await guided.getByRole('button',{name:'Stop Meetings',exact:true}).waitFor();
+ await guided.getByRole('button',{name:'Planner date navigator'}).click();
+ await guided.getByLabel('Select planner date').fill('2026-12-31');
+ await guided.getByRole('button',{name:'Timer Log',exact:true}).first().click();
+ await guided.getByRole('button',{name:'Reset Meetings',exact:true}).click();
+ const reset=guided.getByRole('dialog',{name:'Timer running on another date'});
+ await reset.waitFor();
+ await reset.getByRole('button',{name:'Cancel'}).click();
+ await guided.getByRole('button',{name:'Reset Meetings',exact:true}).click();
+ await reset.getByRole('button',{name:'Open running date'}).click();
+ await reset.waitFor({state:'hidden'});
+ await guided.getByRole('button',{name:'Stop Meetings',exact:true}).waitFor();
+ console.log('PASS cross-date reset cancel and navigate preserve the running timer');
+ // Mount the real batch editor with a controlled fictional concurrent update.
+ await guided.evaluate(()=>{
+  const container=document.createElement('div');container.id='fictional-test-harness';
+  Object.assign(container.style,{position:'fixed',inset:'0',background:'#171b23',zIndex:20000,padding:'20px',overflow:'auto'});
+  document.body.append(container);
+  const root=ReactDOM.createRoot(container);
+  const now=+new Date('2027-01-01T10:00:00'),day='2026-12-30';
+  let state={};
+  const render=()=>root.render(React.createElement(WorkdayBatchEditor,{state,date:day,now,onSave:(records,bases)=>{window.__batchSaved={records,bases};return true;},onDirty:()=>{},onOpenDate:()=>{}}));
+  window.__fictionalBatchChange=()=>{state={['workday-'+day]:{...workdayRecord({},day),punches:[{type:'in',at:workdayAt(day,'09:00')},{type:'out',at:workdayAt(day,'17:00')}]}};render();};
+  window.__fictionalBatchClose=()=>{root.unmount();container.remove();};render();
+ });
+ const harness=guided.locator('#fictional-test-harness');
+ await harness.getByLabel('Batch start date').fill('2026-12-30');
+ await harness.getByLabel('Batch end date').fill('2026-12-31');
+ await harness.getByRole('button',{name:'Load dates'}).click();
+ await harness.getByRole('button',{name:'Select workdays'}).click();
+ await harness.getByRole('button',{name:'Apply standard hours'}).click();
+ await harness.getByLabel('Clock in 2026-12-31').fill('08:30');
+ await guided.evaluate(()=>window.__fictionalBatchChange());
+ await harness.getByRole('button',{name:'Review conflict'}).click();
+ const conflict=guided.getByRole('dialog',{name:'Review batch conflict · 2026-12-30'});
+ await conflict.getByText(/Current: 09:00/).waitFor();
+ await conflict.getByRole('button',{name:'Cancel'}).click();
+ await harness.getByRole('button',{name:'Review conflict'}).click();
+ await conflict.getByRole('button',{name:'Keep proposed values for review'}).click();
+ assert.equal(await harness.getByLabel('Clock in 2026-12-31').inputValue(),'08:30');
+ guided.once('dialog',async d=>{assert.match(d.message(),/Replace existing punches/);await d.accept();});
+ await harness.getByRole('button',{name:'Save all changes'}).click();
+ await harness.getByText('Saved 2 workdays.',{exact:true}).waitFor();
+ assert.equal(await guided.evaluate(()=>Object.keys(window.__batchSaved.records).length),2);
+ await guided.evaluate(()=>window.__fictionalBatchClose());
+ console.log('PASS stale batch review preserves unrelated edits; explicit replacement revalidated');
+ // Exercise denied clipboard permissions, with synthetic text only.
+ await guided.evaluate(async()=>{Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw new Error('fictional denial');}});await clipboardWriteOrSelect('Fictional clipboard text');});
+ const manual=guided.getByRole('dialog',{name:'Copy text manually'});
+ await manual.waitFor();assert.equal(await manual.getByLabel('Text to copy').inputValue(),'Fictional clipboard text');
+ await manual.getByRole('button',{name:'Close'}).click();
+ assert.deepEqual(errors,[]);
+ console.log('PASS rejected clipboard write exposes selectable fictional text');
 } finally {await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}

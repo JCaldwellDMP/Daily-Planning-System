@@ -443,6 +443,10 @@ function DailyPlanner({ onClearSampleSession }) {
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
   const [timerStartIntent,setTimerStartIntent]=useState(null);
+  const [timerResetIntent,setTimerResetIntent]=useState(null);
+  const [historyLinkIntent,setHistoryLinkIntent]=useState(null);
+  const [saveFailure,setSaveFailure]=useState(null);
+  const [saveRetryBusy,setSaveRetryBusy]=useState(false);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);

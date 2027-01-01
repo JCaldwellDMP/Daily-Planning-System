@@ -54,3 +54,10 @@ Baseline: v34.24.4, commit `24a877df8ebb4e4818e76a238e6d521e9d2c6f39`.
 - Explicit completion is limited to records whose required descendants are already complete. Completing the final milestone step follows native progress rules; subtask completion does not infer a parent completion.
 - Stable capture markers recover already-saved operations after project rename. Existing project-first / ledger-second durable commit rules apply. No bulk overwrite or deletion.
 - Local regression 258/258. Review-only candidate; separate browser and release approval required.
+
+## v35.18.0 — guided resolution and workflow reliability (review candidate)
+- Historical copy/restore conflicts display saved and current exact identities; current records can be reviewed on their own date. Explicit independent copying may detach only missing master links from new copies, not original tasks or historical snapshots. Restore still fails closed.
+- Cross-date timer reset opens the running date rather than mutating either date; reset remains separately confirmed. Batch workday conflicts allow refreshing an individual row or explicitly retaining its proposed values for validation and save. Unrelated rows stay intact.
+- Absence, inventory and deadline-exception drafts receive discard protection; selected form validation is inline. Failed planner save/backup offers a retry of the folder operation only, without duplicate downloads. Existing file conflict/restore guards remain.
+- Reviewed report and clipboard paths: retain rich-to-plain-to-manual fallback; prevent stacked manual copy dialogs and distinguish report preparation failures. No new storage migration or external transfer.
+- Testing is exclusively synthetic; never request or use personal data or backups. Publication requires separate approval.

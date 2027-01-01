@@ -221,6 +221,9 @@ function AbsenceModal({
   var [shiftStart, setShiftStart] = React.useState('');
   var [shiftEnd, setShiftEnd] = React.useState('');
   var [endDate, setEndDate] = React.useState('');
+  const [formError,setFormError]=React.useState('');
+  const formRef=React.useRef(null);
+  const invalid=(message,field)=>{setFormError(message);formRef.current?.querySelector('[aria-label="'+field+'"]')?.focus();};
   var swappable = allAgents.filter(function (a) {
     return String(a.id) !== String(agent.id) && a.status === 'active';
   });
@@ -245,6 +248,8 @@ function AbsenceModal({
       if (first) setKind(first.k);
     }
   }, []);
+  const firstKind=ALL_KINDS.find(o=>!kindDisabled(o.k))?.k||'full';
+  const allowClose=useDraftGuard(kind!==firstKind||absType!=='Sick'||!!(time||swapWith||shiftStart||shiftEnd||endDate),'absence');
   function kindColor(k) {
     if (k === 'swap') return C.te;
     if (k === 'shift') return C.pu;
@@ -260,23 +265,23 @@ function AbsenceModal({
   }
   function handleSave() {
     if (kindDisabled(kind)) {
-      alert('That record type already exists or is not available.');
+      invalid('This record type already exists or is unavailable. Review Active Records or select another type.','Record type');
       return;
     }
     if ((kind === 'early' || kind === 'late') && !time) {
-      alert('Please enter a time.');
+      invalid('Enter the actual arrival or departure time.','Absence time');
       return;
     }
     if (kind === 'swap' && !swapWith) {
-      alert('Please select a swap partner.');
+      invalid('Select a swap partner.','Swap partner');
       return;
     }
     if (kind === 'shift' && (!shiftStart || !shiftEnd)) {
-      alert('Please enter both shift times.');
+      invalid('Enter both shift times.',!shiftStart?'Shift start':'Shift end');
       return;
     }
     if (kind === 'full' && endDate && endDate <= modalDate) {
-      alert('End date must be after the start date.');
+      invalid('End date must be after the start date.','Absence end date');
       return;
     }
     var mainRec = {
@@ -327,6 +332,7 @@ function AbsenceModal({
     /*#__PURE__*/ React.createElement(
       'div',
       {
+        ref:formRef,
         style: {
           background: C.su,
           border: '1px solid ' + C.bo,
@@ -348,6 +354,7 @@ function AbsenceModal({
         { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 14 } },
         agent.name
       ),
+      formError&&React.createElement('p',{role:'alert',style:{color:C.yl}},formError),
       hasRecords &&
         /*#__PURE__*/ React.createElement(
           'div',
@@ -458,7 +465,7 @@ function AbsenceModal({
               ),
               /*#__PURE__*/ React.createElement('input', {
                 type: 'time',
-                value: time,
+                'aria-label':'Absence time',value: time,
                 onChange: function (e) {
                   setTime(e.target.value);
                 },
@@ -496,7 +503,7 @@ function AbsenceModal({
                   ),
                   /*#__PURE__*/ React.createElement('input', {
                     type: 'time',
-                    value: shiftStart,
+                    'aria-label':'Shift start',value: shiftStart,
                     onChange: function (e) {
                       setShiftStart(e.target.value);
                     },
@@ -522,7 +529,7 @@ function AbsenceModal({
                   ),
                   /*#__PURE__*/ React.createElement('input', {
                     type: 'time',
-                    value: shiftEnd,
+                    'aria-label':'Shift end',value: shiftEnd,
                     onChange: function (e) {
                       setShiftEnd(e.target.value);
                     },
@@ -594,7 +601,7 @@ function AbsenceModal({
               ),
               /*#__PURE__*/ React.createElement('input', {
                 type: 'date',
-                value: endDate,
+                'aria-label':'Absence end date',value: endDate,
                 min: modalDate,
                 onChange: function (e) {
                   setEndDate(e.target.value);
@@ -623,7 +630,7 @@ function AbsenceModal({
               /*#__PURE__*/ React.createElement(
                 'select',
                 {
-                  value: swapWith,
+                  'aria-label':'Swap partner',value: swapWith,
                   onChange: function (e) {
                     setSwapWith(e.target.value);
                   },
@@ -679,7 +686,7 @@ function AbsenceModal({
           /*#__PURE__*/ React.createElement(
             'button',
             {
-              onClick: onClose,
+              onClick: ()=>{if(allowClose())onClose();},
               style: {
                 fontFamily: MO,
                 fontSize: 11,

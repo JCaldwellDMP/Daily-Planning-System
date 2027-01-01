@@ -748,7 +748,7 @@
     };
     copyClipboardReport(full)
       .then(ok=>{if(ok)done();})
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
   const copyCallFeedbackAgent = (call) => {
     const flag = call.id + '-agent';

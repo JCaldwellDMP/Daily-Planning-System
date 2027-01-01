@@ -1005,7 +1005,7 @@ function FolderStatusBar() {
       s.error,
       ') \u2014 ',
       s.pending,
-      ' change(s) waiting, retrying',
+      ' change(s) waiting, retrying. Keep this window open until saving is verified.',
       /*#__PURE__*/ React.createElement(
         'button',
         {

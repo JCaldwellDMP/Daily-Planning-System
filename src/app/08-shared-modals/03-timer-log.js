@@ -1014,15 +1014,8 @@ function TimerLogModal({
                       {
                         onClick: (e) => {
                           flash(e);
-                          if (
-                            window.confirm(
-                              'Reset the ' + x.name + ' timer and clear its live and manual entries for this date? ' +
-                              'Linked training and flagged review sessions will stay.'
-                            )
-                          ) {
-                            setRows((current) => timerRowsAfterReset(current, x.logType));
-                            onReset(x.type);
-                          }
+                          if (!allowClose()) return;
+                          if (onReset(x.type)===true) setRows(timerRowsAfterReset(sortRows(logs.map(initRow)), x.logType));
                         },
                         title:'Reset '+x.name,'aria-label':'Reset '+x.name,
                         style: {

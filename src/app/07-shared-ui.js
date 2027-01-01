@@ -1168,6 +1168,8 @@ const AddForm = ({
 
 // Clipboard fallback stays local; no HTML interpolation and no false success indicator.
 function showManualClipboard(text) {
+  // Replace a previous fallback rather than stack multiple copies of the same report.
+  const old=document.querySelector('dialog.dps-manual-clipboard');if(old){if(old.open)old.close();old.remove();}
   const previous=document.activeElement,dialog=document.createElement('dialog');
   dialog.className='dps-manual-clipboard';dialog.setAttribute('aria-label','Copy text manually');
   const title=document.createElement('h3');title.textContent='Copy text manually';
@@ -1175,7 +1177,7 @@ function showManualClipboard(text) {
   const area=document.createElement('textarea');area.readOnly=true;area.value=String(text);area.rows=10;area.setAttribute('aria-label','Text to copy');
   const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
   dialog.append(title,note,area,close);document.body.appendChild(dialog);
-  dialog.addEventListener('close',()=>{dialog.remove();previous?.focus?.();},{once:true});dialog.showModal();area.focus();area.select();
+  dialog.addEventListener('close',()=>{dialog.remove();previous?.focus?.();},{once:true});try{dialog.showModal();}catch(error){dialog.setAttribute('open','');}area.focus();area.select();
 }
 async function clipboardWriteOrSelect(text) {
   try {await navigator.clipboard.writeText(text);return true;}

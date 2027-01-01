@@ -179,7 +179,7 @@
       setTimeout(() => setSavedFlash(false), 1500);
     } catch (e) {
       setStorOk(false);
-      alert('Save incomplete: ' + folderErrText(e));
+      setSaveFailure({kind:'save',message:folderErrText(e)});
     }
   };
   const shiftDate = (days) => {
@@ -263,15 +263,17 @@
   const saveWorkdayBatch=(records,bases)=>{
     const dates=Object.keys(records),now=Date.now(),today=localISO(new Date(now));
     const valid=current=>dates.length>0&&dates.every(date=>isPlannerDate(date)&&date<today&&JSON.stringify(workdayRecord(current,date))===bases[date]&&!workdayValidate(records[date],date,now));
-    if(!valid(sd))return false;
-    setSd(current=>{
+    if(!valid(sdRef.current))return false;
+    let applied=false;
+    ReactDOM.flushSync(()=>setSd(current=>{
       if(!valid(current))return current;
+      applied=true;
       const next={...current};
       for(const date of dates)next['workday-'+date]=records[date];
       const ids=new Set(dates.map(d=>'review-workday-'+d));
       return completeReviewTasks(next,ids,now);
-    });
-    return true;
+    }));
+    return applied;
   };
   const setShiftEnd=time=>{if(workdayMinute(time)===null||workdayMinute(time)<=workdayMinute(workdayRecord(sd,TODAY).plan.start))return;setEndTime(time);setSd(current=>{const r=workdayRecord(current,TODAY);return {...current,['workday-'+TODAY]:{...r,plan:{...r.plan,end:time,lunch:Math.min(r.plan.lunch,workdayMinute(time)-workdayMinute(r.plan.start))}}};});};
   const timerToggle = (type) => {
@@ -307,15 +309,19 @@
     const def = timerDefs.find((x) => x.id === type);
     if (!def) return;
     const k = def.key;
-    if (plannerRunningTimerDay(sd,k) && plannerRunningTimerDay(sd,k)!==ds) { alert('This timer is still running on '+fmtDate(plannerRunningTimerDay(sd,k))+'. Stop it in the header before resetting a different date.'); return; }
-    setSd((p) => ({
+    const running=plannerRunningTimerDay(sdRef.current,k);
+    if (running && running!==ds) {setTimerResetIntent({type,date:ds,running});return false;}
+    if (!window.confirm('Reset the '+def.label+' timer and clear its live and manual entries for '+fmtDate(ds)+'? Linked training and flagged review sessions will stay.'))return false;
+    setSd((p) => {
+      if(plannerRunningTimerDay(p,k)&&plannerRunningTimerDay(p,k)!==ds)return p;
+      return ({
       ...p,
       [`${k}Ms-${ds}`]: 0,
       [`${k}Run-${ds}`]: false,
       [`${k}Start-${ds}`]: null,
       [`${k}Anchor-${ds}`]: null,
       [`timerLogs-${ds}`]: timerRowsAfterReset(p[`timerLogs-${ds}`] || [], def.logType),
-    }));
+    });});return true;
   };
   const skipRoutineFn = (task) => {
     const date = task.routineDate || ds;
@@ -485,7 +491,7 @@
       if(!summary.snapshot)return false;
       const plan = plannerHistoryRestorePlan(sdRef.current, summary);
       if (!plan.tasks || plan.conflicts.length) {
-        window.alert('Cannot safely restore this day: a saved task has a missing or conflicting master-task link. No records were changed. Review the affected tasks or a verified backup before restoring.');
+        setHistoryLinkIntent({summary,mode,date:ds,review:historyLinkReview(sdRef.current,summary,ds,mode)});
         return false;
       }
       const preserve = plan.preservedParents.length || plan.preservedMembers
@@ -497,7 +503,7 @@
     }else{
       const plan = plannerHistoryCopyPlan(sdRef.current, summary, ds);
       if (plan.missing.size) {
-        window.alert('Cannot copy this saved day: ' + plan.missing.size + ' master-task heading(s) could not be found by their saved group IDs. No tasks were copied. Review the missing master links before copying.');
+        setHistoryLinkIntent({summary,mode,date:ds,review:historyLinkReview(sdRef.current,summary,ds,mode)});
         return false;
       }
       if(!window.confirm('Copy unfinished saved tasks to '+fmtDate(ds)+'? Existing tasks remain; repeated copies are skipped; original schedules and timer logs stay on their dates.'))return false;
@@ -663,6 +669,7 @@
     } catch (error) {
       success=false;
       backupResult = 'Save/backup incomplete. ' + folderErrText(error);
+      setSaveFailure({kind:'backup',message:folderErrText(error)});
     } finally {
       setQuickSaveStatus(backupResult + ' ' + downloadResult);
       setQuickSaveSucceeded(success);
@@ -680,7 +687,7 @@
         alert('Protected record backup saved to the data folder:\n' + name + '\n\nAutomatic daily backups retain 30 days. For attached documents and images, use Complete Backup.');
       })
       .catch(function (e) {
-        alert('Backup FAILED: ' + (e && e.message ? e.message : e) + '\nNothing was changed.');
+        setSaveFailure({kind:'backup',message:folderErrText(e)});
       });
   };
 

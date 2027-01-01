@@ -375,7 +375,7 @@ function DeptTrainingTab({
           });
         }, 2500);
       })
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
   const generateDeptReport = (agent) => {
     var records = agent.extTraining || [];
@@ -637,7 +637,7 @@ function DeptTrainingTab({
         setCopiedReport(true);
         setTimeout(() => setCopiedReport(false), 2500);
       })
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
   const saveNewTraining = () => {
     if (!mSubject || (mSubject === 'other' && !mOtherText.trim())) return;

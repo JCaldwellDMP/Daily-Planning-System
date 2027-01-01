@@ -660,7 +660,7 @@ export async function runDpsRegression(source, fixture = null) {
   const planningNames=['plannerTaskLocation','plannerCanFinishTask','finishLocatedTask','plannerOccurrenceIndex','routineOccurrenceRows','routineTimeSlots','planRoutineEntries','applyRoutineEntries',
     'routineMatchesDate','routineInterval','routineDefaultPriority','repairOneTimeTours','cleanOneTimeTour','removeOpenRoutineOccurrence','routineOccurrenceTouched','cleanPlannedRoutine',
     'planStandupMeeting','nextRoutineStandup','routineStandupHeld','syncStandupMeetings','appointmentTimeOverride','buildAppointmentEvents','selectAppointmentCountdown',
-    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','todoOriginReference','resolveTodoOrigin','isStandupType','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
+    'plannerOpenBacklog','setBacklogArchived','restorePlannerBacklogTask','plannerMasterHeaders','plannerMissingMasterLink','plannerHistoryCopyPlan','plannerHistoryRestorePlan','historyLinkReview','todoOriginReference','resolveTodoOrigin','isStandupType','restorePlannerHistory','plannerDaySnapshot','assignPlannerSubtasks','detachPlannerSubtask',
     'plannerTasksForDate','plannerCompletedDate','plannerCompletionRows','plannerDailyCompletions','setPlannerDone','setPlannerCompletedDate','formatDailyCompletionClipboard','scheduleBlockTaskOptions','scheduledTaskDate','crossDateScheduleTaskOptions','addLinkedTaskSchedule','meetingTodoImportOptions','importPlannerTaskToMeeting','linkPlannerMasterToMeeting','linkedMeetingMaster','projectLinkedMeetingTopic','updateLinkedMeetingMaster','renamePlannerTask','setLinkedPlannerTaskField','setPlannerTaskDueDate','setPlannerTaskWebUrl','removeCompletedCarryovers','plannerShiftCountdown','plannerTaskTag','plannerTaskLabel','plannerTaskLabelEntries','linkedPlannerSendExists','sendLinkedPlannerTask','sendMilestoneStepsToDate','formatTodoClipboardItem','buildTodoClipboard','formatMainTaskClipboard','compareTodoTasks','plannerTaskWebUrl'];
   const oneLineLabels=source.slice(source.indexOf('function tourDayLabel'),source.indexOf('/** Plans the selected date'));
   const planning = new Function('api','resolveMeetingAttendees','URL',
@@ -958,6 +958,13 @@ export async function runDpsRegression(source, fixture = null) {
     const summary={dateKey:p,snapshot:planning.plannerDaySnapshot(s,p)};
     equal([...planning.plannerHistoryCopyPlan(s,summary,t).missing],['missing']);
     assert(planning.restorePlannerHistory(s,summary,t,'copy')===s);
+    const review=planning.historyLinkReview(s,summary,t,'copy');
+    assert(review.affected.some(r=>r.saved&&r.id==='o')&&review.affected.some(r=>!r.saved&&r.id==='o'));
+    assert(planning.restorePlannerHistory(s,summary,t,'copy',['wrong'])===s);
+    const next=planning.restorePlannerHistory(s,summary,t,'copy',['missing']);
+    equal(next['tasks-'+p],s['tasks-'+p]);equal(next['tasks-'+t].length,2);
+    const copy=next['tasks-'+t].find(x=>x.text==='Orphan');assert(copy&&!copy.taskGroupId&&!copy.subtaskId);
+    assert(planning.restorePlannerHistory(next,summary,t,'copy',['missing'])===next);
   });
   await test('Restoring a pre-group saved day retains the exact current master and member link for future copies',()=>{
     const beforeParent=task('g','Old master wording',{priority:'Medium'});
@@ -1738,7 +1745,7 @@ export async function runDpsRegression(source, fixture = null) {
     }
   });
   await test('Bulk historical entry is atomic, preserves exact punches, and guards split shifts and leave',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayValidate','workdayQuickFields','workdayQuickRecord','workdayLunchOverride','workdayCanonicalRecord','workdayBatchDates','workdayBatchRows','workdayBatchPlan','workdayBatchPaste'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayValidate','workdayQuickFields','workdayQuickRecord','workdayLunchOverride','workdayCanonicalRecord','workdayBatchDates','workdayBatchRows','workdayBatchConflict','workdayBatchResolve','workdayBatchPlan','workdayBatchPaste'];
     const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const day='2026-12-17',other='2026-12-18',now=c.workdayAt('2026-12-28','17:00'),at=t=>c.workdayAt(day,t),key='workday-'+day;
     const original={...c.workdayRecord({},day),punches:[{type:'in',at:at('08:00')+12000,source:'original'},{type:'out',at:at('17:00')+30000}],extra:'preserve'};
@@ -1753,6 +1760,14 @@ export async function runDpsRegression(source, fixture = null) {
     const leave={...c.workdayRecord({},other),leave:[{id:'x',kind:'pto',label:'PTO',start:'08:00',end:'17:00',confirmed:true}]};
     assert(c.workdayBatchRows({['workday-'+other]:leave},[other])[0].locked);
     const stale=c.workdayBatchPlan({[key]:split},rows,now);assert(stale.errors.length);
+    const changed={...original,punches:[{type:'in',at:at('09:00')},{type:'out',at:at('17:00')}]},latest={[key]:changed};
+    const conflict=c.workdayBatchConflict(latest,rows[0]);assert(conflict.canKeep);
+    assert(c.workdayBatchResolve(latest,rows[0],'stale','keep')===rows[0]);
+    const keep=c.workdayBatchResolve(latest,rows[0],conflict.current.base,'keep');equal(keep.fields,rows[0].fields);assert(keep.selected);
+    assert(!c.workdayBatchPlan(latest,[keep,rows[1]],now).errors.length);
+    const refresh=c.workdayBatchResolve(latest,rows[0],conflict.current.base,'refresh');assert(!refresh.selected);equal(refresh.fields[0],'09:00');
+    const locked=c.workdayBatchConflict({[key]:split},rows[0]);assert(!locked.canKeep);
+    assert(c.workdayBatchResolve({[key]:split},rows[0],locked.current.base,'keep')===rows[0]);
     const paste=c.workdayBatchPaste('Date\tIn\tLunch out\tLunch in\tOut\n12/18/2026\t8:00 AM\t12:00 PM\t1:00 PM\t5:00 PM',rows);equal(paste.errors,[]);equal(paste.rows[1].fields,['08:00','12:00','13:00','17:00']);
     assert(c.workdayBatchPaste('1999-01-01\t08:00\t12:00\t13:00\t17:00',rows).errors.length);
     equal(c.workdayBatchDates(day,other,'2026-12-28'),[day,other]);equal(c.workdayBatchDates(day,'2026-12-28','2026-12-28'),[]);

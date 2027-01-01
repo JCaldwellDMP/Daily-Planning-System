@@ -598,7 +598,23 @@ function plannerHistoryRestorePlan(state, summary) {
 }
 
 /** Restore a saved day in place or make explicit independent copies of its unfinished work. */
-function restorePlannerHistory(state, summary, selectedDate, mode) {
+function historyLinkReview(state,summary,selectedDate,mode) {
+  const plan=mode==='copy'?plannerHistoryCopyPlan(state,summary,selectedDate):plannerHistoryRestorePlan(state,summary);
+  const conflicts=mode==='copy'?[...plan.missing].map(id=>'missing:'+id):plan.conflicts;
+  const saved=summary.snapshot?.tasks||summary.undone||[];
+  const affected=[];
+  for(const conflict of conflicts){
+    const i=conflict.indexOf(':'),kind=conflict.slice(0,i),id=conflict.slice(i+1);
+    const matching=t=>kind==='member'?String(t.id)===id:String(t.taskGroupId)===id;
+    for(const t of saved.filter(matching))affected.push({date:summary.dateKey,id:t.id,title:t.text||'Untitled task',saved:true,conflict});
+    for(const [key,tasks] of Object.entries(state)){
+      if(!key.startsWith('tasks-')||!Array.isArray(tasks))continue;
+      for(const t of tasks.filter(matching))affected.push({date:key.slice(6),id:t.id,title:t.text||'Untitled task',saved:false,conflict});
+    }
+  }
+  return {conflicts,affected,signature:JSON.stringify([conflicts,affected])};
+}
+function restorePlannerHistory(state, summary, selectedDate, mode, approvedMissing = null) {
   const sourceDate=summary?.dateKey;
   if(!isPlannerDate(sourceDate)||!isPlannerDate(selectedDate))return state;
   const snap=summary.snapshot;
@@ -629,14 +645,15 @@ function restorePlannerHistory(state, summary, selectedDate, mode) {
   }
   if(mode!=='copy')return state;
   const {current, groups, entries, missing} = plannerHistoryCopyPlan(state, summary, selectedDate);
-  if (missing.size) return state;
+  // Only an explicitly reviewed list of missing groups may yield independent copies.
+  if (missing.size && (!Array.isArray(approvedMissing)||JSON.stringify([...missing].sort())!==JSON.stringify([...approvedMissing].sort()))) return state;
   const result=[];
   for (const {item, identity, groupKey, heading} of entries) {
     const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectBucketId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
     const copy={...details,id:nid(),historyCopyKey:identity,source:'capture',carried:false};
     const origin=todoOriginReference(item);
     if (origin) copy.todoOrigin=origin;
-    if (groupKey) {
+    if (groupKey && !missing.has(taskGroupId)) {
       if (!groups.has(groupKey)) {
         const group=nid();groups.set(groupKey,group);
         result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:groupKey,source:'capture',todoOrigin:todoOriginReference(heading)||undefined});

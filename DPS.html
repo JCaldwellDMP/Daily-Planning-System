@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-uGxjeVxz6GBNolLXMhKG4ZAM8husasnX+IKxFpx4nns='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-0M0IA5jAk+XOICXUaGymWHR1B5LP7hogyCI1wJqYrjE='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -3167,8 +3167,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.17.0';
+const DPS_VERSION = 'v35.18.0';
 const DPS_CHANGELOG = [
+  {v:'35.18.0',d:'2027-01-01',items:['Review missing historical master links; optionally detach only independent copies. Open running timer date instead of resetting a different date.','Resolve stale workday batch rows individually without losing other edits. Protect absence, inventory and deadline drafts; improve form guidance.','Retry failed folder save or backup without repeating downloads; improve manual clipboard fallback.']},
   {v:'35.17.0',d:'2027-01-01',items:['Reviewed updates and completion for exact existing projects, milestones, tasks and subtasks. No auto-resolution of ambiguous names.']},
   {v:'35.16.0',d:'2027-01-01',items:['Simplified timecard View, Edit, Review & approve and PTO / holidays workflows; existing punch and leave calculations unchanged.']},
   {v:'35.15.0',d:'2027-01-01',items:['Local terminology library: exact alias matching, manual and reviewed Capture edits, recoverable deletion approval, and non-destructive backup transfer.']},
@@ -10145,6 +10146,8 @@ const AddForm = ({
 
 // Clipboard fallback stays local; no HTML interpolation and no false success indicator.
 function showManualClipboard(text) {
+  // Replace a previous fallback rather than stack multiple copies of the same report.
+  const old=document.querySelector('dialog.dps-manual-clipboard');if(old){if(old.open)old.close();old.remove();}
   const previous=document.activeElement,dialog=document.createElement('dialog');
   dialog.className='dps-manual-clipboard';dialog.setAttribute('aria-label','Copy text manually');
   const title=document.createElement('h3');title.textContent='Copy text manually';
@@ -10152,7 +10155,7 @@ function showManualClipboard(text) {
   const area=document.createElement('textarea');area.readOnly=true;area.value=String(text);area.rows=10;area.setAttribute('aria-label','Text to copy');
   const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
   dialog.append(title,note,area,close);document.body.appendChild(dialog);
-  dialog.addEventListener('close',()=>{dialog.remove();previous?.focus?.();},{once:true});dialog.showModal();area.focus();area.select();
+  dialog.addEventListener('close',()=>{dialog.remove();previous?.focus?.();},{once:true});try{dialog.showModal();}catch(error){dialog.setAttribute('open','');}area.focus();area.select();
 }
 async function clipboardWriteOrSelect(text) {
   try {await navigator.clipboard.writeText(text);return true;}
@@ -12848,15 +12851,8 @@ function TimerLogModal({
                       {
                         onClick: (e) => {
                           flash(e);
-                          if (
-                            window.confirm(
-                              'Reset the ' + x.name + ' timer and clear its live and manual entries for this date? ' +
-                              'Linked training and flagged review sessions will stay.'
-                            )
-                          ) {
-                            setRows((current) => timerRowsAfterReset(current, x.logType));
-                            onReset(x.type);
-                          }
+                          if (!allowClose()) return;
+                          if (onReset(x.type)===true) setRows(timerRowsAfterReset(sortRows(logs.map(initRow)), x.logType));
                         },
                         title:'Reset '+x.name,'aria-label':'Reset '+x.name,
                         style: {
@@ -21165,6 +21161,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     })
   );
   const [custom, setCustom] = useState('');
+  const [saveError,setSaveError]=useState('');
   const [taskSearch,setTaskSearch]=useState('');
   const [taskScope,setTaskScope]=useState('all');
   const [selTaskId, setSelTaskId] = useState(null);
@@ -21251,7 +21248,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = val;
     }
-    if(onSave(nb, renames)!==false)onClose();
+    if(onSave(nb, renames)!==false)onClose();else setSaveError('The schedule could not be saved. Review the current task links and retry. Your draft is retained.');
   };
   const clearAll = () => {
     if(!allow())return;
@@ -21263,7 +21260,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = undefined;
     }
-    if(onSave(nb)!==false)onClose();
+    if(onSave(nb)!==false)onClose();else setSaveError('The block could not be cleared. No successful change was reported; review and retry.');
   };
   const inpStyle = {
     fontFamily: MO,
@@ -21340,6 +21337,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         { style: { fontFamily: MO, fontSize: 11, color: C.or, letterSpacing: 2 } },
         'BLOCK EDITOR'
       ),
+      (!canSave||saveError)&&React.createElement('span',{role:'status',style:{color:C.yl,fontSize:11}},saveError|| (custom.trim()?'Add the typed activity or clear the input before saving.':'Enter a title for each activity.')),
       React.createElement(
         'div',
         { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 } },
@@ -32884,7 +32882,7 @@ function AgentDetail({
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
       })
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
 
   // ── Staged report helpers ─────────────────────────────────────────────────
@@ -33540,7 +33538,7 @@ function AgentDetail({
         setCp(true);
         setTimeout(() => setCp(false), 2500);
       })
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
   const generateMockCopyIntroHtml = () => {
     var todayFull = new Date().toLocaleDateString('en-US', {
@@ -34850,7 +34848,7 @@ function AgentDetail({
     };
     copyClipboardReport(full)
       .then(ok=>{if(ok)done();})
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
   const copyCallFeedbackAgent = (call) => {
     const flag = call.id + '-agent';
@@ -37107,7 +37105,7 @@ function AgentDetail({
             if(!ok)return;
             alert('Formatted report copied to the clipboard.');
           })
-          .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+          .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
       }
       return /*#__PURE__*/ React.createElement(
         'div',
@@ -47238,7 +47236,7 @@ function DeptTrainingTab({
           });
         }, 2500);
       })
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
   const generateDeptReport = (agent) => {
     var records = agent.extTraining || [];
@@ -47500,7 +47498,7 @@ function DeptTrainingTab({
         setCopiedReport(true);
         setTimeout(() => setCopiedReport(false), 2500);
       })
-      .catch(() => alert('Could not copy the report. Check your browser clipboard permissions.'));
+      .catch(() => alert('The report could not be prepared for copying. Your records were not changed. Retry from the report editor.'));
   };
   const saveNewTraining = () => {
     if (!mSubject || (mSubject === 'other' && !mOtherText.trim())) return;
@@ -54606,6 +54604,9 @@ function AbsenceModal({
   var [shiftStart, setShiftStart] = React.useState('');
   var [shiftEnd, setShiftEnd] = React.useState('');
   var [endDate, setEndDate] = React.useState('');
+  const [formError,setFormError]=React.useState('');
+  const formRef=React.useRef(null);
+  const invalid=(message,field)=>{setFormError(message);formRef.current?.querySelector('[aria-label="'+field+'"]')?.focus();};
   var swappable = allAgents.filter(function (a) {
     return String(a.id) !== String(agent.id) && a.status === 'active';
   });
@@ -54630,6 +54631,8 @@ function AbsenceModal({
       if (first) setKind(first.k);
     }
   }, []);
+  const firstKind=ALL_KINDS.find(o=>!kindDisabled(o.k))?.k||'full';
+  const allowClose=useDraftGuard(kind!==firstKind||absType!=='Sick'||!!(time||swapWith||shiftStart||shiftEnd||endDate),'absence');
   function kindColor(k) {
     if (k === 'swap') return C.te;
     if (k === 'shift') return C.pu;
@@ -54645,23 +54648,23 @@ function AbsenceModal({
   }
   function handleSave() {
     if (kindDisabled(kind)) {
-      alert('That record type already exists or is not available.');
+      invalid('This record type already exists or is unavailable. Review Active Records or select another type.','Record type');
       return;
     }
     if ((kind === 'early' || kind === 'late') && !time) {
-      alert('Please enter a time.');
+      invalid('Enter the actual arrival or departure time.','Absence time');
       return;
     }
     if (kind === 'swap' && !swapWith) {
-      alert('Please select a swap partner.');
+      invalid('Select a swap partner.','Swap partner');
       return;
     }
     if (kind === 'shift' && (!shiftStart || !shiftEnd)) {
-      alert('Please enter both shift times.');
+      invalid('Enter both shift times.',!shiftStart?'Shift start':'Shift end');
       return;
     }
     if (kind === 'full' && endDate && endDate <= modalDate) {
-      alert('End date must be after the start date.');
+      invalid('End date must be after the start date.','Absence end date');
       return;
     }
     var mainRec = {
@@ -54712,6 +54715,7 @@ function AbsenceModal({
     /*#__PURE__*/ React.createElement(
       'div',
       {
+        ref:formRef,
         style: {
           background: C.su,
           border: '1px solid ' + C.bo,
@@ -54733,6 +54737,7 @@ function AbsenceModal({
         { style: { fontFamily: MO, fontSize: 10, color: C.mu, marginBottom: 14 } },
         agent.name
       ),
+      formError&&React.createElement('p',{role:'alert',style:{color:C.yl}},formError),
       hasRecords &&
         /*#__PURE__*/ React.createElement(
           'div',
@@ -54843,7 +54848,7 @@ function AbsenceModal({
               ),
               /*#__PURE__*/ React.createElement('input', {
                 type: 'time',
-                value: time,
+                'aria-label':'Absence time',value: time,
                 onChange: function (e) {
                   setTime(e.target.value);
                 },
@@ -54881,7 +54886,7 @@ function AbsenceModal({
                   ),
                   /*#__PURE__*/ React.createElement('input', {
                     type: 'time',
-                    value: shiftStart,
+                    'aria-label':'Shift start',value: shiftStart,
                     onChange: function (e) {
                       setShiftStart(e.target.value);
                     },
@@ -54907,7 +54912,7 @@ function AbsenceModal({
                   ),
                   /*#__PURE__*/ React.createElement('input', {
                     type: 'time',
-                    value: shiftEnd,
+                    'aria-label':'Shift end',value: shiftEnd,
                     onChange: function (e) {
                       setShiftEnd(e.target.value);
                     },
@@ -54979,7 +54984,7 @@ function AbsenceModal({
               ),
               /*#__PURE__*/ React.createElement('input', {
                 type: 'date',
-                value: endDate,
+                'aria-label':'Absence end date',value: endDate,
                 min: modalDate,
                 onChange: function (e) {
                   setEndDate(e.target.value);
@@ -55008,7 +55013,7 @@ function AbsenceModal({
               /*#__PURE__*/ React.createElement(
                 'select',
                 {
-                  value: swapWith,
+                  'aria-label':'Swap partner',value: swapWith,
                   onChange: function (e) {
                     setSwapWith(e.target.value);
                   },
@@ -55064,7 +55069,7 @@ function AbsenceModal({
           /*#__PURE__*/ React.createElement(
             'button',
             {
-              onClick: onClose,
+              onClick: ()=>{if(allowClose())onClose();},
               style: {
                 fontFamily: MO,
                 fontSize: 11,
@@ -60751,6 +60756,8 @@ function InventoryTab() {
   var [showAdd, setShowAdd] = useState(false);
   var [editId, setEditId] = useState(null);
   var [draft, setDraft] = useState(blankInvItem());
+  const [formError,setFormError]=useState(''),draftBase=useRef(''),nameRef=useRef(null);
+  const allowClose=useDraftGuard(showAdd&&draftBase.current!==JSON.stringify(draft),'inventory device');
   var [showLocEdit, setShowLocEdit] = useState(false);
   var [newLoc, setNewLoc] = useState('');
   var [newIdLabel, setNewIdLabel] = useState('');
@@ -60780,18 +60787,18 @@ function InventoryTab() {
     return d;
   }
   function openAdd() {
-    setDraft(hydrateIds(blankInvItem(), identifiers));
+    const next=hydrateIds(blankInvItem(),identifiers);draftBase.current=JSON.stringify(next);setDraft(next);setFormError('');
     setEditId(null);
     setShowAdd(true);
   }
   function openEdit(item) {
-    setDraft(hydrateIds(JSON.parse(JSON.stringify(item)), identifiers));
+    const next=hydrateIds(JSON.parse(JSON.stringify(item)),identifiers);draftBase.current=JSON.stringify(next);setDraft(next);setFormError('');
     setEditId(item.id);
     setShowAdd(true);
   }
   function handleSave() {
     if (!draft.name.trim()) {
-      alert('Product name is required.');
+      setFormError('Enter a product name.');nameRef.current?.focus();
       return;
     }
     if (editId) {
@@ -61181,15 +61188,16 @@ function InventoryTab() {
             { style: { fontFamily: MO2, fontSize: 14, fontWeight: 'bold', color: C.tx, marginBottom: 14 } },
             editId ? 'Edit Device' : 'Add Device'
           ),
+          formError&&React.createElement('p',{role:'alert',style:{color:C.yl}},formError),
           /*#__PURE__*/ React.createElement(
             'div',
             { style: { fontFamily: MO2, fontSize: 10, color: C.mu, marginBottom: 4 } },
             'Product Name *'
           ),
           /*#__PURE__*/ React.createElement('input', {
-            value: draft.name,
+            ref:nameRef,'aria-label':'Product name','aria-invalid':!!formError&&!draft.name.trim(),value: draft.name,
             onChange: function (e) {
-              setField('name', e.target.value);
+              setFormError('');setField('name', e.target.value);
             },
             style: {
               fontFamily: MO2,
@@ -61460,7 +61468,7 @@ function InventoryTab() {
               'button',
               {
                 onClick: function () {
-                  setShowAdd(false);
+                  if(allowClose())setShowAdd(false);
                 },
                 style: {
                   fontFamily: MO2,
@@ -66530,13 +66538,24 @@ function workdayBatchRows(state,dates) {
   return {date,fields:fields||['','','',''],kind:'work',selected:false,locked:!fields||!!r.leave.length,base:JSON.stringify(r),existing:!!r.punches.length,plan:r.plan};
  });
 }
+function workdayBatchConflict(state,row) {
+ const current=workdayBatchRows(state,[row.date])[0];
+ return row.selected&&row.base!==current.base?{current,proposed:row,canKeep:!current.locked&&!(row.kind!=='work'&&current.existing)}:null;
+}
+function workdayBatchResolve(state,row,expectedBase,choice) {
+ const conflict=workdayBatchConflict(state,row);
+ if(!conflict||conflict.current.base!==expectedBase)return row;
+ if(choice==='refresh')return conflict.current;
+ if(choice==='keep'&&conflict.canKeep)return {...conflict.current,selected:true,kind:row.kind,fields:[...row.fields]};
+ return row;
+}
 function workdayBatchPlan(state,rows,now=Date.now()) {
  const records={},errors=[],replacements=[],bases={},seen=new Set();
  for(const row of rows.filter(r=>r.selected)){
   const {date,fields,kind}=row,r=workdayRecord(state,date);let next;
   const fail=msg=>errors.push(date+': '+msg);
   if(!isPlannerDate(date)||date>=localISO(new Date(now))||seen.has(date)){fail('Choose a unique past date.');continue;}seen.add(date);
-  if(row.base!==JSON.stringify(r)){fail('Record changed. Reload the date range.');continue;}
+  if(row.base!==JSON.stringify(r)){fail('Record changed. Review this date to refresh or keep proposed values.');continue;}
   if(!workdayQuickFields(r,date)||r.leave.length){fail('Existing split shift or leave: edit in Daily or Leave.');continue;}
   if(kind==='work'){
    if(fields.some(v=>workdayNormalizeTime(v)===null)){fail('Correct highlighted time fields.');continue;}
@@ -66667,7 +66686,7 @@ function PayPeriodModal({state,defs,start,now,onPeriod,onSave,onEdit,onClose,onT
  h('div',{className:'dps-timecard-period'},h('strong',null,p.start+' – '+p.end),h('strong',{style:{color:p.status==='approved'?C.gr:C.yl}},p.display),p.status==='submitted'&&p.display!=='Submitted'&&h('span',{style:{color:C.te}},'Submitted'),h('span',{style:{color:C.mu}},'Personal reconciliation only; official payroll is separate.')),
  h('div',{role:'tablist','aria-label':'Timecard workflow',className:'dps-timecard-actions'},...['View','Edit','Review & approve','PTO / holidays'].map(mode=>h('button',{key:mode,role:'tab','aria-selected':workflow===mode,className:'dps-capture-tab'+(workflow===mode?' active':''),onClick:()=>switchWorkflow(mode)},mode))),
  h('div',{className:'dps-timecard-metrics'},card('Clocked net',fmt(total.net),C.gr),card('Expected net',fmt(total.expected),C.bl),card('Confirmed PTO',fmt(total.leave.pto||0),C.pu),card('Confirmed holiday',fmt(total.leave.holiday||0),C.pu),card('Review issues',String(total.issues),total.issues?C.yl:C.gr)),
- h('div',{className:'dps-timecard-actions'},workflow==='View'&&compactBtn({onClick:copy},'Copy timecard'),workflow==='Edit'&&compactBtn({onClick:()=>setEditing(v=>!v)},'Edit deadline exceptions'),workflow==='Review & approve'&&h(React.Fragment,null,compactBtn({onClick:()=>setStatus('pending')},'Mark pending'),compactBtn({onClick:()=>setStatus('submitted')},'Mark submitted'),compactBtn({onClick:()=>setStatus('approved')},'Mark approved'),compactBtn({onClick:copy},'Copy timecard')),h('span',{role:'status',style:{color:C.te}},message)),
+ h('div',{className:'dps-timecard-actions'},workflow==='View'&&compactBtn({onClick:copy},'Copy timecard'),workflow==='Edit'&&compactBtn({onClick:()=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;if(editing)setOverride({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday});setEditing(v=>!v);}},'Edit deadline exceptions'),workflow==='Review & approve'&&h(React.Fragment,null,compactBtn({onClick:()=>setStatus('pending')},'Mark pending'),compactBtn({onClick:()=>setStatus('submitted')},'Mark submitted'),compactBtn({onClick:()=>setStatus('approved')},'Mark approved'),compactBtn({onClick:copy},'Copy timecard')),h('span',{role:'status',style:{color:C.te}},message)),
  workflow==='Review & approve'&&h('div',{className:'dps-timecard-period'},h('span',null,'Approval '+p.approval+' '+p.time),h('span',null,'Final deadline '+p.due+' '+p.deadlineTime),h('span',null,'Payday '+p.payday),h('span',null,'Untracked '+fmt(total.untracked)),h('span',null,'Outside shift '+fmt(total.overtime))),
  workflow==='Review & approve'&&workdayNonworking(state,p.approval)&&h('div',{className:'dps-timecard-warning',style:{color:C.yl}},'Approval target is a nonworking day. Adjust in Edit if needed.'),
  workflow==='PTO / holidays'&&h('section',{className:'dps-timecard-leave'},h('h3',null,'Leave in this pay period'),h('div',{className:'dps-timecard-actions'},h('label',null,'Date ',h('select',{style:field,value:leaveDate,onChange:e=>setLeaveDate(e.target.value),'aria-label':'Leave date'},rows.map(r=>h('option',{key:r.date,value:r.date},r.date)))),compactBtn({onClick:()=>onEdit(leaveDate,'Leave')},'Add or edit leave')),!rows.some(r=>r.record.leave.length)&&h('p',null,'No recorded leave in this period.'),...rows.filter(r=>r.record.leave.length).map(r=>h('div',{key:r.date,className:'dps-timecard-actions',style:{padding:5,borderBottom:'1px solid '+C.bo}},h('strong',null,r.date),h('span',{style:{flex:1}},r.record.leave.map(l=>l.label+' '+l.start+'–'+l.end+(l.confirmed?' (confirmed)':' (planned)')).join(' · ')),compactBtn({onClick:()=>onEdit(r.date,'Leave')},'Edit leave')))),
@@ -66706,22 +66725,27 @@ function workdayInputProps(value,onChange,style) {
 function WorkdayBatchEditor({state,date,now,onSave,onDirty,onOpenDate}) {
  const h=React.createElement,today=localISO(new Date(now)),yesterday=new Date(today+'T12:00:00');yesterday.setDate(yesterday.getDate()-1);
  const last=localISO(yesterday),first=new Date(last+'T12:00:00');first.setDate(first.getDate()-6);
- const [start,setStart]=useState(localISO(first)),[end,setEnd]=useState(last),[rows,setRows]=useState(()=>workdayBatchRows(state,workdayBatchDates(localISO(first),last,today))),[paste,setPaste]=useState(''),[message,setMessage]=useState(''),[changed,setChanged]=useState(false);
+ const [start,setStart]=useState(localISO(first)),[end,setEnd]=useState(last),[rows,setRows]=useState(()=>workdayBatchRows(state,workdayBatchDates(localISO(first),last,today))),[paste,setPaste]=useState(''),[message,setMessage]=useState(''),[changed,setChanged]=useState(false),[conflictDate,setConflictDate]=useState(null);
  const field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:4,padding:6,fontFamily:MO,width:'100%',boxSizing:'border-box'};
  const update=next=>{setRows(next);setChanged(true);onDirty(true);setMessage('');};
  const load=()=>{const dates=workdayBatchDates(start,end,today);if(!dates.length){setMessage('Choose up to 62 consecutive past days.');return;}if(changed&&!window.confirm('Discard unsaved batch edits?'))return;setRows(workdayBatchRows(state,dates));setChanged(false);onDirty(false);setMessage('');};
  const patch=(d,attrs)=>update(rows.map(r=>r.date===d?{...r,...attrs}:r));
  const standard=()=>update(rows.map(r=>{if(!r.selected||r.locked||r.kind!=='work')return r;const p=r.plan,a=workdayMinute(p.start),b=workdayMinute(p.end),scheduled=workdayScheduledLunch(state,r.date),mid=Math.floor((a+b-p.lunch)/2),fmt=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');const meal=p.lunch?(scheduled&&workdayMinute(scheduled[0])>=a&&workdayMinute(scheduled[1])<=b&&workdayMinute(scheduled[1])-workdayMinute(scheduled[0])===p.lunch?scheduled:[fmt(mid),fmt(mid+p.lunch)]):['',''];return {...r,fields:[p.start,...meal,p.end]};}));
- const preview=workdayBatchPlan(state,rows,now);const selectedNet=rows.filter(r=>r.selected&&r.kind==='work').reduce((sum,r)=>{const [a,b,c,d]=r.fields.map(workdayMinute);return sum+(a!==null&&d!==null&&d>a&&((!r.fields[1]&&!r.fields[2])||(b!==null&&c!==null&&a<b&&b<c&&c<d))?d-a-(b===null?0:c-b):0);},0);
- const save=()=>{if(preview.errors.length){setMessage(preview.errors.join(' • '));return;}const count=Object.keys(preview.records).length;if(!count){setMessage('No changed selected dates.');return;}if(preview.replacements.length&&!window.confirm('Replace existing punches on '+preview.replacements.join(', ')+'? Other records will be preserved.'))return;if(!onSave(preview.records,preview.bases)){setMessage('Records changed or could not be validated. Reload the range and try again.');return;}setRows(rows.map(r=>preview.records[r.date]?{...r,selected:false,base:JSON.stringify(preview.records[r.date]),existing:!!preview.records[r.date].punches.length,locked:!!preview.records[r.date].leave.length,plan:preview.records[r.date].plan}:r));setChanged(false);onDirty(false);setMessage('Saved '+count+' workday'+(count===1?'':'s')+'.');};
+ const preview=workdayBatchPlan(state,rows,now);const conflictRow=rows.find(r=>r.date===conflictDate),conflict=conflictRow&&workdayBatchConflict(state,conflictRow);const selectedNet=rows.filter(r=>r.selected&&r.kind==='work').reduce((sum,r)=>{const [a,b,c,d]=r.fields.map(workdayMinute);return sum+(a!==null&&d!==null&&d>a&&((!r.fields[1]&&!r.fields[2])||(b!==null&&c!==null&&a<b&&b<c&&c<d))?d-a-(b===null?0:c-b):0);},0);
+ const save=()=>{if(preview.errors.length){setMessage(preview.errors.join(' • '));return;}const count=Object.keys(preview.records).length;if(!count){setMessage('No changed selected dates.');return;}if(preview.replacements.length&&!window.confirm('Replace existing punches on '+preview.replacements.join(', ')+'? Other records will be preserved.'))return;if(!onSave(preview.records,preview.bases)){setMessage('Records changed or could not be validated. Review highlighted dates; other proposed edits are retained.');return;}setRows(rows.map(r=>preview.records[r.date]?{...r,selected:false,base:JSON.stringify(preview.records[r.date]),existing:!!preview.records[r.date].punches.length,locked:!!preview.records[r.date].leave.length,plan:preview.records[r.date].plan}:r));setChanged(false);onDirty(false);setMessage('Saved '+count+' workday'+(count===1?'':'s')+'.');};
  const net=r=>{if(r.kind!=='work')return '—';const [a,b,c,d]=r.fields.map(workdayMinute);return a!==null&&d!==null&&d>a&&((b===null&&c===null&&!r.fields[1]&&!r.fields[2])||(b!==null&&c!==null&&a<b&&b<c&&c<d))?fmtMs((d-a-(b===null?0:c-b))*60000):'—';};
  return h('section',{className:'dps-workday-batch'},
  h('div',{style:{display:'flex',gap:8,alignItems:'end',flexWrap:'wrap',marginBottom:10}},h('label',null,'From',h('input',{style:field,type:'date',value:start,max:last,'aria-label':'Batch start date',onChange:e=>setStart(e.target.value)})),h('label',null,'Through',h('input',{style:field,type:'date',value:end,max:last,'aria-label':'Batch end date',onChange:e=>setEnd(e.target.value)})),h(Btn,{onClick:load},'Load dates'),h(Btn,{onClick:()=>update(rows.map(r=>({...r,selected:!r.locked&&r.plan.working})))},'Select workdays'),h(Btn,{onClick:()=>update(rows.map(r=>({...r,selected:false})))},'Clear selection'),h(Btn,{onClick:standard},'Apply standard hours')),
  h('p',{style:{color:C.mu,fontSize:12,margin:'6px 0'}},'Select dates to save. Standard hours use each day’s plan and its scheduled lunch, or a centered lunch if none is scheduled. Verify actual times before saving.'),
- h('div',{style:{overflow:'auto',maxHeight:'42vh'}},h('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:760}},h('thead',null,h('tr',null,['Save','Date','Classification','Clock in','Lunch out','Lunch in','Clock out','Net','Status'].map(x=>h('th',{key:x,style:{position:'sticky',top:0,background:C.su,zIndex:1,textAlign:'left',padding:6,color:C.tx}},x)))),h('tbody',null,rows.map((r,i)=>h('tr',{key:r.date,style:{borderTop:'1px solid '+C.bo,background:preview.errors.some(e=>e.startsWith(r.date+':'))?'#382329':undefined},title:preview.errors.find(e=>e.startsWith(r.date+':'))||''},h('td',{style:{padding:4}},h('input',{type:'checkbox','aria-label':'Select '+r.date,checked:r.selected,disabled:r.locked,onChange:e=>patch(r.date,{selected:e.target.checked})})),h('td',{style:{whiteSpace:'nowrap'}},r.date),h('td',{style:{padding:4}},h('select',{style:field,value:r.kind,disabled:r.locked,'aria-label':'Classification '+r.date,onChange:e=>patch(r.date,{kind:e.target.value,selected:true})},[['work','Work'],['pto','PTO'],['holiday','Holiday'],['sick','Sick'],['day-off','Nonworking']].map(([k,l])=>h('option',{key:k,value:k},l)))),...r.fields.map((v,j)=>h('td',{key:j,style:{padding:3}},h('input',{style:{...field,minWidth:64},...workdayInputProps(v,value=>patch(r.date,{selected:true,fields:r.fields.map((x,k)=>j===k?value:x)}),{...field,minWidth:72}),'aria-label':['Clock in','Lunch out','Lunch in','Clock out'][j]+' '+r.date,disabled:r.locked||r.kind!=='work'}))),h('td',{style:{whiteSpace:'nowrap',color:C.gr}},net(r)),h('td',{style:{padding:4,whiteSpace:'nowrap'}},r.locked?h(Btn,{onClick:()=>onOpenDate(r.date)},'Review day'):h(React.Fragment,null,h('span',{style:{color:preview.errors.some(e=>e.startsWith(r.date+':'))?C.rd:r.existing?C.yl:C.mu}},preview.errors.some(e=>e.startsWith(r.date+':'))?'Review':r.existing?'Existing':r.plan.working?'New':'Nonworking'),i>0&&h(Btn,{onClick:()=>patch(r.date,{fields:[...rows[i-1].fields],kind:'work',selected:true}),disabled:rows[i-1].locked||rows[i-1].kind!=='work'},'Copy previous')))))))),
+ h('div',{style:{overflow:'auto',maxHeight:'42vh'}},h('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:760}},h('thead',null,h('tr',null,['Save','Date','Classification','Clock in','Lunch out','Lunch in','Clock out','Net','Status'].map(x=>h('th',{key:x,style:{position:'sticky',top:0,background:C.su,zIndex:1,textAlign:'left',padding:6,color:C.tx}},x)))),h('tbody',null,rows.map((r,i)=>h('tr',{key:r.date,style:{borderTop:'1px solid '+C.bo,background:preview.errors.some(e=>e.startsWith(r.date+':'))?'#382329':undefined},title:preview.errors.find(e=>e.startsWith(r.date+':'))||''},h('td',{style:{padding:4}},h('input',{type:'checkbox','aria-label':'Select '+r.date,checked:r.selected,disabled:r.locked,onChange:e=>patch(r.date,{selected:e.target.checked})})),h('td',{style:{whiteSpace:'nowrap'}},r.date),h('td',{style:{padding:4}},h('select',{style:field,value:r.kind,disabled:r.locked,'aria-label':'Classification '+r.date,onChange:e=>patch(r.date,{kind:e.target.value,selected:true})},[['work','Work'],['pto','PTO'],['holiday','Holiday'],['sick','Sick'],['day-off','Nonworking']].map(([k,l])=>h('option',{key:k,value:k},l)))),...r.fields.map((v,j)=>h('td',{key:j,style:{padding:3}},h('input',{style:{...field,minWidth:64},...workdayInputProps(v,value=>patch(r.date,{selected:true,fields:r.fields.map((x,k)=>j===k?value:x)}),{...field,minWidth:72}),'aria-label':['Clock in','Lunch out','Lunch in','Clock out'][j]+' '+r.date,disabled:r.locked||r.kind!=='work'}))),h('td',{style:{whiteSpace:'nowrap',color:C.gr}},net(r)),h('td',{style:{padding:4,whiteSpace:'nowrap'}},workdayBatchConflict(state,r)?h(Btn,{onClick:()=>setConflictDate(r.date)},'Review conflict'):r.locked?h(Btn,{onClick:()=>onOpenDate(r.date)},'Review day'):h(React.Fragment,null,h('span',{style:{color:preview.errors.some(e=>e.startsWith(r.date+':'))?C.rd:r.existing?C.yl:C.mu}},preview.errors.some(e=>e.startsWith(r.date+':'))?'Review':r.existing?'Existing':r.plan.working?'New':'Nonworking'),i>0&&h(Btn,{onClick:()=>patch(r.date,{fields:[...rows[i-1].fields],kind:'work',selected:true}),disabled:rows[i-1].locked||rows[i-1].kind!=='work'},'Copy previous')))))))),
  h('details',{style:{marginTop:10,border:'1px solid '+C.bo,padding:8,borderRadius:6}},h('summary',{style:{cursor:'pointer',color:C.te}},'Paste from Excel (date + four times)'),h('p',{style:{fontSize:12,color:C.mu}},'Tab-separated columns: date, clock in, lunch out, lunch in, clock out. Use YYYY-MM-DD or M/D/YYYY, with HH:MM or AM/PM times. Empty lunch cells are allowed.'),h('textarea',{value:paste,onChange:e=>setPaste(e.target.value),style:{...field,minHeight:70},'aria-label':'Paste workday rows',placeholder:'2026-12-18\t08:00\t12:00\t13:00\t17:00'}),h(Btn,{onClick:()=>{const result=workdayBatchPaste(paste,rows);if(result.errors.length)setMessage(result.errors.join(' • '));else{update(result.rows);setPaste('');}}},'Apply pasted rows')),
  h('div',{style:{color:C.gr,fontSize:14,marginTop:10}},'Selected valid work rows: '+fmtMs(selectedNet*60000)+' net'),h('div',{style:{marginTop:6,color:preview.errors.length?C.yl:C.mu,fontSize:12}},preview.errors.length?preview.errors.length+' selected date(s) need correction. See highlighted rows.':Object.keys(preview.records).length+' changed date(s) ready to save'+(preview.replacements.length?' · '+preview.replacements.length+' existing punch record(s) require confirmation':'')),
- h('div',{style:{position:'sticky',bottom:0,background:C.su,padding:'10px 0',display:'flex',gap:10,alignItems:'center'}},h(Btn,{onClick:save,disabled:!!preview.errors.length||!Object.keys(preview.records).length},'Save all changes'),h('span',{role:'status',style:{color:message.startsWith('Saved')?C.gr:C.yl}},message),changed&&h('span',{style:{color:C.mu}},'Unsaved batch edits')));
+ h('div',{style:{position:'sticky',bottom:0,background:C.su,padding:'10px 0',display:'flex',gap:10,alignItems:'center'}},h(Btn,{onClick:save,disabled:!!preview.errors.length||!Object.keys(preview.records).length},'Save all changes'),h('span',{role:'status',style:{color:message.startsWith('Saved')?C.gr:C.yl}},message),changed&&h('span',{style:{color:C.mu}},'Unsaved batch edits')),
+ conflictDate&&h(GuidedResolution,{title:'Review batch conflict · '+conflictDate,detail:conflict?'The saved record changed after loading. Choose how to resolve only this row. Other proposed edits are retained; no data is written until Save all changes.':'The conflict is no longer current. Close and review the batch.',onClose:()=>setConflictDate(null)},
+ conflict&&h('div',{style:{width:'100%'}},h('p',null,'Current: '+(conflict.current.locked?'Split shift or leave — use the day editor':conflict.current.fields.join(' / ')||'No punches')),h('p',null,'Proposed: '+conflict.proposed.kind+' · '+conflict.proposed.fields.join(' / '))),
+ conflict&&h(Btn,{onClick:()=>{update(rows.map(r=>r.date===conflictDate?workdayBatchResolve(state,r,conflict.current.base,'refresh'):r));setConflictDate(null);}},'Use current record'),
+ conflict?.canKeep&&h(OBtn,{onClick:()=>{update(rows.map(r=>r.date===conflictDate?workdayBatchResolve(state,r,conflict.current.base,'keep'):r));setConflictDate(null);}},'Keep proposed values for review'),
+ h(Btn,{onClick:()=>setConflictDate(null)},'Cancel')));
 }
 function WorkdayLogModal({state,defs,date,onDate,onSave,onSaveBatch,onSettings,onClose,now,fromTimecard=false,initialTab='Daily'}) {
  const h=React.createElement,record=workdayRecord(state,date),[draft,setDraft]=useState(()=>JSON.parse(JSON.stringify(record))),[settings,setSettings]=useState(()=>workdaySettings(state)),[err,setErr]=useState(''),[newKind,setNewKind]=useState('pto'),[label,setLabel]=useState(''),[newStart,setNewStart]=useState(record.plan.start),[newEnd,setNewEnd]=useState(record.plan.end),[newConfirmed,setNewConfirmed]=useState(false),[newPunch,setNewPunch]=useState('in'),[newTime,setNewTime]=useState('08:00'),[custom,setCustom]=useState('');
@@ -68252,7 +68276,23 @@ function plannerHistoryRestorePlan(state, summary) {
 }
 
 /** Restore a saved day in place or make explicit independent copies of its unfinished work. */
-function restorePlannerHistory(state, summary, selectedDate, mode) {
+function historyLinkReview(state,summary,selectedDate,mode) {
+  const plan=mode==='copy'?plannerHistoryCopyPlan(state,summary,selectedDate):plannerHistoryRestorePlan(state,summary);
+  const conflicts=mode==='copy'?[...plan.missing].map(id=>'missing:'+id):plan.conflicts;
+  const saved=summary.snapshot?.tasks||summary.undone||[];
+  const affected=[];
+  for(const conflict of conflicts){
+    const i=conflict.indexOf(':'),kind=conflict.slice(0,i),id=conflict.slice(i+1);
+    const matching=t=>kind==='member'?String(t.id)===id:String(t.taskGroupId)===id;
+    for(const t of saved.filter(matching))affected.push({date:summary.dateKey,id:t.id,title:t.text||'Untitled task',saved:true,conflict});
+    for(const [key,tasks] of Object.entries(state)){
+      if(!key.startsWith('tasks-')||!Array.isArray(tasks))continue;
+      for(const t of tasks.filter(matching))affected.push({date:key.slice(6),id:t.id,title:t.text||'Untitled task',saved:false,conflict});
+    }
+  }
+  return {conflicts,affected,signature:JSON.stringify([conflicts,affected])};
+}
+function restorePlannerHistory(state, summary, selectedDate, mode, approvedMissing = null) {
   const sourceDate=summary?.dateKey;
   if(!isPlannerDate(sourceDate)||!isPlannerDate(selectedDate))return state;
   const snap=summary.snapshot;
@@ -68283,14 +68323,15 @@ function restorePlannerHistory(state, summary, selectedDate, mode) {
   }
   if(mode!=='copy')return state;
   const {current, groups, entries, missing} = plannerHistoryCopyPlan(state, summary, selectedDate);
-  if (missing.size) return state;
+  // Only an explicitly reviewed list of missing groups may yield independent copies.
+  if (missing.size && (!Array.isArray(approvedMissing)||JSON.stringify([...missing].sort())!==JSON.stringify([...approvedMissing].sort()))) return state;
   const result=[];
   for (const {item, identity, groupKey, heading} of entries) {
     const {id,taskGroupId,subtaskId,isMainTask,subtaskMovedTo,completedOn,carrySrcId,carrySrcDate,deferSrcId,deferSrcDate,routineId,routineDate,routineRole,projectId,projectBucketId,projectItemId,projectMilestoneId,meetingId,meetingActionId,backlogArchived,tourId,tourRole,tourDate,...details}=item;
     const copy={...details,id:nid(),historyCopyKey:identity,source:'capture',carried:false};
     const origin=todoOriginReference(item);
     if (origin) copy.todoOrigin=origin;
-    if (groupKey) {
+    if (groupKey && !missing.has(taskGroupId)) {
       if (!groups.has(groupKey)) {
         const group=nid();groups.set(groupKey,group);
         result.push({id:nid(),text:heading.text,priority:heading.priority||null,notes:heading.notes,taskGroupId:group,isMainTask:true,historyCopyGroup:groupKey,source:'capture',todoOrigin:todoOriginReference(heading)||undefined});
@@ -69994,6 +70035,10 @@ function DailyPlanner({ onClearSampleSession }) {
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [nextTimerAssociation,setNextTimerAssociation]=useState(null);
   const [timerStartIntent,setTimerStartIntent]=useState(null);
+  const [timerResetIntent,setTimerResetIntent]=useState(null);
+  const [historyLinkIntent,setHistoryLinkIntent]=useState(null);
+  const [saveFailure,setSaveFailure]=useState(null);
+  const [saveRetryBusy,setSaveRetryBusy]=useState(false);
   const [trainingTimerTarget, setTrainingTimerTarget] = useState(null);
   const attachableTrainingEntry = trainingTimerTarget &&
     recordedTrainingTimer(sd, trainingTimerTarget.date, trainingTimerTarget.id);
@@ -70399,7 +70444,7 @@ function DailyPlanner({ onClearSampleSession }) {
       setTimeout(() => setSavedFlash(false), 1500);
     } catch (e) {
       setStorOk(false);
-      alert('Save incomplete: ' + folderErrText(e));
+      setSaveFailure({kind:'save',message:folderErrText(e)});
     }
   };
   const shiftDate = (days) => {
@@ -70483,15 +70528,17 @@ function DailyPlanner({ onClearSampleSession }) {
   const saveWorkdayBatch=(records,bases)=>{
     const dates=Object.keys(records),now=Date.now(),today=localISO(new Date(now));
     const valid=current=>dates.length>0&&dates.every(date=>isPlannerDate(date)&&date<today&&JSON.stringify(workdayRecord(current,date))===bases[date]&&!workdayValidate(records[date],date,now));
-    if(!valid(sd))return false;
-    setSd(current=>{
+    if(!valid(sdRef.current))return false;
+    let applied=false;
+    ReactDOM.flushSync(()=>setSd(current=>{
       if(!valid(current))return current;
+      applied=true;
       const next={...current};
       for(const date of dates)next['workday-'+date]=records[date];
       const ids=new Set(dates.map(d=>'review-workday-'+d));
       return completeReviewTasks(next,ids,now);
-    });
-    return true;
+    }));
+    return applied;
   };
   const setShiftEnd=time=>{if(workdayMinute(time)===null||workdayMinute(time)<=workdayMinute(workdayRecord(sd,TODAY).plan.start))return;setEndTime(time);setSd(current=>{const r=workdayRecord(current,TODAY);return {...current,['workday-'+TODAY]:{...r,plan:{...r.plan,end:time,lunch:Math.min(r.plan.lunch,workdayMinute(time)-workdayMinute(r.plan.start))}}};});};
   const timerToggle = (type) => {
@@ -70527,15 +70574,19 @@ function DailyPlanner({ onClearSampleSession }) {
     const def = timerDefs.find((x) => x.id === type);
     if (!def) return;
     const k = def.key;
-    if (plannerRunningTimerDay(sd,k) && plannerRunningTimerDay(sd,k)!==ds) { alert('This timer is still running on '+fmtDate(plannerRunningTimerDay(sd,k))+'. Stop it in the header before resetting a different date.'); return; }
-    setSd((p) => ({
+    const running=plannerRunningTimerDay(sdRef.current,k);
+    if (running && running!==ds) {setTimerResetIntent({type,date:ds,running});return false;}
+    if (!window.confirm('Reset the '+def.label+' timer and clear its live and manual entries for '+fmtDate(ds)+'? Linked training and flagged review sessions will stay.'))return false;
+    setSd((p) => {
+      if(plannerRunningTimerDay(p,k)&&plannerRunningTimerDay(p,k)!==ds)return p;
+      return ({
       ...p,
       [`${k}Ms-${ds}`]: 0,
       [`${k}Run-${ds}`]: false,
       [`${k}Start-${ds}`]: null,
       [`${k}Anchor-${ds}`]: null,
       [`timerLogs-${ds}`]: timerRowsAfterReset(p[`timerLogs-${ds}`] || [], def.logType),
-    }));
+    });});return true;
   };
   const skipRoutineFn = (task) => {
     const date = task.routineDate || ds;
@@ -70705,7 +70756,7 @@ function DailyPlanner({ onClearSampleSession }) {
       if(!summary.snapshot)return false;
       const plan = plannerHistoryRestorePlan(sdRef.current, summary);
       if (!plan.tasks || plan.conflicts.length) {
-        window.alert('Cannot safely restore this day: a saved task has a missing or conflicting master-task link. No records were changed. Review the affected tasks or a verified backup before restoring.');
+        setHistoryLinkIntent({summary,mode,date:ds,review:historyLinkReview(sdRef.current,summary,ds,mode)});
         return false;
       }
       const preserve = plan.preservedParents.length || plan.preservedMembers
@@ -70717,7 +70768,7 @@ function DailyPlanner({ onClearSampleSession }) {
     }else{
       const plan = plannerHistoryCopyPlan(sdRef.current, summary, ds);
       if (plan.missing.size) {
-        window.alert('Cannot copy this saved day: ' + plan.missing.size + ' master-task heading(s) could not be found by their saved group IDs. No tasks were copied. Review the missing master links before copying.');
+        setHistoryLinkIntent({summary,mode,date:ds,review:historyLinkReview(sdRef.current,summary,ds,mode)});
         return false;
       }
       if(!window.confirm('Copy unfinished saved tasks to '+fmtDate(ds)+'? Existing tasks remain; repeated copies are skipped; original schedules and timer logs stay on their dates.'))return false;
@@ -70883,6 +70934,7 @@ function DailyPlanner({ onClearSampleSession }) {
     } catch (error) {
       success=false;
       backupResult = 'Save/backup incomplete. ' + folderErrText(error);
+      setSaveFailure({kind:'backup',message:folderErrText(error)});
     } finally {
       setQuickSaveStatus(backupResult + ' ' + downloadResult);
       setQuickSaveSucceeded(success);
@@ -70900,7 +70952,7 @@ function DailyPlanner({ onClearSampleSession }) {
         alert('Protected record backup saved to the data folder:\n' + name + '\n\nAutomatic daily backups retain 30 days. For attached documents and images, use Complete Backup.');
       })
       .catch(function (e) {
-        alert('Backup FAILED: ' + (e && e.message ? e.message : e) + '\nNothing was changed.');
+        setSaveFailure({kind:'backup',message:folderErrText(e)});
       });
   };
 
@@ -71941,6 +71993,9 @@ function DailyPlanner({ onClearSampleSession }) {
         onRestore: restoreFullBackup,
         onClose: () => setShowFullBackup(false),
       }),
+    saveFailure&&React.createElement(GuidedResolution,{title:saveFailure.kind==='backup'?'Backup incomplete':'Save incomplete',detail:saveFailure.message+' Your current edits remain open. Retry only the failed folder operation; do not reload until the data folder reports that all changes are saved.',onClose:()=>{if(!saveRetryBusy)setSaveFailure(null);}},React.createElement(OBtn,{disabled:saveRetryBusy,onClick:async()=>{setSaveRetryBusy(true);try{if(saveFailure.kind==='backup')await backupToDataFolder();else await flushCommittedData();setSaveFailure(null);setStorOk(true);setQuickSaveStatus('Folder operation verified.');setQuickSaveSucceeded(true);}catch(e){setSaveFailure({...saveFailure,message:folderErrText(e)});}finally{setSaveRetryBusy(false);}}},saveRetryBusy?'Retrying…':'Retry folder operation'),React.createElement(Btn,{disabled:saveRetryBusy,onClick:()=>setSaveFailure(null)},'Keep editing')),
+    timerResetIntent&&React.createElement(GuidedResolution,{title:'Timer running on another date',detail:'The requested reset is for '+fmtDate(timerResetIntent.date)+'. The timer is running on '+fmtDate(timerResetIntent.running)+'. Open the running date and stop it normally. Nothing has been reset or stopped.',onClose:()=>setTimerResetIntent(null)},React.createElement(OBtn,{onClick:()=>{const def=timerDefs.find(d=>d.id===timerResetIntent.type),day=def&&plannerRunningTimerDay(sdRef.current,def.key);setTimerResetIntent(null);if(day){setDs(day);setDateInp(inputFmt(day));setSd(p=>openPlannerDay(p,day));}}},'Open running date'),React.createElement(Btn,{onClick:()=>setTimerResetIntent(null)},'Cancel')),
+    historyLinkIntent&&React.createElement(GuidedResolution,{title:'Review historical task links',detail:'Nothing was copied or restored. Review exact affected records; DPS will not guess a master or overwrite history.',onClose:()=>setHistoryLinkIntent(null)},React.createElement('div',{style:{width:'100%',maxHeight:'35vh',overflow:'auto'}},historyLinkIntent.review.conflicts.map(c=>React.createElement('p',{key:c,style:{color:C.yl}},c)),historyLinkIntent.review.affected.map((r,i)=>React.createElement('div',{key:i,style:{display:'flex',gap:8,alignItems:'center',margin:'6px 0'}},React.createElement('span',null,fmtDate(r.date)+' · '+r.title+' · '+(r.saved?'Saved snapshot':'Current task')),!r.saved&&React.createElement(Btn,{onClick:()=>{setHistoryLinkIntent(null);setShowHist(false);setTab('todo');setDs(r.date);setDateInp(inputFmt(r.date));setSd(p=>openPlannerDay(p,r.date));}},'Review current day')))),historyLinkIntent.mode==='copy'&&React.createElement(OBtn,{onClick:()=>{const intent=historyLinkIntent,review=historyLinkReview(sdRef.current,intent.summary,intent.date,'copy');if(review.signature!==intent.review.signature){setHistoryLinkIntent({...intent,review});return;}const missing=review.conflicts.map(c=>c.slice(8));setSd(p=>historyLinkReview(p,intent.summary,intent.date,'copy').signature===review.signature?restorePlannerHistory(p,intent.summary,intent.date,'copy',missing):p);setHistoryLinkIntent(null);setShowHist(false);}},'Copy with missing links detached (copies only)'),React.createElement(Btn,{onClick:()=>setHistoryLinkIntent(null)},'Cancel')),
     notesNavigation&&React.createElement(GuidedResolution,{title:'Unsaved notes',detail:'Save or discard the current note edits before leaving.',onClose:()=>{if(!notesSaveBusy)setNotesNavigation(null);}},notesSaveError&&React.createElement('p',{role:'alert',style:{color:C.yl}},notesSaveError),React.createElement(OBtn,{disabled:notesSaveBusy,onClick:async()=>{setNotesSaveBusy(true);const result=await notesGuard.current?.save();setNotesSaveBusy(false);if(!result?.ok){setNotesSaveError(result?.message||'The notes could not be saved. Your edits are retained.');return;}const run=notesNavigation;setNotesNavigation(null);notesGuard.current=null;run();}},'Save & Continue'),React.createElement(Btn,{disabled:notesSaveBusy,onClick:()=>{const run=notesNavigation;setNotesNavigation(null);notesGuard.current=null;run();}},'Discard & Continue'),React.createElement(Btn,{disabled:notesSaveBusy,onClick:()=>setNotesNavigation(null)},'Stay')),
     captureView&&React.createElement(CaptureInboxModal,{state:sd,initialView:captureView,today:TODAY,sample:!!onClearSampleSession,onCommit:captureCommit,onVerify:verifyCaptureReceipt,onNavigate:openCaptureDestination,onClose:()=>setCaptureView(null)}),
     showPhilosophy&&React.createElement(GrowthPhilosophy,{onClose:()=>setShowPhilosophy(false)}),
@@ -73079,7 +73134,7 @@ function FolderStatusBar() {
       s.error,
       ') \u2014 ',
       s.pending,
-      ' change(s) waiting, retrying',
+      ' change(s) waiting, retrying. Keep this window open until saving is verified.',
       /*#__PURE__*/ React.createElement(
         'button',
         {

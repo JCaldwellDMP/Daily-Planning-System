@@ -26,6 +26,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     })
   );
   const [custom, setCustom] = useState('');
+  const [saveError,setSaveError]=useState('');
   const [taskSearch,setTaskSearch]=useState('');
   const [taskScope,setTaskScope]=useState('all');
   const [selTaskId, setSelTaskId] = useState(null);
@@ -112,7 +113,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = val;
     }
-    if(onSave(nb, renames)!==false)onClose();
+    if(onSave(nb, renames)!==false)onClose();else setSaveError('The schedule could not be saved. Review the current task links and retry. Your draft is retained.');
   };
   const clearAll = () => {
     if(!allow())return;
@@ -124,7 +125,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
     } else if (si >= 0) {
       nb[ALL_TIME_SLOTS[si]] = undefined;
     }
-    if(onSave(nb)!==false)onClose();
+    if(onSave(nb)!==false)onClose();else setSaveError('The block could not be cleared. No successful change was reported; review and retry.');
   };
   const inpStyle = {
     fontFamily: MO,
@@ -201,6 +202,7 @@ function BlockEditor({ slot, timeBlocks, allTasks, date, blockDefaults, onSaveDe
         { style: { fontFamily: MO, fontSize: 11, color: C.or, letterSpacing: 2 } },
         'BLOCK EDITOR'
       ),
+      (!canSave||saveError)&&React.createElement('span',{role:'status',style:{color:C.yl,fontSize:11}},saveError|| (custom.trim()?'Add the typed activity or clear the input before saving.':'Enter a title for each activity.')),
       React.createElement(
         'div',
         { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 } },
