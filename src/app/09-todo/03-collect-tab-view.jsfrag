@@ -610,6 +610,7 @@
                       plannerMissingMasterLink(item, visibleGroupIds) && React.createElement(MissingMasterBadge),
                       React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
                       renderProjectLink(item),
+                      !batch && !completedSubtaskIds.has(item.subtaskId) && React.createElement(GrowthWaitingControl,{task:item,onUpdate:value=>onUpdateWaiting(item.id,ds,value)}),
                       React.createElement(TaskDueDate, {
                         task: item,
                         onUpdate: onUpdateTaskDueDate,

@@ -530,6 +530,7 @@ function CollectTab({
         }),
         renderProjectLink(item),
         completion && renderCompletionDate(completion.item, completion.day),
+        !batch && !completed && moved && React.createElement(GrowthWaitingControl,{task:item,onUpdate:value=>onUpdateWaiting(item.id,day,value)}),
         date !== ds && isPlannerDate(date)
           ? React.createElement('button', {
               type: 'button', onClick: () => completion || moved ? onOpenTaskDay(date) : onLocateTask(day,item.id),
@@ -553,6 +554,7 @@ function CollectTab({
       group.parentDay!==ds&&locateButton(group.parentDay,group.parent,'View master'),
       React.createElement(TaskDueDate,{task:group.parent,onUpdate:(id,value)=>onUpdateTaskDueDate(id,value,group.parentDay)}),
       React.createElement('small',{style:{color:C.mu}},group.completed+' of '+group.total+' complete · Review subtasks on their planned dates.'),
+      view === 'deferred' && !batch && React.createElement(GrowthWaitingControl,{task:group.parent,onUpdate:value=>onUpdateWaiting(group.parent.id,group.parentDay,value)}),
       view === 'deferred' && !batch && React.createElement('button', {
         type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
         'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',

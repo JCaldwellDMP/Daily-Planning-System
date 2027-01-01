@@ -210,6 +210,23 @@ try{
   await page.getByRole('heading',{name:'Timecard',exact:true}).waitFor({state:'visible'});
   const card=page.locator('.dps-payperiod-modal');
   assert.equal(await card.locator('tbody tr').count(),14);
+  // v35.14.1: normal desktop review fits both weeks; narrow screens may scroll.
+  for(const [width,height] of [[1920,1080],[1366,768]]){
+    await page.setViewportSize({width,height});
+    const dimensions=await page.locator('.dps-timecard-shell').evaluate(el=>({height:el.clientHeight,content:el.scrollHeight,width:el.clientWidth,wide:el.scrollWidth}));
+    assert.ok(dimensions.content<=dimensions.height+1,JSON.stringify({width,height,...dimensions}));
+    assert.ok(dimensions.wide<=dimensions.width+1,JSON.stringify({width,height,...dimensions}));
+    assert.equal(await card.locator('tbody tr').count(),14);
+    const last=await card.locator('tbody tr').last().boundingBox();
+    assert.ok(last.y+last.height<=height,'Last day should be visible without scrolling');
+  }
+  await page.setViewportSize({width:600,height:550});
+  assert.equal(await card.locator('tbody tr').count(),14);
+  assert.ok(await page.locator('.dps-timecard-shell').evaluate(el=>el.scrollHeight>el.clientHeight),'Small-screen scroll fallback');
+  await card.locator('tbody tr').last().getByRole('button',{name:'Edit day'}).scrollIntoViewIfNeeded();
+  await page.setViewportSize({width:1920,height:1080});
+  console.log('PASS v35.14.1 timecard all fourteen days fit both desktop viewport sizes; narrow scrolling preserved');
+
   await card.getByRole('button',{name:'Previous period',exact:false}).click();
   await card.getByRole('button',{name:'Current period',exact:true}).click();
   await card.getByRole('button',{name:'Edit deadline exceptions',exact:true}).click();

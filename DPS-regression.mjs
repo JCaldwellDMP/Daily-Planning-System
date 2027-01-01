@@ -1569,6 +1569,42 @@ export async function runDpsRegression(source, fixture = null) {
     const found=rows(state,projects,t);equal(found.length,2);assert(found.some(r=>r.record==='c'&&r.tab==='todo'));assert(found.some(r=>r.record==='p'&&r.tab==='projects'));assert(found.every(r=>r.followup===t));
     equal(state['tasks-'+p][0].waitingOn,waitingOn);
   });
+  await test('v35.14.1 future deferral mutes waiting notifications and reactivates on arrival without changing history',()=>{
+    const helpers=['growthWaiting','growthProjectItems','growthWaitingRows','todoOriginReference'];
+    const rows=new Function('api',`const {isTaskId,isPlannerDate,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerTaskGroupsForDate}=api;const plannerTaskKey=(day,id)=>day+':'+String(id); `+helpers.map(extract).join('\n')+'\nreturn growthWaitingRows;')(api);
+    const notices=new Function('isPlannerDate',`const payPeriodUpcoming=()=>({review:{status:'approved'}}),payPeriodAdd=()=>'',timerPendingDrafts=()=>[],timerDraftReady=()=>false;`+extract('growthNotifications')+'\nreturn growthNotifications;')(api.isPlannerDate);
+    const old='2026-12-30',day='2026-12-31',today='2027-01-01',target='2027-01-05';
+    const waitingOn={person:'Fictional supervisor',expected:day,followup:day,history:[{at:'2026-12-30T12:00:00Z',action:'start',person:'Fictional supervisor',expected:day,followup:day}]};
+    const group={taskGroupId:'grp-fictional',subtaskId:'sub-fictional'};
+    const state={['tasks-'+old]:[task('original','Fictional waiting',{...group,waitingOn})],['tasks-'+day]:[task('master','Fictional master',{taskGroupId:group.taskGroupId,isMainTask:true}),task('copy','Fictional waiting',{...group,waitingOn,carrySrcDate:old,carrySrcId:'original'}),task('separate','Separate',{waitingOn})],['deferred-'+day]:{copy:target}};
+    const frozen=JSON.stringify(state),before=rows(state,[],today);
+    assert(before.some(r=>r.record==='copy'&&r.deferredUntil===target));equal(before.filter(r=>r.text==='Fictional waiting').length,1);
+    const alerts=notices(state,{pastDue:[]},before,today,0);
+    equal(alerts.filter(r=>r.record==='copy'),[]);equal(alerts.filter(r=>r.record==='separate').length,2);
+    const arrival=rows(state,[],target);assert(arrival.some(r=>r.record==='copy'&&!r.deferredUntil));
+    equal(notices(state,{pastDue:[]},arrival,target,0).filter(r=>r.record==='copy').length,2);equal(JSON.stringify(state),frozen);
+  });
+  await test('v35.14.1 materialized future linked deferral, resolution and completion do not revive stale waits',()=>{
+    const helpers=['growthWaiting','growthProjectItems','growthWaitingRows','todoOriginReference'];
+    const rows=new Function('api',`const {isTaskId,isPlannerDate,plannerTaskLinkIndex,linkedPlannerTaskKeys,plannerTaskGroupsForDate}=api;const plannerTaskKey=(day,id)=>day+':'+String(id); `+helpers.map(extract).join('\n')+'\nreturn growthWaitingRows;')(api);
+    const old='2026-12-31',today='2027-01-01',target='2027-01-05',waitingOn={person:'Reviewer',expected:old,followup:old};
+    const source=task('s','Waiting',{waitingOn,subtaskMovedTo:target}),copy=task('c','Waiting',{waitingOn,deferSrcDate:old,deferSrcId:'s'});
+    const state={['tasks-'+old]:[source],['tasks-'+target]:[copy]};
+    equal(rows(state,[],today).map(r=>[r.record,r.deferredUntil]),[['c',target]]);
+    equal(rows(state,[],target).map(r=>[r.record,r.deferredUntil??null]),[['c',null]]);
+    equal(rows({...state,['tasks-'+target]:[{...copy,waitingOn:{...waitingOn,resolvedAt:'2027-01-05T12:00:00Z'}}]},[],target),[]);
+    equal(rows({...state,['done-'+target]:['c']},[],target),[]);
+    equal(rows({...state,['tasks-'+target]:[]},[],target),[]); // moved-only history never resurrects
+    const linked={['tasks-'+old]:[task('s','Waiting',{waitingOn})],['tasks-'+target]:[{...copy,waitingOn:null}]};
+    equal(rows(linked,[],target),[]); // newer resolved/cleared copy is authoritative
+  });
+  await test('v35.14.1 deferred rows expose waiting editor and compact timecard preserves fourteen day computation',()=>{
+    assert(source.includes('!batch && !completed && moved && React.createElement(GrowthWaitingControl'));
+    assert(source.includes('!batch && !completedSubtaskIds.has(item.subtaskId) && React.createElement(GrowthWaitingControl'));
+    assert(source.includes("row.tab==='todo'&&!row.deferredUntil&&row.followup"));
+    assert(source.includes("className:'dps-timecard-weeks'")&&source.includes("rows.slice(w*7,w*7+7).map"));
+    assert(source.includes('dps-timecard-shell')&&source.includes('dps-notification-row button { min-width:0;'));
+  });
   await test('Waiting follow-up history survives reschedule and resolution without creating tasks',()=>{
     const api2=new Function('isPlannerDate',extract('growthWaiting')+'\n'+extract('growthWaitingEvent')+'\nreturn {growthWaiting,growthWaitingEvent};')(api.isPlannerDate);
     let value=api2.growthWaitingEvent(null,{person:'Fictional reviewer',expected:t,followup:t},'start','2026-12-18T10:00:00Z');

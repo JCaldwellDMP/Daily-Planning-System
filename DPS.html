@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-7oKQpO2ErfJymP5GYSDqZ/1fhEKUjSLl0NxJwjeyAbY='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-1iiO7Yv6YX6acOOPvwIQ+9tCm+aAc2g8Qj5yvmmOnJw='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -257,10 +257,11 @@
 .dps-header-actions { grid-row:1; grid-column:3; }
 .dps-notification-bell.dps-layout-disclosure { display:block; position:relative; }
 .dps-notification-bell > .dps-layout-trigger { display:inline-flex; align-items:center; min-height:30px; }
-.dps-notification-bell > .dps-layout-disclosure-panel { display:none; position:absolute; z-index:65; right:0; top:100%; min-width:min(320px,84vw); max-width:440px; max-height:60vh; overflow:auto; background:#181b24; border:1px solid #475569; border-radius:8px; padding:12px; box-shadow:0 10px 24px #0008; }
-.dps-notification-bell[data-open="true"] > .dps-layout-disclosure-panel { display:grid; gap:8px; }
-.dps-notification-row { display:grid; gap:4px; border-top:1px solid #303544; padding:7px 0; }
-.dps-notification-row button { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.dps-notification-bell > .dps-layout-disclosure-panel { display:none; position:absolute; z-index:65; right:0; top:100%; width:min(440px,84vw); min-width:0; max-width:84vw; max-height:60vh; overflow-y:auto; overflow-x:hidden; background:#181b24; border:1px solid #475569; border-radius:8px; padding:12px; box-shadow:0 10px 24px #0008; }
+.dps-notification-bell[data-open="true"] > .dps-layout-disclosure-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.dps-notification-row { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:4px; border-top:1px solid #303544; padding:7px 0; }
+.dps-notification-row button { min-width:0; max-width:100%; text-align:left; white-space:normal !important; overflow-wrap:anywhere; }
+.dps-notification-row span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .dps-growth-snapshot { font-size:13px; display:grid; gap:10px; }
 .dps-growth-heading,.dps-growth-card header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
 .dps-growth-heading h2 { margin:0 0 4px; font-size:20px; }
@@ -392,6 +393,37 @@
 
 .dps-timer-log-row>div>input[type=text]{width:100%!important;min-width:0;flex:1;}
 .dps-timer-log-row>div>button{flex-shrink:0;}
+
+/* Timecard: fit the full two-week review on ordinary desktop viewports;
+   retain a single outer scroll region for small screens and unusually long notes. */
+.dps-payperiod-modal { padding:12px; display:grid; gap:7px; font-size:12px; }
+.dps-timecard-header,.dps-timecard-period,.dps-timecard-actions,.dps-timecard-week-heading { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.dps-timecard-header h2 { font-size:20px; margin:0 auto 0 0; }
+.dps-timecard-period { justify-content:space-between; }
+.dps-timecard-period > strong:first-child { font-size:15px; }
+.dps-timecard-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+.dps-timecard-metric { min-width:0; padding:4px 8px; border-radius:5px; display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:2px 8px; overflow-wrap:anywhere; }
+.dps-timecard-metric > div { font-size:11px; }
+.dps-timecard-metric > strong { font-size:14px; }
+.dps-timecard-actions { gap:5px; }
+.dps-timecard-weeks { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; }
+.dps-timecard-week { min-width:0; }
+.dps-timecard-week-heading { justify-content:space-between; margin-bottom:3px; }
+.dps-timecard-week-heading h3 { margin:0; font-size:14px; }
+.dps-timecard-table-wrap { overflow-x:auto; }
+.dps-timecard-table { width:100%; min-width:710px; border-collapse:collapse; font-size:12px; line-height:1.2; }
+.dps-timecard-table th,.dps-timecard-table td { padding:3px 5px; vertical-align:middle; }
+.dps-timecard-table th:not(:nth-child(8)),.dps-timecard-table td:not(:nth-child(8)) { white-space:nowrap; }
+.dps-timecard-table td:nth-child(8) { overflow-wrap:anywhere; }
+.dps-timecard-table td:last-child { width:1%; }
+.dps-timecard-note { font-size:11px; margin:0; }
+@media (min-width:1600px) {
+  .dps-timecard-weeks { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+}
+@media (max-width:850px) {
+  .dps-timecard-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .dps-payperiod-modal { padding:8px; }
+}
 </style>
 
 </head>
@@ -3123,8 +3155,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.14.0';
+const DPS_VERSION = 'v35.14.1';
 const DPS_CHANGELOG = [
+  {v:'35.14.1',d:'2027-01-01',items:['Pause waiting reminders during explicit future task deferrals and resume when due without changing waiting history.','Edit waiting status directly on deferred tasks; fix notification text wrapping.','Compact responsive Timecard displays both weeks with accessible editing and overflow fallback.']},
   {v:'35.14.0',d:'2027-01-01',items:['Review and import complete new personal or department project hierarchies from DCP packages.','Preserve explicit historical dates, completion and notes; objectives are optional.','One confirmation, stable capture identities, duplicate protection and project-first persistence recovery.']},
   {v:'35.13.0',d:'2026-12-31',items:['Optional project Objectives, milestone assignment and nested hierarchy with objective progress.','Native milestone task subtasks and reviewed DCP hierarchy proposals with recovery markers.','Backward-compatible project loading; existing project-level work remains supported.']},
   {v:'35.12.0',d:'2026-12-31',items:['Find original tasks and linked meeting topics, edit overdue deadlines and finish eligible subtasks directly from Past Due.','Daily completion dates and unknown-date review; completion history remains tied to native tasks.','Selectable clipboard fallback and responsive Timer Log controls.','Nonconflicting workday punch corrections preserve active timers; due waiting follow-ups retain timestamped history.','Reviewed master/subtask and supported exact-slot calendar capture creation; native IDs and ledger saved together.']},
@@ -20034,6 +20067,7 @@ function CollectTab({
         }),
         renderProjectLink(item),
         completion && renderCompletionDate(completion.item, completion.day),
+        !batch && !completed && moved && React.createElement(GrowthWaitingControl,{task:item,onUpdate:value=>onUpdateWaiting(item.id,day,value)}),
         date !== ds && isPlannerDate(date)
           ? React.createElement('button', {
               type: 'button', onClick: () => completion || moved ? onOpenTaskDay(date) : onLocateTask(day,item.id),
@@ -20057,6 +20091,7 @@ function CollectTab({
       group.parentDay!==ds&&locateButton(group.parentDay,group.parent,'View master'),
       React.createElement(TaskDueDate,{task:group.parent,onUpdate:(id,value)=>onUpdateTaskDueDate(id,value,group.parentDay)}),
       React.createElement('small',{style:{color:C.mu}},group.completed+' of '+group.total+' complete · Review subtasks on their planned dates.'),
+      view === 'deferred' && !batch && React.createElement(GrowthWaitingControl,{task:group.parent,onUpdate:value=>onUpdateWaiting(group.parent.id,group.parentDay,value)}),
       view === 'deferred' && !batch && React.createElement('button', {
         type: 'button', style: snapshotButtonStyle, onClick: () => onUndeferGroup(group.id),
         'aria-label': 'Un-defer all in ' + group.parent.text + ' to this day',
@@ -20759,6 +20794,7 @@ function CollectTab({
                       plannerMissingMasterLink(item, visibleGroupIds) && React.createElement(MissingMasterBadge),
                       React.createElement(TaskWebLink, { task: item, onUpdate: onUpdateTaskWebUrl }),
                       renderProjectLink(item),
+                      !batch && !completedSubtaskIds.has(item.subtaskId) && React.createElement(GrowthWaitingControl,{task:item,onUpdate:value=>onUpdateWaiting(item.id,ds,value)}),
                       React.createElement(TaskDueDate, {
                         task: item,
                         onUpdate: onUpdateTaskDueDate,
@@ -66382,21 +66418,21 @@ function PayPeriodLink({state,date,now,onOpen,compact=false}) {
 function PayPeriodModal({state,defs,start,now,onPeriod,onSave,onEdit,onClose}) {
  const h=React.createElement,{p,rows,total,weeks}=payPeriodSummary(state,defs,start,now),[editing,setEditing]=useState(false),[override,setOverride]=useState(()=>({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday})),[message,setMessage]=useState('');
  const fmt=m=>fmtMs(Math.round(m*60000)),field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:7,fontFamily:MO};
- const card=(label,val,color)=>h('div',{key:label,style:{background:C.ca,padding:10,borderRadius:6,border:'1px solid '+C.bo}},h('div',{style:{color:C.mu,fontSize:12}},label),h('strong',{style:{color,fontSize:19}},val));
+ const card=(label,val,color)=>h('div',{key:label,className:'dps-timecard-metric',style:{background:C.ca,border:'1px solid '+C.bo}},h('div',{style:{color:C.mu}},label),h('strong',{style:{color}},val));
+ const compactBtn=(props,...children)=>h(Btn,{...props,style:{...props.style,padding:'3px 8px'}},...children);
  const setStatus=status=>{if(status==='approved'&&total.issues&&!window.confirm('There are '+total.issues+' unresolved timecard issues. Mark this personal record approved anyway?'))return;onSave(p.start,{...p.saved,status,statusAt:now});setMessage('Timecard status saved.');};
  const copy=()=>{const lines=['Date\tClock in\tLunch minutes\tClock out\tNet minutes\tExpected minutes\tUntracked minutes\tOvertime minutes\tLeave\tReview',...rows.map(r=>[r.date,r.first,r.m.actualKnown?Math.round(r.m.lunch):'',r.last,r.m.actualKnown?Math.round(r.m.net):'',Math.round(r.m.expected),r.m.actualKnown?Math.round(r.m.untracked):'',Math.round(r.m.overtime),Object.entries(r.m.leaveTotals).map(([k,v])=>k+': '+Math.round(v)+'m').join('; '),r.issues.join('; ')].join('\t'))];clipboardWriteOrSelect(lines.join('\n')).then(ok=>setMessage(ok?'Timecard copied.':'Manual copy available.'));};
  const saveOverride=()=>{const targetTime=workdayNormalizeTime(override.targetTime),deadlineTime=workdayNormalizeTime(override.deadlineTime);if(!isPlannerDate(override.targetDate)||!isPlannerDate(override.deadlineDate)||!isPlannerDate(override.payday)||!targetTime||!deadlineTime||workdayAt(override.targetDate,targetTime)>workdayAt(override.deadlineDate,deadlineTime)||override.targetDate<payPeriodAdd(p.start,-7)||override.deadlineDate>payPeriodAdd(p.end,21)||override.payday<p.start||override.payday>payPeriodAdd(p.end,21)){setMessage('Enter valid exception dates and times; final deadline must follow approval target.');return;}onSave(p.start,{...p.saved,...override,targetTime,deadlineTime,status:p.status});setEditing(false);setMessage('Pay period exceptions saved.');};
  const nav=d=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;onPeriod(d);};
- return h(Modal,{onClose:()=>{if(!editing||window.confirm('Discard unsaved deadline exceptions?'))onClose();},width:1250},h('div',{className:'dps-payperiod-modal',style:{padding:16,maxHeight:'85vh',overflowY:'auto'}},
- h('div',{style:{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}},h('h2',{style:{margin:0,flex:1}},'Timecard'),h(Btn,{onClick:()=>nav(payPeriodAdd(p.start,-14))},'‹ Previous period'),h(Btn,{onClick:()=>nav(payPeriodStart(p.today))},'Current period'),h(Btn,{onClick:()=>nav(payPeriodAdd(p.start,14))},'Next period ›'),h(Btn,{onClick:()=>{if(!editing||window.confirm('Discard unsaved deadline exceptions?'))onClose();}},'Close timecard')),
- h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',margin:'10px 0'}},h('strong',{style:{fontSize:17}},p.start+' – '+p.end),h('strong',{style:{color:p.status==='approved'?C.gr:C.yl}},p.display),h('span',{style:{color:C.mu}},'Personal reconciliation only; official payroll is separate.')),
- h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:8,marginBottom:10}},card('Clocked net',fmt(total.net),C.gr),card('Expected net (after leave)',fmt(total.expected),C.bl),card('Confirmed PTO',fmt(total.leave.pto||0),C.pu),card('Confirmed holiday',fmt(total.leave.holiday||0),C.pu),card('Untracked',fmt(total.untracked),C.yl),card('Outside planned shift',fmt(total.overtime),C.or)),
- h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:8,marginBottom:10}},card('Approval target',p.approval+' '+p.time,C.yl),card('Final deadline',p.due+' '+p.deadlineTime,C.rd),card('Payday',p.payday,C.gr),card('Review issues',String(total.issues),total.issues?C.yl:C.gr)),
- workdayNonworking(state,p.approval)&&h('div',{style:{color:C.yl,marginBottom:8}},'The approval target falls on a nonworking day. Adjust the exception if your employer requires earlier approval.'),
- h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}},h(Btn,{onClick:()=>setStatus('pending')},'Mark pending'),h(Btn,{onClick:()=>setStatus('submitted')},'Mark submitted'),h(Btn,{onClick:()=>setStatus('approved')},'Mark approved'),h(Btn,{onClick:copy},'Copy timecard'),h(Btn,{onClick:()=>setEditing(v=>!v)},'Edit deadline exceptions'),h('span',{role:'status',style:{color:C.te}},message)),
- editing&&h('section',{style:{background:C.ca,padding:10,marginBottom:10,display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}},...['targetDate','deadlineDate','payday'].map(k=>h('label',{key:k},({targetDate:'Approval date',deadlineDate:'Final deadline date',payday:'Payday'})[k],h('input',{type:'date',style:field,value:override[k],onChange:e=>setOverride({...override,[k]:e.target.value}),'aria-label':k}))),...['targetTime','deadlineTime'].map(k=>h('label',{key:k},k==='targetTime'?'Approval time':'Final deadline time',h('input',{...workdayInputProps(override[k],v=>setOverride({...override,[k]:v}),field),'aria-label':k}))),h(Btn,{onClick:saveOverride},'Save exceptions')),
- ...[0,1].map(w=>h('section',{key:w,style:{marginBottom:12}},h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},h('h3',{style:{margin:'6px 0'}},'Week '+(w+1)),h('strong',{style:{color:C.gr}},fmt(weeks[w].net)+' clocked · '+fmt(weeks[w].expected)+' expected')),h('div',{style:{overflowX:'auto'}},h('table',{style:{width:'100%',minWidth:750,borderCollapse:'collapse',fontSize:12}},h('thead',null,h('tr',null,['Date','Clock in','Lunch','Clock out','Net','Expected','Untracked','Leave / review',''].map(k=>h('th',{key:k,style:{padding:6,textAlign:'left',background:C.ca}},k)))),h('tbody',null,rows.slice(w*7,w*7+7).map(r=>h('tr',{key:r.date,style:{borderBottom:'1px solid '+C.bo,background:r.issues.length?'#33262c':undefined}},...[r.date+' '+new Date(r.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'}),r.first||'—',r.m.actualKnown?fmt(r.m.lunch):'—',r.last||'—',r.m.actualKnown?fmt(r.m.net):'—',fmt(r.m.expected),r.m.actualKnown?fmt(r.m.untracked):'—',r.record.leave.map(l=>l.label+(l.confirmed?'':' (planned)')).concat(r.issues,r.plannedOff&&!r.record.leave.length?['Off']:[],r.future?['Future']:[]).join(' · ')||'—'].map((v,j)=>h('td',{key:j,style:{padding:7,color:j===4?C.gr:j===7&&r.issues.length?C.yl:C.tx}},v)),h('td',null,h(Btn,{onClick:()=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;setEditing(false);setOverride({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday});onEdit(r.date);}},'Edit day'))))))))),
- h('p',{style:{color:C.mu,fontSize:11}},'Clocked time and leave are separate. Outside planned shift is not a payroll overtime calculation. Missing actual punches remain unknown.'))); 
+ return h(Modal,{onClose:()=>{if(!editing||window.confirm('Discard unsaved deadline exceptions?'))onClose();},width:1680,contentClassName:'dps-timecard-shell'},h('div',{className:'dps-payperiod-modal'},
+ h('div',{className:'dps-timecard-header'},h('h2',null,'Timecard'),compactBtn({onClick:()=>nav(payPeriodAdd(p.start,-14))},'‹ Previous period'),compactBtn({onClick:()=>nav(payPeriodStart(p.today))},'Current period'),compactBtn({onClick:()=>nav(payPeriodAdd(p.start,14))},'Next period ›'),compactBtn({onClick:()=>{if(!editing||window.confirm('Discard unsaved deadline exceptions?'))onClose();}},'Close timecard')),
+ h('div',{className:'dps-timecard-period'},h('strong',null,p.start+' – '+p.end),h('strong',{style:{color:p.status==='approved'?C.gr:C.yl}},p.display),h('span',{style:{color:C.mu}},'Personal reconciliation only; official payroll is separate.')),
+ h('div',{className:'dps-timecard-metrics'},card('Clocked net',fmt(total.net),C.gr),card('Expected net (after leave)',fmt(total.expected),C.bl),card('Confirmed PTO',fmt(total.leave.pto||0),C.pu),card('Confirmed holiday',fmt(total.leave.holiday||0),C.pu),card('Untracked',fmt(total.untracked),C.yl),card('Outside planned shift',fmt(total.overtime),C.or),card('Approval target',p.approval+' '+p.time,C.yl),card('Final deadline',p.due+' '+p.deadlineTime,C.rd),card('Payday',p.payday,C.gr),card('Review issues',String(total.issues),total.issues?C.yl:C.gr)),
+ workdayNonworking(state,p.approval)&&h('div',{className:'dps-timecard-warning',style:{color:C.yl}},'The approval target falls on a nonworking day. Adjust the exception if your employer requires earlier approval.'),
+ h('div',{className:'dps-timecard-actions'},compactBtn({onClick:()=>setStatus('pending')},'Mark pending'),compactBtn({onClick:()=>setStatus('submitted')},'Mark submitted'),compactBtn({onClick:()=>setStatus('approved')},'Mark approved'),compactBtn({onClick:copy},'Copy timecard'),compactBtn({onClick:()=>setEditing(v=>!v)},'Edit deadline exceptions'),h('span',{role:'status',style:{color:C.te}},message)),
+ editing&&h('section',{style:{background:C.ca,padding:10,marginBottom:10,display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}},...['targetDate','deadlineDate','payday'].map(k=>h('label',{key:k},({targetDate:'Approval date',deadlineDate:'Final deadline date',payday:'Payday'})[k],h('input',{type:'date',style:field,value:override[k],onChange:e=>setOverride({...override,[k]:e.target.value}),'aria-label':k}))),...['targetTime','deadlineTime'].map(k=>h('label',{key:k},k==='targetTime'?'Approval time':'Final deadline time',h('input',{...workdayInputProps(override[k],v=>setOverride({...override,[k]:v}),field),'aria-label':k}))),compactBtn({onClick:saveOverride},'Save exceptions')),
+ h('div',{className:'dps-timecard-weeks'},...[0,1].map(w=>h('section',{key:w,className:'dps-timecard-week'},h('div',{className:'dps-timecard-week-heading'},h('h3',null,'Week '+(w+1)),h('strong',{style:{color:C.gr}},fmt(weeks[w].net)+' clocked · '+fmt(weeks[w].expected)+' expected')),h('div',{className:'dps-timecard-table-wrap'},h('table',{className:'dps-timecard-table'},h('thead',null,h('tr',null,['Date','Clock in','Lunch','Clock out','Net','Expected','Untracked','Leave / review',''].map(k=>h('th',{key:k,style:{textAlign:'left',background:C.ca}},k)))),h('tbody',null,rows.slice(w*7,w*7+7).map(r=>h('tr',{key:r.date,style:{borderBottom:'1px solid '+C.bo,background:r.issues.length?'#33262c':undefined}},...[r.date+' '+new Date(r.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'}),r.first||'—',r.m.actualKnown?fmt(r.m.lunch):'—',r.last||'—',r.m.actualKnown?fmt(r.m.net):'—',fmt(r.m.expected),r.m.actualKnown?fmt(r.m.untracked):'—',r.record.leave.map(l=>l.label+(l.confirmed?'':' (planned)')).concat(r.issues,r.plannedOff&&!r.record.leave.length?['Off']:[],r.future?['Future']:[]).join(' · ')||'—'].map((v,j)=>h('td',{key:j,style:{color:j===4?C.gr:j===7&&r.issues.length?C.yl:C.tx}},v)),h('td',null,compactBtn({onClick:()=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;setEditing(false);setOverride({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday});onEdit(r.date);}},'Edit day')))))))))),
+ h('p',{className:'dps-timecard-note',style:{color:C.mu}},'Clocked time and leave are separate. Outside planned shift is not a payroll overtime calculation. Missing actual punches remain unknown.'))); 
 }
 
 function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard,onLunchOverride}) {
@@ -69074,20 +69110,34 @@ function growthProjectItems(projects,buckets,date) {
 }
 function growthWaitingRows(state,projects,date,buckets={}) {
   const result=[],seen=new Set();
-  const lists=Object.entries(state).filter(([k,v])=>k.startsWith('tasks-')&&Array.isArray(v));
+  const lists=Object.entries(state).filter(([k,v])=>k.startsWith('tasks-')&&isPlannerDate(k.slice(6))&&Array.isArray(v));
   const linked=plannerTaskLinkIndex(lists);
-  const completed=new Set(lists.flatMap(([k])=>(state['done-'+k.slice(6)]||[]).map(id=>plannerTaskKey(k.slice(6),id))));
+  const memberKey=item=>item.taskGroupId&&item.subtaskId?'member:'+JSON.stringify([item.taskGroupId,item.subtaskId]):null;
+  const identities=(day,item)=>{const ids=linkedPlannerTaskKeys(linked,day,item.id),member=memberKey(item);if(member)ids.add(member);return ids;};
+  const completed=new Set();
+  for(const [key,items] of lists){
+    const day=key.slice(6),done=new Set((state['done-'+day]||[]).map(String));
+    for(const id of done)completed.add(plannerTaskKey(day,id));
+    for(const item of items)if(done.has(String(item.id))){const member=memberKey(item);if(member)completed.add(member);}
+  }
+  // Use the latest live occurrence, not an earlier waiting copy. A previously
+  // materialized future deferral has a dated source link and is muted until arrival.
   for(const [key,items] of lists.sort((a,b)=>b[0].localeCompare(a[0]))) {
     const day=key.slice(6);
-    if(!isPlannerDate(day)||day>date)continue;
     for(const item of items) {
-      const waiting=growthWaiting(item.waitingOn),id=plannerTaskKey(day,item.id);
-      if(!waiting||seen.has(id)||item.subtaskMovedTo||item.backlogArchived)continue;
-      if(item.isMainTask&&plannerTaskGroupsForDate(state,day,date).some(g=>g.id===item.taskGroupId&&g.total>0&&g.completed===g.total))continue;
-      const copies=linkedPlannerTaskKeys(linked,day,item.id);
+      if(!isTaskId(item.id))continue;
+      const target=state['deferred-'+day]?.[item.id],queued=isPlannerDate(target)?target:null;
+      if(day>date&&!isPlannerDate(item.deferSrcDate))continue;
+      if(item.subtaskMovedTo&&!queued)continue;
+      const copies=identities(day,item);
+      if([...copies].some(copy=>seen.has(copy)))continue;
       for(const copy of copies)seen.add(copy);
-      if([...copies].some(copy=>completed.has(copy)))continue;
-      result.push({...waiting,item,id:'task:'+id,text:item.text,tab:'todo',date:day,record:item.id,source:'To-Do',ref:todoOriginReference(item)});
+      if(item.backlogArchived||[...copies].some(copy=>completed.has(copy)))continue;
+      const waiting=growthWaiting(item.waitingOn),id=plannerTaskKey(day,item.id);
+      if(!waiting)continue;
+      if(item.isMainTask&&plannerTaskGroupsForDate(state,day,date).some(g=>g.id===item.taskGroupId&&g.total>0&&g.completed===g.total))continue;
+      const deferredUntil=[queued,day>date?day:null].filter(d=>d&&d>date).sort().at(-1)||null;
+      result.push({...waiting,item,id:'task:'+id,text:item.text,tab:'todo',date:day,record:item.id,source:'To-Do',ref:todoOriginReference(item),...(deferredUntil?{deferredUntil}:{})});
     }
   }
   const refKey=r=>r?.projectId&&r?.projectItemId?JSON.stringify([r.projectId,r.projectBucketId??null,r.projectItemId]):null;
@@ -69140,6 +69190,7 @@ function growthNotifications(state, snapshot, waiting, today, now,projectItems=[
   }
   if(snapshot.pastDue.length)add('overdue:'+today,'action',snapshot.pastDue.length+' overdue task'+(snapshot.pastDue.length===1?'':'s'),'Review task deadlines','todo',today,null);
   for(const row of waiting){
+    if(isPlannerDate(row.deferredUntil)&&row.deferredUntil>today)continue;
     if(row.followup&&row.followup<=today)rows.push({...row,id:'followup:'+row.id,severity:'action',persistent:true,text:'Follow up: '+row.text,detail:row.person+' - '+row.followup});
     if(row.expected&&row.expected<today)rows.push({...row,id:'waiting-overdue:'+row.id,severity:'action',persistent:true,text:'Waiting past expected completion: '+row.text,detail:row.person+' - '+row.expected});
   }
@@ -69251,7 +69302,7 @@ function GrowthSnapshot({data,state,defs,now,waiting,notifications,projectItems=
         metric.known&&h('div',{className:'dps-growth-meter'},...dist.map(d=>h('div',{key:d.key,style:{width:(100*d.v/metric.net)+'%',background:d.color}}))),
         ...dist.map(d=>h('div',{key:d.key,className:'dps-growth-legend'},h('span',{style:{background:d.color}}),d.name,h('strong',null,min(d.v)))),
         h('small',null,'Concurrent timer overlap: '+min(metric.concurrent)),h('button',{style:snapshotButtonStyle,onClick:()=>onOpen({tab:'timer',date})},'Timer Log'))),
-      waiting.length>0&&card('Waiting on Others',null,waiting.map(r=>({...r,detail:[r.person,r.expected&&'Expected '+r.expected,r.followup&&'Follow up '+r.followup].filter(Boolean).join(' · ')})),null,null)));
+      waiting.length>0&&card('Waiting on Others',null,waiting.map(r=>({...r,detail:[r.person,r.expected&&'Expected '+r.expected,r.followup&&'Follow up '+r.followup,r.deferredUntil&&'Deferred until '+r.deferredUntil].filter(Boolean).join(' · ')})),null,null)));
 }
 /**
  * DailyPlanner — root application component for the Daily Planning System.
@@ -71280,7 +71331,7 @@ function DailyPlanner({ onClearSampleSession }) {
                   onLocateTask:(date,record)=>openGrowthRow({tab:'todo',date,record}),
                   onFinishTask:(date,item)=>setSd(current=>finishLocatedTask(current,date,item)),
                   completionRows: plannerCompletionRows(sd),
-                  dueWaitingRows: waitingRows.filter(row=>row.tab==='todo'&&row.followup&&row.followup<=ds),
+                  dueWaitingRows: waitingRows.filter(row=>row.tab==='todo'&&!row.deferredUntil&&row.followup&&row.followup<=ds),
                   onOpenWaiting:openGrowthRow,
                   onReopenCompleted:(day,id)=>setSd(p=>setPlannerDone(p,day,(p['done-'+day]||[]).filter(x=>String(x)!==String(id)))),
                   focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : todoJump?.date===ds?todoJump.id:null,

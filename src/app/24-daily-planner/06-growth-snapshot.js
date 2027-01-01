@@ -72,20 +72,34 @@ function growthProjectItems(projects,buckets,date) {
 }
 function growthWaitingRows(state,projects,date,buckets={}) {
   const result=[],seen=new Set();
-  const lists=Object.entries(state).filter(([k,v])=>k.startsWith('tasks-')&&Array.isArray(v));
+  const lists=Object.entries(state).filter(([k,v])=>k.startsWith('tasks-')&&isPlannerDate(k.slice(6))&&Array.isArray(v));
   const linked=plannerTaskLinkIndex(lists);
-  const completed=new Set(lists.flatMap(([k])=>(state['done-'+k.slice(6)]||[]).map(id=>plannerTaskKey(k.slice(6),id))));
+  const memberKey=item=>item.taskGroupId&&item.subtaskId?'member:'+JSON.stringify([item.taskGroupId,item.subtaskId]):null;
+  const identities=(day,item)=>{const ids=linkedPlannerTaskKeys(linked,day,item.id),member=memberKey(item);if(member)ids.add(member);return ids;};
+  const completed=new Set();
+  for(const [key,items] of lists){
+    const day=key.slice(6),done=new Set((state['done-'+day]||[]).map(String));
+    for(const id of done)completed.add(plannerTaskKey(day,id));
+    for(const item of items)if(done.has(String(item.id))){const member=memberKey(item);if(member)completed.add(member);}
+  }
+  // Use the latest live occurrence, not an earlier waiting copy. A previously
+  // materialized future deferral has a dated source link and is muted until arrival.
   for(const [key,items] of lists.sort((a,b)=>b[0].localeCompare(a[0]))) {
     const day=key.slice(6);
-    if(!isPlannerDate(day)||day>date)continue;
     for(const item of items) {
-      const waiting=growthWaiting(item.waitingOn),id=plannerTaskKey(day,item.id);
-      if(!waiting||seen.has(id)||item.subtaskMovedTo||item.backlogArchived)continue;
-      if(item.isMainTask&&plannerTaskGroupsForDate(state,day,date).some(g=>g.id===item.taskGroupId&&g.total>0&&g.completed===g.total))continue;
-      const copies=linkedPlannerTaskKeys(linked,day,item.id);
+      if(!isTaskId(item.id))continue;
+      const target=state['deferred-'+day]?.[item.id],queued=isPlannerDate(target)?target:null;
+      if(day>date&&!isPlannerDate(item.deferSrcDate))continue;
+      if(item.subtaskMovedTo&&!queued)continue;
+      const copies=identities(day,item);
+      if([...copies].some(copy=>seen.has(copy)))continue;
       for(const copy of copies)seen.add(copy);
-      if([...copies].some(copy=>completed.has(copy)))continue;
-      result.push({...waiting,item,id:'task:'+id,text:item.text,tab:'todo',date:day,record:item.id,source:'To-Do',ref:todoOriginReference(item)});
+      if(item.backlogArchived||[...copies].some(copy=>completed.has(copy)))continue;
+      const waiting=growthWaiting(item.waitingOn),id=plannerTaskKey(day,item.id);
+      if(!waiting)continue;
+      if(item.isMainTask&&plannerTaskGroupsForDate(state,day,date).some(g=>g.id===item.taskGroupId&&g.total>0&&g.completed===g.total))continue;
+      const deferredUntil=[queued,day>date?day:null].filter(d=>d&&d>date).sort().at(-1)||null;
+      result.push({...waiting,item,id:'task:'+id,text:item.text,tab:'todo',date:day,record:item.id,source:'To-Do',ref:todoOriginReference(item),...(deferredUntil?{deferredUntil}:{})});
     }
   }
   const refKey=r=>r?.projectId&&r?.projectItemId?JSON.stringify([r.projectId,r.projectBucketId??null,r.projectItemId]):null;
@@ -138,6 +152,7 @@ function growthNotifications(state, snapshot, waiting, today, now,projectItems=[
   }
   if(snapshot.pastDue.length)add('overdue:'+today,'action',snapshot.pastDue.length+' overdue task'+(snapshot.pastDue.length===1?'':'s'),'Review task deadlines','todo',today,null);
   for(const row of waiting){
+    if(isPlannerDate(row.deferredUntil)&&row.deferredUntil>today)continue;
     if(row.followup&&row.followup<=today)rows.push({...row,id:'followup:'+row.id,severity:'action',persistent:true,text:'Follow up: '+row.text,detail:row.person+' - '+row.followup});
     if(row.expected&&row.expected<today)rows.push({...row,id:'waiting-overdue:'+row.id,severity:'action',persistent:true,text:'Waiting past expected completion: '+row.text,detail:row.person+' - '+row.expected});
   }
@@ -249,5 +264,5 @@ function GrowthSnapshot({data,state,defs,now,waiting,notifications,projectItems=
         metric.known&&h('div',{className:'dps-growth-meter'},...dist.map(d=>h('div',{key:d.key,style:{width:(100*d.v/metric.net)+'%',background:d.color}}))),
         ...dist.map(d=>h('div',{key:d.key,className:'dps-growth-legend'},h('span',{style:{background:d.color}}),d.name,h('strong',null,min(d.v)))),
         h('small',null,'Concurrent timer overlap: '+min(metric.concurrent)),h('button',{style:snapshotButtonStyle,onClick:()=>onOpen({tab:'timer',date})},'Timer Log'))),
-      waiting.length>0&&card('Waiting on Others',null,waiting.map(r=>({...r,detail:[r.person,r.expected&&'Expected '+r.expected,r.followup&&'Follow up '+r.followup].filter(Boolean).join(' · ')})),null,null)));
+      waiting.length>0&&card('Waiting on Others',null,waiting.map(r=>({...r,detail:[r.person,r.expected&&'Expected '+r.expected,r.followup&&'Follow up '+r.followup,r.deferredUntil&&'Deferred until '+r.deferredUntil].filter(Boolean).join(' · ')})),null,null)));
 }

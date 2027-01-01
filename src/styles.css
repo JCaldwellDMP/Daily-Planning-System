@@ -250,10 +250,11 @@
 .dps-header-actions { grid-row:1; grid-column:3; }
 .dps-notification-bell.dps-layout-disclosure { display:block; position:relative; }
 .dps-notification-bell > .dps-layout-trigger { display:inline-flex; align-items:center; min-height:30px; }
-.dps-notification-bell > .dps-layout-disclosure-panel { display:none; position:absolute; z-index:65; right:0; top:100%; min-width:min(320px,84vw); max-width:440px; max-height:60vh; overflow:auto; background:#181b24; border:1px solid #475569; border-radius:8px; padding:12px; box-shadow:0 10px 24px #0008; }
-.dps-notification-bell[data-open="true"] > .dps-layout-disclosure-panel { display:grid; gap:8px; }
-.dps-notification-row { display:grid; gap:4px; border-top:1px solid #303544; padding:7px 0; }
-.dps-notification-row button { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.dps-notification-bell > .dps-layout-disclosure-panel { display:none; position:absolute; z-index:65; right:0; top:100%; width:min(440px,84vw); min-width:0; max-width:84vw; max-height:60vh; overflow-y:auto; overflow-x:hidden; background:#181b24; border:1px solid #475569; border-radius:8px; padding:12px; box-shadow:0 10px 24px #0008; }
+.dps-notification-bell[data-open="true"] > .dps-layout-disclosure-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.dps-notification-row { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:4px; border-top:1px solid #303544; padding:7px 0; }
+.dps-notification-row button { min-width:0; max-width:100%; text-align:left; white-space:normal !important; overflow-wrap:anywhere; }
+.dps-notification-row span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .dps-growth-snapshot { font-size:13px; display:grid; gap:10px; }
 .dps-growth-heading,.dps-growth-card header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
 .dps-growth-heading h2 { margin:0 0 4px; font-size:20px; }
@@ -385,3 +386,34 @@
 
 .dps-timer-log-row>div>input[type=text]{width:100%!important;min-width:0;flex:1;}
 .dps-timer-log-row>div>button{flex-shrink:0;}
+
+/* Timecard: fit the full two-week review on ordinary desktop viewports;
+   retain a single outer scroll region for small screens and unusually long notes. */
+.dps-payperiod-modal { padding:12px; display:grid; gap:7px; font-size:12px; }
+.dps-timecard-header,.dps-timecard-period,.dps-timecard-actions,.dps-timecard-week-heading { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.dps-timecard-header h2 { font-size:20px; margin:0 auto 0 0; }
+.dps-timecard-period { justify-content:space-between; }
+.dps-timecard-period > strong:first-child { font-size:15px; }
+.dps-timecard-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+.dps-timecard-metric { min-width:0; padding:4px 8px; border-radius:5px; display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:2px 8px; overflow-wrap:anywhere; }
+.dps-timecard-metric > div { font-size:11px; }
+.dps-timecard-metric > strong { font-size:14px; }
+.dps-timecard-actions { gap:5px; }
+.dps-timecard-weeks { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; }
+.dps-timecard-week { min-width:0; }
+.dps-timecard-week-heading { justify-content:space-between; margin-bottom:3px; }
+.dps-timecard-week-heading h3 { margin:0; font-size:14px; }
+.dps-timecard-table-wrap { overflow-x:auto; }
+.dps-timecard-table { width:100%; min-width:710px; border-collapse:collapse; font-size:12px; line-height:1.2; }
+.dps-timecard-table th,.dps-timecard-table td { padding:3px 5px; vertical-align:middle; }
+.dps-timecard-table th:not(:nth-child(8)),.dps-timecard-table td:not(:nth-child(8)) { white-space:nowrap; }
+.dps-timecard-table td:nth-child(8) { overflow-wrap:anywhere; }
+.dps-timecard-table td:last-child { width:1%; }
+.dps-timecard-note { font-size:11px; margin:0; }
+@media (min-width:1600px) {
+  .dps-timecard-weeks { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+}
+@media (max-width:850px) {
+  .dps-timecard-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .dps-payperiod-modal { padding:8px; }
+}

@@ -96,4 +96,51 @@ try {
  assert.ok(!(result['done-2026-12-28']||[]).includes('heading-a'));
  assert.deepEqual(errors,[]);
  console.log('PASS M10 cross-date master focus, broken source, deadline edit and original subtask completion');
+ // v35.14.1: reproduce the deferred waiting task with fictional data.
+ const waitPage=await browser.newPage({viewport:{width:1366,height:768},timezoneId:'America/Chicago'});
+ waitPage.on('pageerror',e=>errors.push(e.message));
+ await waitPage.clock.install({time:new Date('2027-01-01T15:00:00Z')});
+ const longTitle='Fictional waiting follow-up with a deliberately long description to verify the notification wraps without horizontal clipping '+ 'VeryLongUnbrokenFictionalReference'.repeat(5);
+ await waitPage.addInitScript(title=>{
+   const put=Map.prototype.set;
+   Map.prototype.set=function(key,value){
+     if(key==='dps-v2'&&typeof value==='string'){
+       if(!window.__waitingSample){
+         const data=JSON.parse(value),sd=data.sd,day='2027-01-01',tasks=sd['tasks-'+day]||[];
+         const waitingOn={person:'Fictional supervisor',expected:'2026-12-31',followup:'2026-12-31',history:[{at:'2026-12-30T12:00:00Z',action:'start',person:'Fictional supervisor',expected:'2026-12-31',followup:'2026-12-31'}]};
+         sd['tasks-'+day]=[...tasks,{id:'wait-master',text:'Fictional deferred master',isMainTask:true,taskGroupId:'wait-group'},{id:'wait-child',text:'Fictional deferred child',taskGroupId:'wait-group',subtaskId:'wait-child-id',waitingOn},{id:'wait-loose',text:title,waitingOn}];
+         sd['deferred-'+day]={...sd['deferred-'+day],'wait-child':'2027-01-05','wait-loose':'2027-01-05'};
+         value=JSON.stringify(data);
+       }
+       window.__waitingSample=value;
+     }
+     return put.call(this,key,value);
+   };
+ },longTitle);
+ await waitPage.goto('http://127.0.0.1:8765/DPS.html');
+ await waitPage.getByRole('button',{name:'Explore with sample data'}).click();
+ const waitingSnapshot=waitPage.getByRole('region',{name:'Waiting on Others',exact:true});
+ await waitingSnapshot.getByText(/Deferred until 2027-01-05/).first().waitFor();
+ assert.equal(await waitPage.getByRole('region',{name:'Action Center'}).getByText(/Waiting past expected completion: Fictional/).count(),0);
+ await waitPage.locator('.dps-daily-nav').getByRole('button',{name:/To-Do/}).first().click();
+ assert.equal(await waitPage.getByRole('region',{name:'Waiting follow-ups due'}).count(),0);
+ const deferred=waitPage.locator('details[aria-label="Deferred"]');
+ await deferred.locator('summary').click();
+ const child=deferred.locator('[data-todo-task-id="wait-child"]'),loose=deferred.locator('[data-todo-task-id="wait-loose"]');
+ await child.getByRole('button',{name:'Waiting: Fictional supervisor'}).click();
+ await waitPage.getByLabel('Follow-up note').fill('Fictional waiting status edited while deferred');
+ await waitPage.getByRole('button',{name:'Log follow-up',exact:true}).click();
+ const savedWaiting=()=>waitPage.evaluate(()=>JSON.parse(window.__waitingSample).sd);
+ const edited=(await savedWaiting())['tasks-2027-01-01'].find(t=>t.id==='wait-child');
+ assert.equal(edited.waitingOn.expected,'2026-12-31');assert.equal(edited.waitingOn.history.length,2);assert.equal((await savedWaiting())['deferred-2027-01-01']['wait-child'],'2027-01-05');
+ await loose.getByRole('button',{name:'Waiting: Fictional supervisor'}).waitFor();
+ await loose.getByRole('button',{name:'Un-defer',exact:true}).click();
+ const bell=waitPage.locator('.dps-notification-bell');
+ await bell.locator('.dps-layout-trigger').click();
+ await bell.getByRole('button',{name:/Waiting past expected completion: Fictional waiting follow-up/}).waitFor();
+ const widths=await bell.locator('.dps-layout-disclosure-panel').evaluate(el=>({content:el.scrollWidth,width:el.clientWidth}));
+ assert.ok(widths.content<=widths.width+1,JSON.stringify(widths));
+ assert.equal(await bell.getByRole('button',{name:/Waiting past expected completion: Fictional deferred child/}).count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS v35.14.1 deferred grouped and standalone waits stay silent, editable history, un-defer reactivation and notification wrap');
 } finally {await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}

@@ -509,7 +509,7 @@
                   onLocateTask:(date,record)=>openGrowthRow({tab:'todo',date,record}),
                   onFinishTask:(date,item)=>setSd(current=>finishLocatedTask(current,date,item)),
                   completionRows: plannerCompletionRows(sd),
-                  dueWaitingRows: waitingRows.filter(row=>row.tab==='todo'&&row.followup&&row.followup<=ds),
+                  dueWaitingRows: waitingRows.filter(row=>row.tab==='todo'&&!row.deferredUntil&&row.followup&&row.followup<=ds),
                   onOpenWaiting:openGrowthRow,
                   onReopenCompleted:(day,id)=>setSd(p=>setPlannerDone(p,day,(p['done-'+day]||[]).filter(x=>String(x)!==String(id)))),
                   focusedTaskId: jumpTask && !jumpTask.conflict ? jumpTask.task.id : todoJump?.date===ds?todoJump.id:null,
