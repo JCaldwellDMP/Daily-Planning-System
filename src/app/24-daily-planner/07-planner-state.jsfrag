@@ -438,6 +438,7 @@ function DailyPlanner({ onClearSampleSession }) {
   }, [ds, tab, appMode, pastDueFilterDate]);
   const [showTL, setShowTL] = useState(false);
   const [workdayLogDate,setWorkdayLogDate]=useState(null);
+  const [workdayLogInitialTab,setWorkdayLogInitialTab]=useState('Daily');
   const [timecardPeriod,setTimecardPeriod]=useState(null);
   const [timerReviewTarget,setTimerReviewTarget]=useState(null);
   const [nextTimerAssociation,setNextTimerAssociation]=useState(null);

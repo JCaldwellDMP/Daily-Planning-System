@@ -1944,6 +1944,13 @@ export async function runDpsRegression(source, fixture = null) {
     equal(f.timerConflictSignature([a,b]),f.timerConflictSignature([b,a]));assert(f.timerConflictSignature([a,b])!==f.timerConflictSignature([a,{...b,notes:'Changed'}]));assert(f.timerExactConflict(a,b));assert(!f.timerExactConflict(a,{...b,duration:31}));
   });
 
+  await test('Timecard workflow separates view, edit, review and leave, retaining native save guards',()=>{
+    const pay=source.slice(source.indexOf('function PayPeriodModal('),source.indexOf('function WorkdayClockHeader('));
+    assert(pay.includes("['View','Edit','Review & approve','PTO / holidays']"));
+    assert(pay.includes("workflow==='Review & approve'&&")&&pay.includes("payPeriodStatusError({rows})"));
+    assert(pay.includes("onEdit(leaveDate,'Leave')")&&pay.includes("onEdit(r.date,'Daily')"));
+    assert(source.includes("initialTab:workdayLogInitialTab")&&source.includes("workdayValidate(candidate,date,now)"));
+  });
   // Capture Inbox: exercise exact production helpers from the assembled classic script.
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
   const termsCode=source.slice(source.indexOf('// TERMINOLOGY_CORE_BEGIN'),source.indexOf('// TERMINOLOGY_CORE_END'));

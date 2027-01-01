@@ -183,6 +183,7 @@ try {
  assert.match(await hot.getByLabel('Selected day punches').innerText(),/In 08:00.*Out 17:00/);
  await hot.getByRole('button',{name:'Timecard',exact:true}).first().click();
  const tc=hot.locator('.dps-payperiod-modal'),target=tc.locator('tbody tr').filter({hasText:'2026-12-31'});
+ await tc.getByRole('tab',{name:'Review & approve',exact:true}).click();
  await tc.getByRole('button',{name:'Mark submitted'}).click();
  await tc.getByText(/Review and acknowledge timer discrepancies first/).waitFor();
  const before=await savedHot();

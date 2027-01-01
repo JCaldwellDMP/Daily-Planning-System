@@ -43,3 +43,8 @@ Baseline: v34.24.4, commit `24a877df8ebb4e4818e76a238e6d521e9d2c6f39`.
 - Reviewed DCP and quick-capture terminology proposals; no autonomous record deletion. Full library import is non-destructive and rejects conflicting identities/aliases. Existing planner sessions without a library remain compatible.
 - The library is part of the planner snapshot; task clearing and legacy restore retain terminology. Conflicting restore data is blocked rather than overwriting history.
 - Local regression: 254/254. Browser review required before publication. Main remains v35.14.2.
+
+## v35.16.0 — timecard workflow development
+- View: 14-day period table and five key metrics. Edit: day punches and deadline exceptions. Review & approve: existing warnings, discrepancy acknowledgment, deadlines and explicit submission/approval status. PTO / holidays: period-wide leave list, date selection and native add/edit/remove (including classification and label).
+- Existing workday validation, timer reconciliation, pay-period status rules, punches and leave calculation remain authoritative; editing uses the existing guarded workday editor.
+- Browser acceptance cases cover both normal desktop viewports, narrow screen fallback, submission after discrepancy review, return to timecard and leave center add/edit/remove.
