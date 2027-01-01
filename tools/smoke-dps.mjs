@@ -283,6 +283,7 @@ try{
   await timecardEditor.waitFor({state:'hidden'});
   await leaveRow.getByText(/Fictional PTO/).waitFor();
   await leaveRow.getByRole('button',{name:'Edit leave',exact:true}).click();
+  page.once('dialog',d=>d.accept());
   await timecardEditor.getByRole('button',{name:'Remove leave',exact:true}).click();
   await timecardEditor.getByRole('button',{name:'Save & return to timecard',exact:true}).click();
   await timecardEditor.waitFor({state:'hidden'});
