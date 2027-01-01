@@ -41,6 +41,7 @@ export async function rehearse(browser,url,post){
  const recovered=await stage('recovery',false,upgraded.backup);
  assert.deepEqual(recovered.saved,upgraded.saved);
  console.log('PASS production upgrade, calendar rejection, paired rollback and forward recovery');
+ await projectAcceptance(browser,url);
 }
 
 export async function editorChecks(browser,url){
@@ -110,4 +111,126 @@ export async function editorChecks(browser,url){
    assert.deepEqual(errors,[]);
    console.log('PASS denied and missing clipboard, timer, waiting and schedule draft guards');
  }finally{if(errors.length)console.error(errors);await p.close();}
+}
+
+// Checkpoint 8C: representative synthetic project backup from the exact v35.12.0
+// production revision, upgraded through real private-folder storage and UI.
+// Never reads a user's data folder; each stage uses a fresh browser context.
+export async function projectAcceptance(browser,url){
+ const baseline=execFileSync('git',['show','e4da6eb655ae048af4d3b522f62dc3293b185659:DPS.html'],{maxBuffer:8000000});
+ assert.equal(createHash('sha256').update(baseline).digest('hex'),'127f8ddf3f5655e76bdb8538ea3e2049301f6180ed2af8714ae44dee2da6d0a3');
+ const timestamp='2026-12-15T15:30:00.000Z', day='2026-12-15';
+ const makeProject=(id,title)=>({id,title,status:'active',created:timestamp,dateCreated:day,description:'Fictional migration description',
+   items:[
+     {id:id+'-closed',type:'milestone',title:'Fictional completed milestone',status:'done',done:true,dateCreated:day,completedAt:timestamp,notes:'Fictional completed notes',steps:[{id:id+'-oldstep',text:'Fictional completed task',done:true,notes:'Preserve notes',completedAt:timestamp}]},
+     {id:id+'-open',type:'milestone',title:'Fictional open milestone',status:'not-started',done:false,dateCreated:day,dueDate:'2027-01-20',steps:[{id:id+'-step',text:'Fictional outstanding task',done:false,notes:'Preserve open notes'}]},
+     {id:id+'-task',type:'task',text:'Fictional standalone task',done:false,notes:'Keep standalone',dateCreated:day}
+   ]});
+ const personal=[makeProject('uat-personal','Fictional legacy personal project'),{...makeProject('uat-archived','Fictional archived project'),status:'archived'}];
+ const department={wikiEditor:[makeProject('uat-department','Fictional legacy department project')],customBucket:[makeProject('uat-custom','Fictional custom department project')]};
+ const planner={sd:{['tasks-'+day]:[{id:'uat-historical-task',text:'Fictional historical task',notes:'Preserve planner history'}],['done-'+day]:['uat-historical-task']},sums:{},summaryIndex:[]};
+ const meetings=[{id:'uat-meeting',type:'Standup',timestamp,topics:[{id:'uat-topic',title:'Fictional meeting',notes:'Preserve meeting notes',resolved:false,actionItems:[]}]}];
+ const fixture={'dps-projects':personal,'dps-dept-projects':department,'dps-v2':planner,'dps-meetings':meetings};
+ const migrate=list=>list.map(p=>({...p,objectives:[],items:p.items.map(i=>i.type==='milestone'?{...i,objectiveId:null}:i)}));
+ async function newStage(name,old,backup,seed,interactive=false){
+   const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'America/Chicago'});
+   const p=await context.newPage(),errors=[];
+   p.on('pageerror',e=>errors.push(e.message));
+   p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+   p.on('dialog',d=>d.accept());
+   await p.addInitScript(name=>{window.showDirectoryPicker=async()=>{const root=await navigator.storage.getDirectory();return root.getDirectoryHandle(name,{create:true});};},name);
+   try{
+     if(old)await p.route(url,r=>r.fulfill({body:baseline,contentType:'text/html'}));
+     await p.goto(url);
+     const initial=await p.evaluate(async({name,backup,seed})=>{
+       const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle(name,{create:true});
+       await FolderIO.activate(dir,false);
+       if(backup)await FolderIO.applySnapshot(FolderIO.normalizeBackup(backup),'replace');
+       if(seed){
+         for(const [key,value] of Object.entries(seed))FolderIO.set(key,JSON.stringify(value));
+         if(!await FolderIO.flushNow())throw Error('Synthetic legacy flush failed');
+       }
+       const out=await FolderIO.writeCompleteBackup();
+       return await FolderIO.readBackup(out.name);
+     },{name,backup,seed});
+     if(interactive){
+       await p.reload();
+       const header=p.locator('.dps-planner-header'),reconnect=p.getByRole('button',{name:/^Reconnect /}),choose=p.getByRole('button',{name:'Choose a data folder',exact:true});
+       await header.or(reconnect).or(choose).first().waitFor({timeout:20000});
+       if(await reconnect.isVisible())await reconnect.click();else if(await choose.isVisible())await choose.click();
+       await header.waitFor({timeout:20000});
+     }
+     return {context,p,initial,errors};
+   }catch(e){await context.close();throw e;}
+ }
+ const readBackup=async p=>p.evaluate(async()=>{
+   const out=await FolderIO.writeCompleteBackup();return FolderIO.readBackup(out.name);
+ });
+ const parsed=(snapshot,key)=>JSON.parse(snapshot.data[key]);
+ const old=await newStage('uat-legacy-source',true,null,fixture);
+ let pre;
+ try{
+   pre=old.initial;
+   assert.equal(pre.attachmentPackage.count,0);
+   for(const [key,value] of Object.entries(fixture))assert.deepEqual(parsed(pre,key),value);
+   assert.deepEqual(old.errors,[]);
+ }finally{await old.context.close();}
+ console.log('PASS 8C exact v35.12.0 creates verified fictional legacy backup');
+ const candidate=await newStage('uat-upgrade-copy',false,pre,null,true);
+ let post;
+ try{
+   const {p,errors}=candidate;
+   const migrated=await readBackup(p);
+   assert.deepEqual(parsed(migrated,'dps-projects'),migrate(personal));
+   const dept=parsed(migrated,'dps-dept-projects');
+   for(const [key,value] of Object.entries(department))assert.deepEqual(dept[key],migrate(value));
+   assert.deepEqual(parsed(migrated,'dps-meetings'),meetings);
+   assert.deepEqual(parsed(migrated,'dps-v2').sd['tasks-'+day],planner.sd['tasks-'+day]);
+   assert.deepEqual(parsed(migrated,'dps-v2').sd['done-'+day],planner.sd['done-'+day]);
+   console.log('PASS 8C actual candidate startup persists migration for active, archived and custom department projects and keeps history/meetings');
+   await p.getByRole('navigation',{name:'DPS views'}).getByRole('button',{name:'Projects',exact:false}).click();
+   await p.getByText(personal[0].title,{exact:true}).first().click();
+   await p.getByRole('button',{name:'+ Objective',exact:true}).click();
+   await p.getByLabel('Objective title',{exact:true}).fill('Fictional acceptance objective');
+   await p.getByRole('button',{name:'Save objective',exact:true}).click();
+   const group=p.getByRole('region',{name:'Objective: Fictional acceptance objective',exact:true});
+   for(const phrase of ['Fictional completed milestone','Fictional open milestone'])
+     await p.getByLabel('Objective for '+phrase,{exact:true}).selectOption({label:'Fictional acceptance objective'});
+   const progress=group.getByRole('progressbar',{name:'Objective milestone completion'});
+   assert.equal(await progress.getAttribute('aria-valuenow'),'50');
+   await group.getByText('Fictional open milestone',{exact:true}).waitFor();
+   for(const [width,height] of [[1920,1080],[1366,768]]){
+     await p.setViewportSize({width,height});
+     assert.ok(await group.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>0;}),'Objective group horizontal bounds');
+   }
+   post=await readBackup(p);
+   const updated=parsed(post,'dps-projects');
+   assert.equal(updated[0].objectives.length,1);
+   const id=updated[0].objectives[0].id;
+   assert.deepEqual(updated[0].items,[...personal[0].items.slice(0,2).map(i=>({...i,objectiveId:id})),personal[0].items[2]]);
+   assert.deepEqual(updated[1],migrate([personal[1]])[0]);
+   await p.reload();
+   const header=p.locator('.dps-planner-header'),reconnect=p.getByRole('button',{name:/^Reconnect /}),choose=p.getByRole('button',{name:'Choose a data folder',exact:true});
+   await header.or(reconnect).or(choose).first().waitFor({timeout:20000});
+   if(await reconnect.isVisible())await reconnect.click();else if(await choose.isVisible())await choose.click();
+   await header.waitFor({timeout:20000});
+   await p.getByRole('navigation',{name:'DPS views'}).getByRole('button',{name:'Projects',exact:false}).click();
+   await p.getByText(personal[0].title,{exact:true}).first().click();
+   await group.waitFor();
+   assert.equal(await progress.getAttribute('aria-valuenow'),'50');
+   assert.deepEqual(parsed(await readBackup(p),'dps-projects'),updated);
+   assert.deepEqual(errors,[]);
+   console.log('PASS 8C migrated legacy project objective assignment, 50% progress, two viewport widths and reload persistence');
+ }finally{await candidate.context.close();}
+ const restored=await newStage('uat-forward-recovery',false,post);
+ try{
+   for(const key of ['dps-projects','dps-dept-projects','dps-meetings'])assert.deepEqual(parsed(restored.initial,key),parsed(post,key));
+   assert.deepEqual(restored.errors,[]);
+ }finally{await restored.context.close();}
+ const rollback=await newStage('uat-paired-rollback',true,pre);
+ try{
+   for(const [key,value] of Object.entries(fixture))assert.deepEqual(parsed(rollback.initial,key),value);
+   assert.deepEqual(rollback.errors,[]);
+ }finally{await rollback.context.close();}
+ console.log('PASS 8C forward recovery and paired v35.12.0 rollback on separate fictional folders');
 }
