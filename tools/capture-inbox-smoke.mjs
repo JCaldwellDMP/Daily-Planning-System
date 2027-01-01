@@ -1,4 +1,4 @@
-import {rehearse,editorChecks} from './release-hardening.mjs';
+import {rehearse,editorChecks,projectImportAcceptance} from './release-hardening.mjs';
 // Fictional, isolated Chromium tests: sample session and real origin-private file handles.
 // Only the isolated browser context's origin-private storage is used, never a user folder.
 import assert from 'node:assert/strict';
@@ -356,4 +356,5 @@ try {
  console.log('PASS origin-private folder durable task+ledger, receipt, reload replay, existing task link, injected write failure, idempotent retry and isolated complete backup record restore; no private user data');
  await editorChecks(browser,url);
  await rehearse(browser,url,saved);
+ await projectImportAcceptance(browser,url);
 }catch(error){if(session)console.log('Capture test diagnostics:',JSON.stringify(session.errors), (await session.page.locator('body').innerText().catch(()=>'' )).slice(-2500));throw error;}finally{if(session)await session.context.close();await browser.close();}

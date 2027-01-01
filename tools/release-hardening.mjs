@@ -234,3 +234,75 @@ export async function projectAcceptance(browser,url){
  }finally{await rollback.context.close();}
  console.log('PASS 8C forward recovery and paired v35.12.0 rollback on separate fictional folders');
 }
+
+// v35.14.0 acceptance: exact previous production version -> reviewed import ->
+// complete backup restore -> paired rollback. No private user folder is touched.
+export async function projectImportAcceptance(browser,url){
+ const baseline=execFileSync('git',['show','5cb23163d1aae45e7c80ad8d3c5909a9fab17c8e:DPS.html'],{maxBuffer:8000000});
+ assert.equal(createHash('sha256').update(baseline).digest('hex'),'95a3a7945b21656d2a184def614de1816b6437d6e7c765bc0e2daf8488eca713');
+ const stamp='2026-12-25T12:00:00Z',day='2026-12-25';
+ const personal=[{id:'uat-v3513-project',title:'Fictional existing v35.13 project',status:'active',created:stamp,dateCreated:day,description:'Existing notes',objectives:[{id:'uat-v3513-objective',title:'Existing objective',description:'Keep this'}],items:[{id:'uat-v3513-milestone',type:'milestone',title:'Existing milestone',objectiveId:'uat-v3513-objective',status:'not-started',dateCreated:day,dueDate:'2027-02-01',steps:[{id:'uat-v3513-task',text:'Existing task',done:false,subtasks:[{id:'uat-v3513-subtask',text:'Existing subtask',done:true,completeDate:day}]}]}]}];
+ const dept={wikiEditor:[],customBucket:[{...personal[0],id:'uat-custom-v3513',title:'Existing custom bucket project'}]};
+ const title='Fictional acceptance imported project',group='grp-uat-v3514-package',root='cap-uat-v3514-root',ms='cap-uat-v3514-ms',task='cap-uat-v3514-task';
+ const packet={protocol:'DCP',version:'1.0',source:'Fictional acceptance',package_id:'pkg-uat-v3514-package',created_at:stamp,captures:[
+  {capture_id:root,type:'project',action:'create',group_id:group,payload:{title,project_kind:'department',import_mode:'hierarchy',notes:'Imported notes'}},
+  {capture_id:ms,type:'milestone',action:'create',group_id:group,depends_on:[root],payload:{project_kind:'department',project_hint:title,title:'Acceptance milestone',due_date:'2027-01-19'}},
+  {capture_id:task,type:'task',action:'create_in_project',group_id:group,depends_on:[ms],payload:{project_kind:'department',project_hint:title,milestone_hint:'Acceptance milestone',title:'Acceptance finished task',completed:true,completed_date:day}}
+ ]};
+ const parse=(b,k)=>JSON.parse(b.data[k]);
+ async function backup(p){return p.evaluate(async()=>{const b=await FolderIO.writeCompleteBackup();return FolderIO.readBackup(b.name);});}
+ async function stage(name,old,snapshot,seed=false,interactive=false){
+   const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'America/Chicago'}),p=await ctx.newPage(),errors=[];
+   p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
+   try{
+    await p.addInitScript(name=>{window.showDirectoryPicker=async()=>{const root=await navigator.storage.getDirectory();return root.getDirectoryHandle(name,{create:true});};},name);
+    if(old)await p.route(url,r=>r.fulfill({body:baseline,contentType:'text/html'}));
+    await p.goto(url);
+    await p.evaluate(async({name,snapshot,seed,personal,dept,stamp,day})=>{
+      const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle(name,{create:true});
+      await FolderIO.activate(dir,false);
+      if(snapshot)await FolderIO.applySnapshot(FolderIO.normalizeBackup(snapshot),'replace');
+      if(seed){
+        const sd=dcpManual({['tasks-'+day]:[{id:'uat-legacy-task',text:'Legacy planner task'}]},'local-uat-v3513-capture','Fictional legacy capture','unclassified',stamp,null);
+        for(const [k,v] of Object.entries({'dps-projects':personal,'dps-dept-projects':dept,'dps-v2':{version:2,sd,sums:{},summaryIndex:[]}}))FolderIO.set(k,JSON.stringify(v));
+        if(!await FolderIO.flushNow())throw Error('Unable to seed fictional v35.13 backup');
+      }
+    },{name,snapshot,seed,personal,dept,stamp,day});
+    if(interactive){await p.reload();const header=p.locator('.dps-planner-header'),reconnect=p.getByRole('button',{name:/^Reconnect /}),choose=p.getByRole('button',{name:'Choose a data folder',exact:true});await header.or(reconnect).or(choose).first().waitFor({timeout:20000});if(await reconnect.isVisible())await reconnect.click();else if(await choose.isVisible())await choose.click();await header.waitFor({timeout:20000});}
+    return {ctx,p,errors};
+   }catch(e){await ctx.close();throw e;}
+ }
+ const previous=await stage('uat-v3514-baseline',true,null,true);
+ let pre,post;
+ try{pre=await backup(previous.p);assert.deepEqual(parse(pre,'dps-projects'),personal);assert.deepEqual(parse(pre,'dps-dept-projects'),dept);assert.deepEqual(previous.errors,[]);}finally{await previous.ctx.close();}
+ console.log('PASS 8C exact v35.13.0 fictional backup with objective, milestone, nested tasks and existing capture');
+ const next=await stage('uat-v3514-upgrade',false,pre,false,true);
+ try{
+   const {p}=next,dialog=p.getByRole('dialog',{name:'Capture Inbox'});
+   await p.getByRole('button',{name:'Capture Inbox',exact:true}).click();
+   await dialog.getByRole('button',{name:'Import',exact:true}).click();
+   await dialog.getByLabel('DCP package').fill(JSON.stringify(packet));
+   await dialog.getByRole('button',{name:'Preview package',exact:true}).click();
+   await dialog.locator('[aria-label="Full project hierarchy"]').getByText('Task: Acceptance finished task',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'Import package',exact:true}).click();
+   await dialog.getByText(/Package received/).waitFor();
+   await dialog.getByLabel('Search captures').fill(root);await dialog.locator('.dps-capture-row-toggle').click();
+   await dialog.getByLabel('Department project bucket').selectOption('wikiEditor');
+   await dialog.getByRole('button',{name:'Confirm entire project',exact:true}).click();await dialog.getByText(/Entire project saved/).waitFor();
+   post=await backup(p);
+   assert.deepEqual(parse(post,'dps-projects'),personal);
+   const updated=parse(post,'dps-dept-projects');
+   assert.deepEqual(updated.customBucket,dept.customBucket);
+   assert.equal(updated.wikiEditor.length,1);const imported=updated.wikiEditor[0];
+   assert.equal(imported.title,title);assert.equal(imported.objectives.length,0);assert.equal(imported.items[0].objectiveId,null);assert.equal(imported.items[0].steps[0].completeDate,day);
+   const before= parse(pre,'dps-v2').sd,after=parse(post,'dps-v2').sd;
+   assert.deepEqual(after['tasks-'+day],before['tasks-'+day]);assert.deepEqual(after.captureInbox.captures['local-uat-v3513-capture'],before.captureInbox.captures['local-uat-v3513-capture']);
+   assert.ok(packet.captures.every(c=>after.captureInbox.captures[c.capture_id].status==='applied'));assert.deepEqual(next.errors,[]);
+ }finally{await next.ctx.close();}
+ console.log('PASS 8C v35.13.0 upgrade plus no-objective department import preserves native and ledger history');
+ const forward=await stage('uat-v3514-forward',false,post);
+ try{const actual=await backup(forward.p);for(const k of ['dps-projects','dps-dept-projects','dps-v2'])assert.deepEqual(parse(actual,k),parse(post,k));assert.deepEqual(forward.errors,[]);}finally{await forward.ctx.close();}
+ const rollback=await stage('uat-v3514-rollback',true,pre);
+ try{const actual=await backup(rollback.p);for(const k of ['dps-projects','dps-dept-projects','dps-v2'])assert.deepEqual(parse(actual,k),parse(pre,k));assert.deepEqual(rollback.errors,[]);}finally{await rollback.ctx.close();}
+ console.log('PASS 8C complete v35.14.0 forward backup restore and paired v35.13.0 rollback (fictional folders only)');
+}
