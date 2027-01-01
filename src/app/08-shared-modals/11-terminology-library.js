@@ -61,6 +61,7 @@ function termsReference(l){return l.entries.filter(e=>e.status==='active').map(e
 function termsProposal(r){return r?.proposal?.type==='terminology'||r?.proposal?.type==='deletion_request'&&r.proposal.payload.target_kind==='terminology'||r?.manual?.kind==='terminology';}
 function termsCaptureReview(s,r,draft=null){
   if(!r||!dcpPending(r)||!termsProposal(r))return null;
+  if(Object.values(dcpLedger(s).packages).some(p=>p.entries.some(e=>e.id===r.id&&e.code==='ID_CONTENT_CONFLICT')))throw new Error('Capture identity conflicts with another package. Review the original and request a new ID.');
   const q=r.proposal,p=q?.payload||{},l=termsLibrary(s);
   const action=r.manual?'create':q.type==='deletion_request'?'request_delete':q.action;
   const matches=action==='create'?[]:termsFind(l,p.term_hint||p.target_hint||'');
@@ -83,7 +84,7 @@ function TerminologyFields({draft,setDraft,busy}){
   const field=(label,node)=>h('label',{className:'dps-capture-field'},label,React.cloneElement(node,{'aria-label':label,disabled:busy}));
   return h('div',null,field('Term',h('input',{value:draft.term,maxLength:120,onChange:e=>setDraft({...draft,term:e.target.value})})),field('Definition',h('textarea',{value:draft.definition,maxLength:2000,rows:3,onChange:e=>setDraft({...draft,definition:e.target.value})})),field('Category',h('input',{value:draft.category,maxLength:80,onChange:e=>setDraft({...draft,category:e.target.value})})),field('Aliases (one per line)',h('textarea',{value:draft.aliasText,rows:3,maxLength:2420,onChange:e=>setDraft({...draft,aliasText:e.target.value})})));
 }
-function termsDraft(e={}){return {term:e.term||'',definition:e.definition||'',category:e.category||'',aliasText:(e.aliases||[]).join('\n')};}
+function termsDraft(e={}){e=e||{};return {term:e.term||'',definition:e.definition||'',category:e.category||'',aliasText:(e.aliases||[]).join('\n')};}
 function termsForm(d){return {term:d.term,definition:d.definition,category:d.category,aliases:d.aliasText.split('\n').map(s=>s.trim()).filter(Boolean)};}
 function TerminologyPane({state,act,busy,setDirty}){
   const h=React.createElement,l=termsLibrary(state);
