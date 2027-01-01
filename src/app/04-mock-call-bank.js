@@ -1376,7 +1376,7 @@ function downloadBlob(
 const loadProjects = () => {
   try {
     const s = store.getItem('dps-projects');
-    if (s) return JSON.parse(s);
+    if (s) return migrateProjectObjectives(JSON.parse(s));
   } catch (e) {}
   return [];
 };
@@ -1385,7 +1385,7 @@ const saveProjects = (
   projects
 ) => {
   try {
-    store.setItem('dps-projects', JSON.stringify(projects));
+    store.setItem('dps-projects', JSON.stringify(migrateProjectObjectives(projects)));
   } catch (e) {}
 };
 /**
@@ -1433,7 +1433,7 @@ const saveMeetingTypes = (
 const loadDeptProjects = function () {
   try {
     var s = store.getItem('dps-dept-projects');
-    if (s) return JSON.parse(s);
+    if (s) return migrateDepartmentProjectObjectives(JSON.parse(s));
   } catch (e) {}
   return {
     emailManagement: [],
@@ -1448,7 +1448,7 @@ const loadDeptProjects = function () {
 const saveDeptProjects =
   function (dp) {
     try {
-      store.setItem('dps-dept-projects', JSON.stringify(dp));
+      store.setItem('dps-dept-projects', JSON.stringify(migrateDepartmentProjectObjectives(dp)));
     } catch (e) {}
   };
 /**

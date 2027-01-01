@@ -138,3 +138,17 @@ Each decision is checked again before the native record and ledger outcome are s
 Conflicting bodies for one capture ID cannot supply a destination. Keep the original history if present, retain only conflict metadata for competing new bodies, and leave dependent proposals pending. Independent proposals remain available. A cycle (including a self-reference), unknown dependency, or incompatible target never authorizes a write. Resolve conflicts with new, distinct IDs and reviewed references. Retry an unchanged package with the original IDs.
 
 A save checks the ledger and every changed planner collection, including removed keys and completion history, before and after flushing the shared bundle. After a failed write, use **Retry saving current data**. The in-memory change may already be visible. A saved receipt requires a successful flush.
+
+## v35.13.0 hierarchy extension (reviewed application)
+
+DCP 1.0 remains the envelope version. The following additional operations are accepted in v35.13.0; older builds reject them. All require exact project_hint and project_kind (personal or department). No internal IDs.
+
+| Operation | Additional payload fields |
+|---|---|
+| objective/create | title (required), notes |
+| objective/update | objective_hint (required), title and/or notes |
+| milestone/create | title (required), objective_hint (optional), notes |
+| milestone/assign | milestone_hint (required), objective_hint OR unassign: true |
+| task/create_in_project | title (required), milestone_hint, objective_hint, parent_hint, notes |
+
+For project tasks, objective_hint and parent_hint require milestone_hint. Omit objective_hint for unassigned milestones. These proposals require explicit confirmation in Capture Inbox. Exact unique active project, objective and milestone hints are required. Duplicate titles, corrections, ambiguous destinations, completed milestones receiving new steps, remain pending. A parent_hint identifies an exact unique open milestone task for nested subtask creation. A single applied objective, milestone or milestone task dependency may narrow an exact destination. Project changes are flushed before the capture ledger is acknowledged; a fingerprint-bound project marker supports recovery if the ledger save is interrupted. Receipts require a successful flush and a visible native target. Browser and failure-injection verification remain required before release.

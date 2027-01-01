@@ -9,6 +9,8 @@
 function MilestoneRow({
   milestone,
   projectTitle,
+  objectives = [],
+  onAssignObjective,
   onUpdate,
   onDelete,
   onSend,
@@ -48,7 +50,7 @@ function MilestoneRow({
   const steps = milestone.steps || [];
   const deleteStep = (sid) => {
     const step=steps.find(s=>s.id===sid);
-    if (step && confirmPlannerDeletion('project step',step.text,'Existing copies sent to To-Do are retained.')) onUpdate({steps:steps.filter(s=>s.id!==sid)});
+    if (step && confirmPlannerDeletion('project step',step.text,'Any nested subtasks will also be deleted. Existing copies sent to To-Do are retained.')) onUpdate({steps:steps.filter(s=>s.id!==sid)});
   };
   const moveStep = (sid, dir) => {
     var idx = steps.findIndex((s) => s.id === sid);
@@ -163,6 +165,15 @@ function MilestoneRow({
         },
         todoTaskTitle(milestone.title)
       ),
+      onAssignObjective && objectives.length > 0 && React.createElement('select', {
+        'aria-label': 'Objective for ' + milestone.title,
+        title: 'Assign milestone to objective',
+        value: milestone.objectiveId == null ? '' : String(milestone.objectiveId),
+        onClick: e => e.stopPropagation(),
+        onChange: e => onAssignObjective(e.target.value === '' ? null : e.target.value),
+        style: {fontFamily:MO,fontSize:10,color:C.tx,background:C.ca,border:'1px solid '+C.bo,borderRadius:4,padding:'2px 5px',maxWidth:180}
+      }, React.createElement('option',{value:''},'No objective'),
+      ...objectives.map(o => React.createElement('option',{key:String(o.id),value:String(o.id)},o.title))),
       React.createElement(SharedTaskDetails,{task:{...milestone,text:milestone.title},completed:isDone,onUpdate}),
       React.createElement(ProjectCreatedControl, { item: milestone, onChange: (dateCreated) => onUpdate({ dateCreated }) }),
       React.createElement(ProjectCompletionControl,{item:milestone,onChange:onUpdate}),

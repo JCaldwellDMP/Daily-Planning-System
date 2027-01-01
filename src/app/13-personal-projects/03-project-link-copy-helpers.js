@@ -301,9 +301,10 @@ function copyProjectItems(items, selectedIds, keepDates, keepProgress) {
     return {
       ...content,
       type: 'milestone',
+      objectiveId: null,
       title: item.title,
       status: content.done ? 'done' : keepProgress && item.status === 'in-progress' ? 'in-progress' : 'not-started',
-      steps: (item.steps || []).filter(isRecord).map((step) => ({ ...copyContent(step), text: step.text })),
+      steps: (item.steps || []).filter(isRecord).map((step) => ({ ...copyContent(step), text: step.text, ...(Array.isArray(step.subtasks)?{subtasks:step.subtasks.filter(isRecord).map(c=>({...copyContent(c),text:c.text}))}:{}) })),
     };
   });
 }
@@ -335,7 +336,7 @@ function CopyToProject({ project, projects, onCopy, onClose }) {
         const target = existing || {
           id: nid(), title: title.trim(), description: description.trim(),
           status: 'active', created: new Date().toISOString(), dateCreated: projectCreatedDate(project) || localISO(),
-          ...(Object.hasOwn(priOrder, project.priority) && { priority: project.priority }), items: [],
+          ...(Object.hasOwn(priOrder, project.priority) && { priority: project.priority }), objectives: [], items: [],
         };
         onCopy(target, creating, selectedIds, keepDates, keepProgress);
       },
@@ -379,3 +380,115 @@ function CopyToProject({ project, projects, onCopy, onClose }) {
       creating ? 'Create Project and Copy' : 'Copy Selected Items'))));
 }
 
+
+// Objective CRUD is independent of milestone assignment and display.
+function changeProjectObjective(project, action, id, title, description) {
+  if (!validProjectObjectives(project) || !isTaskId(id)) return project;
+  const objectives = project.objectives || [];
+  const exists = objectives.some(o => String(o.id) === String(id));
+  if (action === 'delete') {
+    if (!exists) return project;
+    return {...project, objectives: objectives.filter(o => String(o.id) !== String(id)),
+      items: project.items.map(i => i.type === 'milestone' && i.objectiveId != null && String(i.objectiveId) === String(id) ? {...i, objectiveId:null} : i)};
+  }
+  if (typeof title !== 'string' || !title.trim() || typeof description !== 'string') return project;
+  const fields = {title:title.trim(), description:description.trim()};
+  if (action === 'create' && !exists) return {...project, objectives:[...objectives,{id,...fields}]};
+  if (action === 'edit' && exists) return {...project, objectives:objectives.map(o => String(o.id) === String(id) ? {...o,...fields} : o)};
+  return project;
+}
+
+function ProjectObjectivesControl({project, onChange}) {
+  const [draft,setDraft] = useState(null);
+  const el = React.createElement;
+  const button = (label,fn,disabled=false) => el('button',{type:'button',onClick:fn,disabled,style:{background:C.bg,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:'5px 9px',cursor:'pointer'}},label);
+  const inputStyle={background:C.bg,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:7,width:'100%',boxSizing:'border-box'};
+  const objectives=project.objectives || [];
+  if (!validProjectObjectives(project)) return el('div',{style:{color:C.mu}},'Objective data requires repair before editing.');
+  const commit=(action,id,title,description)=>{
+    const next=changeProjectObjective(project,action,id,title,description);
+    if(next===project)return;
+    onChange({objectives:next.objectives,items:next.items});
+    setDraft(null);
+  };
+  return el('section',{style:{border:'1px solid '+C.bo,borderRadius:8,padding:10,marginBottom:12}},
+    el('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:8}},el('strong',null,'Objectives'),button('+ Objective',()=>setDraft({id:null,title:'',description:''}),!!draft)),
+    !objectives.length && !draft ? el('div',{style:{color:C.mu}},'No objectives (optional).') : null,
+    ...objectives.map(o=>el('div',{key:String(o.id),style:{display:'flex',gap:8,alignItems:'center',padding:'6px 0',borderTop:'1px solid '+C.bo}},
+      el('div',{style:{flex:1,minWidth:0,overflowWrap:'anywhere'}},el('strong',null,o.title),o.description?el('div',{style:{color:C.mu,whiteSpace:'pre-wrap'}},o.description):null),
+      button('Edit',()=>setDraft({id:o.id,title:o.title,description:o.description||''}),!!draft),
+      button('Delete',()=>{if(confirmPlannerDeletion('objective',o.title,'Linked milestones will become unassigned. No milestones or tasks will be deleted.'))commit('delete',o.id);},!!draft))),
+    draft?el('form',{onSubmit:e=>{e.preventDefault();commit(draft.id===null?'create':'edit',draft.id===null?nid():draft.id,draft.title,draft.description);},style:{display:'grid',gap:6,marginTop:8}},
+      el('input',{autoFocus:true,required:true,'aria-label':'Objective title',placeholder:'Objective title',style:inputStyle,value:draft.title,onChange:e=>setDraft({...draft,title:e.target.value})}),
+      el('textarea',{'aria-label':'Objective description',placeholder:'Description (optional)',style:inputStyle,value:draft.description,onChange:e=>setDraft({...draft,description:e.target.value})}),
+      el('div',{style:{display:'flex',gap:6}},el('button',{type:'submit',disabled:!draft.title.trim()},'Save objective'),button('Cancel',()=>setDraft(null)))):null);
+}
+
+// Assignment changes only the selected milestone's optional parent reference.
+function assignMilestoneObjective(project, milestoneId, objectiveId) {
+  if (!validProjectObjectives(project) || !isTaskId(milestoneId)) return project;
+  const milestone = project.items.find(i => i.type === 'milestone' && String(i.id) === String(milestoneId));
+  if (!milestone) return project;
+  const objective = objectiveId === null ? null : (project.objectives || []).find(o => isTaskId(objectiveId) && String(o.id) === String(objectiveId));
+  if (objectiveId !== null && !objective) return project;
+  const nextId = objective ? objective.id : null;
+  if (milestone.objectiveId === nextId) return project;
+  return {...project, items:project.items.map(i => i === milestone ? {...i, objectiveId:nextId} : i)};
+}
+
+// Display-only grouping: every item remains in its original project array.
+function projectHierarchyGroups(project) {
+  const items = project.items || [];
+  const objectives = validProjectObjectives(project) ? (project.objectives || []) : [];
+  const groups = objectives.map(objective => ({objective, items:[]}));
+  const direct = {objective:null, items:[]};
+  for (const item of items) {
+    const group = item.type === 'milestone' && item.objectiveId != null
+      ? groups.find(g => String(g.objective.id) === String(item.objectiveId)) : null;
+    (group || direct).items.push(item);
+  }
+  return [...groups, direct];
+}
+
+// Match the existing project completion rule; count each assigned milestone once.
+function objectiveProgress(items) {
+  const milestones = items.filter(i => i.type === 'milestone');
+  const total = milestones.length;
+  const done = milestones.filter(i => i.status === 'done' || i.done).length;
+  return {total, done, pct: total ? Math.round(done / total * 100) : 0};
+}
+
+function renderObjectiveProgress(items) {
+  const el = React.createElement;
+  const {total, done, pct} = objectiveProgress(items);
+  const color = done === total && total > 0 ? C.gr : pct >= 50 ? C.te : C.mu;
+  return el('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:8}},
+    el('div',{role:'progressbar','aria-label':'Objective milestone completion','aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':pct,style:{flex:1,height:6,background:C.bo,borderRadius:3,overflow:'hidden'}},
+      el('div',{style:{width:pct+'%',height:'100%',background:color}})),
+    el('span',{style:{color:C.tx,fontSize:11,flexShrink:0}},done+'/'+total+' milestones complete · '+pct+'%'));
+}
+
+function renderProjectHierarchy(project, renderItems) {
+  const el = React.createElement;
+  const groups = projectHierarchyGroups(project);
+  if (groups.length === 1) return renderItems(groups[0].items);
+  return groups.map(group => el('section', {
+    key: group.objective ? 'objective:'+String(group.objective.id) : 'direct',
+    style:{marginBottom:12,borderLeft:'3px solid '+C.bo,paddingLeft:12,minWidth:0},
+    'aria-label':group.objective ? 'Objective: '+group.objective.title : 'Project-level work'
+  },
+    el('div',{style:{fontWeight:700,padding:'8px 0',overflowWrap:'anywhere'}},group.objective ? 'Objective: '+group.objective.title : 'Project-level work'),
+    group.objective ? renderObjectiveProgress(group.items) : null,
+    group.objective?.description ? el('div',{style:{color:C.mu,whiteSpace:'pre-wrap',marginBottom:8}},group.objective.description) : null,
+    group.items.length ? renderItems(group.items) : el('div',{style:{color:C.mu,padding:'4px 0 8px'}},group.objective ? 'No milestones assigned.' : 'No unassigned milestones or standalone tasks.')
+  ));
+}
+
+// Reorder within the visible sibling list, preserving unrelated items.
+function moveProjectHierarchyItem(project, item, sibling, items) {
+  const a = items.indexOf(item), b = items.indexOf(sibling);
+  if (a < 0 || b < 0 || a === b) return items;
+  const next = items.slice();
+  [next[a],next[b]] = [next[b],next[a]];
+  return next;
+}

@@ -638,6 +638,34 @@ try{
   await page.getByRole('checkbox',{name:'Complete Fictional task two',exact:true}).uncheck();
   assert.equal(await page.getByRole('button',{name:'Edit completion time for Fictional task two'}).count(),0);
   console.log('PASS project rapid entry and editable completion timestamps');
+  // v35.13.0 review: exercise actual objective controls, grouping, progress and non-destructive deletion.
+  await page.getByRole('button',{name:'+ Objective',exact:true}).click();
+  await page.getByLabel('Objective title',{exact:true}).fill('Fictional objective');
+  await page.getByLabel('Objective description',{exact:true}).fill('Isolated hierarchy smoke');
+  await page.getByRole('button',{name:'Save objective',exact:true}).click();
+  const objectiveGroup=page.getByRole('region',{name:'Objective: Fictional objective',exact:true});
+  const assignment=page.getByLabel('Objective for Fictional milestone one',{exact:true});
+  const objectiveProgress=objectiveGroup.getByRole('progressbar',{name:'Objective milestone completion'});
+  await assignment.selectOption({label:'Fictional objective'});
+  await objectiveGroup.getByText('Fictional milestone one',{exact:true}).waitFor();
+  assert.equal(await objectiveProgress.getAttribute('aria-valuenow'),'0');
+  await objectiveGroup.locator('select').filter({has:page.locator('option[value="done"]')}).selectOption('done');
+  assert.equal(await objectiveProgress.getAttribute('aria-valuenow'),'100');
+  const controls=page.getByRole('button',{name:'+ Objective',exact:true}).locator('xpath=../..');
+  await controls.getByRole('button',{name:'Edit',exact:true}).click();
+  await page.getByLabel('Objective title',{exact:true}).fill('Fictional revised objective');
+  await page.getByRole('button',{name:'Save objective',exact:true}).click();
+  await page.getByRole('region',{name:'Objective: Fictional revised objective'}).getByText('Fictional milestone one',{exact:true}).waitFor();
+  const acceptObjectiveDelete=dialog=>dialog.accept();
+  page.on('dialog',acceptObjectiveDelete);
+  await controls.getByRole('button',{name:'Delete',exact:true}).click();
+  page.off('dialog',acceptObjectiveDelete);
+  await page.getByText('No objectives (optional).',{exact:true}).waitFor();
+  await page.getByText('Fictional milestone one',{exact:true}).waitFor();
+  await page.getByText('Fictional milestone two',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('region',{name:'Objective: Fictional revised objective'}).count(),0);
+  console.log('PASS personal objective create, assign, progress, rename and non-destructive delete');
+
   await page.getByTitle('Send "Prepare a coaching guide: Draft two practice scenarios" to a date').click();
   await page.getByRole('button',{name:/Send$/}).click();
   await nav('To-Do');

@@ -66,6 +66,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
       items.push({
         id: nid(),
         type: 'milestone',
+        objectiveId: null,
         dateCreated: localISO(),
         title: addInp.trim(),
         dueDate: addDue || null,
@@ -101,6 +102,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
       status: 'active',
       created: new Date().toISOString(),
       dateCreated: localISO(),
+      objectives: [],
       items: [],
     };
     save([...projects, p]);
@@ -746,6 +748,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                 );
               })()
             ),
+            React.createElement(ProjectObjectivesControl, {key: String(selected.id), project: selected, onChange: changes => updateProject(selected.id, changes)}),
             addingType
               ? /*#__PURE__*/ React.createElement(
                   'div',
@@ -899,8 +902,8 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                   },
                   'No milestones or tasks yet.'
                 ),
-              (selected.items || []).map((item, itemIdx) => {
-                const totalItems = (selected.items || []).length;
+              renderProjectHierarchy(selected, groupItems => groupItems.map((item, itemIdx) => {
+                const totalItems = groupItems.length;
                 if (item.type === 'milestone') {
                   const otherMs = (selected.items || []).filter(
                     (i) => i.type === 'milestone' && i.id !== item.id
@@ -908,9 +911,14 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                   return /*#__PURE__*/ React.createElement(MilestoneRow, {
                     key: item.id,
                     milestone: item,
+                      objectives: validProjectObjectives(selected) ? (selected.objectives || []) : [],
+                      onAssignObjective: objectiveId => {
+                        const next = assignMilestoneObjective(selected, item.id, objectiveId);
+                        if (next !== selected) updateItems(selected.id, next.items);
+                      },
                     projectTitle: selected.title,
-                    onMoveUp: () => moveItem(selected.id, itemIdx, -1),
-                    onMoveDown: () => moveItem(selected.id, itemIdx, 1),
+                    onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx-1], selected.items)),
+                    onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx+1], selected.items)),
                     isFirst: itemIdx === 0,
                     isLast: itemIdx === totalItems - 1,
                     otherMilestones: otherMs,
@@ -943,8 +951,8 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     key: item.id,
                     task: item,
                     projectTitle: selected.title,
-                    onMoveUp: () => moveItem(selected.id, itemIdx, -1),
-                    onMoveDown: () => moveItem(selected.id, itemIdx, 1),
+                    onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx-1], selected.items)),
+                    onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx+1], selected.items)),
                     isFirst: itemIdx === 0,
                     isLast: itemIdx === totalItems - 1,
                     onToggle: () =>
@@ -970,7 +978,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     },
                   });
                 return null;
-              })
+              }))
             )
           )
     )

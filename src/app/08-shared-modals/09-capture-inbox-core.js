@@ -9,6 +9,11 @@ function dcpSchemas() {
     'calendar_event/create':'title date start_time end_time duration_minutes task_hint notes timer_requested timer_hint',
     'calendar_event/update':'event_hint date target_date start_time end_time duration_minutes title notes timer_requested timer_hint',
     'project/create':'title project_kind notes',
+    'objective/create':'project_hint project_kind title notes',
+    'objective/update':'project_hint project_kind objective_hint title notes',
+    'milestone/create':'project_hint project_kind objective_hint title notes',
+    'milestone/assign':'project_hint project_kind milestone_hint objective_hint unassign',
+    'task/create_in_project':'project_hint project_kind objective_hint milestone_hint parent_hint title notes',
     'project/update':'project_hint project_kind title notes',
     'project/complete':'project_hint project_kind notes',
     'timer_session/create':'date start_time end_time duration_minutes timer_hint title notes project_hint task_hint related_event_capture_id',
@@ -72,7 +77,7 @@ function dcpField(key,v) {
   if(['date','due_date','target_date'].includes(key))return isPlannerDate(v);
   if(['start_time','clock_in','lunch_start','lunch_end','clock_out','end_time'].includes(key))return dcpTime(v,['end_time','clock_out'].includes(key));
   if(key==='duration_minutes')return Number.isInteger(v)&&v>=1&&v<=1440;
-  if(['timer_requested','no_lunch'].includes(key))return typeof v==='boolean';
+  if(['timer_requested','no_lunch','unassign'].includes(key))return typeof v==='boolean';
   if(key==='priority')return ['low','medium','high'].includes(v);
   if(key==='project_kind')return ['personal','department'].includes(v);
   if(key==='reflection_kind')return ['observation','reflection','improvement','feedback'].includes(v);
@@ -80,6 +85,90 @@ function dcpField(key,v) {
   if(key==='related_event_capture_id')return dcpId(v);
   return dcpText(v,['notes','body'].includes(key)?4000:240);
 }
+// Hierarchy proposals use explicit review and project-first persistence.
+function dcpHierarchyProposal(q){
+ return !!q&&(['objective','milestone'].includes(q.type)||q.type==='task'&&q.action==='create_in_project');
+}
+function dcpHierarchyDestinations(q,personal,department){
+ if(!dcpHierarchyProposal(q))return [];
+ const p=q.payload;
+ const lists=p.project_kind==='personal'?[[null,personal]]:Object.entries(department||{});
+ return lists.flatMap(([bucket,projects])=>Array.isArray(projects)?projects.filter(project=>project&&!project.archived&&dcpExact(project.title,p.project_hint)).map(project=>({id:project.id,bucket,title:project.title})):[]);
+}
+// Pure reviewed adapter. Nested subtasks require an exact milestone task destination.
+function dcpHierarchyReview(state,row,personal,department){
+ const q=row?.proposal,p=q?.payload;
+ if(!dcpHierarchyProposal(q)||!dcpPending(row)||q.corrects_capture_id)return null;
+ const ledger=dcpLedger(state),matches=dcpHierarchyDestinations(q,personal,department);
+ if(matches.length!==1)return null;
+ const dest=matches[0],list=dest.bucket===null?personal:department[dest.bucket];
+ const project=list.find(x=>x.id===dest.id);
+ if(!project||project.status==='archived'||!Array.isArray(project.items)||!Array.isArray(project.objectives||[]))return null;
+ const unique=(items,hint,field)=>{const found=items.filter(x=>dcpExact(x[field],hint));return found.length===1?found[0]:null;};
+ const objectives=project.objectives||[],milestones=project.items.filter(x=>x.type==='milestone');
+ const objective=p.objective_hint?unique(objectives,p.objective_hint,'title'):null;
+ const milestone=p.milestone_hint?unique(milestones,p.milestone_hint,'title'):null;
+ 
+ const parent=p.parent_hint?unique(milestone?.steps||[],p.parent_hint,'text'):null;
+ const id='dcp-project-'+row.id,kind=q.type==='task'?(parent?'subtask':milestone?'step':'task'):q.type;
+ const target={kind:'project_hierarchy',projectKind:p.project_kind,projectId:project.id,bucket:dest.bucket,id,recordKind:kind};
+ const markers=project.dcpHierarchyApplied||{};
+ const prior=markers[row.id]?.fingerprint===row.fingerprint?markers[row.id].target:null;
+ if(markers[row.id]&&!prior)return null;
+ if(Object.values(ledger.packages).some(pkg=>pkg.entries.some(e=>e.id===row.id&&e.code==='ID_CONTENT_CONFLICT')))return null;
+ if(prior){if(!dcpHierarchyTargetExists(prior,personal,department))return null;return {dest,project,next:project,target:prior,signature:dcpCanonical([project,q]),before:'Previously saved project operation',after:'Recover capture receipt'};}
+ if(p.objective_hint&&!objective||p.milestone_hint&&!milestone||p.parent_hint&&!parent)return null;
+ if(q.depends_on?.length){
+   if(q.depends_on.length!==1)return null;
+   const dep=ledger.captures[q.depends_on[0]],t=dep?.target;
+   if(Object.values(ledger.packages).some(pkg=>pkg.entries.some(e=>e.id===q.depends_on[0]&&e.code==='ID_CONTENT_CONFLICT')))return null;
+   if(!dep||!['applied','linked_existing'].includes(dep.status)||t?.kind!=='project_hierarchy'||t.projectKind!==p.project_kind||t.projectId!==project.id||t.bucket!==dest.bucket)return null;
+   if(!(t.recordKind==='objective'&&objective?.id===t.id||t.recordKind==='milestone'&&milestone?.id===t.id||t.recordKind==='step'&&parent?.id===t.id))return null;
+ }
+ let next,before='New record',after=p.title||p.objective_hint||'Unassigned';
+ const duplicate=(items,field)=>items.some(x=>x.id===id||dcpExact(x[field],p.title));
+ if(q.type==='objective'&&q.action==='create'){
+   if(duplicate(objectives,'title'))return null;
+   next={...project,objectives:[...objectives,{id,title:p.title.trim(),description:p.notes||''}]};
+ }else if(q.type==='objective'){
+   if(p.title&&objectives.some(x=>x!==objective&&dcpExact(x.title,p.title)))return null;
+   target.id=objective.id;before=objective.title+' | '+(objective.description||'');after=(p.title||objective.title)+' | '+(p.notes??objective.description??'');
+   next={...project,objectives:objectives.map(x=>x===objective?{...x,title:p.title?.trim()||x.title,description:p.notes??x.description??''}:x)};
+ }else if(q.type==='milestone'&&q.action==='create'){
+   if(duplicate(milestones,'title'))return null;
+   next={...project,items:[...project.items,{id,type:'milestone',title:p.title.trim(),objectiveId:objective?.id??null,dateCreated:row.receivedAt.slice(0,10),dueDate:null,status:'not-started',steps:[],notes:p.notes||''}]};
+ }else if(q.type==='milestone'){
+   target.id=milestone.id;before=objectives.find(x=>x.id===milestone.objectiveId)?.title||'Unassigned';
+   next={...project,items:project.items.map(x=>x===milestone?{...x,objectiveId:objective?.id??null}:x)};
+ }else if(parent){
+   if((milestone.objectiveId??null)!==(objective?.id??null)||milestone.done||milestone.status==='done'||parent.done||duplicate(parent.subtasks||[],'text'))return null;
+   before=milestone.title+' / '+parent.text;
+   next={...project,items:project.items.map(x=>x===milestone?{...x,steps:x.steps.map(y=>y===parent?{...y,subtasks:[...(y.subtasks||[]),{id,text:p.title.trim(),done:false,notes:p.notes||''}]}:y)}:x)};
+ }else if(milestone){
+   if((milestone.objectiveId??null)!==(objective?.id??null)||milestone.done||milestone.status==='done'||duplicate(milestone.steps||[],'text'))return null;
+   next={...project,items:project.items.map(x=>x===milestone?{...x,steps:[...(x.steps||[]),{id,text:p.title.trim(),done:false,notes:p.notes||''}]}:x)};
+ }else{
+   if(duplicate(project.items.filter(x=>x.type==='task'),'text'))return null;
+   next={...project,items:[...project.items,{id,type:'task',text:p.title.trim(),done:false,dateCreated:row.receivedAt.slice(0,10),notes:p.notes||''}]};
+ }
+ next={...next,dcpHierarchyApplied:{...markers,[row.id]:{fingerprint:row.fingerprint,target}}};
+ return {dest,project,next,target,signature:dcpCanonical([project,q]),before,after};
+}
+function dcpHierarchyTargetExists(t,personal,department){
+ const list=t.projectKind==='personal'?personal:department?.[t.bucket];
+ const project=Array.isArray(list)&&list.find(x=>x.id===t.projectId);
+ if(!project)return false;
+ if(t.recordKind==='objective')return (project.objectives||[]).some(x=>x.id===t.id);
+ if(t.recordKind==='subtask')return project.items.some(x=>(x.steps||[]).some(y=>(y.subtasks||[]).some(z=>z.id===t.id)));
+ if(t.recordKind==='step')return project.items.some(x=>(x.steps||[]).some(y=>y.id===t.id));
+ return project.items.some(x=>x.id===t.id&&x.type===t.recordKind);
+}
+function dcpHierarchyOutcome(state,id,target,now){
+ const row=dcpLedger(state).captures[id];
+ if(!row||!dcpPending(row)||!dcpHierarchyProposal(row.proposal))return state;
+ return dcpUpdateRow(state,row,{status:'applied',code:null,target},now);
+}
+
 function dcpRowCode(row) {
   if(!dcpKeys(row,['capture_id','type','action','payload','group_id','depends_on','corrects_capture_id'],['capture_id','type','action','payload'])||!dcpId(row.capture_id)||typeof row.type!=='string'||typeof row.action!=='string')return 'INVALID_ROW';
   const key=row.type+'/'+row.action,schemas=dcpSchemas();
@@ -89,6 +178,13 @@ function dcpRowCode(row) {
   const p=row.payload;
   if(!dcpKeys(p,schemas[key].split(' '))||!Object.entries(p).every(([k,v])=>dcpField(k,v)))return 'INVALID_ROW';
   if(p.start_time&&p.end_time&&(dcpMinute(p.end_time)<=dcpMinute(p.start_time)||p.duration_minutes!=null&&p.duration_minutes!==dcpMinute(p.end_time)-dcpMinute(p.start_time)))return 'INVALID_ROW';
+  if(dcpHierarchyProposal(row)){
+    if(!p.project_hint||!p.project_kind)return 'INVALID_ROW';
+    if(row.action==='create'||row.action==='create_in_project'){if(!p.title)return 'INVALID_ROW';}
+    if(row.type==='objective'&&row.action==='update'&&(!p.objective_hint||!p.title&&!p.notes))return 'INVALID_ROW';
+    if(row.action==='assign'&&(!p.milestone_hint|| (p.unassign===true ? !!p.objective_hint : !p.objective_hint)))return 'INVALID_ROW';
+    if(row.action==='create_in_project'&&(p.objective_hint&&!p.milestone_hint||p.parent_hint&&!p.milestone_hint))return 'INVALID_ROW';
+  }
   const required={'task/create':'title','task/update':'task_hint','task/complete':'task_hint','master_task/create':'title','calendar_event/create':'title','calendar_event/update':'event_hint','project/create':'title','project/update':'project_hint','project/complete':'project_hint','meeting_note/create':'body','training_session/propose':'title','reflection/create':'body','routine/propose':'title','deletion_request/propose':'target_hint'}[key];
   if(required&&!p[required]||!Object.values(p).some(v=>v!==null))return 'INVALID_ROW';
   return null;
@@ -187,7 +283,7 @@ function dcpTaskMatches(state,row,fields) {
   return result;
 }
 function dcpTarget(state,row) {
-  if(!row.target)return null;
+  if(!row.target||row.target.kind==='project_hierarchy')return null;
   if(row.target.kind==='calendar_event'){
     for(const [key,blocks] of Object.entries(state))if(key.startsWith('time-')&&isPlannerDate(key.slice(5))&&blocks&&typeof blocks==='object'&&Object.values(blocks).some(entries=>slotArr(entries).some(block=>block?.dcpEventId===row.target.id)))return {...row.target,date:key.slice(5)};
     return null;
@@ -212,7 +308,7 @@ function dcpResolveTask(state,id,fields,now) {
   return dcpUpdateRow(state,row,{resolved:normalized,status:'pending_ready',code:null},now);
 }
 function dcpApplyTask(state,id,now,decision=null) {
-  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row))return state;
+  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row)||dcpHierarchyProposal(row.proposal))return state;
   const p=dcpTaskFields(row);if(!p||!dcpFieldsValid(p))return dcpUpdateRow(state,row,{status:'pending_review',code:'MISSING_FIELD'},now);
   const matches=dcpTaskMatches(state,row,p),signature=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
   if(matches.length){
@@ -488,7 +584,8 @@ function dcpValidateLedger(l) {
     if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
     else if(!dcpId(r.packageId)||!Object.hasOwn(l.packages,r.packageId)||!digest(r.fingerprint)||(r.status==='rejected'?r.proposal!==null:dcpRowCode(r.proposal)!==null||r.proposal.capture_id!==id))fail();
     if(r.resolved&&(!dcpTaskProposal(r)||!dcpFieldsValid(r.resolved)))fail();
-    if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id','kind'],['date','id'])||r.target.kind!==undefined&&r.target.kind!=='calendar_event'||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
+    if(r.target?.kind==='project_hierarchy'){if(!dcpHierarchyProposal(r.proposal)||r.status!=='applied'||!dcpKeys(r.target,['kind','projectKind','projectId','bucket','id','recordKind'],['kind','projectKind','projectId','bucket','id','recordKind'])||!['personal','department'].includes(r.target.projectKind)||!isTaskId(r.target.projectId)||!isTaskId(r.target.id)||!['objective','milestone','task','step','subtask'].includes(r.target.recordKind)||!(r.target.bucket===null?r.target.projectKind==='personal':r.target.projectKind==='department'&&typeof r.target.bucket==='string'))fail();}
+    else if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id','kind'],['date','id'])||r.target.kind!==undefined&&r.target.kind!=='calendar_event'||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
   }
   return l;
 }

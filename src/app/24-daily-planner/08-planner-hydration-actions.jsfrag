@@ -92,12 +92,29 @@
   };
   // The native task and inbox ledger share dps-v2. Never acknowledge a queued-only write.
   const capturePendingCount=React.useMemo(()=>Object.values(sd.captureInbox?.captures||{}).filter(dcpPending).length,[sd.captureInbox]);
-  const captureCommit=async mutate=>{
+  const captureCommit=async (mutate,hierarchy=null)=>{
     if(captureCommitBusy.current)return {ok:false,message:'A capture save is already in progress.'};
     if(!storageReady||plannerPersistencePausedRef.current)return {ok:false,message:'Planner storage is not ready. Reconnect the data folder before saving.'};
     captureCommitBusy.current=true;
     try{
-      const before=sdRef.current,next=mutate(before);
+      let before=sdRef.current,next;
+      if(hierarchy){
+        const personal=loadProjects(),department=loadDeptProjects();
+        const review=dcpHierarchyReview(before,dcpLedger(before).captures[hierarchy.id],personal,department);
+        if(!review||review.signature!==hierarchy.signature)throw new Error('Project changed or destination is ambiguous. Review again.');
+        next=dcpHierarchyOutcome(before,hierarchy.id,review.target,new Date().toISOString());
+        dcpValidateLedger(next.captureInbox);
+        const isPersonal=review.dest.bucket===null;
+        const replace=list=>list.map(x=>x.id===review.dest.id?review.next:x);
+        const value=isPersonal?replace(personal):{...department,[review.dest.bucket]:replace(department[review.dest.bucket])};
+        const key=isPersonal?'dps-projects':'dps-dept-projects';
+        ReactDOM.flushSync(()=>{if(isPersonal)setProjects(value);else setDeptProjects(value);});
+        const verifyProject=()=>{if(JSON.stringify(JSON.parse(store.getItem(key)||'null'))!==JSON.stringify(value))throw new Error('Project save changed or was not queued. Review again.');};
+        verifyProject();await flushCommittedData();verifyProject();
+        // Project is durable before the ledger acknowledges it. A saved marker permits retry.
+        before=sdRef.current;
+        next=dcpHierarchyOutcome(before,hierarchy.id,review.target,new Date().toISOString());
+      }else next=mutate(before);
       if(next.captureInbox)dcpValidateLedger(next.captureInbox);
       // Check every changed key, including removed keys and completion history.
       // Unrelated layout effects may refresh other planner fields during flushSync.
@@ -125,6 +142,8 @@
     if(onClearSampleSession)return {ok:false,message:'Sample data is temporary.'};
     const result=await captureCommit(s=>s);if(!result.ok)return result;
     const saved=JSON.parse(store.getItem('dps-v2')||'{}').sd;
+    const entries=saved?.captureInbox?.packages?.[id]?.entries||[];
+    for(const entry of entries){const row=saved.captureInbox.captures[entry.id],t=row?.target;if(t?.kind==='project_hierarchy'&&!dcpHierarchyTargetExists(t,loadProjects(),loadDeptProjects()))return {ok:false,message:'A project capture target is no longer visible; verify the native project.'};}
     const receipt=saved&&dcpReceipt(saved,id);
     return receipt?{ok:true,receipt}:{ok:false,message:'No saved package found.'};
   };
@@ -745,12 +764,17 @@
   const openCaptureDestination=row=>guardNotesNavigation(()=>{
     const target=dcpTarget(sdRef.current,row),p=row.proposal?.payload||row.manual||{},date=target?.date||p.date||TODAY,kind=row.proposal?.type||row.manual?.kind;
     setCaptureView(null);
+    if(row.target?.kind==='project_hierarchy'){const t=row.target;openGrowthRow({tab:t.projectKind==='personal'?'projects':'dept-projects',date:TODAY,record:t.projectId,bucket:t.bucket});return;}
     if(target){if(target.kind==='calendar_event')openGrowthRow({tab:'schedule',date:target.date});else openGrowthRow({tab:'todo',date:target.date,record:target.id});return;}
     if(kind==='workday_correction'){setWorkdayLogDate(date);return;}
     if(kind==='timer_session'){openGrowthRow({tab:'timer',date});return;}
     if(kind==='training_session'){setAppMode('training');setNavTrainingTab('overview');return;}
-    const dest=kind==='calendar_event'||kind==='routine'?'schedule':kind==='project'?(p.project_kind==='department'?'dept-projects':'projects'):kind==='meeting_note'?'meetings':kind==='reflection'?'wrapup':'todo';
+    const dest=kind==='calendar_event'||kind==='routine'?'schedule':(kind==='project'||dcpHierarchyProposal(row.proposal))?(p.project_kind==='department'?'dept-projects':'projects'):kind==='meeting_note'?'meetings':kind==='reflection'?'wrapup':'todo';
     setAppMode('schedule');setTab(dest);if(isPlannerDate(date))handleDateInput(inputFmt(date));setNavRecord(null);
+    if(dcpHierarchyProposal(row.proposal)){
+      const matches=dcpHierarchyDestinations(row.proposal,loadProjects(),loadDeptProjects());
+      if(matches.length===1){const match=matches[0];if(dest==='projects')setProjectToOpen(match.id);else setDepartmentOrigin({id:match.id,bucket:match.bucket});}
+    }
   });
   const route={appMode,tab,ds,record:appMode==='schedule'&&navRecord?.tab===tab&&navRecord?.date===ds?navRecord.id:null,bucket:navRecord?.tab==='dept-projects'&&tab==='dept-projects'?navRecord.bucket:null,trainingTab:appMode==='training'?navTrainingTab:null,trainee:appMode==='training'&&navTrainingTab==='new-hire'?navTrainee:null};
   useGrowthNavigation(storageReady,route,route=>{

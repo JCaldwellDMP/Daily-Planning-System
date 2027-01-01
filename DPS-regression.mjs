@@ -22,7 +22,7 @@ export async function runDpsRegression(source, fixture = null) {
     assert(start >= 0 && end > start, 'Missing production constants: ' + a);
     return source.slice(start, end);
   };
-  const names = ['isRecord','isPlannerDate','isTaskId','checkSafeData','timerDraftClock','timerDraftValid','timerDraftReady','timerPendingDrafts','timerSourceDraft','timerDraftConflicts','timerResolveDraft','validatePlannerSession','validateStoredValue',
+  const names = ['isRecord','isPlannerDate','isTaskId','validProjectObjectives','changeProjectObjective','assignMilestoneObjective','projectHierarchyGroups','objectiveProgress','moveProjectHierarchyItem','migrateProjectObjectives','migrateDepartmentProjectObjectives','checkSafeData','timerDraftClock','timerDraftValid','timerDraftReady','timerPendingDrafts','timerSourceDraft','timerDraftConflicts','timerResolveDraft','validatePlannerSession','validateStoredValue',
     'plannerTaskSources','plannerTaskLinkIndex','linkedPlannerTaskKeys','plannerIdentityKeys','plannerTaskIdentitySet','hasPlannerIdentity',
     'latestTaskDayBefore','unfinishedCarrySources','carryOpenPlannerTasks','resolveTaskDeferrals','repairMovedDeferrals',
     'plannerTaskGroupsForDate','restoreDeferredPlannerSubtask','undeferPlannerTaskToDate','todoGroupMemberView','removeCompletedCarryovers','plannerTimerIsRunning','clearExpiredPlannerTimers','plannerRunningTimerDay','plannerTimerElapsed','adjustPlannerTimer','timerWriteConfirmed','togglePlannerTimer'];
@@ -1883,7 +1883,7 @@ export async function runDpsRegression(source, fixture = null) {
 
   // Capture Inbox: exercise exact production helpers from the assembled classic script.
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
-  const dcpNames=['dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
+  const dcpNames=['dcpHierarchyReview','dcpHierarchyOutcome','dcpHierarchyTargetExists','dcpHierarchyProposal','dcpHierarchyDestinations','dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
   const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
   const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
   const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
@@ -1892,6 +1892,59 @@ export async function runDpsRegression(source, fixture = null) {
   const one=packet('pkg-synthetic-001',[c1,c2]),parse=async p=>dcp.dcpParse(JSON.stringify(p));
   const importOne=async(s={},p=one)=>dcp.dcpImport(s,await parse(p),stamp);
   const rejects=async fn=>{let threw=false;try{await fn();}catch(e){threw=true;}assert(threw,'Expected rejection');};
+  await test('DCP hierarchy proposals import pending and preserve legacy ledger validation',async()=>{
+    const base={project_hint:'Practice',project_kind:'personal'};
+    const rows=[capture('cap-hierarchy-01','objective','create',{...base,title:'Goal'}),capture('cap-hierarchy-02','milestone','assign',{...base,milestone_hint:'Stage',objective_hint:'Goal'}),capture('cap-hierarchy-03','task','create_in_project',{...base,title:'Step',milestone_hint:'Stage',parent_hint:'Task'})];
+    const s=await importOne({},packet('pkg-hierarchy-01',rows));
+    for(const r of rows)equal(s.captureInbox.captures[r.capture_id].status,'pending_review');
+    dcp.dcpValidateLedger(s.captureInbox);
+    equal(dcp.dcpApplyTask(s,rows[2].capture_id,stamp),s);
+  });
+  await test('DCP reviewed project create, dependency, recovery and ledger receipt',async()=>{
+    const base={project_hint:'Practice',project_kind:'personal'},a=capture('cap-native-001','objective','create',{...base,title:'Goal'}),b=capture('cap-native-002','milestone','create',{...base,title:'Stage',objective_hint:'Goal'},{depends_on:[a.capture_id]});
+    let s=await importOne({},packet('pkg-native-001',[a,b])),projects=[{id:'p',title:'Practice',objectives:[],items:[]}];
+    const review=id=>dcp.dcpHierarchyReview(s,s.captureInbox.captures[id],projects,{});
+    assert(!review(b.capture_id));const r=review(a.capture_id);assert(r);projects=[r.next];assert(review(a.capture_id).next===projects[0]);
+    s=dcp.dcpHierarchyOutcome(s,a.capture_id,r.target,stamp);dcp.dcpValidateLedger(s.captureInbox);assert(!review(a.capture_id));
+    const m=review(b.capture_id);assert(m);equal(m.next.items[0].objectiveId,r.target.id);projects=[m.next];s=dcp.dcpHierarchyOutcome(s,b.capture_id,m.target,stamp);dcp.dcpValidateLedger(s.captureInbox);assert(dcp.dcpHierarchyTargetExists(m.target,projects,{}));equal(dcp.dcpReceipt(s,'pkg-native-001').captures.map(x=>x.status),['applied','applied']);
+  });
+  await test('DCP department update, assignment and milestone step preserve other records',async()=>{
+    const base={project_hint:'Practice',project_kind:'department'},a=capture('cap-native-005','objective','update',{...base,objective_hint:'Goal',title:'Renamed'}),b=capture('cap-native-006','milestone','assign',{...base,milestone_hint:'Stage',objective_hint:'Renamed'}),c=capture('cap-native-007','task','create_in_project',{...base,title:'Step',milestone_hint:'Stage',objective_hint:'Renamed'});
+    let s=await importOne({},packet('pkg-native-003',[a,b,c])),project={id:'p',title:'Practice',objectives:[{id:'o',title:'Goal'}],items:[{id:'m',type:'milestone',title:'Stage',steps:[],objectiveId:null},{id:'t',type:'task',text:'Keep',done:true}]};
+    for(const q of [a,b,c]){const r=dcp.dcpHierarchyReview(s,s.captureInbox.captures[q.capture_id],[],{bucket:[project]});assert(r);project=r.next;s=dcp.dcpHierarchyOutcome(s,q.capture_id,r.target,stamp);dcp.dcpValidateLedger(s.captureInbox);}
+    equal(project.objectives[0].title,'Renamed');equal(project.items[0].objectiveId,'o');equal(project.items[0].steps[0].text,'Step');equal(project.items[1].done,true);
+  });
+  await test('DCP project adapter blocks duplicate and unsupported nested step',async()=>{
+    const base={project_hint:'Practice',project_kind:'personal'},a=capture('cap-native-003','objective','create',{...base,title:'Goal'}),b=capture('cap-native-004','task','create_in_project',{...base,title:'Child',milestone_hint:'Stage',parent_hint:'Parent'});
+    const s=await importOne({},packet('pkg-native-002',[a,b])),projects=[{id:'p',title:'Practice',objectives:[{id:'o',title:'Goal'}],items:[]}];
+    for(const q of [a,b])assert(!dcp.dcpHierarchyReview(s,s.captureInbox.captures[q.capture_id],projects,{}));
+  });
+  await test('DCP nested subtask persists under exact parent and recovers receipt',async()=>{
+    const q=capture('cap-nested-001','task','create_in_project',{project_hint:'Practice',project_kind:'personal',title:'Child',milestone_hint:'Stage',parent_hint:'Parent'});
+    let s=await importOne({},packet('pkg-nested-001',[q]));
+    const p={id:'p',title:'Practice',items:[{id:'m',type:'milestone',title:'Stage',steps:[{id:'t',text:'Parent',done:false}]}]};
+    const review=projects=>dcp.dcpHierarchyReview(s,s.captureInbox.captures[q.capture_id],projects,{});
+    const r=review([p]);assert(r);equal(r.target.recordKind,'subtask');equal(r.next.items[0].steps[0].subtasks[0].text,'Child');assert(!p.items[0].steps[0].subtasks);assert(review([r.next]).next===r.next);
+    s=dcp.dcpHierarchyOutcome(s,q.capture_id,r.target,stamp);dcp.dcpValidateLedger(s.captureInbox);assert(dcp.dcpHierarchyTargetExists(r.target,[r.next],{}));
+  });
+  await test('DCP nested subtask rejects ambiguous, completed and duplicate parents or children',async()=>{
+    const q=capture('cap-nested-002','task','create_in_project',{project_hint:'Practice',project_kind:'department',title:'Child',milestone_hint:'Stage',parent_hint:'Parent'});
+    const s=await importOne({},packet('pkg-nested-002',[q]));
+    const review=steps=>dcp.dcpHierarchyReview(s,s.captureInbox.captures[q.capture_id],[],{bucket:[{id:'p',title:'Practice',items:[{id:'m',type:'milestone',title:'Stage',steps}]}]});
+    const parent={id:'t',text:'Parent'};assert(review([parent]));assert(!review([parent,{...parent,id:'u'}]));assert(!review([{...parent,done:true}]));assert(!review([{...parent,subtasks:[{id:'c',text:'Child'}]}]));
+  });
+  await test('DCP hierarchy rejects missing and contradictory destinations',async()=>{
+    const base={project_hint:'Practice',project_kind:'personal'};
+    const rows=[capture('cap-hierarchy-04','objective','create',{title:'Goal'}),capture('cap-hierarchy-05','milestone','assign',{...base,milestone_hint:'Stage',objective_hint:'Goal',unassign:true}),capture('cap-hierarchy-06','task','create_in_project',{...base,title:'Step',objective_hint:'Goal'})];
+    const parsed=await parse(packet('pkg-hierarchy-02',rows));
+    for(const r of parsed.rows)equal(r.code,'INVALID_ROW');
+  });
+  await test('DCP hierarchy destination matching is scoped and exposes ambiguity',()=>{
+    const q=capture('cap-hierarchy-07','objective','create',{project_hint:'Practice',project_kind:'department',title:'Goal'});
+    const a={id:'a',title:'Practice'},b={id:'b',title:'Practice'};
+    equal(dcp.dcpHierarchyDestinations(q,[a],{one:[a],two:[b],metadata:42}),[{id:'a',bucket:'one',title:'Practice'},{id:'b',bucket:'two',title:'Practice'}]);
+    equal(dcp.dcpHierarchyDestinations(q,[a],{}),[]);
+  });
   await test('DCP validates and previews mixed supported types, no effect until explicitly applied',async()=>{
     const fence=String.fromCharCode(96).repeat(3),p=await dcp.dcpParse(fence+'json'+String.fromCharCode(10)+JSON.stringify(one)+String.fromCharCode(10)+fence);equal(p.rows.map(r=>r.code),[null,null]);
     const s=dcp.dcpImport({},p,stamp);assert(!s['tasks-'+day]);equal(s.captureInbox.captures[c1.capture_id].status,'pending_ready');equal(s.captureInbox.captures[c2.capture_id].code,'ADAPTER_PENDING');
@@ -2103,6 +2156,120 @@ export async function runDpsRegression(source, fixture = null) {
     assert(source.includes("if(inbox)store.setItem('dps-v2',JSON.stringify({sd:{...initDay(TODAY),captureInbox:inbox}"));
   });
 
+  await test('Objective metadata accepts legacy, empty and linked projects', () => {
+    const milestone = {id:'m',type:'milestone',title:'Milestone'};
+    assert(api.validProjectObjectives({items:[milestone]}));
+    assert(api.validProjectObjectives({objectives:[],items:[{...milestone,objectiveId:null}]}));
+    assert(api.validProjectObjectives({objectives:[{id:'o',title:'Objective'}],items:[{...milestone,objectiveId:'o'}]}));
+  });
+  await test('Objective metadata rejects duplicate IDs, malformed records and invalid links', () => {
+    const o={id:'o',title:'Objective'}, m={id:'m',type:'milestone',objectiveId:'o'};
+    for (const project of [{objectives:[o,o],items:[]},{objectives:[{...o,title:''}],items:[]},
+      {objectives:null,items:[]},{objectives:[],items:[m]},
+      {objectives:[o],items:[{...m,type:'task'}]}]) assert(!api.validProjectObjectives(project));
+  });
+  await test('Objective migration preserves legacy project data and does not mutate input', () => {
+    const legacy=[{id:7,title:'Legacy',archived:true,items:[{id:8,type:'milestone',title:'M',steps:[{id:9,text:'Step',done:true}]},{id:10,type:'task',text:'Task',done:true}]}];
+    const before=JSON.stringify(legacy), migrated=api.migrateProjectObjectives(legacy);
+    equal(JSON.stringify(legacy),before);
+    equal(migrated,[{...legacy[0],objectives:[],items:[{...legacy[0].items[0],objectiveId:null},legacy[0].items[1]]}]);
+    assert(api.validProjectObjectives(migrated[0]));
+    equal(api.migrateProjectObjectives(migrated),migrated);
+  });
+  await test('Objective migration preserves existing assignments and unknown department buckets', () => {
+    const linked={id:'p',title:'P',objectives:[{id:'o',title:'O'}],items:[{id:'m',type:'milestone',title:'M',objectiveId:'o'}]};
+    const buckets={custom:[linked],empty:[],legacy:[{id:'old',items:[]}],metadata:'keep'};
+    const result=api.migrateDepartmentProjectObjectives(buckets);
+    equal(result,{...buckets,legacy:[{id:'old',items:[],objectives:[]}]});
+    equal(api.migrateDepartmentProjectObjectives(result),result);
+    equal(api.migrateProjectObjectives([{...linked,objectives:null}])[0].objectives,null);
+  });
+  await test('Personal and department project load/save paths apply migration', () => {
+    const records=new Map();
+    const store={getItem:k=>records.get(k),setItem:(k,v)=>records.set(k,v)};
+    const helpers=new Function('store','migrateProjectObjectives','migrateDepartmentProjectObjectives',source.slice(source.indexOf('const loadProjects ='),source.indexOf('const loadDeptLog ='))+';return {loadProjects,saveProjects,loadDeptProjects,saveDeptProjects};')(store,api.migrateProjectObjectives,api.migrateDepartmentProjectObjectives);
+    const legacy=[{id:'p',title:'P',items:[{id:'m',type:'milestone',title:'M'}]}];
+    records.set('dps-projects',JSON.stringify(legacy));records.set('dps-dept-projects',JSON.stringify({custom:legacy}));
+    const personal=helpers.loadProjects(), dept=helpers.loadDeptProjects();
+    equal(records.get('dps-projects'),JSON.stringify(legacy));equal(records.get('dps-dept-projects'),JSON.stringify({custom:legacy}));
+    helpers.saveProjects(personal);helpers.saveDeptProjects(dept);
+    equal(JSON.parse(records.get('dps-projects')),personal);equal(JSON.parse(records.get('dps-dept-projects')),dept);
+    equal(personal[0].items[0].objectiveId,null);equal(dept.custom[0].objectives,[]);
+  });
+  await test('Objective CRUD preserves project content and validates edits', () => {
+    const p={id:'p',items:[{id:'m',type:'milestone',objectiveId:null}],objectives:[]};
+    const created=api.changeProjectObjective(p,'create','o','  Goal  ',' Details ');
+    equal(created.objectives,[{id:'o',title:'Goal',description:'Details'}]);
+    equal(p.objectives,[]);assert(created.items===p.items);
+    assert(api.changeProjectObjective(created,'create','o','Duplicate','')===created);
+    assert(api.changeProjectObjective(created,'edit','o',' ','')===created);
+    const edited=api.changeProjectObjective(created,'edit','o','Revised','');
+    equal(edited.objectives,[{id:'o',title:'Revised',description:''}]);assert(api.validProjectObjectives(edited));
+  });
+  await test('Objective deletion unassigns linked milestones without deleting work', () => {
+    const p={objectives:[{id:1,title:'Goal'},{id:2,title:'Other'}],items:[{id:'m',type:'milestone',objectiveId:'1',steps:[{id:'s',done:true}]},{id:'n',type:'milestone',objectiveId:2},{id:'t',type:'task',done:true}]};
+    const next=api.changeProjectObjective(p,'delete',1);
+    equal(next.objectives,[p.objectives[1]]);equal(next.items,[{...p.items[0],objectiveId:null},p.items[1],p.items[2]]);
+    equal(p.items[0].objectiveId,'1');assert(api.validProjectObjectives(next));
+    assert(api.changeProjectObjective(next,'delete',1)===next);
+  });
+  await test('Objective editor is wired into both project views', () => {
+    equal(source.split('React.createElement(ProjectObjectivesControl, {key: String(selected.id), project: selected, onChange: changes => updateProject(selected.id, changes)})').length-1,2);
+  });
+  await test('Milestone assignment, reassignment and removal preserve work and order', () => {
+    const m={id:'m',type:'milestone',objectiveId:null,done:true,completedAt:'2026-12-31',steps:[{id:'s',done:true}]};
+    const t={id:'t',type:'task',done:false};
+    const p={objectives:[{id:1,title:'One'},{id:'2',title:'Two'}],items:[m,t]};
+    const a=api.assignMilestoneObjective(p,'m','1');
+    equal(a.items,[{...m,objectiveId:1},t]); assert(a.items[0].steps===m.steps); assert(a.items[1]===t);
+    const b=api.assignMilestoneObjective(a,'m','2'); equal(b.items[0].objectiveId,'2');
+    assert(api.assignMilestoneObjective(b,'m','2')===b);
+    const c=api.assignMilestoneObjective(b,'m',null); equal(c,p); assert(api.validProjectObjectives(c)); equal(m.objectiveId,null);
+  });
+  await test('Milestone assignment rejects unknown objectives, tasks and invalid projects', () => {
+    const p={objectives:[{id:'o',title:'One'}],items:[{id:'m',type:'milestone'},{id:'t',type:'task'}]};
+    for(const [id,o] of [['m','foreign'],['t','o'],['missing','o'],['m',undefined]]) assert(api.assignMilestoneObjective(p,id,o)===p);
+    const invalid={...p,objectives:null}; assert(api.assignMilestoneObjective(invalid,'m',null)===invalid);
+  });
+  await test('Both project views wire milestone assignment to shared control and persistence', () => {
+    equal(source.split('assignMilestoneObjective(selected, item.id, objectiveId)').length-1,2);
+    equal(source.split('if (next !== selected) updateItems(selected.id, next.items)').length-1,2);
+    assert(source.includes("'aria-label': 'Objective for ' + milestone.title"));
+  });
+  await test('Hierarchy groups every item once, preserving order and empty objectives', () => {
+    const p={objectives:[{id:1,title:'One'},{id:2,title:'Empty'}],items:[{id:'a',type:'milestone',objectiveId:'1'},{id:'t',type:'task'},{id:'b',type:'milestone',objectiveId:1},{id:'c',type:'milestone'}]};
+    const groups=api.projectHierarchyGroups(p);
+    equal(groups.map(g=>g.items.map(i=>i.id)),[['a','b'],[],['t','c']]);
+    assert(groups[0].items[0]===p.items[0]);
+    equal(api.projectHierarchyGroups({items:p.items})[0].items,p.items);
+  });
+  await test('Sibling reorder preserves unrelated positions and data', () => {
+    const items=[{id:'a'},{id:'x'},{id:'b'}];
+    equal(api.moveProjectHierarchyItem({},items[0],items[2],items),[items[2],items[1],items[0]]);
+    assert(api.moveProjectHierarchyItem({},items[0],undefined,items)===items);
+    equal(items.map(i=>i.id),['a','x','b']);
+  });
+  await test('Both project views use shared nested hierarchy renderer', () => {
+    equal(source.split('renderProjectHierarchy(selected, groupItems =>').length-1,2);
+  });
+  await test('Objective progress counts completed assigned milestones once, including legacy done flags', () => {
+    const items=[{type:'milestone',status:'done',done:true},{type:'milestone',done:true},{type:'milestone',status:'in-progress',steps:[{done:true},{done:false}]},{type:'task',done:true}];
+    equal(api.objectiveProgress(items),{total:3,done:2,pct:67});
+    equal(api.objectiveProgress([]),{total:0,done:0,pct:0});
+    equal(api.objectiveProgress(items.slice(0,2)),{total:2,done:2,pct:100});
+  });
+  await test('Objective progress follows assignment and completion changes without mutating records', () => {
+    const p={objectives:[{id:'a',title:'A'},{id:'b',title:'B'}],items:[{id:'m',type:'milestone',objectiveId:'a',done:true},{id:'n',type:'milestone',objectiveId:'a',done:false},{id:'x',type:'milestone',done:true}]};
+    const progress=p=>api.projectHierarchyGroups(p).slice(0,2).map(g=>api.objectiveProgress(g.items));
+    equal(progress(p),[{total:2,done:1,pct:50},{total:0,done:0,pct:0}]);
+    equal(progress(api.assignMilestoneObjective(p,'m','b')),[{total:1,done:0,pct:0},{total:1,done:1,pct:100}]);
+    equal(progress({...p,items:p.items.map(i=>i.id==='n'?{...i,done:true}:i)})[0],{total:2,done:2,pct:100});
+    equal(p.items[1].done,false);
+  });
+  await test('Shared hierarchy displays objective progress only for objective groups', () => {
+    assert(extract('renderProjectHierarchy').includes('group.objective ? renderObjectiveProgress(group.items) : null'));
+    equal(source.split('renderProjectHierarchy(selected, groupItems =>').length-1,2);
+  });
   return results;
 }
 

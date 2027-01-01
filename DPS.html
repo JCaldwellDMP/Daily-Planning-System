@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-Fckj4DwVprPKWIDwvquPNJlZVoeXknJ0nt+d7zoqcm0='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+cWOtkrQ/TaTGElQ1e9qSzWuK4v7moy3tiJJXlU3MN0=' 'sha256-Iswo37QmWWYIUvzvZ/pSMw0E9l7pxpF2Qrrc0jXtf4U=' 'sha256-tax4CX13fhnumPgHr+QelfAa3wxZOO70+dMQ/tW48RA=' 'sha256-2rSg9ULt9IvkmVi2+L1UCbBaKsvnjFlaVuuWQBblPK0=' 'sha256-VjQd6mC82C38MKdpReOdJV10Si/K7Iu/VA5QoQ3woyE=' 'sha256-L0uixgCiYM6knE/ATufnGOdmSZHpY+Ffwrp3QlBDsvk='; style-src 'unsafe-inline'; img-src data:; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Daily Planning System</title>
   <style>
@@ -1154,6 +1154,40 @@ function hasValidCallReviews(agent) {
 }
 
 /** Accepts the string and numeric identifiers used by current and older task snapshots. */
+// Optional objective metadata. Existing flat projects remain valid without migration.
+function validProjectObjectives(project) {
+  const objectives = Object.hasOwn(project, 'objectives') ? project.objectives : [];
+  if (!Array.isArray(objectives) || !objectives.every(o => isRecord(o) &&
+    isTaskId(o.id) && typeof o.title === 'string' && o.title.trim() &&
+    (!Object.hasOwn(o, 'description') || typeof o.description === 'string'))) return false;
+  const ids = new Set(objectives.map(o => String(o.id)));
+  if (ids.size !== objectives.length) return false;
+  return Array.isArray(project.items) && project.items.every(item => isRecord(item) &&
+    (!Object.hasOwn(item, 'objectiveId') || (item.type === 'milestone' &&
+      (item.objectiveId === null || (isTaskId(item.objectiveId) && ids.has(String(item.objectiveId)))))));
+}
+
+// Add missing optional fields only; preserve IDs, links, order and existing metadata.
+// Migration is lazy: reading does not write to the user's storage.
+function migrateProjectObjectives(projects) {
+  if (!Array.isArray(projects)) return projects;
+  return projects.map(project => {
+    if (!isRecord(project) || !Array.isArray(project.items)) return project;
+    return {
+      ...project,
+      objectives: Object.hasOwn(project, 'objectives') ? project.objectives : [],
+      items: project.items.map(item => isRecord(item) && item.type === 'milestone' &&
+        !Object.hasOwn(item, 'objectiveId') ? {...item, objectiveId: null} : item)
+    };
+  });
+}
+
+function migrateDepartmentProjectObjectives(buckets) {
+  if (!isRecord(buckets)) return buckets;
+  return Object.fromEntries(Object.entries(buckets).map(([key, projects]) =>
+    [key, migrateProjectObjectives(projects)]));
+}
+
 function isTaskId(value) {
   return (typeof value === 'string' && value.length > 0) || Number.isFinite(value);
 }
@@ -1431,7 +1465,7 @@ function validateStoredValue(key, raw) {
         new Set(value.map(v=>v.name.trim().toLowerCase())).size === value.length;
     }
     if (valid && key === 'dps-projects') {
-      valid = value.every((project) => isTaskId(project.id) && typeof project.title === 'string' &&
+      valid = value.every((project) => isTaskId(project.id) && typeof project.title === 'string' && validProjectObjectives(project) &&
         Array.isArray(project.items) && project.items.every((item) => isRecord(item) && isTaskId(item.id) &&
           (item.type === 'milestone' ? typeof item.title === 'string' &&
             (item.steps == null || (Array.isArray(item.steps) && item.steps.every((step) =>
@@ -3089,8 +3123,9 @@ const ticketUp = function (c) {
   return ticketName(c).toUpperCase();
 };
 const PD = { High: C.rd, Medium: C.yl, Low: C.gr };
-const DPS_VERSION = 'v35.12.0';
+const DPS_VERSION = 'v35.13.0';
 const DPS_CHANGELOG = [
+  {v:'35.13.0',d:'2026-12-31',items:['Optional project Objectives, milestone assignment and nested hierarchy with objective progress.','Native milestone task subtasks and reviewed DCP hierarchy proposals with recovery markers.','Backward-compatible project loading; existing project-level work remains supported.']},
   {v:'35.12.0',d:'2026-12-31',items:['Find original tasks and linked meeting topics, edit overdue deadlines and finish eligible subtasks directly from Past Due.','Daily completion dates and unknown-date review; completion history remains tied to native tasks.','Selectable clipboard fallback and responsive Timer Log controls.','Nonconflicting workday punch corrections preserve active timers; due waiting follow-ups retain timestamped history.','Reviewed master/subtask and supported exact-slot calendar capture creation; native IDs and ledger saved together.']},
   {v:'35.11.0',d:'2026-12-30',items:['Local Capture Inbox with DCP 1.0 package preview, bounded validation and duplicate protection.','Quick capture, search, pending review, batch standalone task creation, history and optional minimal saved receipts.','Keep other recognized proposals pending for native review; no AI access, automatic deletion, timer approval, or remote synchronization.']},
   {v:'35.10.0',d:'2026-12-30',items:['Link master tasks to meetings for shared editing and membership without copying To-Do records.','Search active tasks across dates in the schedule editor; add a linked task to a date and time directly from To-Do, with optional timer draft.']},
@@ -6747,7 +6782,7 @@ function downloadBlob(
 const loadProjects = () => {
   try {
     const s = store.getItem('dps-projects');
-    if (s) return JSON.parse(s);
+    if (s) return migrateProjectObjectives(JSON.parse(s));
   } catch (e) {}
   return [];
 };
@@ -6756,7 +6791,7 @@ const saveProjects = (
   projects
 ) => {
   try {
-    store.setItem('dps-projects', JSON.stringify(projects));
+    store.setItem('dps-projects', JSON.stringify(migrateProjectObjectives(projects)));
   } catch (e) {}
 };
 /**
@@ -6804,7 +6839,7 @@ const saveMeetingTypes = (
 const loadDeptProjects = function () {
   try {
     var s = store.getItem('dps-dept-projects');
-    if (s) return JSON.parse(s);
+    if (s) return migrateDepartmentProjectObjectives(JSON.parse(s));
   } catch (e) {}
   return {
     emailManagement: [],
@@ -6819,7 +6854,7 @@ const loadDeptProjects = function () {
 const saveDeptProjects =
   function (dp) {
     try {
-      store.setItem('dps-dept-projects', JSON.stringify(dp));
+      store.setItem('dps-dept-projects', JSON.stringify(migrateDepartmentProjectObjectives(dp)));
     } catch (e) {}
   };
 /**
@@ -17175,6 +17210,11 @@ function dcpSchemas() {
     'calendar_event/create':'title date start_time end_time duration_minutes task_hint notes timer_requested timer_hint',
     'calendar_event/update':'event_hint date target_date start_time end_time duration_minutes title notes timer_requested timer_hint',
     'project/create':'title project_kind notes',
+    'objective/create':'project_hint project_kind title notes',
+    'objective/update':'project_hint project_kind objective_hint title notes',
+    'milestone/create':'project_hint project_kind objective_hint title notes',
+    'milestone/assign':'project_hint project_kind milestone_hint objective_hint unassign',
+    'task/create_in_project':'project_hint project_kind objective_hint milestone_hint parent_hint title notes',
     'project/update':'project_hint project_kind title notes',
     'project/complete':'project_hint project_kind notes',
     'timer_session/create':'date start_time end_time duration_minutes timer_hint title notes project_hint task_hint related_event_capture_id',
@@ -17238,7 +17278,7 @@ function dcpField(key,v) {
   if(['date','due_date','target_date'].includes(key))return isPlannerDate(v);
   if(['start_time','clock_in','lunch_start','lunch_end','clock_out','end_time'].includes(key))return dcpTime(v,['end_time','clock_out'].includes(key));
   if(key==='duration_minutes')return Number.isInteger(v)&&v>=1&&v<=1440;
-  if(['timer_requested','no_lunch'].includes(key))return typeof v==='boolean';
+  if(['timer_requested','no_lunch','unassign'].includes(key))return typeof v==='boolean';
   if(key==='priority')return ['low','medium','high'].includes(v);
   if(key==='project_kind')return ['personal','department'].includes(v);
   if(key==='reflection_kind')return ['observation','reflection','improvement','feedback'].includes(v);
@@ -17246,6 +17286,90 @@ function dcpField(key,v) {
   if(key==='related_event_capture_id')return dcpId(v);
   return dcpText(v,['notes','body'].includes(key)?4000:240);
 }
+// Hierarchy proposals use explicit review and project-first persistence.
+function dcpHierarchyProposal(q){
+ return !!q&&(['objective','milestone'].includes(q.type)||q.type==='task'&&q.action==='create_in_project');
+}
+function dcpHierarchyDestinations(q,personal,department){
+ if(!dcpHierarchyProposal(q))return [];
+ const p=q.payload;
+ const lists=p.project_kind==='personal'?[[null,personal]]:Object.entries(department||{});
+ return lists.flatMap(([bucket,projects])=>Array.isArray(projects)?projects.filter(project=>project&&!project.archived&&dcpExact(project.title,p.project_hint)).map(project=>({id:project.id,bucket,title:project.title})):[]);
+}
+// Pure reviewed adapter. Nested subtasks require an exact milestone task destination.
+function dcpHierarchyReview(state,row,personal,department){
+ const q=row?.proposal,p=q?.payload;
+ if(!dcpHierarchyProposal(q)||!dcpPending(row)||q.corrects_capture_id)return null;
+ const ledger=dcpLedger(state),matches=dcpHierarchyDestinations(q,personal,department);
+ if(matches.length!==1)return null;
+ const dest=matches[0],list=dest.bucket===null?personal:department[dest.bucket];
+ const project=list.find(x=>x.id===dest.id);
+ if(!project||project.status==='archived'||!Array.isArray(project.items)||!Array.isArray(project.objectives||[]))return null;
+ const unique=(items,hint,field)=>{const found=items.filter(x=>dcpExact(x[field],hint));return found.length===1?found[0]:null;};
+ const objectives=project.objectives||[],milestones=project.items.filter(x=>x.type==='milestone');
+ const objective=p.objective_hint?unique(objectives,p.objective_hint,'title'):null;
+ const milestone=p.milestone_hint?unique(milestones,p.milestone_hint,'title'):null;
+ 
+ const parent=p.parent_hint?unique(milestone?.steps||[],p.parent_hint,'text'):null;
+ const id='dcp-project-'+row.id,kind=q.type==='task'?(parent?'subtask':milestone?'step':'task'):q.type;
+ const target={kind:'project_hierarchy',projectKind:p.project_kind,projectId:project.id,bucket:dest.bucket,id,recordKind:kind};
+ const markers=project.dcpHierarchyApplied||{};
+ const prior=markers[row.id]?.fingerprint===row.fingerprint?markers[row.id].target:null;
+ if(markers[row.id]&&!prior)return null;
+ if(Object.values(ledger.packages).some(pkg=>pkg.entries.some(e=>e.id===row.id&&e.code==='ID_CONTENT_CONFLICT')))return null;
+ if(prior){if(!dcpHierarchyTargetExists(prior,personal,department))return null;return {dest,project,next:project,target:prior,signature:dcpCanonical([project,q]),before:'Previously saved project operation',after:'Recover capture receipt'};}
+ if(p.objective_hint&&!objective||p.milestone_hint&&!milestone||p.parent_hint&&!parent)return null;
+ if(q.depends_on?.length){
+   if(q.depends_on.length!==1)return null;
+   const dep=ledger.captures[q.depends_on[0]],t=dep?.target;
+   if(Object.values(ledger.packages).some(pkg=>pkg.entries.some(e=>e.id===q.depends_on[0]&&e.code==='ID_CONTENT_CONFLICT')))return null;
+   if(!dep||!['applied','linked_existing'].includes(dep.status)||t?.kind!=='project_hierarchy'||t.projectKind!==p.project_kind||t.projectId!==project.id||t.bucket!==dest.bucket)return null;
+   if(!(t.recordKind==='objective'&&objective?.id===t.id||t.recordKind==='milestone'&&milestone?.id===t.id||t.recordKind==='step'&&parent?.id===t.id))return null;
+ }
+ let next,before='New record',after=p.title||p.objective_hint||'Unassigned';
+ const duplicate=(items,field)=>items.some(x=>x.id===id||dcpExact(x[field],p.title));
+ if(q.type==='objective'&&q.action==='create'){
+   if(duplicate(objectives,'title'))return null;
+   next={...project,objectives:[...objectives,{id,title:p.title.trim(),description:p.notes||''}]};
+ }else if(q.type==='objective'){
+   if(p.title&&objectives.some(x=>x!==objective&&dcpExact(x.title,p.title)))return null;
+   target.id=objective.id;before=objective.title+' | '+(objective.description||'');after=(p.title||objective.title)+' | '+(p.notes??objective.description??'');
+   next={...project,objectives:objectives.map(x=>x===objective?{...x,title:p.title?.trim()||x.title,description:p.notes??x.description??''}:x)};
+ }else if(q.type==='milestone'&&q.action==='create'){
+   if(duplicate(milestones,'title'))return null;
+   next={...project,items:[...project.items,{id,type:'milestone',title:p.title.trim(),objectiveId:objective?.id??null,dateCreated:row.receivedAt.slice(0,10),dueDate:null,status:'not-started',steps:[],notes:p.notes||''}]};
+ }else if(q.type==='milestone'){
+   target.id=milestone.id;before=objectives.find(x=>x.id===milestone.objectiveId)?.title||'Unassigned';
+   next={...project,items:project.items.map(x=>x===milestone?{...x,objectiveId:objective?.id??null}:x)};
+ }else if(parent){
+   if((milestone.objectiveId??null)!==(objective?.id??null)||milestone.done||milestone.status==='done'||parent.done||duplicate(parent.subtasks||[],'text'))return null;
+   before=milestone.title+' / '+parent.text;
+   next={...project,items:project.items.map(x=>x===milestone?{...x,steps:x.steps.map(y=>y===parent?{...y,subtasks:[...(y.subtasks||[]),{id,text:p.title.trim(),done:false,notes:p.notes||''}]}:y)}:x)};
+ }else if(milestone){
+   if((milestone.objectiveId??null)!==(objective?.id??null)||milestone.done||milestone.status==='done'||duplicate(milestone.steps||[],'text'))return null;
+   next={...project,items:project.items.map(x=>x===milestone?{...x,steps:[...(x.steps||[]),{id,text:p.title.trim(),done:false,notes:p.notes||''}]}:x)};
+ }else{
+   if(duplicate(project.items.filter(x=>x.type==='task'),'text'))return null;
+   next={...project,items:[...project.items,{id,type:'task',text:p.title.trim(),done:false,dateCreated:row.receivedAt.slice(0,10),notes:p.notes||''}]};
+ }
+ next={...next,dcpHierarchyApplied:{...markers,[row.id]:{fingerprint:row.fingerprint,target}}};
+ return {dest,project,next,target,signature:dcpCanonical([project,q]),before,after};
+}
+function dcpHierarchyTargetExists(t,personal,department){
+ const list=t.projectKind==='personal'?personal:department?.[t.bucket];
+ const project=Array.isArray(list)&&list.find(x=>x.id===t.projectId);
+ if(!project)return false;
+ if(t.recordKind==='objective')return (project.objectives||[]).some(x=>x.id===t.id);
+ if(t.recordKind==='subtask')return project.items.some(x=>(x.steps||[]).some(y=>(y.subtasks||[]).some(z=>z.id===t.id)));
+ if(t.recordKind==='step')return project.items.some(x=>(x.steps||[]).some(y=>y.id===t.id));
+ return project.items.some(x=>x.id===t.id&&x.type===t.recordKind);
+}
+function dcpHierarchyOutcome(state,id,target,now){
+ const row=dcpLedger(state).captures[id];
+ if(!row||!dcpPending(row)||!dcpHierarchyProposal(row.proposal))return state;
+ return dcpUpdateRow(state,row,{status:'applied',code:null,target},now);
+}
+
 function dcpRowCode(row) {
   if(!dcpKeys(row,['capture_id','type','action','payload','group_id','depends_on','corrects_capture_id'],['capture_id','type','action','payload'])||!dcpId(row.capture_id)||typeof row.type!=='string'||typeof row.action!=='string')return 'INVALID_ROW';
   const key=row.type+'/'+row.action,schemas=dcpSchemas();
@@ -17255,6 +17379,13 @@ function dcpRowCode(row) {
   const p=row.payload;
   if(!dcpKeys(p,schemas[key].split(' '))||!Object.entries(p).every(([k,v])=>dcpField(k,v)))return 'INVALID_ROW';
   if(p.start_time&&p.end_time&&(dcpMinute(p.end_time)<=dcpMinute(p.start_time)||p.duration_minutes!=null&&p.duration_minutes!==dcpMinute(p.end_time)-dcpMinute(p.start_time)))return 'INVALID_ROW';
+  if(dcpHierarchyProposal(row)){
+    if(!p.project_hint||!p.project_kind)return 'INVALID_ROW';
+    if(row.action==='create'||row.action==='create_in_project'){if(!p.title)return 'INVALID_ROW';}
+    if(row.type==='objective'&&row.action==='update'&&(!p.objective_hint||!p.title&&!p.notes))return 'INVALID_ROW';
+    if(row.action==='assign'&&(!p.milestone_hint|| (p.unassign===true ? !!p.objective_hint : !p.objective_hint)))return 'INVALID_ROW';
+    if(row.action==='create_in_project'&&(p.objective_hint&&!p.milestone_hint||p.parent_hint&&!p.milestone_hint))return 'INVALID_ROW';
+  }
   const required={'task/create':'title','task/update':'task_hint','task/complete':'task_hint','master_task/create':'title','calendar_event/create':'title','calendar_event/update':'event_hint','project/create':'title','project/update':'project_hint','project/complete':'project_hint','meeting_note/create':'body','training_session/propose':'title','reflection/create':'body','routine/propose':'title','deletion_request/propose':'target_hint'}[key];
   if(required&&!p[required]||!Object.values(p).some(v=>v!==null))return 'INVALID_ROW';
   return null;
@@ -17353,7 +17484,7 @@ function dcpTaskMatches(state,row,fields) {
   return result;
 }
 function dcpTarget(state,row) {
-  if(!row.target)return null;
+  if(!row.target||row.target.kind==='project_hierarchy')return null;
   if(row.target.kind==='calendar_event'){
     for(const [key,blocks] of Object.entries(state))if(key.startsWith('time-')&&isPlannerDate(key.slice(5))&&blocks&&typeof blocks==='object'&&Object.values(blocks).some(entries=>slotArr(entries).some(block=>block?.dcpEventId===row.target.id)))return {...row.target,date:key.slice(5)};
     return null;
@@ -17378,7 +17509,7 @@ function dcpResolveTask(state,id,fields,now) {
   return dcpUpdateRow(state,row,{resolved:normalized,status:'pending_ready',code:null},now);
 }
 function dcpApplyTask(state,id,now,decision=null) {
-  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row))return state;
+  const row=dcpLedger(state).captures[id];if(!row||!dcpPending(row)||dcpHierarchyProposal(row.proposal))return state;
   const p=dcpTaskFields(row);if(!p||!dcpFieldsValid(p))return dcpUpdateRow(state,row,{status:'pending_review',code:'MISSING_FIELD'},now);
   const matches=dcpTaskMatches(state,row,p),signature=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
   if(matches.length){
@@ -17654,7 +17785,8 @@ function dcpValidateLedger(l) {
     if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
     else if(!dcpId(r.packageId)||!Object.hasOwn(l.packages,r.packageId)||!digest(r.fingerprint)||(r.status==='rejected'?r.proposal!==null:dcpRowCode(r.proposal)!==null||r.proposal.capture_id!==id))fail();
     if(r.resolved&&(!dcpTaskProposal(r)||!dcpFieldsValid(r.resolved)))fail();
-    if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id','kind'],['date','id'])||r.target.kind!==undefined&&r.target.kind!=='calendar_event'||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
+    if(r.target?.kind==='project_hierarchy'){if(!dcpHierarchyProposal(r.proposal)||r.status!=='applied'||!dcpKeys(r.target,['kind','projectKind','projectId','bucket','id','recordKind'],['kind','projectKind','projectId','bucket','id','recordKind'])||!['personal','department'].includes(r.target.projectKind)||!isTaskId(r.target.projectId)||!isTaskId(r.target.id)||!['objective','milestone','task','step','subtask'].includes(r.target.recordKind)||!(r.target.bucket===null?r.target.projectKind==='personal':r.target.projectKind==='department'&&typeof r.target.bucket==='string'))fail();}
+    else if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id','kind'],['date','id'])||r.target.kind!==undefined&&r.target.kind!=='calendar_event'||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
   }
   return l;
 }
@@ -17668,10 +17800,10 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[receipt,setReceipt]=useState(''),[receiptPackage,setReceiptPackage]=useState('');
   const busyRef=useRef(false),shell=useRef(null),quickId=useRef(null);
   const [quickLocked,setQuickLocked]=useState(false);
-  const act=async(fn,success,after)=>{
+  const act=async(fn,success,after,hierarchy=null)=>{
     if(busyRef.current)return false;
     busyRef.current=true;setBusy(true);setMessage('');setError(false);setReceipt('');
-    try{const result=await onCommit(fn);if(!result.ok){setError(true);setMessage(result.message);return false;}setMessage((sample?'Temporary sample: ':'')+success);after?.();return true;}
+    try{const result=await onCommit(fn,hierarchy);if(!result.ok){setError(true);setMessage(result.message);return false;}setMessage((sample?'Temporary sample: ':'')+success);after?.();return true;}
     catch(e){setError(true);setMessage(e.message||'Capture operation could not complete.');return false;}
     finally{busyRef.current=false;setBusy(false);}
   };
@@ -17684,7 +17816,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   useEffect(()=>{const el=document.activeElement;shell.current?.focus();return()=>{if(el?.isConnected)el.focus();};},[]);
   const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
   const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
-  const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.proposal?.action==='complete'?'Task completed':r.proposal?.action==='update'?(r.target?.kind?'Calendar event updated':'Task updated'):r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
+  const status=r=>r.target?.kind==='project_hierarchy'?'Project change applied':({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.proposal?.action==='complete'?'Task completed':r.proposal?.action==='update'?(r.target?.kind?'Calendar event updated':'Task updated'):r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
   const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependency. This capture stays pending.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Review an exact destination below. If none is available, use the native view or leave pending.',ID_CONTENT_CONFLICT:'This ID has conflicting content. Request reviewed proposals with distinct IDs.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
   const rows=React.useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
   const pending=rows.filter(dcpPending);
@@ -17734,6 +17866,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       if(issue==='ID_CONTENT_CONFLICT')return 'A referenced capture ID has conflicting content. Verify the original and request a new, unique reference. No association made.';
       if(issue==='DEPENDENCY_CYCLE')return 'Circular dependency. Request corrected proposals with new IDs.';
       if(issue)return 'A single compatible, saved dependency is required. Check the referenced capture and its native destination.';
+      if(dcpHierarchyProposal(q))return 'Review the exact project operation below. Ambiguous, duplicate or unsupported destinations remain pending.';
       if(q.corrects_capture_id||proposed.project_hint)return 'Corrections and project associations require native review. No destination was inferred.';
       if(q.type==='calendar_event'){
         if(proposed.timer_requested||proposed.timer_hint)return 'Timer requests require native review. No timer was created.';
@@ -17744,6 +17877,9 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       return reason(r.code);
     };
     const warning=pendingReason();
+    const hierarchy=dcpHierarchyProposal(r.proposal)&&dcpPending(r);
+    const destinations=hierarchy?dcpHierarchyDestinations(r.proposal,loadProjects(),loadDeptProjects()):[];
+    const hierarchyReview=hierarchy?dcpHierarchyReview(state,r,loadProjects(),loadDeptProjects()):null;
     const groupedApply=decision=>act(s=>dcpApplyGroupedCreate(s,r.id,new Date().toISOString(),{...decision,signature:grouped.signature}),'Grouped capture reviewed. Check Inbox or History.');
     return h('div',{className:'dps-capture-detail'},
       h('div',{className:'dps-capture-muted'},r.source+' · '+localISO(new Date(r.receivedAt))+' · '+r.id),
@@ -17762,6 +17898,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       edit?.id!==r.id&&matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
         matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+taskContext(m.day,m.id)+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+taskContext(m.day,m.id)}))),
         !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
+      hierarchy&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Native project review'),destinations.length===1?h('p',null,'Exact project match: '+destinations[0].title):h('p',null,destinations.length?'Multiple matching projects; choose manually in the native view.':'No exact active project match; locate the project manually.'),hierarchyReview&&h(React.Fragment,null,h('p',null,'Before: '+hierarchyReview.before),h('p',null,'After: '+hierarchyReview.after),btn('Confirm project change',()=>act(s=>s,'Project operation saved.',null,{id:r.id,signature:hierarchyReview.signature}),{primary:true}))),
       ...changes.map(choice=>{
         const event=!!choice.slots,overlap=!!choice.occupied?.length;
         const describe=value=>Object.entries(value).map(([k,v])=>k+': '+(v??'—')).join(' · ');
@@ -17790,7 +17927,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
         dcpPending(r)&&!p&&btn('Open native view',()=>{if(allow())onNavigate(r);}),
         dcpPending(r)&&edit?.id!==r.id&&btn('Dismiss',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString()),'Capture dismissed. Restore it from History.'),{danger:true}),
         r.status==='dismissed'&&btn('Restore to Inbox',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString(),true),'Capture restored.')),
-        r.target&&(dcpTarget(state,r)?btn(r.target.kind==='calendar_event'?'Open calendar event':'Open To-Do task',()=>allow()&&onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
+        r.target?.kind==='project_hierarchy'?btn('Open project',()=>allow()&&onNavigate(r)):r.target&&(dcpTarget(state,r)?btn(r.target.kind==='calendar_event'?'Open calendar event':'Open To-Do task',()=>allow()&&onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
       )
     );
   };
@@ -24049,6 +24186,19 @@ function SharedTaskDetails({task,onUpdate,completed=false}) {
     !completed&&React.createElement(GrowthPriorityOrder,{task,onUpdate,allowPin:true}));
 }
 
+function NestedProjectSubtasks({step,onUpdate}) {
+  const [draft,setDraft]=useState('');
+  const children=step.subtasks||[];
+  const update=(id,changes)=>onUpdate({subtasks:children.map(c=>c.id===id?projectCompletionUpdate(c,changes):c)});
+  const add=()=>{if(!draft.trim())return;onUpdate({subtasks:[...children,{id:nid(),text:draft.trim(),done:false,notes:''}]});setDraft('');};
+  return React.createElement('div',{style:{marginLeft:28,borderLeft:'1px solid '+C.bo,paddingLeft:8}},
+    children.map(c=>React.createElement('div',{key:c.id,style:{display:'flex',gap:6,alignItems:'center',margin:'3px 0'}},
+      React.createElement('input',{type:'checkbox',checked:!!c.done,'aria-label':'Complete subtask '+c.text,onChange:()=>update(c.id,{done:!c.done})}),
+      React.createElement('input',{key:c.text,defaultValue:c.text,'aria-label':'Edit subtask '+c.text,onBlur:e=>{const text=e.target.value.trim();if(text&&text!==c.text)update(c.id,{text});else e.target.value=c.text;},style:{flex:1,background:C.ca,color:C.tx,border:'1px solid '+C.bo}}),
+      React.createElement('button',{onClick:()=>{if(confirmPlannerDeletion('project subtask',c.text,''))onUpdate({subtasks:children.filter(x=>x.id!==c.id)});}},'Delete'))),
+    React.createElement('div',{style:{display:'flex',gap:4}},React.createElement('input',{value:draft,placeholder:'New subtask',onChange:e=>setDraft(e.target.value),onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();add();}},style:{flex:1,background:C.ca,color:C.tx,border:'1px solid '+C.bo}}),React.createElement('button',{onClick:add,disabled:!draft.trim()},'Add subtask')));
+}
+
 function StepRow({
   step,
   milestoneTitle,
@@ -24317,7 +24467,8 @@ function StepRow({
             lineHeight: 1.5,
           },
         })
-      )
+      ),
+    onEditDetails && React.createElement(NestedProjectSubtasks,{step,onUpdate:onEditDetails})
   );
 }
 /**
@@ -24595,6 +24746,8 @@ const MS_STATUS_COLOR = { 'not-started': C.mu, 'in-progress': C.yl, done: C.gr }
 function MilestoneRow({
   milestone,
   projectTitle,
+  objectives = [],
+  onAssignObjective,
   onUpdate,
   onDelete,
   onSend,
@@ -24634,7 +24787,7 @@ function MilestoneRow({
   const steps = milestone.steps || [];
   const deleteStep = (sid) => {
     const step=steps.find(s=>s.id===sid);
-    if (step && confirmPlannerDeletion('project step',step.text,'Existing copies sent to To-Do are retained.')) onUpdate({steps:steps.filter(s=>s.id!==sid)});
+    if (step && confirmPlannerDeletion('project step',step.text,'Any nested subtasks will also be deleted. Existing copies sent to To-Do are retained.')) onUpdate({steps:steps.filter(s=>s.id!==sid)});
   };
   const moveStep = (sid, dir) => {
     var idx = steps.findIndex((s) => s.id === sid);
@@ -24749,6 +24902,15 @@ function MilestoneRow({
         },
         todoTaskTitle(milestone.title)
       ),
+      onAssignObjective && objectives.length > 0 && React.createElement('select', {
+        'aria-label': 'Objective for ' + milestone.title,
+        title: 'Assign milestone to objective',
+        value: milestone.objectiveId == null ? '' : String(milestone.objectiveId),
+        onClick: e => e.stopPropagation(),
+        onChange: e => onAssignObjective(e.target.value === '' ? null : e.target.value),
+        style: {fontFamily:MO,fontSize:10,color:C.tx,background:C.ca,border:'1px solid '+C.bo,borderRadius:4,padding:'2px 5px',maxWidth:180}
+      }, React.createElement('option',{value:''},'No objective'),
+      ...objectives.map(o => React.createElement('option',{key:String(o.id),value:String(o.id)},o.title))),
       React.createElement(SharedTaskDetails,{task:{...milestone,text:milestone.title},completed:isDone,onUpdate}),
       React.createElement(ProjectCreatedControl, { item: milestone, onChange: (dateCreated) => onUpdate({ dateCreated }) }),
       React.createElement(ProjectCompletionControl,{item:milestone,onChange:onUpdate}),
@@ -25541,9 +25703,10 @@ function copyProjectItems(items, selectedIds, keepDates, keepProgress) {
     return {
       ...content,
       type: 'milestone',
+      objectiveId: null,
       title: item.title,
       status: content.done ? 'done' : keepProgress && item.status === 'in-progress' ? 'in-progress' : 'not-started',
-      steps: (item.steps || []).filter(isRecord).map((step) => ({ ...copyContent(step), text: step.text })),
+      steps: (item.steps || []).filter(isRecord).map((step) => ({ ...copyContent(step), text: step.text, ...(Array.isArray(step.subtasks)?{subtasks:step.subtasks.filter(isRecord).map(c=>({...copyContent(c),text:c.text}))}:{}) })),
     };
   });
 }
@@ -25575,7 +25738,7 @@ function CopyToProject({ project, projects, onCopy, onClose }) {
         const target = existing || {
           id: nid(), title: title.trim(), description: description.trim(),
           status: 'active', created: new Date().toISOString(), dateCreated: projectCreatedDate(project) || localISO(),
-          ...(Object.hasOwn(priOrder, project.priority) && { priority: project.priority }), items: [],
+          ...(Object.hasOwn(priOrder, project.priority) && { priority: project.priority }), objectives: [], items: [],
         };
         onCopy(target, creating, selectedIds, keepDates, keepProgress);
       },
@@ -25619,6 +25782,118 @@ function CopyToProject({ project, projects, onCopy, onClose }) {
       creating ? 'Create Project and Copy' : 'Copy Selected Items'))));
 }
 
+
+// Objective CRUD is independent of milestone assignment and display.
+function changeProjectObjective(project, action, id, title, description) {
+  if (!validProjectObjectives(project) || !isTaskId(id)) return project;
+  const objectives = project.objectives || [];
+  const exists = objectives.some(o => String(o.id) === String(id));
+  if (action === 'delete') {
+    if (!exists) return project;
+    return {...project, objectives: objectives.filter(o => String(o.id) !== String(id)),
+      items: project.items.map(i => i.type === 'milestone' && i.objectiveId != null && String(i.objectiveId) === String(id) ? {...i, objectiveId:null} : i)};
+  }
+  if (typeof title !== 'string' || !title.trim() || typeof description !== 'string') return project;
+  const fields = {title:title.trim(), description:description.trim()};
+  if (action === 'create' && !exists) return {...project, objectives:[...objectives,{id,...fields}]};
+  if (action === 'edit' && exists) return {...project, objectives:objectives.map(o => String(o.id) === String(id) ? {...o,...fields} : o)};
+  return project;
+}
+
+function ProjectObjectivesControl({project, onChange}) {
+  const [draft,setDraft] = useState(null);
+  const el = React.createElement;
+  const button = (label,fn,disabled=false) => el('button',{type:'button',onClick:fn,disabled,style:{background:C.bg,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:'5px 9px',cursor:'pointer'}},label);
+  const inputStyle={background:C.bg,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:7,width:'100%',boxSizing:'border-box'};
+  const objectives=project.objectives || [];
+  if (!validProjectObjectives(project)) return el('div',{style:{color:C.mu}},'Objective data requires repair before editing.');
+  const commit=(action,id,title,description)=>{
+    const next=changeProjectObjective(project,action,id,title,description);
+    if(next===project)return;
+    onChange({objectives:next.objectives,items:next.items});
+    setDraft(null);
+  };
+  return el('section',{style:{border:'1px solid '+C.bo,borderRadius:8,padding:10,marginBottom:12}},
+    el('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:8}},el('strong',null,'Objectives'),button('+ Objective',()=>setDraft({id:null,title:'',description:''}),!!draft)),
+    !objectives.length && !draft ? el('div',{style:{color:C.mu}},'No objectives (optional).') : null,
+    ...objectives.map(o=>el('div',{key:String(o.id),style:{display:'flex',gap:8,alignItems:'center',padding:'6px 0',borderTop:'1px solid '+C.bo}},
+      el('div',{style:{flex:1,minWidth:0,overflowWrap:'anywhere'}},el('strong',null,o.title),o.description?el('div',{style:{color:C.mu,whiteSpace:'pre-wrap'}},o.description):null),
+      button('Edit',()=>setDraft({id:o.id,title:o.title,description:o.description||''}),!!draft),
+      button('Delete',()=>{if(confirmPlannerDeletion('objective',o.title,'Linked milestones will become unassigned. No milestones or tasks will be deleted.'))commit('delete',o.id);},!!draft))),
+    draft?el('form',{onSubmit:e=>{e.preventDefault();commit(draft.id===null?'create':'edit',draft.id===null?nid():draft.id,draft.title,draft.description);},style:{display:'grid',gap:6,marginTop:8}},
+      el('input',{autoFocus:true,required:true,'aria-label':'Objective title',placeholder:'Objective title',style:inputStyle,value:draft.title,onChange:e=>setDraft({...draft,title:e.target.value})}),
+      el('textarea',{'aria-label':'Objective description',placeholder:'Description (optional)',style:inputStyle,value:draft.description,onChange:e=>setDraft({...draft,description:e.target.value})}),
+      el('div',{style:{display:'flex',gap:6}},el('button',{type:'submit',disabled:!draft.title.trim()},'Save objective'),button('Cancel',()=>setDraft(null)))):null);
+}
+
+// Assignment changes only the selected milestone's optional parent reference.
+function assignMilestoneObjective(project, milestoneId, objectiveId) {
+  if (!validProjectObjectives(project) || !isTaskId(milestoneId)) return project;
+  const milestone = project.items.find(i => i.type === 'milestone' && String(i.id) === String(milestoneId));
+  if (!milestone) return project;
+  const objective = objectiveId === null ? null : (project.objectives || []).find(o => isTaskId(objectiveId) && String(o.id) === String(objectiveId));
+  if (objectiveId !== null && !objective) return project;
+  const nextId = objective ? objective.id : null;
+  if (milestone.objectiveId === nextId) return project;
+  return {...project, items:project.items.map(i => i === milestone ? {...i, objectiveId:nextId} : i)};
+}
+
+// Display-only grouping: every item remains in its original project array.
+function projectHierarchyGroups(project) {
+  const items = project.items || [];
+  const objectives = validProjectObjectives(project) ? (project.objectives || []) : [];
+  const groups = objectives.map(objective => ({objective, items:[]}));
+  const direct = {objective:null, items:[]};
+  for (const item of items) {
+    const group = item.type === 'milestone' && item.objectiveId != null
+      ? groups.find(g => String(g.objective.id) === String(item.objectiveId)) : null;
+    (group || direct).items.push(item);
+  }
+  return [...groups, direct];
+}
+
+// Match the existing project completion rule; count each assigned milestone once.
+function objectiveProgress(items) {
+  const milestones = items.filter(i => i.type === 'milestone');
+  const total = milestones.length;
+  const done = milestones.filter(i => i.status === 'done' || i.done).length;
+  return {total, done, pct: total ? Math.round(done / total * 100) : 0};
+}
+
+function renderObjectiveProgress(items) {
+  const el = React.createElement;
+  const {total, done, pct} = objectiveProgress(items);
+  const color = done === total && total > 0 ? C.gr : pct >= 50 ? C.te : C.mu;
+  return el('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:8}},
+    el('div',{role:'progressbar','aria-label':'Objective milestone completion','aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':pct,style:{flex:1,height:6,background:C.bo,borderRadius:3,overflow:'hidden'}},
+      el('div',{style:{width:pct+'%',height:'100%',background:color}})),
+    el('span',{style:{color:C.tx,fontSize:11,flexShrink:0}},done+'/'+total+' milestones complete · '+pct+'%'));
+}
+
+function renderProjectHierarchy(project, renderItems) {
+  const el = React.createElement;
+  const groups = projectHierarchyGroups(project);
+  if (groups.length === 1) return renderItems(groups[0].items);
+  return groups.map(group => el('section', {
+    key: group.objective ? 'objective:'+String(group.objective.id) : 'direct',
+    style:{marginBottom:12,borderLeft:'3px solid '+C.bo,paddingLeft:12,minWidth:0},
+    'aria-label':group.objective ? 'Objective: '+group.objective.title : 'Project-level work'
+  },
+    el('div',{style:{fontWeight:700,padding:'8px 0',overflowWrap:'anywhere'}},group.objective ? 'Objective: '+group.objective.title : 'Project-level work'),
+    group.objective ? renderObjectiveProgress(group.items) : null,
+    group.objective?.description ? el('div',{style:{color:C.mu,whiteSpace:'pre-wrap',marginBottom:8}},group.objective.description) : null,
+    group.items.length ? renderItems(group.items) : el('div',{style:{color:C.mu,padding:'4px 0 8px'}},group.objective ? 'No milestones assigned.' : 'No unassigned milestones or standalone tasks.')
+  ));
+}
+
+// Reorder within the visible sibling list, preserving unrelated items.
+function moveProjectHierarchyItem(project, item, sibling, items) {
+  const a = items.indexOf(item), b = items.indexOf(sibling);
+  if (a < 0 || b < 0 || a === b) return items;
+  const next = items.slice();
+  [next[a],next[b]] = [next[b],next[a]];
+  return next;
+}
 /**
  * ProjectsTab — personal milestone project tracker tab.
  * Lists all projects with expandable milestones, step progress bars,
@@ -25691,6 +25966,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
       items.push({
         id: nid(),
         type: 'milestone',
+        objectiveId: null,
         dateCreated: localISO(),
         title: addInp.trim(),
         dueDate: addDue || null,
@@ -25729,6 +26005,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
       status: 'active',
       created: new Date().toISOString(),
       dateCreated: localISO(),
+      objectives: [],
       items: [],
     };
     const next = [...projects, p];
@@ -26418,6 +26695,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 );
               })()
             ),
+            React.createElement(ProjectObjectivesControl, {key: String(selected.id), project: selected, onChange: changes => updateProject(selected.id, changes)}),
             addingType
               ? /*#__PURE__*/ React.createElement(
                   'div',
@@ -26588,13 +26866,14 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 ),
               (() => {
                 var allItems = selected.items || [];
-                var activeItems = allItems.filter(function (i) {
+                return renderProjectHierarchy(selected, groupItems => {
+                var activeItems = groupItems.filter(function (i) {
                   return i.type === 'milestone' ? !(i.status === 'done' || i.done) : !i.done;
                 });
-                var doneItems = allItems.filter(function (i) {
+                var doneItems = groupItems.filter(function (i) {
                   return i.type === 'milestone' ? i.status === 'done' || i.done : i.done;
                 });
-                var renderItem = function (item, itemIdx, listLength) {
+                var renderItem = function (item, itemIdx, listLength, siblings) {
                   var globalIdx = allItems.indexOf(item);
                   var totalItems = allItems.length;
                   if (item.type === 'milestone') {
@@ -26602,9 +26881,14 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                     return /*#__PURE__*/ React.createElement(MilestoneRow, {
                       key: item.id,
                       milestone: item,
+                      objectives: validProjectObjectives(selected) ? (selected.objectives || []) : [],
+                      onAssignObjective: objectiveId => {
+                        const next = assignMilestoneObjective(selected, item.id, objectiveId);
+                        if (next !== selected) updateItems(selected.id, next.items);
+                      },
                       projectTitle: selected.title,
-                      onMoveUp: () => moveItem(selected.id, globalIdx, -1),
-                      onMoveDown: () => moveItem(selected.id, globalIdx, 1),
+                      onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx-1], allItems)),
+                      onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx+1], allItems)),
                       isFirst: itemIdx === 0,
                       isLast: itemIdx === listLength - 1,
                       otherMilestones: otherMs,
@@ -26636,8 +26920,8 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       key: item.id,
                       task: item,
                       projectTitle: selected.title,
-                      onMoveUp: () => moveItem(selected.id, globalIdx, -1),
-                      onMoveDown: () => moveItem(selected.id, globalIdx, 1),
+                      onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx-1], allItems)),
+                      onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx+1], allItems)),
                       isFirst: itemIdx === 0,
                       isLast: itemIdx === listLength - 1,
                       onToggle: () =>
@@ -26668,7 +26952,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 return /*#__PURE__*/ React.createElement(
                   React.Fragment,
                   null,
-                  activeItems.map((item, idx) => renderItem(item, idx, activeItems.length)),
+                  activeItems.map((item, idx) => renderItem(item, idx, activeItems.length, activeItems)),
                   doneItems.length > 0 &&
                     /*#__PURE__*/ React.createElement(
                       'div',
@@ -26692,10 +26976,11 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       /*#__PURE__*/ React.createElement(
                         'div',
                         { style: { opacity: 0.5 } },
-                        doneItems.map((item, idx) => renderItem(item, idx, doneItems.length))
+                        doneItems.map((item, idx) => renderItem(item, idx, doneItems.length, doneItems))
                       )
                     )
                 );
+                });
               })()
             )
           )
@@ -61189,6 +61474,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
       items.push({
         id: nid(),
         type: 'milestone',
+        objectiveId: null,
         dateCreated: localISO(),
         title: addInp.trim(),
         dueDate: addDue || null,
@@ -61224,6 +61510,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
       status: 'active',
       created: new Date().toISOString(),
       dateCreated: localISO(),
+      objectives: [],
       items: [],
     };
     save([...projects, p]);
@@ -61869,6 +62156,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                 );
               })()
             ),
+            React.createElement(ProjectObjectivesControl, {key: String(selected.id), project: selected, onChange: changes => updateProject(selected.id, changes)}),
             addingType
               ? /*#__PURE__*/ React.createElement(
                   'div',
@@ -62022,8 +62310,8 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                   },
                   'No milestones or tasks yet.'
                 ),
-              (selected.items || []).map((item, itemIdx) => {
-                const totalItems = (selected.items || []).length;
+              renderProjectHierarchy(selected, groupItems => groupItems.map((item, itemIdx) => {
+                const totalItems = groupItems.length;
                 if (item.type === 'milestone') {
                   const otherMs = (selected.items || []).filter(
                     (i) => i.type === 'milestone' && i.id !== item.id
@@ -62031,9 +62319,14 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                   return /*#__PURE__*/ React.createElement(MilestoneRow, {
                     key: item.id,
                     milestone: item,
+                      objectives: validProjectObjectives(selected) ? (selected.objectives || []) : [],
+                      onAssignObjective: objectiveId => {
+                        const next = assignMilestoneObjective(selected, item.id, objectiveId);
+                        if (next !== selected) updateItems(selected.id, next.items);
+                      },
                     projectTitle: selected.title,
-                    onMoveUp: () => moveItem(selected.id, itemIdx, -1),
-                    onMoveDown: () => moveItem(selected.id, itemIdx, 1),
+                    onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx-1], selected.items)),
+                    onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx+1], selected.items)),
                     isFirst: itemIdx === 0,
                     isLast: itemIdx === totalItems - 1,
                     otherMilestones: otherMs,
@@ -62066,8 +62359,8 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     key: item.id,
                     task: item,
                     projectTitle: selected.title,
-                    onMoveUp: () => moveItem(selected.id, itemIdx, -1),
-                    onMoveDown: () => moveItem(selected.id, itemIdx, 1),
+                    onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx-1], selected.items)),
+                    onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, groupItems[itemIdx+1], selected.items)),
                     isFirst: itemIdx === 0,
                     isLast: itemIdx === totalItems - 1,
                     onToggle: () =>
@@ -62093,7 +62386,7 @@ function DeptBucketTab({ projects, setProjects, onAudit, bucketLabel, bucketId, 
                     },
                   });
                 return null;
-              })
+              }))
             )
           )
     )
@@ -69531,12 +69824,29 @@ function DailyPlanner({ onClearSampleSession }) {
   };
   // The native task and inbox ledger share dps-v2. Never acknowledge a queued-only write.
   const capturePendingCount=React.useMemo(()=>Object.values(sd.captureInbox?.captures||{}).filter(dcpPending).length,[sd.captureInbox]);
-  const captureCommit=async mutate=>{
+  const captureCommit=async (mutate,hierarchy=null)=>{
     if(captureCommitBusy.current)return {ok:false,message:'A capture save is already in progress.'};
     if(!storageReady||plannerPersistencePausedRef.current)return {ok:false,message:'Planner storage is not ready. Reconnect the data folder before saving.'};
     captureCommitBusy.current=true;
     try{
-      const before=sdRef.current,next=mutate(before);
+      let before=sdRef.current,next;
+      if(hierarchy){
+        const personal=loadProjects(),department=loadDeptProjects();
+        const review=dcpHierarchyReview(before,dcpLedger(before).captures[hierarchy.id],personal,department);
+        if(!review||review.signature!==hierarchy.signature)throw new Error('Project changed or destination is ambiguous. Review again.');
+        next=dcpHierarchyOutcome(before,hierarchy.id,review.target,new Date().toISOString());
+        dcpValidateLedger(next.captureInbox);
+        const isPersonal=review.dest.bucket===null;
+        const replace=list=>list.map(x=>x.id===review.dest.id?review.next:x);
+        const value=isPersonal?replace(personal):{...department,[review.dest.bucket]:replace(department[review.dest.bucket])};
+        const key=isPersonal?'dps-projects':'dps-dept-projects';
+        ReactDOM.flushSync(()=>{if(isPersonal)setProjects(value);else setDeptProjects(value);});
+        const verifyProject=()=>{if(JSON.stringify(JSON.parse(store.getItem(key)||'null'))!==JSON.stringify(value))throw new Error('Project save changed or was not queued. Review again.');};
+        verifyProject();await flushCommittedData();verifyProject();
+        // Project is durable before the ledger acknowledges it. A saved marker permits retry.
+        before=sdRef.current;
+        next=dcpHierarchyOutcome(before,hierarchy.id,review.target,new Date().toISOString());
+      }else next=mutate(before);
       if(next.captureInbox)dcpValidateLedger(next.captureInbox);
       // Check every changed key, including removed keys and completion history.
       // Unrelated layout effects may refresh other planner fields during flushSync.
@@ -69564,6 +69874,8 @@ function DailyPlanner({ onClearSampleSession }) {
     if(onClearSampleSession)return {ok:false,message:'Sample data is temporary.'};
     const result=await captureCommit(s=>s);if(!result.ok)return result;
     const saved=JSON.parse(store.getItem('dps-v2')||'{}').sd;
+    const entries=saved?.captureInbox?.packages?.[id]?.entries||[];
+    for(const entry of entries){const row=saved.captureInbox.captures[entry.id],t=row?.target;if(t?.kind==='project_hierarchy'&&!dcpHierarchyTargetExists(t,loadProjects(),loadDeptProjects()))return {ok:false,message:'A project capture target is no longer visible; verify the native project.'};}
     const receipt=saved&&dcpReceipt(saved,id);
     return receipt?{ok:true,receipt}:{ok:false,message:'No saved package found.'};
   };
@@ -70184,12 +70496,17 @@ function DailyPlanner({ onClearSampleSession }) {
   const openCaptureDestination=row=>guardNotesNavigation(()=>{
     const target=dcpTarget(sdRef.current,row),p=row.proposal?.payload||row.manual||{},date=target?.date||p.date||TODAY,kind=row.proposal?.type||row.manual?.kind;
     setCaptureView(null);
+    if(row.target?.kind==='project_hierarchy'){const t=row.target;openGrowthRow({tab:t.projectKind==='personal'?'projects':'dept-projects',date:TODAY,record:t.projectId,bucket:t.bucket});return;}
     if(target){if(target.kind==='calendar_event')openGrowthRow({tab:'schedule',date:target.date});else openGrowthRow({tab:'todo',date:target.date,record:target.id});return;}
     if(kind==='workday_correction'){setWorkdayLogDate(date);return;}
     if(kind==='timer_session'){openGrowthRow({tab:'timer',date});return;}
     if(kind==='training_session'){setAppMode('training');setNavTrainingTab('overview');return;}
-    const dest=kind==='calendar_event'||kind==='routine'?'schedule':kind==='project'?(p.project_kind==='department'?'dept-projects':'projects'):kind==='meeting_note'?'meetings':kind==='reflection'?'wrapup':'todo';
+    const dest=kind==='calendar_event'||kind==='routine'?'schedule':(kind==='project'||dcpHierarchyProposal(row.proposal))?(p.project_kind==='department'?'dept-projects':'projects'):kind==='meeting_note'?'meetings':kind==='reflection'?'wrapup':'todo';
     setAppMode('schedule');setTab(dest);if(isPlannerDate(date))handleDateInput(inputFmt(date));setNavRecord(null);
+    if(dcpHierarchyProposal(row.proposal)){
+      const matches=dcpHierarchyDestinations(row.proposal,loadProjects(),loadDeptProjects());
+      if(matches.length===1){const match=matches[0];if(dest==='projects')setProjectToOpen(match.id);else setDepartmentOrigin({id:match.id,bucket:match.bucket});}
+    }
   });
   const route={appMode,tab,ds,record:appMode==='schedule'&&navRecord?.tab===tab&&navRecord?.date===ds?navRecord.id:null,bucket:navRecord?.tab==='dept-projects'&&tab==='dept-projects'?navRecord.bucket:null,trainingTab:appMode==='training'?navTrainingTab:null,trainee:appMode==='training'&&navTrainingTab==='new-hire'?navTrainee:null};
   useGrowthNavigation(storageReady,route,route=>{

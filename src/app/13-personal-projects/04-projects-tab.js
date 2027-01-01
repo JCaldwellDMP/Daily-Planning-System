@@ -70,6 +70,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
       items.push({
         id: nid(),
         type: 'milestone',
+        objectiveId: null,
         dateCreated: localISO(),
         title: addInp.trim(),
         dueDate: addDue || null,
@@ -108,6 +109,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
       status: 'active',
       created: new Date().toISOString(),
       dateCreated: localISO(),
+      objectives: [],
       items: [],
     };
     const next = [...projects, p];
@@ -797,6 +799,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 );
               })()
             ),
+            React.createElement(ProjectObjectivesControl, {key: String(selected.id), project: selected, onChange: changes => updateProject(selected.id, changes)}),
             addingType
               ? /*#__PURE__*/ React.createElement(
                   'div',
@@ -967,13 +970,14 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 ),
               (() => {
                 var allItems = selected.items || [];
-                var activeItems = allItems.filter(function (i) {
+                return renderProjectHierarchy(selected, groupItems => {
+                var activeItems = groupItems.filter(function (i) {
                   return i.type === 'milestone' ? !(i.status === 'done' || i.done) : !i.done;
                 });
-                var doneItems = allItems.filter(function (i) {
+                var doneItems = groupItems.filter(function (i) {
                   return i.type === 'milestone' ? i.status === 'done' || i.done : i.done;
                 });
-                var renderItem = function (item, itemIdx, listLength) {
+                var renderItem = function (item, itemIdx, listLength, siblings) {
                   var globalIdx = allItems.indexOf(item);
                   var totalItems = allItems.length;
                   if (item.type === 'milestone') {
@@ -981,9 +985,14 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                     return /*#__PURE__*/ React.createElement(MilestoneRow, {
                       key: item.id,
                       milestone: item,
+                      objectives: validProjectObjectives(selected) ? (selected.objectives || []) : [],
+                      onAssignObjective: objectiveId => {
+                        const next = assignMilestoneObjective(selected, item.id, objectiveId);
+                        if (next !== selected) updateItems(selected.id, next.items);
+                      },
                       projectTitle: selected.title,
-                      onMoveUp: () => moveItem(selected.id, globalIdx, -1),
-                      onMoveDown: () => moveItem(selected.id, globalIdx, 1),
+                      onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx-1], allItems)),
+                      onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx+1], allItems)),
                       isFirst: itemIdx === 0,
                       isLast: itemIdx === listLength - 1,
                       otherMilestones: otherMs,
@@ -1015,8 +1024,8 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       key: item.id,
                       task: item,
                       projectTitle: selected.title,
-                      onMoveUp: () => moveItem(selected.id, globalIdx, -1),
-                      onMoveDown: () => moveItem(selected.id, globalIdx, 1),
+                      onMoveUp: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx-1], allItems)),
+                      onMoveDown: () => updateItems(selected.id, moveProjectHierarchyItem(selected, item, siblings[itemIdx+1], allItems)),
                       isFirst: itemIdx === 0,
                       isLast: itemIdx === listLength - 1,
                       onToggle: () =>
@@ -1047,7 +1056,7 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                 return /*#__PURE__*/ React.createElement(
                   React.Fragment,
                   null,
-                  activeItems.map((item, idx) => renderItem(item, idx, activeItems.length)),
+                  activeItems.map((item, idx) => renderItem(item, idx, activeItems.length, activeItems)),
                   doneItems.length > 0 &&
                     /*#__PURE__*/ React.createElement(
                       'div',
@@ -1071,10 +1080,11 @@ function ProjectsTab({ projects, setProjects, state, setSd, isCompact, initialPr
                       /*#__PURE__*/ React.createElement(
                         'div',
                         { style: { opacity: 0.5 } },
-                        doneItems.map((item, idx) => renderItem(item, idx, doneItems.length))
+                        doneItems.map((item, idx) => renderItem(item, idx, doneItems.length, doneItems))
                       )
                     )
                 );
+                });
               })()
             )
           )

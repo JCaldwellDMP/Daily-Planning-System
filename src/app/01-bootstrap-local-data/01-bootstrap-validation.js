@@ -340,6 +340,40 @@ function hasValidCallReviews(agent) {
 }
 
 /** Accepts the string and numeric identifiers used by current and older task snapshots. */
+// Optional objective metadata. Existing flat projects remain valid without migration.
+function validProjectObjectives(project) {
+  const objectives = Object.hasOwn(project, 'objectives') ? project.objectives : [];
+  if (!Array.isArray(objectives) || !objectives.every(o => isRecord(o) &&
+    isTaskId(o.id) && typeof o.title === 'string' && o.title.trim() &&
+    (!Object.hasOwn(o, 'description') || typeof o.description === 'string'))) return false;
+  const ids = new Set(objectives.map(o => String(o.id)));
+  if (ids.size !== objectives.length) return false;
+  return Array.isArray(project.items) && project.items.every(item => isRecord(item) &&
+    (!Object.hasOwn(item, 'objectiveId') || (item.type === 'milestone' &&
+      (item.objectiveId === null || (isTaskId(item.objectiveId) && ids.has(String(item.objectiveId)))))));
+}
+
+// Add missing optional fields only; preserve IDs, links, order and existing metadata.
+// Migration is lazy: reading does not write to the user's storage.
+function migrateProjectObjectives(projects) {
+  if (!Array.isArray(projects)) return projects;
+  return projects.map(project => {
+    if (!isRecord(project) || !Array.isArray(project.items)) return project;
+    return {
+      ...project,
+      objectives: Object.hasOwn(project, 'objectives') ? project.objectives : [],
+      items: project.items.map(item => isRecord(item) && item.type === 'milestone' &&
+        !Object.hasOwn(item, 'objectiveId') ? {...item, objectiveId: null} : item)
+    };
+  });
+}
+
+function migrateDepartmentProjectObjectives(buckets) {
+  if (!isRecord(buckets)) return buckets;
+  return Object.fromEntries(Object.entries(buckets).map(([key, projects]) =>
+    [key, migrateProjectObjectives(projects)]));
+}
+
 function isTaskId(value) {
   return (typeof value === 'string' && value.length > 0) || Number.isFinite(value);
 }
@@ -617,7 +651,7 @@ function validateStoredValue(key, raw) {
         new Set(value.map(v=>v.name.trim().toLowerCase())).size === value.length;
     }
     if (valid && key === 'dps-projects') {
-      valid = value.every((project) => isTaskId(project.id) && typeof project.title === 'string' &&
+      valid = value.every((project) => isTaskId(project.id) && typeof project.title === 'string' && validProjectObjectives(project) &&
         Array.isArray(project.items) && project.items.every((item) => isRecord(item) && isTaskId(item.id) &&
           (item.type === 'milestone' ? typeof item.title === 'string' &&
             (item.steps == null || (Array.isArray(item.steps) && item.steps.every((step) =>

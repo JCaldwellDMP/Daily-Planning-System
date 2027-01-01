@@ -7,10 +7,10 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[receipt,setReceipt]=useState(''),[receiptPackage,setReceiptPackage]=useState('');
   const busyRef=useRef(false),shell=useRef(null),quickId=useRef(null);
   const [quickLocked,setQuickLocked]=useState(false);
-  const act=async(fn,success,after)=>{
+  const act=async(fn,success,after,hierarchy=null)=>{
     if(busyRef.current)return false;
     busyRef.current=true;setBusy(true);setMessage('');setError(false);setReceipt('');
-    try{const result=await onCommit(fn);if(!result.ok){setError(true);setMessage(result.message);return false;}setMessage((sample?'Temporary sample: ':'')+success);after?.();return true;}
+    try{const result=await onCommit(fn,hierarchy);if(!result.ok){setError(true);setMessage(result.message);return false;}setMessage((sample?'Temporary sample: ':'')+success);after?.();return true;}
     catch(e){setError(true);setMessage(e.message||'Capture operation could not complete.');return false;}
     finally{busyRef.current=false;setBusy(false);}
   };
@@ -23,7 +23,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   useEffect(()=>{const el=document.activeElement;shell.current?.focus();return()=>{if(el?.isConnected)el.focus();};},[]);
   const label=r=>r.manual?r.manual.text:r.proposal?(r.proposal.payload.title||r.proposal.payload.task_hint||r.proposal.payload.event_hint||r.proposal.payload.project_hint||r.proposal.payload.meeting_hint||r.proposal.payload.timer_hint||r.proposal.payload.target_hint||r.proposal.payload.body||r.proposal.type.replaceAll('_',' ')):'Rejected capture';
   const type=r=>r.manual?r.manual.kind:r.proposal?.type||'rejected';
-  const status=r=>({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.proposal?.action==='complete'?'Task completed':r.proposal?.action==='update'?(r.target?.kind?'Calendar event updated':'Task updated'):r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
+  const status=r=>r.target?.kind==='project_hierarchy'?'Project change applied':({pending_ready:'Ready',pending_review:'Needs review',pending_local:'Local capture',applied:r.proposal?.action==='complete'?'Task completed':r.proposal?.action==='update'?(r.target?.kind?'Calendar event updated':'Task updated'):r.target?.kind==='calendar_event'?'Calendar event created':'Task created',linked_existing:r.target?.kind==='calendar_event'?'Linked existing event':'Linked existing task',dismissed:'Dismissed',rejected:'Rejected'}[r.status]||r.status);
   const reason=code=>({INVALID_ROW:'Invalid or unsupported fields; rejected details were not stored.',UNSUPPORTED_OPERATION:'This operation is not permitted.',DEPENDENCY_CYCLE:'Circular dependency. This capture stays pending.',MISSING_FIELD:'Choose a plan date and confirm the task details.',LOCAL_DESTINATION:'Linked task, correction, or dependency requires local review; not applied.',ADAPTER_PENDING:'Review an exact destination below. If none is available, use the native view or leave pending.',ID_CONTENT_CONFLICT:'This ID has conflicting content. Request reviewed proposals with distinct IDs.',POSSIBLE_DUPLICATE:'A similar task already exists. Choose an existing record or explicitly keep a separate task.',STALE_TARGET:'Matching tasks changed; review again.'}[code]||'');
   const rows=React.useMemo(()=>Object.values(ledger.captures).sort((a,b)=>b.receivedAt.localeCompare(a.receivedAt)||a.id.localeCompare(b.id)),[ledger.captures]);
   const pending=rows.filter(dcpPending);
@@ -73,6 +73,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       if(issue==='ID_CONTENT_CONFLICT')return 'A referenced capture ID has conflicting content. Verify the original and request a new, unique reference. No association made.';
       if(issue==='DEPENDENCY_CYCLE')return 'Circular dependency. Request corrected proposals with new IDs.';
       if(issue)return 'A single compatible, saved dependency is required. Check the referenced capture and its native destination.';
+      if(dcpHierarchyProposal(q))return 'Review the exact project operation below. Ambiguous, duplicate or unsupported destinations remain pending.';
       if(q.corrects_capture_id||proposed.project_hint)return 'Corrections and project associations require native review. No destination was inferred.';
       if(q.type==='calendar_event'){
         if(proposed.timer_requested||proposed.timer_hint)return 'Timer requests require native review. No timer was created.';
@@ -83,6 +84,9 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       return reason(r.code);
     };
     const warning=pendingReason();
+    const hierarchy=dcpHierarchyProposal(r.proposal)&&dcpPending(r);
+    const destinations=hierarchy?dcpHierarchyDestinations(r.proposal,loadProjects(),loadDeptProjects()):[];
+    const hierarchyReview=hierarchy?dcpHierarchyReview(state,r,loadProjects(),loadDeptProjects()):null;
     const groupedApply=decision=>act(s=>dcpApplyGroupedCreate(s,r.id,new Date().toISOString(),{...decision,signature:grouped.signature}),'Grouped capture reviewed. Check Inbox or History.');
     return h('div',{className:'dps-capture-detail'},
       h('div',{className:'dps-capture-muted'},r.source+' · '+localISO(new Date(r.receivedAt))+' · '+r.id),
@@ -101,6 +105,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       edit?.id!==r.id&&matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
         matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+taskContext(m.day,m.id)+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+taskContext(m.day,m.id)}))),
         !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
+      hierarchy&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Native project review'),destinations.length===1?h('p',null,'Exact project match: '+destinations[0].title):h('p',null,destinations.length?'Multiple matching projects; choose manually in the native view.':'No exact active project match; locate the project manually.'),hierarchyReview&&h(React.Fragment,null,h('p',null,'Before: '+hierarchyReview.before),h('p',null,'After: '+hierarchyReview.after),btn('Confirm project change',()=>act(s=>s,'Project operation saved.',null,{id:r.id,signature:hierarchyReview.signature}),{primary:true}))),
       ...changes.map(choice=>{
         const event=!!choice.slots,overlap=!!choice.occupied?.length;
         const describe=value=>Object.entries(value).map(([k,v])=>k+': '+(v??'—')).join(' · ');
@@ -129,7 +134,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
         dcpPending(r)&&!p&&btn('Open native view',()=>{if(allow())onNavigate(r);}),
         dcpPending(r)&&edit?.id!==r.id&&btn('Dismiss',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString()),'Capture dismissed. Restore it from History.'),{danger:true}),
         r.status==='dismissed'&&btn('Restore to Inbox',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString(),true),'Capture restored.')),
-        r.target&&(dcpTarget(state,r)?btn(r.target.kind==='calendar_event'?'Open calendar event':'Open To-Do task',()=>allow()&&onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
+        r.target?.kind==='project_hierarchy'?btn('Open project',()=>allow()&&onNavigate(r)):r.target&&(dcpTarget(state,r)?btn(r.target.kind==='calendar_event'?'Open calendar event':'Open To-Do task',()=>allow()&&onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
       )
     );
   };

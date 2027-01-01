@@ -131,6 +131,19 @@ function SharedTaskDetails({task,onUpdate,completed=false}) {
     !completed&&React.createElement(GrowthPriorityOrder,{task,onUpdate,allowPin:true}));
 }
 
+function NestedProjectSubtasks({step,onUpdate}) {
+  const [draft,setDraft]=useState('');
+  const children=step.subtasks||[];
+  const update=(id,changes)=>onUpdate({subtasks:children.map(c=>c.id===id?projectCompletionUpdate(c,changes):c)});
+  const add=()=>{if(!draft.trim())return;onUpdate({subtasks:[...children,{id:nid(),text:draft.trim(),done:false,notes:''}]});setDraft('');};
+  return React.createElement('div',{style:{marginLeft:28,borderLeft:'1px solid '+C.bo,paddingLeft:8}},
+    children.map(c=>React.createElement('div',{key:c.id,style:{display:'flex',gap:6,alignItems:'center',margin:'3px 0'}},
+      React.createElement('input',{type:'checkbox',checked:!!c.done,'aria-label':'Complete subtask '+c.text,onChange:()=>update(c.id,{done:!c.done})}),
+      React.createElement('input',{key:c.text,defaultValue:c.text,'aria-label':'Edit subtask '+c.text,onBlur:e=>{const text=e.target.value.trim();if(text&&text!==c.text)update(c.id,{text});else e.target.value=c.text;},style:{flex:1,background:C.ca,color:C.tx,border:'1px solid '+C.bo}}),
+      React.createElement('button',{onClick:()=>{if(confirmPlannerDeletion('project subtask',c.text,''))onUpdate({subtasks:children.filter(x=>x.id!==c.id)});}},'Delete'))),
+    React.createElement('div',{style:{display:'flex',gap:4}},React.createElement('input',{value:draft,placeholder:'New subtask',onChange:e=>setDraft(e.target.value),onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();add();}},style:{flex:1,background:C.ca,color:C.tx,border:'1px solid '+C.bo}}),React.createElement('button',{onClick:add,disabled:!draft.trim()},'Add subtask')));
+}
+
 function StepRow({
   step,
   milestoneTitle,
@@ -399,7 +412,8 @@ function StepRow({
             lineHeight: 1.5,
           },
         })
-      )
+      ),
+    onEditDetails && React.createElement(NestedProjectSubtasks,{step,onUpdate:onEditDetails})
   );
 }
 /**
