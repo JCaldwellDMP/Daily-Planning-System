@@ -7,6 +7,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[receipt,setReceipt]=useState(''),[receiptPackage,setReceiptPackage]=useState('');
   const busyRef=useRef(false),shell=useRef(null),quickId=useRef(null);
   const [quickLocked,setQuickLocked]=useState(false);
+  const [projectBuckets,setProjectBuckets]=useState({});
   const act=async(fn,success,after,hierarchy=null)=>{
     if(busyRef.current)return false;
     busyRef.current=true;setBusy(true);setMessage('');setError(false);setReceipt('');
@@ -55,6 +56,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
   };
   const apply=(r,decision=null)=>act(s=>dcpApplyTask(s,r.id,new Date().toISOString(),decision),'Review updated. Check Inbox or History.');
   const resolve=(r)=>act(s=>dcpResolveTask(s,r.id,{title:edit.title.trim(),date:edit.date||null,due_date:edit.due_date||null,priority:edit.priority||null,notes:edit.notes||null},new Date().toISOString()),'Task details updated.',()=>setEdit(null));
+  const tree=plan=>h('div',{className:'dps-capture-preview','aria-label':'Full project hierarchy'},h('strong',null,plan.nodes.length+' records · '+plan.projectKind+' project'),...plan.nodes.map(n=>h('div',{key:n.id,style:{marginLeft:n.depth*18,padding:'5px 0',borderBottom:'1px solid var(--border,#444)'}},h('strong',null,({step:'Task',task:'Project task',subtask:'Subtask',project:'Project',milestone:'Milestone',objective:'Objective'}[n.kind])+': '+n.title),n.notes&&h('div',null,n.notes),h('div',{className:'dps-capture-muted'},[n.created_date&&'Created '+n.created_date,n.due_date&&'Due '+n.due_date,n.completed===true?'Completed'+(n.completed_at?' '+n.completed_at:n.completed_date?' '+n.completed_date:' (date unknown)'):null].filter(Boolean).join(' · ')))));
   const detail=r=>{
     const p=dcpTaskFields(r),matches=p&&dcpFieldsValid(p)&&dcpPending(r)?dcpTaskMatches(state,r,p):[],sig=dcpCanonical(matches.map(m=>[m.day,m.id,m.text,m.provenance]));
     const taskContext=(date,id)=>{
@@ -84,7 +86,11 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       return reason(r.code);
     };
     const warning=pendingReason();
-    const hierarchy=dcpHierarchyProposal(r.proposal)&&dcpPending(r);
+    const membership=dcpProjectImportMembership(state,r.id),isRoot=membership?.rootId===r.id;
+    const plan=isRoot?dcpProjectImportFromLedger(state,r.id):null;
+    const bucket=plan?.projectKind==='personal'?null:projectBuckets[r.id]||'';
+    const batch=isRoot&&dcpPending(r)?dcpProjectImportReview(state,r.id,loadProjects(),loadDeptProjects(),bucket,ADDITIONAL_ROLES.map(x=>x.id)):null;
+    const hierarchy=!membership&&dcpHierarchyProposal(r.proposal)&&dcpPending(r);
     const destinations=hierarchy?dcpHierarchyDestinations(r.proposal,loadProjects(),loadDeptProjects()):[];
     const hierarchyReview=hierarchy?dcpHierarchyReview(state,r,loadProjects(),loadDeptProjects()):null;
     const groupedApply=decision=>act(s=>dcpApplyGroupedCreate(s,r.id,new Date().toISOString(),{...decision,signature:grouped.signature}),'Grouped capture reviewed. Check Inbox or History.');
@@ -105,6 +111,8 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       edit?.id!==r.id&&matches.length>0&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Possible duplicate'),h('p',null,'Choose an existing task or keep a separate task only if they are intentionally different.'),
         matches.map((m,i)=>h('div',{key:i,className:'dps-capture-match'},h('span',null,m.text+' · '+taskContext(m.day,m.id)+(m.provenance?' · prior capture identity':'')),btn('Use existing',()=>apply(r,{kind:'link',signature:sig,date:m.day,id:m.id}),{label:'Use existing task '+m.text+' '+taskContext(m.day,m.id)}))),
         !matches.some(m=>m.provenance)&&btn('Keep separate task',()=>apply(r,{kind:'separate',signature:sig}))),
+      membership&&!isRoot&&dcpPending(r)&&h('p',null,'Review and confirm the entire project from its root capture ('+membership.rootId+').'),
+      isRoot&&dcpPending(r)&&h('section',{className:'dps-capture-conflict'},h('strong',null,'Review complete new project'),plan?.ok&&tree(plan),plan?.projectKind==='department'&&field('Department project bucket',h('select',{value:bucket,disabled:busy,onChange:e=>setProjectBuckets({...projectBuckets,[r.id]:e.target.value})},h('option',{value:''},'Choose local destination'),...ADDITIONAL_ROLES.map(x=>h('option',{key:x.id,value:x.id},x.label)))),h('p',null,batch?.ok?(batch.recover?'Previously saved project verified. Recover the capture receipt without creating another project.':'New project ready for confirmation. No existing project will be modified.'):batch?.code),batch?.ok&&btn(batch.recover?'Recover entire project receipt':'Confirm entire project',()=>act(s=>s,'Entire project saved.',null,{id:r.id,projectImport:true,bucket,signature:batch.signature}),{primary:true})),
       hierarchy&&h('div',{className:'dps-capture-conflict'},h('strong',null,'Native project review'),destinations.length===1?h('p',null,'Exact project match: '+destinations[0].title):h('p',null,destinations.length?'Multiple matching projects; choose manually in the native view.':'No exact active project match; locate the project manually.'),hierarchyReview&&h(React.Fragment,null,h('p',null,'Before: '+hierarchyReview.before),h('p',null,'After: '+hierarchyReview.after),btn('Confirm project change',()=>act(s=>s,'Project operation saved.',null,{id:r.id,signature:hierarchyReview.signature}),{primary:true}))),
       ...changes.map(choice=>{
         const event=!!choice.slots,overlap=!!choice.occupied?.length;
@@ -131,7 +139,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
       h('div',{className:'dps-capture-actions'},
         dcpPending(r)&&p&&edit?.id!==r.id&&btn('Edit task details',()=>{original.current=p;setEdit({id:r.id,...p});}),
         dcpPending(r)&&p&&dcpFieldsValid(p)&&!matches.length&&edit?.id!==r.id&&btn('Create task',()=>apply(r),{primary:true}),
-        dcpPending(r)&&!p&&btn('Open native view',()=>{if(allow())onNavigate(r);}),
+        dcpPending(r)&&!p&&!membership&&btn('Open native view',()=>{if(allow())onNavigate(r);}),
         dcpPending(r)&&edit?.id!==r.id&&btn('Dismiss',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString()),'Capture dismissed. Restore it from History.'),{danger:true}),
         r.status==='dismissed'&&btn('Restore to Inbox',()=>act(s=>dcpDismiss(s,r.id,new Date().toISOString(),true),'Capture restored.')),
         r.target?.kind==='project_hierarchy'?btn('Open project',()=>allow()&&onNavigate(r)):r.target&&(dcpTarget(state,r)?btn(r.target.kind==='calendar_event'?'Open calendar event':'Open To-Do task',()=>allow()&&onNavigate(r)):h('span',{className:'dps-capture-muted'},'Linked task no longer visible. Capture identity retained.'))
@@ -152,7 +160,7 @@ function CaptureInboxModal({state,initialView,today,sample,onCommit,onVerify,onN
         field('DCP package',h('textarea',{disabled:busy,value:raw,rows:9,spellCheck:false,maxLength:262144,placeholder:'Paste DCP JSON here',onChange:e=>{setRaw(e.target.value);setPacket(null);setMessage('');}})),
         h('div',{className:'dps-capture-actions'},btn('Preview package',preview,{primary:true,disabled:!raw.trim()}),packet&&btn('Import package',importPacket,{primary:true}),btn('Clear',()=>{if(raw&&!confirm('Discard unsubmitted package?'))return;setRaw('');setPacket(null);setMessage('');})),
         packet&&h('div',{className:'dps-capture-preview'},h('strong',null,packet.rows.length+' capture(s) · '+packet.rows.filter(r=>!r.code).length+' valid'),
-          packet.rows.map((r,i)=>h('div',{key:i,className:'dps-capture-preview-row'},h('span',null,r.proposal?label({proposal:r.proposal}):'Rejected row '+(i+1)),h('span',{className:r.code?'dps-capture-warning':'dps-capture-muted'},r.code?reason(r.code):ledger.captures[r.id]?(ledger.captures[r.id].fingerprint===r.fingerprint?'Already received':'ID content conflict'):'Valid proposal'))))),
+          packet.projectImport&&tree(packet.projectImport),packet.rows.map((r,i)=>h('div',{key:i,className:'dps-capture-preview-row'},h('span',null,r.proposal?label({proposal:r.proposal}):'Rejected row '+(i+1)),h('span',{className:r.code?'dps-capture-warning':'dps-capture-muted'},r.code?reason(r.code):ledger.captures[r.id]?(ledger.captures[r.id].fingerprint===r.fingerprint?'Already received':'ID content conflict'):'Valid proposal'))))),
       view==='quick'&&h('div',{className:'dps-capture-pane'},h('p',null,'Capture a thought locally and return to what you were doing. No AI processing.'),
         field('Capture text',h('textarea',{value:quick,disabled:busy||quickLocked,rows:6,maxLength:4000,placeholder:'What do you want to remember?',onChange:e=>setQuick(e.target.value)})),
         h('div',{className:'dps-capture-form-grid'},field('Type (optional)',h('select',{value:quickKind,disabled:busy||quickLocked,onChange:e=>setQuickKind(e.target.value)},['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].map(v=>h('option',{key:v,value:v},v.replaceAll('_',' '))))),field('Plan date (optional)',h('input',{type:'date',value:quickDate,disabled:busy||quickLocked,onChange:e=>setQuickDate(e.target.value)}))),

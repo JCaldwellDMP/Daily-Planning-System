@@ -152,3 +152,115 @@ DCP 1.0 remains the envelope version. The following additional operations are ac
 | task/create_in_project | title (required), milestone_hint, objective_hint, parent_hint, notes |
 
 For project tasks, objective_hint and parent_hint require milestone_hint. Omit objective_hint for unassigned milestones. These proposals require explicit confirmation in Capture Inbox. Exact unique active project, objective and milestone hints are required. Duplicate titles, corrections, ambiguous destinations, completed milestones receiving new steps, remain pending. A parent_hint identifies an exact unique open milestone task for nested subtask creation. A single applied objective, milestone or milestone task dependency may narrow an exact destination. Project changes are flushed before the capture ledger is acknowledged; a fingerprint-bound project marker supports recovery if the ledger save is interrupted. Receipts require a successful flush and a visible native target. Browser and failure-injection verification remain required before release.
+
+## v35.14.0 Checkpoint 1: opt-in new-project package contract (development only)
+
+DCP 1.0 remains the envelope version. Legacy packages, including advisory `group_id`
+and reserved standalone `project/create`, retain their v35.13.0 behavior.
+
+A dedicated new-project package opts in with **one** `project/create` root containing
+`import_mode: "hierarchy"`, a nonempty `title`, explicit `project_kind`, and
+`group_id`. The root has no dependency or correction. Do not put the marker on
+individual child captures. All other captures in that package must participate in
+this same project graph; keep independent work and other projects in separate
+packages. The existing 1–100 capture and 256 KiB limits still apply.
+
+Each child uses exactly one `depends_on` entry: the immediate parent's capture ID
+from this package. All rows share the root's group ID, and each child repeats the
+root's exact `project_hint` and `project_kind`. Exact hints are case- and
+whitespace-normalized as in v35.13.0; IDs, not titles, establish parentage.
+
+| Child | Required immediate parent | Hint requirements |
+|---|---|---|
+| objective/create | project | project hint |
+| milestone/create | project or objective | objective hint only for objective parent |
+| task/create_in_project (standalone task) | project | no milestone/objective/parent hint |
+| task/create_in_project (milestone task) | milestone | milestone hint and objective hint only if milestone is assigned |
+| task/create_in_project (nested subtask) | milestone task | parent task, milestone, and objective hints where applicable |
+
+The pure plan builder validates the graph and produces parent-first, depth-first
+nodes with stable sibling order from the package, including capture ID, parent ID,
+kind, depth, title, notes, objective/milestone/task ancestor capture IDs where
+applicable, and each row's fingerprint. These are proposal identities, not native
+DPS record IDs. A department bucket is **not** specified by the producer: a local
+reviewer will select the destination in a later checkpoint. Standalone task
+subtasks are outside this release's scope.
+
+Whole-package opt-in validation fails closed for invalid rows, multiple roots,
+mixed groups/unrelated operations, missing or multiple dependencies, cycles,
+wrong parent kind, contradictory hints and duplicate normalized titles (same
+kind/parent; milestone names unique across the proposed project). It never falls
+back to partially accepting an invalid opt-in package. Ordinary non-opt-in DCP
+packages keep their existing per-row handling.
+
+A valid plan can enter the existing Capture Inbox ledger as pending review.
+**Checkpoint 1 does not create or update any native project records, apply an
+entire package, select a department bucket, or issue applied receipts.** The root
+remains unsupported for native execution and all child dependencies remain
+unresolved. The existing ledger remains schema version 1; the computed plan is
+derived from proposals and is not a new native persistence format. Future
+checkpoints will implement locally reviewed creation, data fields for historical
+work, full preview and batch confirmation, persistence/reconciliation and
+durable receipts. Do not use this development contract in production.
+
+### Minimal fictional package example
+```json
+{
+  "protocol": "DCP",
+  "version": "1.0",
+  "source": "Constantine",
+  "package_id": "pkg-fictional-project",
+  "created_at": null,
+  "captures": [
+    {
+      "capture_id": "cap-fictional-project",
+      "type": "project",
+      "action": "create",
+      "group_id": "grp-fictional-project",
+      "payload": {
+        "title": "Fictional project",
+        "project_kind": "personal",
+        "import_mode": "hierarchy"
+      }
+    },
+    {
+      "capture_id": "cap-fictional-objective",
+      "type": "objective",
+      "action": "create",
+      "group_id": "grp-fictional-project",
+      "depends_on": ["cap-fictional-project"],
+      "payload": {
+        "project_hint": "Fictional project",
+        "project_kind": "personal",
+        "title": "Fictional objective"
+      }
+    }
+  ]
+}
+```
+
+## v35.14.0 dedicated new project packages
+One package may explicitly opt into hierarchical new-project creation by using
+one project/create root with import_mode: "hierarchy", project_kind (personal
+or department), title, optional notes and created_date. Give every capture
+the same non-null group_id, and every child exactly one depends_on pointing
+to its immediate parent. Every child supplies the same project_kind and
+project_hint matching the root title. Objectives are optional. Milestones
+belong to the root or an objective (include objective_hint); milestone tasks
+use task/create_in_project with milestone_hint and any objective_hint;
+subtasks use the same action with the parent_hint as well. A direct project
+task does not have a milestone_hint; direct project task subtasks are not
+supported. Do not supply internal DPS IDs or department bucket IDs.
+Milestone and project-task/step/subtask rows can provide created_date,
+due_date, completed (boolean), completed_date (date only), completed_at
+(actual ISO timestamp with offset). Dates must not contradict one another;
+completion dates require completed: true. Unknown completion times are not
+invented. Objective progress is derived. Project is created active; no merge
+or overwrite. Dates/notes are preserved as explicitly supplied. Duplicate
+normalized titles in a native sibling scope (milestones project-wide) are
+rejected. The whole package is reviewed in Capture Inbox, with the local
+department bucket selected by the user and one confirmation. A native
+project is saved first; only then are all its capture ledger rows applied.
+Exact saved graphs with matching fingerprints are recoverable. Edited or
+partial graphs and reused/conflicting IDs are blocked. The ordinary
+v35.13.0 DCP adapters and advisory grouping are unchanged.

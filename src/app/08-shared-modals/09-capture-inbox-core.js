@@ -8,12 +8,12 @@ function dcpSchemas() {
     'master_task/create':'title date due_date notes',
     'calendar_event/create':'title date start_time end_time duration_minutes task_hint notes timer_requested timer_hint',
     'calendar_event/update':'event_hint date target_date start_time end_time duration_minutes title notes timer_requested timer_hint',
-    'project/create':'title project_kind notes',
+    'project/create':'title project_kind notes import_mode created_date',
     'objective/create':'project_hint project_kind title notes',
     'objective/update':'project_hint project_kind objective_hint title notes',
-    'milestone/create':'project_hint project_kind objective_hint title notes',
+    'milestone/create':'project_hint project_kind objective_hint title notes created_date due_date completed completed_date completed_at',
     'milestone/assign':'project_hint project_kind milestone_hint objective_hint unassign',
-    'task/create_in_project':'project_hint project_kind objective_hint milestone_hint parent_hint title notes',
+    'task/create_in_project':'project_hint project_kind objective_hint milestone_hint parent_hint title notes created_date due_date completed completed_date completed_at',
     'project/update':'project_hint project_kind title notes',
     'project/complete':'project_hint project_kind notes',
     'timer_session/create':'date start_time end_time duration_minutes timer_hint title notes project_hint task_hint related_event_capture_id',
@@ -74,12 +74,14 @@ async function dcpDigest(x) {
 }
 function dcpField(key,v) {
   if(v===null)return true;
-  if(['date','due_date','target_date'].includes(key))return isPlannerDate(v);
+  if(['date','due_date','target_date','created_date','completed_date'].includes(key))return isPlannerDate(v);
   if(['start_time','clock_in','lunch_start','lunch_end','clock_out','end_time'].includes(key))return dcpTime(v,['end_time','clock_out'].includes(key));
   if(key==='duration_minutes')return Number.isInteger(v)&&v>=1&&v<=1440;
-  if(['timer_requested','no_lunch','unassign'].includes(key))return typeof v==='boolean';
+  if(['timer_requested','no_lunch','unassign','completed'].includes(key))return typeof v==='boolean';
+  if(key==='completed_at')return dcpStamp(v);
   if(key==='priority')return ['low','medium','high'].includes(v);
   if(key==='project_kind')return ['personal','department'].includes(v);
+  if(key==='import_mode')return v==='hierarchy';
   if(key==='reflection_kind')return ['observation','reflection','improvement','feedback'].includes(v);
   if(key==='target_kind')return ['task','project','calendar_event','meeting','routine','timer_session'].includes(v);
   if(key==='related_event_capture_id')return dcpId(v);
@@ -98,7 +100,7 @@ function dcpHierarchyDestinations(q,personal,department){
 // Pure reviewed adapter. Nested subtasks require an exact milestone task destination.
 function dcpHierarchyReview(state,row,personal,department){
  const q=row?.proposal,p=q?.payload;
- if(!dcpHierarchyProposal(q)||!dcpPending(row)||q.corrects_capture_id)return null;
+ if(!dcpHierarchyProposal(q)||!dcpPending(row)||q.corrects_capture_id||dcpProjectImportMembership(state,row.id))return null;
  const ledger=dcpLedger(state),matches=dcpHierarchyDestinations(q,personal,department);
  if(matches.length!==1)return null;
  const dest=matches[0],list=dest.bucket===null?personal:department[dest.bucket];
@@ -158,6 +160,7 @@ function dcpHierarchyTargetExists(t,personal,department){
  const list=t.projectKind==='personal'?personal:department?.[t.bucket];
  const project=Array.isArray(list)&&list.find(x=>x.id===t.projectId);
  if(!project)return false;
+ if(t.recordKind==='project')return t.id===project.id;
  if(t.recordKind==='objective')return (project.objectives||[]).some(x=>x.id===t.id);
  if(t.recordKind==='subtask')return project.items.some(x=>(x.steps||[]).some(y=>(y.subtasks||[]).some(z=>z.id===t.id)));
  if(t.recordKind==='step')return project.items.some(x=>(x.steps||[]).some(y=>y.id===t.id));
@@ -185,10 +188,179 @@ function dcpRowCode(row) {
     if(row.action==='assign'&&(!p.milestone_hint|| (p.unassign===true ? !!p.objective_hint : !p.objective_hint)))return 'INVALID_ROW';
     if(row.action==='create_in_project'&&(p.objective_hint&&!p.milestone_hint||p.parent_hint&&!p.milestone_hint))return 'INVALID_ROW';
   }
+  if(key==='project/create'&&Object.hasOwn(p,'import_mode')&&(p.import_mode!=='hierarchy'||!p.project_kind||!dcpId(row.group_id)||row.depends_on?.length||row.corrects_capture_id))return 'INVALID_ROW';
   const required={'task/create':'title','task/update':'task_hint','task/complete':'task_hint','master_task/create':'title','calendar_event/create':'title','calendar_event/update':'event_hint','project/create':'title','project/update':'project_hint','project/complete':'project_hint','meeting_note/create':'body','training_session/propose':'title','reflection/create':'body','routine/propose':'title','deletion_request/propose':'target_hint'}[key];
   if(required&&!p[required]||!Object.values(p).some(v=>v!==null))return 'INVALID_ROW';
   return null;
 }
+// v35.14.0 CP1: an opt-in, dedicated new-project package has one declared root
+// and one immediate parent per child. This is a pure preview structure, not an
+// application adapter. Legacy group_id remains advisory and never authorizes writes.
+function dcpProjectImportPlan(packet) {
+  const fail=(code,id=null)=>({ok:false,code,id});
+  if(!Array.isArray(packet?.rows)||!packet.rows.length||packet.rows.length>100)return fail('PROJECT_IMPORT_INVALID_PACKAGE');
+  const rows=packet.rows;
+  for(const row of rows){
+    if(!row||row.code||!row.proposal||dcpRowCode(row.proposal)||row.id!==row.proposal.capture_id)
+      return fail('PROJECT_IMPORT_INVALID_ROW',row?.id??null);
+  }
+  const roots=rows.filter(r=>r.proposal.type==='project'&&r.proposal.action==='create'&&r.proposal.payload.import_mode==='hierarchy');
+  if(roots.length!==1)return fail('PROJECT_IMPORT_ROOT_COUNT');
+  const root=roots[0],q=root.proposal,p=q.payload,group=q.group_id;
+  const index=new Map(rows.map(r=>[r.id,r]));
+  if(index.size!==rows.length)return fail('PROJECT_IMPORT_DUPLICATE_ID');
+  const nodes=new Map(),children=new Map(),visiting=new Set();
+  const titleKey=s=>String(s).trim().replace(/\s+/g,' ').toLowerCase();
+  const build=id=>{
+    if(nodes.has(id))return nodes.get(id);
+    if(visiting.has(id))throw fail('PROJECT_IMPORT_CYCLE',id);
+    const row=index.get(id);
+    if(!row)throw fail('PROJECT_IMPORT_MISSING_PARENT',id);
+    const c=row.proposal,v=c.payload;
+    if(c.group_id!==group||c.corrects_capture_id)throw fail('PROJECT_IMPORT_GROUP',id);
+    visiting.add(id);
+    let kind,depth,parent=null,objective=null,milestone=null,task=null;
+    if(id===root.id){kind='project';depth=0;}
+    else{
+      if(!Array.isArray(c.depends_on)||c.depends_on.length!==1)throw fail('PROJECT_IMPORT_PARENT_COUNT',id);
+      if(!dcpExact(v.project_hint,p.title)||v.project_kind!==p.project_kind)throw fail('PROJECT_IMPORT_PROJECT_HINT',id);
+      parent=build(c.depends_on[0]);
+      depth=parent.depth+1;
+      if(c.type==='objective'&&c.action==='create'&&parent.kind==='project'){
+        kind='objective';
+      }else if(c.type==='milestone'&&c.action==='create'&&['project','objective'].includes(parent.kind)){
+        kind='milestone';
+        objective=parent.kind==='objective'?parent.id:null;
+        if(objective?!v.objective_hint||!dcpExact(v.objective_hint,parent.title):v.objective_hint)throw fail('PROJECT_IMPORT_OBJECTIVE_HINT',id);
+      }else if(c.type==='task'&&c.action==='create_in_project'&&parent.kind==='project'&&!v.milestone_hint&&!v.objective_hint&&!v.parent_hint){
+        kind='task';
+      }else if(c.type==='task'&&c.action==='create_in_project'&&parent.kind==='milestone'&&!v.parent_hint){
+        kind='step';milestone=parent.id;objective=parent.objectiveId;
+        if(!v.milestone_hint||!dcpExact(v.milestone_hint,parent.title))throw fail('PROJECT_IMPORT_MILESTONE_HINT',id);
+        if(objective?!v.objective_hint||!dcpExact(v.objective_hint,nodes.get(objective).title):v.objective_hint)throw fail('PROJECT_IMPORT_OBJECTIVE_HINT',id);
+      }else if(c.type==='task'&&c.action==='create_in_project'&&parent.kind==='step'){
+        kind='subtask';milestone=parent.milestoneId;objective=parent.objectiveId;task=parent.id;
+        if(!v.parent_hint||!dcpExact(v.parent_hint,parent.title))throw fail('PROJECT_IMPORT_TASK_HINT',id);
+        if(!v.milestone_hint||!dcpExact(v.milestone_hint,nodes.get(milestone).title))throw fail('PROJECT_IMPORT_MILESTONE_HINT',id);
+        if(objective?!v.objective_hint||!dcpExact(v.objective_hint,nodes.get(objective).title):v.objective_hint)throw fail('PROJECT_IMPORT_OBJECTIVE_HINT',id);
+      }else throw fail('PROJECT_IMPORT_PARENT_KIND',id);
+    }
+    if((v.completed_date||v.completed_at)&&v.completed!==true||v.completed_at&&v.completed_date&&v.completed_at.slice(0,10)!==v.completed_date||v.created_date&&(v.completed_date||v.completed_at?.slice(0,10))&&(v.completed_date||v.completed_at.slice(0,10))<v.created_date)throw fail('PROJECT_IMPORT_HISTORY',id);
+    const history=Object.fromEntries(['created_date','due_date','completed','completed_date','completed_at'].filter(k=>v[k]!=null).map(k=>[k,v[k]]));
+    const node={...history,id,parentId:parent?.id??null,kind,depth,title:v.title.trim(),notes:v.notes??null,objectiveId:objective,milestoneId:milestone,taskId:task,fingerprint:row.fingerprint};
+    nodes.set(id,node);visiting.delete(id);return node;
+  };
+  try{for(const row of rows)build(row.id);}catch(error){if(error?.ok===false)return error;throw error;}
+  const names=new Set();
+  for(const row of rows){
+    const node=nodes.get(row.id);
+    if(node.kind==='project')continue;
+    // Existing native adapters require milestone names to be unique project-wide.
+    // Other record types are unique within their immediate native parent.
+    const key=JSON.stringify([node.kind,node.kind==='milestone'?root.id:node.parentId,titleKey(node.title)]);
+    if(names.has(key))return fail('PROJECT_IMPORT_DUPLICATE_TITLE',node.id);
+    names.add(key);
+    const list=children.get(node.parentId)||[];list.push(node);children.set(node.parentId,list);
+  }
+  const ordered=[];
+  const append=node=>{ordered.push(node);for(const child of children.get(node.id)||[])append(child);};
+  append(nodes.get(root.id));
+  if(ordered.length!==rows.length)return fail('PROJECT_IMPORT_DISCONNECTED');
+  return {ok:true,packageId:packet.id,groupId:group,rootId:root.id,projectKind:p.project_kind,nodes:ordered};
+}
+
+// Dedicated package review never infers a department destination.
+function dcpProjectImportRoot(plan,personal,department,bucket,allowed,now){
+ const fail=code=>({ok:false,code});
+ if(!plan?.ok||!dcpStamp(now))return fail('Invalid project plan');
+ if(plan.projectKind==='personal'?bucket!==null:!allowed.includes(bucket)||!Array.isArray(department?.[bucket]))return fail('Choose a valid local department bucket');
+ const root=plan.nodes[0],id='dcp-project-'+root.id;
+ const lists=plan.projectKind==='personal'?[personal]:Object.values(department);
+ if(lists.some(list=>Array.isArray(list)&&list.some(p=>p.id===id||dcpExact(p.title,root.title))))return fail('Existing project title or identity; no duplicate created');
+ return {ok:true,project:{id,title:root.title,description:root.notes||'',status:'active',created:now,dateCreated:root.created_date||now.slice(0,10),objectives:[],items:[]},bucket};
+}
+
+function dcpProjectImportGraph(plan,root){
+ if(!plan?.ok||!root?.ok)return null;
+ const project={...root.project,objectives:[],items:[],dcpHierarchyApplied:{}},records=new Map([[plan.rootId,project]]);
+ for(const node of plan.nodes){
+   const id='dcp-project-'+node.id,parent=records.get(node.parentId);
+   let record;
+   if(node.kind==='project')record=project;
+   else if(node.kind==='objective'){record={id,title:node.title,description:node.notes||''};project.objectives.push(record);}
+   else if(node.kind==='milestone'){record={id,type:'milestone',title:node.title,objectiveId:node.objectiveId?'dcp-project-'+node.objectiveId:null,dateCreated:project.created.slice(0,10),dueDate:null,status:'not-started',steps:[],notes:node.notes||''};project.items.push(record);}
+   else if(node.kind==='task'){record={id,type:'task',text:node.title,done:false,dateCreated:project.created.slice(0,10),notes:node.notes||''};project.items.push(record);}
+   else if(node.kind==='step'){record={id,text:node.title,done:false,notes:node.notes||'',subtasks:[]};parent.steps.push(record);}
+   else if(node.kind==='subtask'){record={id,text:node.title,done:false,notes:node.notes||''};parent.subtasks.push(record);}
+   else return null;
+   if(['milestone','task','step','subtask'].includes(node.kind)){
+     if(node.created_date)record.dateCreated=node.created_date;else if(node.completed===true||node.completed_date||node.completed_at)delete record.dateCreated;
+     if(node.due_date)record.dueDate=node.due_date;
+     if(node.completed===true){if(node.kind==='milestone')record.status='done';else record.done=true;}
+     if(node.completed_at)record.completedAt=node.completed_at;
+     else if(node.completed_date)record.completeDate=node.completed_date;
+   }
+   records.set(node.id,record);
+   project.dcpHierarchyApplied[node.id]={fingerprint:node.fingerprint,target:{kind:'project_hierarchy',projectKind:plan.projectKind,projectId:project.id,bucket:root.bucket,id,recordKind:node.kind}};
+ }
+ return project;
+}
+
+function dcpProjectImportMembership(state,id){
+ const l=dcpLedger(state);
+ for(const pkg of Object.values(l.packages)){
+   if(!pkg.entries.some(e=>e.id===id))continue;
+   const root=pkg.entries.map(e=>l.captures[e.id]).find(r=>r?.proposal?.type==='project'&&r.proposal.action==='create'&&r.proposal.payload.import_mode==='hierarchy');
+   if(root)return {rootId:root.id,packageId:pkg.id};
+ }
+ return null;
+}
+function dcpProjectImportFromLedger(state,rootId){
+ const l=dcpLedger(state),root=l.captures[rootId],pkg=l.packages[root?.packageId];
+ if(!pkg)return {ok:false,code:'Project package not found'};
+ const plan=dcpProjectImportPlan({id:pkg.id,rows:pkg.entries.map(e=>{const r=l.captures[e.id];return {id:e.id,fingerprint:r?.fingerprint,proposal:r?.proposal,code:e.code};})});
+ if(!plan.ok||plan.rootId!==rootId)return {ok:false,code:'Invalid or conflicting project package'};
+ return plan;
+}
+function dcpProjectImportReview(state,rootId,personal,department,bucket,allowed){
+ const fail=code=>({ok:false,code}),l=dcpLedger(state),plan=dcpProjectImportFromLedger(state,rootId);
+ if(!plan.ok)return plan;
+ for(const n of plan.nodes){
+   const r=l.captures[n.id];
+   if(!r||!dcpPending(r)||r.packageId!==plan.packageId)return fail('All package captures must be pending together. Restore dismissed rows; previously used IDs cannot be applied again.');
+   if(Object.values(l.packages).some(pkg=>pkg.entries.some(e=>e.id===n.id&&e.code==='ID_CONTENT_CONFLICT')))return fail('Conflicting capture ID; request a corrected package.');
+ }
+ const id='dcp-project-'+rootId;
+ const destinations=[[null,personal],...Object.entries(department||{})];
+ const existing=destinations.flatMap(([b,list])=>Array.isArray(list)?list.filter(p=>p.id===id).map(project=>({bucket:b,project})):[]);
+ const signature=dcpCanonical([plan,bucket,personal,department]);
+ if(existing.length){
+   if(existing.length!==1||existing[0].bucket!==bucket||plan.projectKind==='personal'&&bucket!==null||plan.projectKind==='department'&&(!allowed.includes(bucket)||bucket===null))return fail('Existing project identity belongs to another destination; no changes made.');
+   const prior=existing[0].project;
+   // Recover only the exact graph installed by this package, never overwrite native edits.
+   const remainingPersonal=personal.filter(p=>p.id!==id),remainingDepartment=Object.fromEntries(Object.entries(department).map(([b,list])=>[b,Array.isArray(list)?list.filter(p=>p.id!==id):list]));
+   const draft=dcpProjectImportRoot(plan,remainingPersonal,remainingDepartment,bucket,allowed,l.captures[rootId].receivedAt);
+   const expected=draft.ok&&dcpProjectImportGraph(plan,draft);
+   if(!expected||dcpCanonical(prior)!==dcpCanonical(expected))return fail('Saved project differs from this package. Review native project; no duplicate or overwrite.');
+   return {ok:true,plan,project:prior,bucket,signature,recover:true};
+ }
+ const draft=dcpProjectImportRoot(plan,personal,department,bucket,allowed,l.captures[rootId].receivedAt);
+ if(!draft.ok)return draft;
+ const project=dcpProjectImportGraph(plan,draft);
+ return {ok:true,plan,project,bucket,signature,recover:false};
+}
+
+function dcpProjectImportOutcome(state,review,now){
+ if(!review?.ok)throw new Error('No valid reviewed project.');
+ const l=dcpLedger(state),captures={...l.captures};
+ for(const n of review.plan.nodes){
+   const row=captures[n.id],marker=review.project.dcpHierarchyApplied[n.id];
+   if(!row||!dcpPending(row)||row.fingerprint!==n.fingerprint||!marker||marker.fingerprint!==row.fingerprint)throw new Error('Project capture changed; review again.');
+   captures[n.id]={...row,status:'applied',code:null,target:marker.target,updatedAt:now};
+ }
+ return {...state,captureInbox:{...l,captures}};
+}
+
 async function dcpParse(raw) {
   const root=dcpStrictJson(raw);
   if(!dcpKeys(root,['protocol','version','source','package_id','created_at','captures'],['protocol','version','source','package_id','created_at','captures'])||root.protocol!=='DCP'||root.version!=='1.0'||!dcpText(root.source,64)||!dcpId(root.package_id)||root.created_at!==null&&!dcpStamp(root.created_at)||!Array.isArray(root.captures)||!root.captures.length||root.captures.length>100)throw new Error('Unsupported or invalid DCP 1.0 package (1–100 captures required).');
@@ -211,7 +383,17 @@ async function dcpParse(raw) {
     const id=dcpId(row?.capture_id)?row.capture_id:null,code=conflicts.has(id)?'ID_CONTENT_CONFLICT':dcpRowCode(row)||(cyclic.has(id)?'DEPENDENCY_CYCLE':null);
     return {id,fingerprint:await dcpDigest(row),code,proposal:code&&code!=='DEPENDENCY_CYCLE'?null:row};
   }));
-  return {id:root.package_id,source:root.source,createdAt:root.created_at,fingerprint:await dcpDigest(root),rows};
+  const dedicated=root.captures.some(c=>c?.type==='project'&&c.action==='create'&&isRecord(c.payload)&&Object.hasOwn(c.payload,'import_mode'));
+  if(!dedicated)for(const r of rows){const q=r.proposal;if(q&&(dcpHierarchyProposal(q)||q.type==='project'&&q.action==='create')&&['created_date','due_date','completed','completed_date','completed_at'].some(k=>Object.hasOwn(q.payload,k))){r.code='INVALID_ROW';r.proposal=null;}}
+  const packet={id:root.package_id,source:root.source,createdAt:root.created_at,fingerprint:await dcpDigest(root),rows};
+  // Explicit new-project mode never falls back to partial legacy intake. A bad
+  // opt-in package is rejected as a whole; ordinary DCP packages are unchanged.
+  if(root.captures.some(c=>c?.type==='project'&&c.action==='create'&&isRecord(c.payload)&&Object.hasOwn(c.payload,'import_mode'))){
+    const plan=dcpProjectImportPlan(packet);
+    if(!plan.ok)throw new Error('Invalid hierarchical project package ('+plan.code+'). No captures imported.');
+    packet.projectImport=plan;
+  }
+  return packet;
 }
 function dcpEmpty() {
   return {schemaVersion:1,packages:{},captures:{},shortcut:null};
@@ -584,7 +766,7 @@ function dcpValidateLedger(l) {
     if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
     else if(!dcpId(r.packageId)||!Object.hasOwn(l.packages,r.packageId)||!digest(r.fingerprint)||(r.status==='rejected'?r.proposal!==null:dcpRowCode(r.proposal)!==null||r.proposal.capture_id!==id))fail();
     if(r.resolved&&(!dcpTaskProposal(r)||!dcpFieldsValid(r.resolved)))fail();
-    if(r.target?.kind==='project_hierarchy'){if(!dcpHierarchyProposal(r.proposal)||r.status!=='applied'||!dcpKeys(r.target,['kind','projectKind','projectId','bucket','id','recordKind'],['kind','projectKind','projectId','bucket','id','recordKind'])||!['personal','department'].includes(r.target.projectKind)||!isTaskId(r.target.projectId)||!isTaskId(r.target.id)||!['objective','milestone','task','step','subtask'].includes(r.target.recordKind)||!(r.target.bucket===null?r.target.projectKind==='personal':r.target.projectKind==='department'&&typeof r.target.bucket==='string'))fail();}
+    if(r.target?.kind==='project_hierarchy'){if(!(dcpHierarchyProposal(r.proposal)||r.proposal?.type==='project'&&r.proposal.action==='create'&&r.proposal.payload.import_mode==='hierarchy'&&r.target.recordKind==='project'&&r.target.id===r.target.projectId)||r.target.recordKind==='project'&&r.proposal.type!=='project'||r.status!=='applied'||!dcpKeys(r.target,['kind','projectKind','projectId','bucket','id','recordKind'],['kind','projectKind','projectId','bucket','id','recordKind'])||!['personal','department'].includes(r.target.projectKind)||!isTaskId(r.target.projectId)||!isTaskId(r.target.id)||!['objective','milestone','task','step','subtask','project'].includes(r.target.recordKind)||!(r.target.bucket===null?r.target.projectKind==='personal':r.target.projectKind==='department'&&typeof r.target.bucket==='string'))fail();}
     else if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id','kind'],['date','id'])||r.target.kind!==undefined&&r.target.kind!=='calendar_event'||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
   }
   return l;

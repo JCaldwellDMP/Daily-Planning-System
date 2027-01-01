@@ -98,7 +98,23 @@
     captureCommitBusy.current=true;
     try{
       let before=sdRef.current,next;
-      if(hierarchy){
+      if(hierarchy?.projectImport){
+        const personal=loadProjects(),department=loadDeptProjects();
+        const review=dcpProjectImportReview(before,hierarchy.id,personal,department,hierarchy.bucket,ADDITIONAL_ROLES.map(x=>x.id));
+        if(!review.ok||review.signature!==hierarchy.signature)throw new Error('Project package or destination changed. Review again.');
+        next=dcpProjectImportOutcome(before,review,new Date().toISOString());
+        dcpValidateLedger(next.captureInbox);
+        const isPersonal=review.bucket===null;
+        const value=review.recover?(isPersonal?personal:department):isPersonal?[...personal,review.project]:{...department,[review.bucket]:[...department[review.bucket],review.project]};
+        const key=isPersonal?'dps-projects':'dps-dept-projects';
+        ReactDOM.flushSync(()=>{if(isPersonal)setProjects(value);else setDeptProjects(value);});
+        const verifyProject=()=>{if(JSON.stringify(JSON.parse(store.getItem(key)||'null'))!==JSON.stringify(value))throw new Error('Project save changed or was not queued. Review again.');};
+        verifyProject();await flushCommittedData();verifyProject();
+        before=sdRef.current;
+        const recovered=dcpProjectImportReview(before,hierarchy.id,loadProjects(),loadDeptProjects(),review.bucket,ADDITIONAL_ROLES.map(x=>x.id));
+        if(!recovered.ok||!recovered.recover)throw new Error('Saved project or captures changed; review again before acknowledging.');
+        next=dcpProjectImportOutcome(before,recovered,new Date().toISOString());
+      }else if(hierarchy){
         const personal=loadProjects(),department=loadDeptProjects();
         const review=dcpHierarchyReview(before,dcpLedger(before).captures[hierarchy.id],personal,department);
         if(!review||review.signature!==hierarchy.signature)throw new Error('Project changed or destination is ambiguous. Review again.');

@@ -1883,7 +1883,7 @@ export async function runDpsRegression(source, fixture = null) {
 
   // Capture Inbox: exercise exact production helpers from the assembled classic script.
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
-  const dcpNames=['dcpHierarchyReview','dcpHierarchyOutcome','dcpHierarchyTargetExists','dcpHierarchyProposal','dcpHierarchyDestinations','dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
+  const dcpNames=['dcpProjectImportOutcome','dcpProjectImportMembership','dcpProjectImportFromLedger','dcpProjectImportReview','dcpProjectImportGraph','dcpProjectImportRoot','dcpProjectImportPlan','dcpHierarchyReview','dcpHierarchyOutcome','dcpHierarchyTargetExists','dcpHierarchyProposal','dcpHierarchyDestinations','dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
   const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
   const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
   const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
@@ -1892,6 +1892,177 @@ export async function runDpsRegression(source, fixture = null) {
   const one=packet('pkg-synthetic-001',[c1,c2]),parse=async p=>dcp.dcpParse(JSON.stringify(p));
   const importOne=async(s={},p=one)=>dcp.dcpImport(s,await parse(p),stamp);
   const rejects=async fn=>{let threw=false;try{await fn();}catch(e){threw=true;}assert(threw,'Expected rejection');};
+  // v35.14.0 Checkpoint 1: opt-in project-package protocol only.
+  const projectGroup='grp-checkpoint1-project',rootId='cap-cp1-project',objectiveId='cap-cp1-objective',milestoneId='cap-cp1-milestone',stepId='cap-cp1-step',subtaskId='cap-cp1-subtask';
+  const projectRows=(kind='personal')=>{
+    const common={project_hint:'Fictional project',project_kind:kind},group={group_id:projectGroup};
+    const child=(id,type,action,payload,parent)=>capture(id,type,action,{...common,...payload},{...group,depends_on:[parent]});
+    return [
+      capture(rootId,'project','create',{title:'Fictional project',project_kind:kind,notes:'Project notes',import_mode:'hierarchy'},group),
+      child(objectiveId,'objective','create',{title:'Fictional objective',notes:'Objective notes'},rootId),
+      child(milestoneId,'milestone','create',{title:'Fictional milestone',objective_hint:'Fictional objective'},objectiveId),
+      child(stepId,'task','create_in_project',{title:'Fictional task',milestone_hint:'Fictional milestone',objective_hint:'Fictional objective'},milestoneId),
+      child(subtaskId,'task','create_in_project',{title:'Fictional subtask',parent_hint:'Fictional task',milestone_hint:'Fictional milestone',objective_hint:'Fictional objective'},stepId)
+    ];
+  };
+  const cp1Packet=rows=>packet('pkg-cp1-project',rows);
+  const rejectCP1=async (rows,code)=>{
+    let message='';try{await parse(cp1Packet(rows));}catch(error){message=error.message;}
+    assert(message.includes(code), 'Expected '+code+', received '+message);
+  };
+  await test('Project import contract models five levels with stable capture parents even when rows are unordered',async()=>{
+    const rows=projectRows().reverse(),input=JSON.stringify(rows);
+    const parsed=await parse(cp1Packet(rows)),plan=parsed.projectImport;
+    equal(plan,{ok:true,packageId:'pkg-cp1-project',groupId:projectGroup,rootId,projectKind:'personal',nodes:plan.nodes});
+    equal(plan.nodes.map(n=>[n.id,n.parentId,n.kind,n.depth]),[[rootId,null,'project',0],[objectiveId,rootId,'objective',1],[milestoneId,objectiveId,'milestone',2],[stepId,milestoneId,'step',3],[subtaskId,stepId,'subtask',4]]);
+    equal(plan.nodes[4].objectiveId,objectiveId);equal(plan.nodes[4].milestoneId,milestoneId);equal(plan.nodes[4].taskId,stepId);
+    equal(plan.nodes[0].notes,'Project notes');equal(plan.nodes[1].notes,'Objective notes');equal(plan.nodes[2].notes,null);
+    for(const node of plan.nodes)assert(/^[a-f0-9]{64}$/.test(node.fingerprint));
+    equal(dcp.dcpProjectImportPlan(parsed),plan);equal(JSON.stringify(rows),input);
+  });
+  await test('Project import supports department destination left for local selection and optional objectives',async()=>{
+    const rows=projectRows('department'),[root,,milestone,step,subtask]=rows;
+    milestone.depends_on=[rootId];
+    for(const row of [milestone,step,subtask])delete row.payload.objective_hint;
+    const task=capture('cap-cp1-standalone','task','create_in_project',{title:'Standalone',project_hint:'Fictional project',project_kind:'department'},{group_id:projectGroup,depends_on:[rootId]});
+    const plan=(await parse(cp1Packet([root,milestone,step,subtask,task]))).projectImport;
+    equal(plan.projectKind,'department');assert(!Object.hasOwn(plan,'bucket'));
+    equal(plan.nodes.map(n=>[n.kind,n.parentId,n.objectiveId]),[['project',null,null],['milestone',rootId,null],['step',milestoneId,null],['subtask',stepId,null],['task',rootId,null]]);
+  });
+  await test('Project import accepts an empty new project with no fabricated native identity',async()=>{
+    const plan=(await parse(cp1Packet([projectRows()[0]]))).projectImport;
+    equal(plan.nodes.length,1);equal(plan.nodes[0].id,rootId);assert(!Object.hasOwn(plan.nodes[0],'nativeId'));
+  });
+  await test('Project import rejects invalid mode, missing root kind or group, corrections and root dependencies',async()=>{
+    for(const change of [
+      r=>r.payload.import_mode='unknown',r=>r.payload.import_mode=null,r=>delete r.payload.project_kind,
+      r=>delete r.group_id,r=>r.corrects_capture_id='cap-other-root',r=>r.depends_on=['cap-other-root']
+    ]){const rows=projectRows();change(rows[0]);await rejectCP1(rows,'PROJECT_IMPORT_INVALID_ROW');}
+  });
+  await test('Project import rejects mixed packages, multiple roots and different groups without partial intake',async()=>{
+    let rows=projectRows();rows.push(c1);await rejectCP1(rows,'PROJECT_IMPORT_GROUP');
+    rows=projectRows();rows.push({...rows[0],capture_id:'cap-cp1-second-root',payload:{...rows[0].payload,title:'Another'}});await rejectCP1(rows,'PROJECT_IMPORT_ROOT_COUNT');
+    rows=projectRows();rows[1].group_id='grp-other-project';await rejectCP1(rows,'PROJECT_IMPORT_GROUP');
+    rows=projectRows();rows[1].payload.unknown='Do not retain';await rejectCP1(rows,'PROJECT_IMPORT_INVALID_ROW');
+  });
+  await test('Project import rejects missing, multiple, cross-project and cyclic dependencies',async()=>{
+    let rows=projectRows();delete rows[1].depends_on;await rejectCP1(rows,'PROJECT_IMPORT_PARENT_COUNT');
+    rows=projectRows();rows[1].depends_on=['cap-absent-parent'];await rejectCP1(rows,'PROJECT_IMPORT_MISSING_PARENT');
+    rows=projectRows();rows[2].depends_on=[rootId,objectiveId];await rejectCP1(rows,'PROJECT_IMPORT_PARENT_COUNT');
+    rows=projectRows();rows[3].payload.project_hint='Different';await rejectCP1(rows,'PROJECT_IMPORT_PROJECT_HINT');
+    rows=projectRows();rows[1].depends_on=[milestoneId];await rejectCP1(rows,'PROJECT_IMPORT_INVALID_ROW');
+  });
+  await test('Project import rejects contradictory objective, milestone and parent task hints and unsupported parent kind',async()=>{
+    let rows=projectRows();rows[2].payload.objective_hint='Different';await rejectCP1(rows,'PROJECT_IMPORT_OBJECTIVE_HINT');
+    rows=projectRows();rows[3].payload.milestone_hint='Different';await rejectCP1(rows,'PROJECT_IMPORT_MILESTONE_HINT');
+    rows=projectRows();rows[4].payload.parent_hint='Different';await rejectCP1(rows,'PROJECT_IMPORT_TASK_HINT');
+    rows=projectRows();rows[3].depends_on=[objectiveId];await rejectCP1(rows,'PROJECT_IMPORT_PARENT_KIND');
+    rows=projectRows();rows[4].depends_on=[rootId];await rejectCP1(rows,'PROJECT_IMPORT_PARENT_KIND');
+  });
+  await test('Project import rejects duplicate sibling titles and project-wide milestone title ambiguity',async()=>{
+    let rows=projectRows();rows.push({...rows[1],capture_id:'cap-cp1-duplicate',payload:{...rows[1].payload,title:' fictional  objective '}});await rejectCP1(rows,'PROJECT_IMPORT_DUPLICATE_TITLE');
+    rows=projectRows();const second={...rows[2],capture_id:'cap-cp1-second-milestone',depends_on:[rootId],payload:{...rows[2].payload}};delete second.payload.objective_hint;rows.push(second);await rejectCP1(rows,'PROJECT_IMPORT_DUPLICATE_TITLE');
+  });
+  await test('Project import intake is pending only, replay safe and cannot create native work in checkpoint 1',async()=>{
+    const rows=projectRows(),parsed=await parse(cp1Packet(rows)),state=dcp.dcpImport({},parsed,stamp);
+    for(const row of rows){
+      const saved=state.captureInbox.captures[row.capture_id];
+      equal(saved.status,'pending_review');
+      assert(!saved.target);
+      assert(!dcp.dcpHierarchyReview(state,saved,[{id:'existing',title:'Fictional project',objectives:[],items:[]}],{}));
+    }
+    assert(dcp.dcpImport(state,parsed,stamp)===state);
+    dcp.dcpValidateLedger(state.captureInbox);
+    equal(dcp.dcpReceipt(state,parsed.id).captures.map(c=>c.status),rows.map(()=> 'pending_review'));
+  });
+  await test('Project import preserves the existing 100-capture package limit and sibling order',async()=>{
+    const root=projectRows()[0],children=Array.from({length:99},(_,i)=>capture('cap-cp1-item-'+i.toString().padStart(3,'0'),'task','create_in_project',{title:'Fictional task '+i,project_hint:'Fictional project',project_kind:'personal'},{group_id:projectGroup,depends_on:[rootId]}));
+    const plan=(await parse(cp1Packet([...children,root]))).projectImport;
+    equal(plan.nodes.map(n=>n.id),[rootId,...children.map(c=>c.capture_id)]);
+    await rejectCP1([root,...children,{...children[0],capture_id:'cap-cp1-extra',payload:{...children[0].payload,title:'Extra'}}],'1–100 captures required');
+  });
+  await test('CP2 constructs an active native personal project without mutating stores',async()=>{
+    const plan=(await parse(cp1Packet(projectRows()))).projectImport,personal=[],dept={};
+    const r=dcp.dcpProjectImportRoot(plan,personal,dept,null,[],stamp);
+    assert(r.ok);equal(r.project,{id:'dcp-project-'+rootId,title:'Fictional project',description:'Project notes',status:'active',created:stamp,dateCreated:stamp.slice(0,10),objectives:[],items:[]});equal(personal,[]);equal(dept,{});
+    assert(!dcp.dcpProjectImportRoot(plan,[r.project],dept,null,[],stamp).ok);
+  });
+  await test('CP2 department import requires a real local bucket and rejects archived duplicate titles',async()=>{
+    const plan=(await parse(cp1Packet(projectRows('department')))).projectImport,dept={a:[],b:[]};
+    assert(!dcp.dcpProjectImportRoot(plan,[],dept,null,['a','b'],stamp).ok);
+    assert(!dcp.dcpProjectImportRoot(plan,[],dept,'a',[],stamp).ok);
+    assert(dcp.dcpProjectImportRoot(plan,[],dept,'a',['a','b'],stamp).ok);
+    dept.b.push({id:'other',title:' fictional  PROJECT ',status:'archived'});
+    assert(!dcp.dcpProjectImportRoot(plan,[],dept,'a',['a','b'],stamp).ok);
+  });
+  await test('CP3 builds native five-level records with exact local targets and stable IDs',async()=>{
+    const plan=(await parse(cp1Packet(projectRows()))).projectImport;
+    const root=dcp.dcpProjectImportRoot(plan,[],{},null,[],stamp);
+    const graph=dcp.dcpProjectImportGraph(plan,root),ms=graph.items[0];
+    equal(graph.objectives[0].id,'dcp-project-'+objectiveId);equal(ms.objectiveId,graph.objectives[0].id);
+    equal(ms.steps[0].subtasks[0].text,'Fictional subtask');equal(ms.steps[0].subtasks[0].done,false);
+    equal(Object.keys(graph.dcpHierarchyApplied),plan.nodes.map(n=>n.id));
+    for(const marker of Object.values(graph.dcpHierarchyApplied))assert(dcp.dcpHierarchyTargetExists(marker.target,[graph],{}));
+    equal(root.project.items,[]);equal(dcp.dcpProjectImportGraph(plan,root),graph);
+  });
+  await test('CP3 builds root milestones without objectives and standalone project tasks',async()=>{
+    const [root,,ms,step,sub]=projectRows('department');ms.depends_on=[rootId];for(const r of [ms,step,sub])delete r.payload.objective_hint;
+    const task=capture('cap-cp3-loose','task','create_in_project',{title:'Loose task',project_kind:'department',project_hint:root.payload.title},{group_id:projectGroup,depends_on:[rootId]});
+    const plan=(await parse(cp1Packet([root,ms,step,sub,task]))).projectImport;
+    const graph=dcp.dcpProjectImportGraph(plan,dcp.dcpProjectImportRoot(plan,[],{a:[]},'a',['a'],stamp));
+    equal(graph.objectives,[]);equal(graph.items[0].objectiveId,null);equal(graph.items[1].type,'task');
+    for(const marker of Object.values(graph.dcpHierarchyApplied))assert(dcp.dcpHierarchyTargetExists(marker.target,[],{a:[graph]}));
+  });
+  await test('CP4 preserves explicit historical dates and completion without inventing timestamps',async()=>{
+    const rows=projectRows();Object.assign(rows[0].payload,{created_date:'2025-01-01'});Object.assign(rows[2].payload,{created_date:'2025-01-02',due_date:'2025-02-01',completed:true,completed_date:'2025-01-31'});Object.assign(rows[3].payload,{completed:true,completed_at:'2025-01-30T12:30:00Z'});Object.assign(rows[4].payload,{completed:true});
+    const plan=(await parse(cp1Packet(rows))).projectImport,graph=dcp.dcpProjectImportGraph(plan,dcp.dcpProjectImportRoot(plan,[],{},null,[],stamp)),m=graph.items[0];
+    equal(graph.dateCreated,'2025-01-01');equal(graph.created,stamp);equal(m.dateCreated,'2025-01-02');equal(m.dueDate,'2025-02-01');equal(m.status,'done');equal(m.completeDate,'2025-01-31');assert(!m.completedAt);
+    equal(m.steps[0].completedAt,'2025-01-30T12:30:00Z');assert(m.steps[0].subtasks[0].done);assert(!m.steps[0].subtasks[0].completedAt&&!m.steps[0].subtasks[0].completeDate);
+  });
+  await test('CP4 rejects contradictory dates and historical metadata outside dedicated packages',async()=>{
+    const rows=projectRows();rows[3].payload.completed_date='2025-01-30';await rejectCP1(rows,'PROJECT_IMPORT_HISTORY');
+    rows[3].payload.completed=true;rows[3].payload.completed_at='2025-01-29T12:00:00Z';await rejectCP1(rows,'PROJECT_IMPORT_HISTORY');
+    delete rows[3].payload.completed_at;rows[3].payload.created_date='2025-02-01';await rejectCP1(rows,'PROJECT_IMPORT_HISTORY');
+    const ordinary={...rows[3],depends_on:[],group_id:undefined};const parsed=await parse(packet('pkg-cp4-legacy',[ordinary]));equal(parsed.rows[0].code,'INVALID_ROW');
+  });
+  await test('CP5 reconstructs reviewed hierarchy from saved ledger and blocks individual adapter bypass',async()=>{
+    const parsed=await parse(cp1Packet(projectRows())),state=dcp.dcpImport({},parsed,stamp);
+    equal(dcp.dcpProjectImportFromLedger(state,rootId),parsed.projectImport);
+    const review=dcp.dcpProjectImportReview(state,rootId,[],{},null,[]);assert(review.ok);equal(review.project.items[0].steps[0].subtasks.length,1);
+    assert(dcp.dcpProjectImportMembership(state,stepId).rootId===rootId);
+    assert(!dcp.dcpHierarchyReview(state,state.captureInbox.captures[objectiveId],[{id:'existing',title:'Fictional project',objectives:[],items:[]}],{}));
+    const dismissed=dcp.dcpDismiss(state,stepId,stamp);assert(!dcp.dcpProjectImportReview(dismissed,rootId,[],{},null,[]).ok);
+  });
+  await test('CP6 one outcome acknowledges every native target atomically and receipts remain minimal',async()=>{
+    const state=dcp.dcpImport({},await parse(cp1Packet(projectRows())),stamp),review=dcp.dcpProjectImportReview(state,rootId,[],{},null,[]);
+    const next=dcp.dcpProjectImportOutcome(state,review,stamp);dcp.dcpValidateLedger(next.captureInbox);
+    for(const row of Object.values(next.captureInbox.captures)){equal(row.status,'applied');assert(dcp.dcpHierarchyTargetExists(row.target,[review.project],{}));}
+    assert(Object.values(state.captureInbox.captures).every(r=>r.status==='pending_review'));
+    const receipt=dcp.dcpReceipt(next,'pkg-cp1-project');equal(receipt.captures.length,5);assert(receipt.captures.every(r=>r.status==='applied'&&Object.keys(r).length===2));
+    assert(!dcp.dcpProjectImportReview(next,rootId,[review.project],{},null,[]).ok);
+  });
+  await test('CP7 recovers the exact saved graph after project-first failure and rejects edited or partial markers',async()=>{
+    const state=dcp.dcpImport({},await parse(cp1Packet(projectRows())),stamp),review=dcp.dcpProjectImportReview(state,rootId,[],{},null,[]);
+    const retry=dcp.dcpProjectImportReview(state,rootId,[review.project],{},null,[]);assert(retry.ok&&retry.recover);equal(retry.project,review.project);assert(retry.signature!==review.signature);
+    const modified=structuredClone(review.project);modified.items[0].steps[0].text='Changed';assert(!dcp.dcpProjectImportReview(state,rootId,[modified],{},null,[]).ok);
+    const partial=structuredClone(review.project);delete partial.dcpHierarchyApplied[stepId];assert(!dcp.dcpProjectImportReview(state,rootId,[partial],{},null,[]).ok);
+    assert(!dcp.dcpProjectImportReview(state,rootId,[],{a:[review.project]},null,[]).ok);
+    const next=dcp.dcpProjectImportOutcome(state,retry,stamp);dcp.dcpValidateLedger(next.captureInbox);assert(dcp.dcpImport(next,await parse(cp1Packet(projectRows())),stamp)===next);
+  });
+  await test('CP7 rejects competing capture IDs and stale dismissed rows without creating a project',async()=>{
+    const state=dcp.dcpImport({},await parse(cp1Packet(projectRows())),stamp),rows=projectRows();rows[3].payload.title='Changed task';rows[4].payload.parent_hint='Changed task';
+    const conflict=dcp.dcpImport(state,await parse(packet('pkg-cp7-conflict',rows)),stamp);
+    assert(!dcp.dcpProjectImportReview(conflict,rootId,[],{},null,[]).ok);
+    const review=dcp.dcpProjectImportReview(state,rootId,[],{},null,[]);let threw=false;try{dcp.dcpProjectImportOutcome(dcp.dcpDismiss(state,stepId,stamp),review,stamp);}catch(e){threw=true;}assert(threw);
+  });
+  await test('Legacy DCP project/create and advisory group ID remain backward compatible',async()=>{
+    const legacy=capture('cap-legacy-project','project','create',{title:'Fictional legacy'},{group_id:projectGroup});
+    const parsed=await parse(packet('pkg-legacy-project',[legacy,c1]));
+    assert(!Object.hasOwn(parsed,'projectImport'));equal(parsed.rows.map(r=>r.code),[null,null]);
+    const state=dcp.dcpImport({},parsed,stamp);
+    equal(state.captureInbox.captures[legacy.capture_id].status,'pending_review');equal(state.captureInbox.captures[c1.capture_id].status,'pending_ready');
+    dcp.dcpValidateLedger(state.captureInbox);
+  });
   await test('DCP hierarchy proposals import pending and preserve legacy ledger validation',async()=>{
     const base={project_hint:'Practice',project_kind:'personal'};
     const rows=[capture('cap-hierarchy-01','objective','create',{...base,title:'Goal'}),capture('cap-hierarchy-02','milestone','assign',{...base,milestone_hint:'Stage',objective_hint:'Goal'}),capture('cap-hierarchy-03','task','create_in_project',{...base,title:'Step',milestone_hint:'Stage',parent_hint:'Task'})];

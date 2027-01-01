@@ -10,6 +10,17 @@ const task=(id,title,date=day)=>({capture_id:id,type:'task',action:'create',payl
 const event={capture_id:'cap-smoke-event1',type:'calendar_event',action:'create',payload:{title:'Fictional pending event',date:day,start_time:'10:00',end_time:'10:30',duration_minutes:30,timer_requested:true}};
 const make=(id,captures)=>({protocol:'DCP',version:'1.0',source:'Fictional browser test',package_id:id,created_at:stamp,captures});
 const base=make('pkg-smoke-base1',[task('cap-smoke-task1','Fictional capture task'),event,task('cap-smoke-missing1','Fictional needs date',null)]);
+const newProject=(kind,suffix)=>{
+ const prefix='cap-newproj-'+suffix,group='grp-newproj-'+suffix,title='Fictional batch '+suffix,common={project_kind:kind,project_hint:title};
+ const row=(id,type,action,payload,parent)=>({capture_id:prefix+'-'+id,type,action,payload,group_id:group,...(parent?{depends_on:[prefix+'-'+parent]}:{})});
+ return make('pkg-newproj-'+suffix,[
+   row('root','project','create',{title,project_kind:kind,import_mode:'hierarchy',notes:'Fictional project notes',created_date:'2025-01-01'}),
+   row('goal','objective','create',{...common,title:'Fictional batch goal'},'root'),
+   row('stage','milestone','create',{...common,title:'Fictional batch stage',objective_hint:'Fictional batch goal',due_date:'2025-02-01'},'goal'),
+   row('task','task','create_in_project',{...common,title:'Fictional batch task',objective_hint:'Fictional batch goal',milestone_hint:'Fictional batch stage',completed:true,completed_date:'2025-01-15'},'stage'),
+   row('child','task','create_in_project',{...common,title:'Fictional batch child',objective_hint:'Fictional batch goal',milestone_hint:'Fictional batch stage',parent_hint:'Fictional batch task',completed:true},'task')
+ ]);
+};
 async function setup(sample){
  const context=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'America/Chicago'});
  const page=await context.newPage(),errors=[];
@@ -168,6 +179,29 @@ try {
    assert.equal(milestone.steps[0].subtasks[0].text,child);
    console.log('PASS reviewed '+kind+' objective / milestone / task / subtask and replay');
  }
+ for(const kind of ['personal','department']){
+   const pack=newProject(kind,kind),title=pack.captures[0].payload.title,search=dialog().getByLabel('Search captures');
+   await importPacket(pack);
+   await search.fill(pack.captures[4].capture_id);await dialog().locator('.dps-capture-row-toggle').click();
+   await dialog().getByText(/Review and confirm the entire project from its root/).waitFor();
+   assert.equal(await dialog().getByRole('button',{name:'Confirm project change'}).count(),0);
+   await search.fill(pack.captures[0].capture_id);await dialog().locator('.dps-capture-row-toggle').click();
+   await dialog().locator('[aria-label="Full project hierarchy"]').getByText('Subtask: Fictional batch child',{exact:true}).waitFor();
+   if(kind==='department'){
+     assert.equal(await dialog().getByRole('button',{name:'Confirm entire project'}).count(),0);
+     const bucket=await page.evaluate(()=>ADDITIONAL_ROLES.find(r=>Array.isArray(loadDeptProjects()[r.id])).id);
+     await dialog().getByLabel('Department project bucket').selectOption(bucket);
+   }
+   await dialog().getByRole('button',{name:'Confirm entire project',exact:true}).click();
+   await dialog().getByText(/Entire project saved/).waitFor();
+   await search.fill('');await tab('History');await search.fill('cap-newproj-'+kind);
+   assert.equal(await dialog().getByText('Project change applied',{exact:true}).count(),5);
+   await search.fill('');await importPacket(pack);
+   const candidates=await page.evaluate(({kind,title})=>(kind==='personal'?loadProjects():Object.values(loadDeptProjects()).flat()).filter(p=>p.title===title),{kind,title});
+   assert.equal(candidates.length,1);const project=candidates[0],task=project.items[0].steps[0];
+   assert.equal(project.dateCreated,'2025-01-01');assert.equal(task.completeDate,'2025-01-15');assert.equal(task.subtasks[0].done,true);assert.equal(task.subtasks[0].completedAt,undefined);
+   console.log('PASS v35.14.0 sample full '+kind+' hierarchy, preview, single confirmation, history and replay');
+ }
  await close();
  await session.context.close();session=null;
  session=await setup(false);
@@ -287,6 +321,28 @@ try {
  await importPacket(durable);
  assert.equal((await durableProject()).objectives.length,1);
  console.log('PASS durable hierarchy project-write failure, ledger-write failure, retry, receipt and replay');
+ const batch=newProject('personal','durable'),batchId=batch.captures[0].capture_id;
+ await importPacket(batch);await hierarchySearch.fill(batchId);await hierarchyRow.locator('.dps-capture-row-toggle').click();
+ const readBatch=()=>page.evaluate(async()=>{
+   const root=await navigator.storage.getDirectory(),folder=await root.getDirectoryHandle('fictional-dps-review'),data=await folder.getDirectoryHandle('data'),f=await data.getFileHandle('dps-projects.json');
+   return JSON.parse(JSON.parse(await(await f.getFile()).text()).items['dps-projects']).filter(p=>p.title==='Fictional batch durable');
+ });
+ await page.evaluate(()=>{window.__originalCaptureWritable=FileSystemFileHandle.prototype.createWritable;FileSystemFileHandle.prototype.createWritable=function(...args){if(this.name==='dps-projects.json')return Promise.reject(new Error('Fictional write failure'));return window.__originalCaptureWritable.apply(this,args);};});
+ await hierarchyRow.getByRole('button',{name:'Confirm entire project',exact:true}).click();
+ await dialog().getByRole('alert').filter({hasText:'Fictional write failure'}).waitFor({timeout:15000});
+ assert.equal((await readBatch()).length,0);
+ const firstFailure=await persisted();assert.ok(batch.captures.every(c=>/^pending/.test(firstFailure.captureInbox.captures[c.capture_id].status)));
+ await restoreWrites();await dialog().getByRole('button',{name:'Retry saving current data'}).click();await dialog().getByText(/Current data saved/).waitFor();
+ assert.equal((await readBatch()).length,1);
+ await failWrites();await hierarchyRow.getByRole('button',{name:'Recover entire project receipt'}).click();
+ await dialog().getByRole('alert').filter({hasText:'Fictional write failure'}).waitFor({timeout:15000});
+ const pendingBatch=await persisted();assert.ok(batch.captures.every(c=>/^pending/.test(pendingBatch.captureInbox.captures[c.capture_id].status)));
+ await restoreWrites();await dialog().getByRole('button',{name:'Retry saving current data'}).click();await dialog().getByText(/Current data saved/).waitFor();
+ saved=await persisted();assert.ok(batch.captures.every(c=>saved.captureInbox.captures[c.capture_id].status==='applied'));
+ await tab('History');await hierarchySearch.fill('');await dialog().locator('.dps-capture-receipt select').selectOption(batch.package_id);await dialog().getByRole('button',{name:'Prepare saved receipt'}).click();
+ const batchReceipt=JSON.parse(await dialog().locator('.dps-capture-receipt textarea[readonly]').inputValue({timeout:20000}));assert.equal(batchReceipt.captures.length,5);assert.ok(batchReceipt.captures.every(c=>c.status==='applied'));assert.ok(!JSON.stringify(batchReceipt).includes('Fictional'));
+ await importPacket(batch);assert.equal((await readBatch()).length,1);
+ console.log('PASS v35.14.0 isolated durable entire project, injected project and ledger failures, retry and minimal receipt');
  await close();
  const roundTrip=await page.evaluate(async()=>{
    const before=await FolderIO.writeCompleteBackup(),snapshot=await FolderIO.readBackup(before.name),map=FolderIO.normalizeBackup(snapshot);
