@@ -22,6 +22,9 @@ function dcpSchemas() {
     'training_session/propose':'title date start_time end_time duration_minutes training_hint notes',
     'reflection/create':'title date body reflection_kind',
     'routine/propose':'title routine_hint date start_time end_time notes timer_requested timer_hint',
+    'terminology/create':'term definition category aliases',
+    'terminology/update':'term_hint term definition category aliases',
+    'terminology/request_delete':'term_hint notes',
     'deletion_request/propose':'target_kind target_hint date notes'
   };
 }
@@ -73,6 +76,10 @@ async function dcpDigest(x) {
   return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
 }
 function dcpField(key,v) {
+  if(['term','term_hint'].includes(key))return dcpText(v,120);
+  if(key==='definition')return dcpText(v,2000);
+  if(key==='category')return typeof v==='string'&&v.length<=80;
+  if(key==='aliases')return Array.isArray(v)&&v.length<=20&&v.every(a=>dcpText(a,120));
   if(v===null)return true;
   if(['date','due_date','target_date','created_date','completed_date'].includes(key))return isPlannerDate(v);
   if(['start_time','clock_in','lunch_start','lunch_end','clock_out','end_time'].includes(key))return dcpTime(v,['end_time','clock_out'].includes(key));
@@ -83,7 +90,7 @@ function dcpField(key,v) {
   if(key==='project_kind')return ['personal','department'].includes(v);
   if(key==='import_mode')return v==='hierarchy';
   if(key==='reflection_kind')return ['observation','reflection','improvement','feedback'].includes(v);
-  if(key==='target_kind')return ['task','project','calendar_event','meeting','routine','timer_session'].includes(v);
+  if(key==='target_kind')return ['task','project','calendar_event','meeting','routine','timer_session','terminology'].includes(v);
   if(key==='related_event_capture_id')return dcpId(v);
   return dcpText(v,['notes','body'].includes(key)?4000:240);
 }
@@ -181,6 +188,10 @@ function dcpRowCode(row) {
   const p=row.payload;
   if(!dcpKeys(p,schemas[key].split(' '))||!Object.entries(p).every(([k,v])=>dcpField(k,v)))return 'INVALID_ROW';
   if(p.start_time&&p.end_time&&(dcpMinute(p.end_time)<=dcpMinute(p.start_time)||p.duration_minutes!=null&&p.duration_minutes!==dcpMinute(p.end_time)-dcpMinute(p.start_time)))return 'INVALID_ROW';
+  if(termsProposal({proposal:row})){
+    if(row.group_id||row.corrects_capture_id||row.depends_on?.length)return 'INVALID_ROW';
+    if(key==='terminology/create'&&(!p.term||!p.definition)||key==='terminology/update'&&(!p.term_hint||!['term','definition','category','aliases'].some(k=>Object.hasOwn(p,k)))||key==='terminology/request_delete'&&!p.term_hint)return 'INVALID_ROW';
+  }
   if(dcpHierarchyProposal(row)){
     if(!p.project_hint||!p.project_kind)return 'INVALID_ROW';
     if(row.action==='create'||row.action==='create_in_project'){if(!p.title)return 'INVALID_ROW';}
@@ -431,7 +442,7 @@ function dcpImport(state,packet,now) {
   return {...state,captureInbox:ledger};
 }
 function dcpManual(state,id,text,kind,now,date=null) {
-  if(!dcpId(id)||!dcpText(text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(kind)||date!==null&&!isPlannerDate(date))throw new Error('Enter a valid local capture.');
+  if(!dcpId(id)||!dcpText(text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','terminology','other'].includes(kind)||date!==null&&!isPlannerDate(date))throw new Error('Enter a valid local capture.');
   const old=dcpLedger(state);if(old.captures[id])return state;
   const row={id,fingerprint:null,source:'Local Quick Capture',packageId:null,proposal:null,manual:{text:text.trim(),kind,date},status:'pending_local',code:null,receivedAt:now,updatedAt:now};
   const ledger={...old,captures:{...old.captures,[id]:row}};
@@ -466,6 +477,7 @@ function dcpTaskMatches(state,row,fields) {
 }
 function dcpTarget(state,row) {
   if(!row.target||row.target.kind==='project_hierarchy')return null;
+  if(row.target.kind==='terminology')return termsLibrary(state).entries.some(e=>e.id===row.target.id)?row.target:null;
   if(row.target.kind==='calendar_event'){
     for(const [key,blocks] of Object.entries(state))if(key.startsWith('time-')&&isPlannerDate(key.slice(5))&&blocks&&typeof blocks==='object'&&Object.values(blocks).some(entries=>slotArr(entries).some(block=>block?.dcpEventId===row.target.id)))return {...row.target,date:key.slice(5)};
     return null;
@@ -763,10 +775,11 @@ function dcpValidateLedger(l) {
   }
   for(const [id,r] of Object.entries(l.captures)){
     if(!dcpId(id)||!dcpKeys(r,['id','fingerprint','source','packageId','proposal','manual','status','code','receivedAt','updatedAt','resolved','target'],['id','fingerprint','source','packageId','proposal','status','code','receivedAt','updatedAt'])||r.id!==id||!dcpText(r.source,64)||!dcpStamp(r.receivedAt)||!dcpStamp(r.updatedAt)||!codes.includes(r.code)||!['pending_ready','pending_review','pending_local','applied','linked_existing','dismissed','rejected'].includes(r.status))fail();
-    if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
+    if(r.manual){if(r.packageId!==null||r.fingerprint!==null||r.proposal!==null||!dcpKeys(r.manual,['text','kind','date'],['text','kind','date'])||!dcpText(r.manual.text,4000)||!['unclassified','task','calendar_event','reflection','timer_session','meeting_note','terminology','other'].includes(r.manual.kind)||r.manual.date!==null&&!isPlannerDate(r.manual.date))fail();}
     else if(!dcpId(r.packageId)||!Object.hasOwn(l.packages,r.packageId)||!digest(r.fingerprint)||(r.status==='rejected'?r.proposal!==null:dcpRowCode(r.proposal)!==null||r.proposal.capture_id!==id))fail();
     if(r.resolved&&(!dcpTaskProposal(r)||!dcpFieldsValid(r.resolved)))fail();
-    if(r.target?.kind==='project_hierarchy'){if(!(dcpHierarchyProposal(r.proposal)||r.proposal?.type==='project'&&r.proposal.action==='create'&&r.proposal.payload.import_mode==='hierarchy'&&r.target.recordKind==='project'&&r.target.id===r.target.projectId)||r.target.recordKind==='project'&&r.proposal.type!=='project'||r.status!=='applied'||!dcpKeys(r.target,['kind','projectKind','projectId','bucket','id','recordKind'],['kind','projectKind','projectId','bucket','id','recordKind'])||!['personal','department'].includes(r.target.projectKind)||!isTaskId(r.target.projectId)||!isTaskId(r.target.id)||!['objective','milestone','task','step','subtask','project'].includes(r.target.recordKind)||!(r.target.bucket===null?r.target.projectKind==='personal':r.target.projectKind==='department'&&typeof r.target.bucket==='string'))fail();}
+    if(r.target?.kind==='terminology'){if(!termsProposal(r)||r.status!=='applied'||!dcpKeys(r.target,['kind','id'],['kind','id'])||!dcpId(r.target.id))fail();}
+    else if(r.target?.kind==='project_hierarchy'){if(!(dcpHierarchyProposal(r.proposal)||r.proposal?.type==='project'&&r.proposal.action==='create'&&r.proposal.payload.import_mode==='hierarchy'&&r.target.recordKind==='project'&&r.target.id===r.target.projectId)||r.target.recordKind==='project'&&r.proposal.type!=='project'||r.status!=='applied'||!dcpKeys(r.target,['kind','projectKind','projectId','bucket','id','recordKind'],['kind','projectKind','projectId','bucket','id','recordKind'])||!['personal','department'].includes(r.target.projectKind)||!isTaskId(r.target.projectId)||!isTaskId(r.target.id)||!['objective','milestone','task','step','subtask','project'].includes(r.target.recordKind)||!(r.target.bucket===null?r.target.projectKind==='personal':r.target.projectKind==='department'&&typeof r.target.bucket==='string'))fail();}
     else if(['applied','linked_existing'].includes(r.status)!==!!r.target||r.target&&(!dcpKeys(r.target,['date','id','kind'],['date','id'])||r.target.kind!==undefined&&r.target.kind!=='calendar_event'||!isPlannerDate(r.target.date)||!isTaskId(r.target.id)))fail();
   }
   return l;

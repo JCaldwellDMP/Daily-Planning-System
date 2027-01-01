@@ -41,6 +41,7 @@
       "src/app/08-shared-modals/08-block-defaults-keywords.js",
       "src/app/08-shared-modals/09-capture-inbox-core.js",
       "src/app/08-shared-modals/10-capture-inbox-modal.js",
+      "src/app/08-shared-modals/11-terminology-library.js",
       "src/app/09-todo/01-task-controls-clipboard.js",
       "src/app/09-todo/02-collect-tab-state-actions.jsfrag",
       "src/app/09-todo/03-collect-tab-view.jsfrag",

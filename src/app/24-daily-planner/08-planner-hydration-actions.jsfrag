@@ -132,6 +132,7 @@
         next=dcpHierarchyOutcome(before,hierarchy.id,review.target,new Date().toISOString());
       }else next=mutate(before);
       if(next.captureInbox)dcpValidateLedger(next.captureInbox);
+      if(next.terminologyLibrary)termsValidate(next.terminologyLibrary);
       // Check every changed key, including removed keys and completion history.
       // Unrelated layout effects may refresh other planner fields during flushSync.
       const keys=new Set(['captureInbox',...Object.keys(before),...Object.keys(next)]);
@@ -159,7 +160,7 @@
     const result=await captureCommit(s=>s);if(!result.ok)return result;
     const saved=JSON.parse(store.getItem('dps-v2')||'{}').sd;
     const entries=saved?.captureInbox?.packages?.[id]?.entries||[];
-    for(const entry of entries){const row=saved.captureInbox.captures[entry.id],t=row?.target;if(t?.kind==='project_hierarchy'&&!dcpHierarchyTargetExists(t,loadProjects(),loadDeptProjects()))return {ok:false,message:'A project capture target is no longer visible; verify the native project.'};}
+    for(const entry of entries){const row=saved.captureInbox.captures[entry.id],t=row?.target;if(t?.kind==='terminology'&&!dcpTarget(saved,row))return {ok:false,message:'A terminology target is missing.'};if(t?.kind==='project_hierarchy'&&!dcpHierarchyTargetExists(t,loadProjects(),loadDeptProjects()))return {ok:false,message:'A project capture target is no longer visible; verify the native project.'};}
     const receipt=saved&&dcpReceipt(saved,id);
     return receipt?{ok:true,receipt}:{ok:false,message:'No saved package found.'};
   };
@@ -542,6 +543,7 @@
    * supplied history, then opens the newest date with tasks.
    */
   const restoreSession = (data) => {
+    if(data.sd&&sdRef.current.terminologyLibrary){try{data={...data,sd:{...data.sd,terminologyLibrary:data.sd.terminologyLibrary?termsImportPlan(sdRef.current.terminologyLibrary,JSON.stringify(data.sd.terminologyLibrary)):sdRef.current.terminologyLibrary}};}catch(e){alert('Terminology conflict: '+e.message);return false;}}
     if(data.sd&&sdRef.current.captureInbox&&JSON.stringify(data.sd.captureInbox||null)!==JSON.stringify(sdRef.current.captureInbox)&&!confirm('This planner snapshot replaces Capture Inbox history and may roll back duplicate prevention. Keep a current private backup. Continue with the replacement?'))return false;
     if (data.sd) setSd(() => clearExpiredWorkdays(reconcileTimerAliasState(clearExpiredPlannerTimers(repairMovedDeferrals(removeCompletedCarryovers({ ...initDay(TODAY), ...data.sd })),Date.now(),loadTimerDefs()),loadTimerDefs())));
     if (data.sums) setSums(() => reconcileTimerAliasSummaries(data.sums,loadTimerDefs()));
@@ -619,7 +621,8 @@
     plannerPersistencePausedRef.current = true;
     try {
       const inbox=sdRef.current.captureInbox;
-      if(inbox)store.setItem('dps-v2',JSON.stringify({sd:{...initDay(TODAY),captureInbox:inbox},sums:{},summaryIndex:[],savedAt:new Date().toISOString()}));
+      const terms=sdRef.current.terminologyLibrary;
+      if(inbox||terms)store.setItem('dps-v2',JSON.stringify({sd:{...initDay(TODAY),...(inbox?{captureInbox:inbox}:{}),...(terms?{terminologyLibrary:terms}:{})},sums:{},summaryIndex:[],savedAt:new Date().toISOString()}));
       else store.removeItem('dps-v2');
       const ok = await FolderIO.flushNow();
       const status = FolderIO.getStatus();

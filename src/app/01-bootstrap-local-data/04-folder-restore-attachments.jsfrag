@@ -81,6 +81,14 @@
         if (Object.keys(previous.data).length) validateBackupItems(previous.data);
         const next = mode === 'replace' ? {} : { ...cache };
         for (const [key, value] of Object.entries(map)) if (isFolderKey(key)) next[key] = value;
+        // A restore must not silently destroy or roll back terminology.
+        const priorSession=JSON.parse(cache['dps-v2']||'null');
+        if(priorSession?.sd?.terminologyLibrary){
+          const replacement=JSON.parse(next['dps-v2']||'null');
+          if(!replacement)throw new Error('This replacement would remove the terminology library. Export and retain the current planner first.');
+          replacement.sd.terminologyLibrary=replacement.sd.terminologyLibrary?termsImportPlan(priorSession.sd.terminologyLibrary,JSON.stringify(replacement.sd.terminologyLibrary)):priorSession.sd.terminologyLibrary;
+          next['dps-v2']=JSON.stringify(replacement);
+        }
         const diskBases = (await listNames(dir, /\.json$/)).filter(isDataBundleName).map(name => name.slice(0, -5));
         if (diskBases.some(base => !Object.hasOwn(knownMod, base))) throw new Error('A new folder collection appeared before restore. Reopen DPS first.');
         const bases = new Set([...Object.keys(knownMod), ...Object.keys(next).map(folderFileFor),

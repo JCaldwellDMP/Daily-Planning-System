@@ -264,3 +264,11 @@ project is saved first; only then are all its capture ledger rows applied.
 Exact saved graphs with matching fingerprints are recoverable. Edited or
 partial graphs and reused/conflicting IDs are blocked. The ordinary
 v35.13.0 DCP adapters and advisory grouping are unchanged.
+
+## v35.15.0 terminology proposals
+The existing DCP 1.0 envelope supports these reviewed operations:
+- `terminology/create`: required `term`, `definition`; optional `aliases` (array), `category`.
+- `terminology/update`: required `term_hint` (exact active term, alias or ID); at least one of `term`, `definition`, `aliases`, `category`.
+- `terminology/request_delete`: required `term_hint`; optional `notes` (reason).
+- `deletion_request/propose`: `target_kind: "terminology"`, exact `target_hint`, optional notes.
+All operations enter review. No groups, dependency links or corrections. No delete/approve/archive operation is exposed in DCP. The library owner separately approves an archive; history and restoration remain available. An active reference export contains only terms, definitions, aliases and categories. It is never sent automatically.

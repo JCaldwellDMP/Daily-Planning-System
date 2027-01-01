@@ -37,3 +37,9 @@ Baseline: v34.24.4, commit `24a877df8ebb4e4818e76a238e6d521e9d2c6f39`.
 - No new data migration required; previous pay-period records without acknowledgment metadata remain valid. No data deletion, automatic trim, or modification of a real user backup was performed.
 - Broader Timecard workflow/PTO management and terminology library redesign remain separate.
 - Local build verification and all 248 regression tests pass including expanded synthetic assertions; actual browser smoke pending because the local Chromium binary is missing. Do not publish until review-branch browser verification and separate release approval.
+
+## v35.15.0 — terminology library development
+- Capture Inbox → Terminology Library: add, edit, search, flag deletion, approve archive, restore, and inspect audit history. Local reference terms are matched using normalized whole phrases and aliases. No external transmission.
+- Reviewed DCP and quick-capture terminology proposals; no autonomous record deletion. Full library import is non-destructive and rejects conflicting identities/aliases. Existing planner sessions without a library remain compatible.
+- The library is part of the planner snapshot; task clearing and legacy restore retain terminology. Conflicting restore data is blocked rather than overwriting history.
+- Local regression: 254/254. Browser review required before publication. Main remains v35.14.2.

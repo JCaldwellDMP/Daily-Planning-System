@@ -1946,8 +1946,9 @@ export async function runDpsRegression(source, fixture = null) {
 
   // Capture Inbox: exercise exact production helpers from the assembled classic script.
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
-  const dcpNames=['dcpProjectImportOutcome','dcpProjectImportMembership','dcpProjectImportFromLedger','dcpProjectImportReview','dcpProjectImportGraph','dcpProjectImportRoot','dcpProjectImportPlan','dcpHierarchyReview','dcpHierarchyOutcome','dcpHierarchyTargetExists','dcpHierarchyProposal','dcpHierarchyDestinations','dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
-  const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),dcpCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
+  const termsCode=source.slice(source.indexOf('// TERMINOLOGY_CORE_BEGIN'),source.indexOf('// TERMINOLOGY_CORE_END'));
+  const dcpNames=['termsEmpty','termsLibrary','termsValidate','termsMutate','termsMatches','termsImportPlan','termsCaptureReview','termsApplyCapture','termsReference','termsProposal','dcpProjectImportOutcome','dcpProjectImportMembership','dcpProjectImportFromLedger','dcpProjectImportReview','dcpProjectImportGraph','dcpProjectImportRoot','dcpProjectImportPlan','dcpHierarchyReview','dcpHierarchyOutcome','dcpHierarchyTargetExists','dcpHierarchyProposal','dcpHierarchyDestinations','dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
+  const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),dcpCode,termsCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
   const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
   const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
   const packet=(id,captures)=>({protocol:'DCP',version:'1.0',source:'Fictional assistant',package_id:id,created_at:stamp,captures});
@@ -1955,6 +1956,40 @@ export async function runDpsRegression(source, fixture = null) {
   const one=packet('pkg-synthetic-001',[c1,c2]),parse=async p=>dcp.dcpParse(JSON.stringify(p));
   const importOne=async(s={},p=one)=>dcp.dcpImport(s,await parse(p),stamp);
   const rejects=async fn=>{let threw=false;try{await fn();}catch(e){threw=true;}assert(threw,'Expected rejection');};
+  const termFields={term:'Digital tutor',definition:'Fictional learning aid',category:'Training',aliases:['DT','Tutor aid']};
+  const termId='term-test-001',makeTerms=()=>dcp.termsMutate(dcp.termsEmpty(),{id:termId,action:'create',fields:termFields},stamp);
+  await test('Terminology legacy snapshot remains valid and new library validates',async()=>{
+    dcp.validatePlannerSession({sd:{}});const l=makeTerms();dcp.validatePlannerSession({sd:{terminologyLibrary:l}});
+    equal(dcp.dcpCanonical(dcp.termsReference(l)),dcp.dcpCanonical([termFields]));equal(dcp.termsMatches(l,'Use a DT. Tutor aid works.').length,1);equal(dcp.termsMatches(l,'ADTE').length,0);
+  });
+  await test('Terminology collision and stale review are rejected without mutation',async()=>{
+    const l=makeTerms(),before=JSON.stringify(l);
+    await rejects(()=>dcp.termsMutate(l,{id:'term-test-002',action:'create',fields:{...termFields,term:'dt',aliases:[]}},stamp));
+    await rejects(()=>dcp.termsMutate(l,{id:termId,action:'update',fields:termFields,expected:'stale'},stamp));equal(JSON.stringify(l),before);
+  });
+  await test('Terminology deletion flags only; separate manual approval archives and recovery retains history',async()=>{
+    let l=makeTerms();const apply=(action,source='Manual library')=>dcp.termsMutate(l,{id:termId,action,source,expected:dcp.dcpCanonical(l.entries[0])},stamp);
+    await rejects(()=>apply('approve_delete'));l=apply('request_delete','Capture test');equal(l.entries[0].status,'active');
+    await rejects(()=>apply('approve_delete','Capture test'));l=apply('approve_delete');equal(l.entries[0].status,'archived');equal(dcp.termsReference(l),[]);l=apply('restore');equal(l.entries[0].status,'active');equal(l.entries[0].history.length,4);
+  });
+  await test('Terminology JSON merge is idempotent and never overwrites conflicting IDs',async()=>{
+    const l=makeTerms();equal(dcp.termsImportPlan(l,JSON.stringify(l)),l);equal(dcp.termsImportPlan(dcp.termsEmpty(),JSON.stringify(l)),l);
+    const changed=dcp.termsMutate(l,{id:termId,action:'update',fields:{...termFields,definition:'Changed'},expected:dcp.dcpCanonical(l.entries[0])},stamp);
+    await rejects(()=>dcp.termsImportPlan(l,JSON.stringify(changed)));
+  });
+  await test('DCP terminology create, modify and deletion request remain review-only and atomic',async()=>{
+    const rows=[capture('cap-term-create','terminology','create',termFields),capture('cap-term-update','terminology','update',{term_hint:'DT',definition:'New definition'}),capture('cap-term-delete','deletion_request','propose',{target_kind:'terminology',target_hint:'Digital tutor',notes:'Review removal'})];
+    let st=await importOne({},packet('pkg-terms-001',rows));assert(!st.terminologyLibrary);
+    for(const row of rows){const r=st.captureInbox.captures[row.capture_id];equal(r.status,'pending_review');const review=dcp.termsCaptureReview(st,r);st=dcp.termsApplyCapture(st,r.id,review.signature,null,stamp);dcp.validatePlannerSession({sd:st});equal(dcp.dcpTarget(st,st.captureInbox.captures[r.id]).kind,'terminology');}
+    equal(st.terminologyLibrary.entries[0].definition,'New definition');equal(st.terminologyLibrary.entries[0].status,'active');assert(st.terminologyLibrary.entries[0].deletionRequest);
+  });
+  await test('DCP terminology prohibits automatic delete and dependencies; manual capture needs explicit term',async()=>{
+    const rows=[capture('cap-term-invalid','terminology','delete',{term_hint:'DT'}),capture('cap-term-depends','terminology','create',termFields,{depends_on:['cap-term-invalid']})];
+    const st=await importOne({},packet('pkg-terms-002',rows));assert(rows.every(r=>st.captureInbox.captures[r.capture_id].status==='rejected'));
+    const m=dcp.dcpManual({},'local-term-test','Fictional meaning','terminology',stamp);await rejects(()=>dcp.termsCaptureReview(m,m.captureInbox.captures['local-term-test']));
+    const review=dcp.termsCaptureReview(m,m.captureInbox.captures['local-term-test'],termFields);const next=dcp.termsApplyCapture(m,'local-term-test',review.signature,termFields,stamp);dcp.validatePlannerSession({sd:next});equal(next.terminologyLibrary.entries[0].term,termFields.term);
+    await rejects(()=>dcp.termsApplyCapture(next,'local-term-test',review.signature,termFields,stamp));
+  });
   // v35.14.0 Checkpoint 1: opt-in project-package protocol only.
   const projectGroup='grp-checkpoint1-project',rootId='cap-cp1-project',objectiveId='cap-cp1-objective',milestoneId='cap-cp1-milestone',stepId='cap-cp1-step',subtaskId='cap-cp1-subtask';
   const projectRows=(kind='personal')=>{
@@ -2387,7 +2422,7 @@ export async function runDpsRegression(source, fixture = null) {
   });
   await test('DCP day history restore leaves global intake ledger untouched',async()=>{
     const s=await importOne();assert(s.captureInbox);const historySrc=source.slice(source.indexOf('function restorePlannerHistory('),source.indexOf('function plannerDaySnapshot('));assert(historySrc.includes('const next={...state,')&&historySrc.includes('{...state,')&&!historySrc.includes('captureInbox'));
-    assert(source.includes("if(inbox)store.setItem('dps-v2',JSON.stringify({sd:{...initDay(TODAY),captureInbox:inbox}"));
+    assert(source.includes("if(inbox||terms)store.setItem")&&source.includes("{captureInbox:inbox}")&&source.includes("{terminologyLibrary:terms}"));
   });
 
   await test('Objective metadata accepts legacy, empty and linked projects', () => {
