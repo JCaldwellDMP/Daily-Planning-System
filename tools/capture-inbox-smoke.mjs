@@ -240,7 +240,7 @@ try {
 
  // Durable project-first / ledger-second failure recovery using the isolated native folder.
  await close();
- await page.getByRole('navigation',{name:'DPS views'}).getByRole('button',{name:'Projects',exact:true}).click();
+ await page.getByRole('navigation',{name:'DPS views'}).getByRole('button',{name:'Projects',exact:false}).click();
  await page.getByRole('button',{name:'＋ New',exact:true}).click();
  const projectInput=page.getByPlaceholder('Project title (required)');
  await projectInput.fill('Fictional durable hierarchy');await projectInput.press('Enter');
