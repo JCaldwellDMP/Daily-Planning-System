@@ -119,6 +119,56 @@ try {
  await page.setViewportSize({width:600,height:820});assert.ok(await dialog().evaluate(el=>el.getBoundingClientRect().width<=innerWidth));await close();
  assert.deepEqual(errors,[]);
  console.log('PASS sample Capture Inbox preview, native task creation, missing date edit, dismiss/restore, quick-save/shortcut, invalid JSON, narrow modal and sample receipt boundary');
+
+ // Run reviewed hierarchy captures against both sample project types (no real data).
+ await page.setViewportSize({width:1366,height:768});
+ await open();
+ const hierarchyCapture=(id,type,action,payload)=>({capture_id:id,type,action,payload});
+ for(const [kind,project] of [['personal','Prepare a coaching guide'],['department','Refresh the onboarding checklist']]){
+   const prefix='cap-hierarchy-'+kind, dest={project_kind:kind,project_hint:project};
+   const goal='Fictional '+kind+' objective', stage='Fictional '+kind+' milestone', parent='Fictional '+kind+' task', child='Fictional '+kind+' subtask';
+   const hierarchy=make('pkg-hierarchy-'+kind,[
+     hierarchyCapture(prefix+'-goal','objective','create',{...dest,title:goal}),
+     hierarchyCapture(prefix+'-stage','milestone','create',{...dest,title:stage,objective_hint:goal}),
+     hierarchyCapture(prefix+'-task','task','create_in_project',{...dest,title:parent,objective_hint:goal,milestone_hint:stage}),
+     hierarchyCapture(prefix+'-child','task','create_in_project',{...dest,title:child,objective_hint:goal,milestone_hint:stage,parent_hint:parent})
+   ]);
+   await importPacket(hierarchy);
+   for(const suffix of ['goal','stage','task','child']){
+     const search=dialog().getByLabel('Search captures',{exact:true});
+     await search.fill(prefix+'-'+suffix);
+     const entry=dialog().locator('.dps-capture-row');
+     await entry.locator('.dps-capture-row-toggle').click();
+     await entry.getByText('Exact project match: '+project,{exact:true}).waitFor();
+     await entry.getByRole('button',{name:'Confirm project change',exact:true}).click();
+     await dialog().getByText('Project operation saved.',{exact:false}).waitFor();
+     await search.fill('');
+   }
+   await tab('History');
+   const search=dialog().getByLabel('Search captures',{exact:true});
+   await search.fill(prefix);
+   assert.equal(await dialog().getByText('Project change applied',{exact:true}).count(),4);
+   await search.fill('');
+   await importPacket(hierarchy);
+   await tab('History');
+   await search.fill(prefix);
+   assert.equal(await dialog().getByText('Project change applied',{exact:true}).count(),4);
+   await search.fill('');
+   const result=await page.evaluate(({kind,project})=>{
+     const projects=kind==='personal'?loadProjects():Object.values(loadDeptProjects()).flat();
+     return projects.find(p=>p.title===project);
+   },{kind,project});
+   assert.equal(result.objectives.filter(o=>o.title===goal).length,1);
+   const objective=result.objectives.find(o=>o.title===goal);
+   const milestone=result.items.find(m=>m.title===stage);
+   assert.equal(milestone.objectiveId,objective.id);
+   assert.equal(milestone.steps.length,1);
+   assert.equal(milestone.steps[0].text,parent);
+   assert.equal(milestone.steps[0].subtasks.length,1);
+   assert.equal(milestone.steps[0].subtasks[0].text,child);
+   console.log('PASS reviewed '+kind+' objective / milestone / task / subtask and replay');
+ }
+ await close();
  await session.context.close();session=null;
  session=await setup(false);
  ({page,errors,open,dialog,tab,close,row,expand,importPacket}=session);
