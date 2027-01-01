@@ -1955,7 +1955,7 @@ export async function runDpsRegression(source, fixture = null) {
   const dcpCode=source.slice(source.indexOf('// DCP_CORE_BEGIN'),source.indexOf('// DCP_CORE_END'));
   const termsCode=source.slice(source.indexOf('// TERMINOLOGY_CORE_BEGIN'),source.indexOf('// TERMINOLOGY_CORE_END'));
   const dcpNames=['termsEmpty','termsLibrary','termsValidate','termsMutate','termsMatches','termsImportPlan','termsCaptureReview','termsApplyCapture','termsReference','termsProposal','dcpProjectImportOutcome','dcpProjectImportMembership','dcpProjectImportFromLedger','dcpProjectImportReview','dcpProjectImportGraph','dcpProjectImportRoot','dcpProjectImportPlan','dcpHierarchyReview','dcpHierarchyOutcome','dcpHierarchyTargetExists','dcpHierarchyProposal','dcpHierarchyDestinations','dcpDependencyIssue','dcpTaskChanges','dcpApplyTaskChange','dcpCalendarTasks','dcpEventChanges','dcpApplyEventChange','dcpParse','dcpStrictJson','dcpImport','dcpManual','dcpLedger','dcpApplyTask','dcpTaskFields','dcpTaskMatches','dcpCanonical','dcpResolveTask','dcpDismiss','dcpReceipt','dcpValidateLedger','dcpTarget','dcpGroupedCreateReview','dcpApplyGroupedCreate','dcpCalendarReview','dcpApplyCalendarCreate','validatePlannerSession'];
-  const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),dcpCode,termsCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
+  const dcp=new Function('assignPlannerSubtasks','crossDateScheduleTaskOptions','planning',['const {setPlannerDone,renamePlannerTask,setLinkedPlannerTaskField,scheduledTaskDate}=planning;',extract('isRecord'),extract('isPlannerDate'),extract('isTaskId'),extract('checkSafeData'),extract('validatePlannerSession'),extract('timerDraftClock'),extract('timerDraftValid'),constBlock('const initDay =','/**\n * flash'),constBlock('const slotToMin =','/**\n * initDay'),constBlock('const BEFORE8_SLOTS =','const SCHEDULE_GRID_END ='),extract('projectCompletionUpdate'),dcpCode,termsCode,'return {'+dcpNames.join(',')+'};'].join('\n'))(planning.assignPlannerSubtasks,planning.crossDateScheduleTaskOptions,planning);
   const stamp='2026-12-30T18:30:00.000Z',day='2026-12-31';
   const capture=(id,type='task',action='create',payload={title:'Fictional capture outline',date:day,priority:'medium'},extra={})=>({capture_id:id,type,action,payload,...extra});
   const packet=(id,captures)=>({protocol:'DCP',version:'1.0',source:'Fictional assistant',package_id:id,created_at:stamp,captures});
@@ -1996,6 +1996,31 @@ export async function runDpsRegression(source, fixture = null) {
     const m=dcp.dcpManual({},'local-term-test','Fictional meaning','terminology',stamp);await rejects(()=>dcp.termsCaptureReview(m,m.captureInbox.captures['local-term-test']));
     const review=dcp.termsCaptureReview(m,m.captureInbox.captures['local-term-test'],termFields);const next=dcp.termsApplyCapture(m,'local-term-test',review.signature,termFields,stamp);dcp.validatePlannerSession({sd:next});equal(next.terminologyLibrary.entries[0].term,termFields.term);
     await rejects(()=>dcp.termsApplyCapture(next,'local-term-test',review.signature,termFields,stamp));
+  });
+  await test('Existing project capture exact rename preserves contents and recovers receipt after rename',async()=>{
+    const project={id:'project-001',title:'Practice',status:'active',description:'Existing',items:[{id:'task-001',type:'task',text:'First',done:false}],objectives:[]};
+    const q=capture('cap-existing-project','project','update',{project_hint:'Practice',project_kind:'personal',title:'Practice renamed',notes:'Revised'});
+    const st=await importOne({},packet('pkg-existing-test',[q])),row=st.captureInbox.captures[q.capture_id],review=dcp.dcpHierarchyReview(st,row,[project],{});
+    assert(review);equal(review.next.title,'Practice renamed');equal(review.next.description,'Revised');equal(review.next.items,project.items);equal(project.title,'Practice');
+    const recover=dcp.dcpHierarchyReview(st,row,[review.next],{});assert(recover);equal(recover.next,review.next);
+    const next=dcp.dcpHierarchyOutcome(st,row.id,review.target,stamp);dcp.dcpValidateLedger(next.captureInbox);
+    equal(dcp.dcpHierarchyReview(st,row,[project,{...project,id:'project-002'}],{}),null);
+    equal(dcp.dcpHierarchyReview(st,row,[project,{...project,id:'project-003',title:'Practice renamed'}],{}),null);
+  });
+  await test('Existing milestone/task completion resolves exact hierarchy and synchronizes native progress',async()=>{
+    const project={id:'project-001',title:'Practice',status:'active',objectives:[{id:'goal-001',title:'Goal'}],items:[{id:'stage-001',type:'milestone',title:'Stage',objectiveId:'goal-001',status:'in-progress',steps:[{id:'step-001',text:'First',done:false,subtasks:[{id:'child-001',text:'Child',done:false}]}]}]};
+    const common={project_hint:'Practice',project_kind:'personal',objective_hint:'Goal',milestone_hint:'Stage'};
+    const rows=[capture('cap-existing-child','task','complete_in_project',{...common,parent_hint:'First',task_hint:'Child'}),capture('cap-existing-step','task','complete_in_project',{...common,task_hint:'First'}),capture('cap-existing-finish','project','complete',{project_hint:'Practice',project_kind:'personal'})];
+    let st=await importOne({},packet('pkg-existing-progress',rows)),pr=project;
+    equal(dcp.dcpHierarchyReview(st,st.captureInbox.captures[rows[1].capture_id],[pr],{}),null);
+    equal(dcp.dcpHierarchyReview(st,st.captureInbox.captures[rows[2].capture_id],[pr],{}),null);
+    for(const q of rows){const review=dcp.dcpHierarchyReview(st,st.captureInbox.captures[q.capture_id],[pr],{});assert(review);pr=review.next;st=dcp.dcpHierarchyOutcome(st,q.capture_id,review.target,stamp);dcp.dcpValidateLedger(st.captureInbox);}
+    equal(pr.items[0].status,'done');equal(pr.items[0].steps[0].done,true);equal(pr.status,'complete');assert(!project.items[0].steps[0].done);
+  });
+  await test('Existing project update rejects wrong objective and duplicate sibling titles',async()=>{
+    const pr={id:'project-001',title:'Practice',status:'active',objectives:[{id:'goal-001',title:'Goal'}],items:[{id:'stage-001',type:'milestone',title:'Stage',objectiveId:'goal-001',steps:[{id:'step-001',text:'First'},{id:'step-002',text:'Second'}]}]};
+    const q=capture('cap-existing-duplicate','task','update_in_project',{project_hint:'Practice',project_kind:'personal',milestone_hint:'Stage',objective_hint:'Goal',task_hint:'First',title:'Second'});
+    const st=await importOne({},packet('pkg-existing-collision',[q]));equal(dcp.dcpHierarchyReview(st,st.captureInbox.captures[q.capture_id],[pr],{}),null);
   });
   // v35.14.0 Checkpoint 1: opt-in project-package protocol only.
   const projectGroup='grp-checkpoint1-project',rootId='cap-cp1-project',objectiveId='cap-cp1-objective',milestoneId='cap-cp1-milestone',stepId='cap-cp1-step',subtaskId='cap-cp1-subtask';

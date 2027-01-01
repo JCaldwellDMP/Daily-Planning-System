@@ -202,6 +202,17 @@ try {
    assert.equal(project.dateCreated,'2025-01-01');assert.equal(task.completeDate,'2025-01-15');assert.equal(task.subtasks[0].done,true);assert.equal(task.subtasks[0].completedAt,undefined);
    console.log('PASS v35.14.0 sample full '+kind+' hierarchy, preview, single confirmation, history and replay');
  }
+ const existingTitle='Fictional batch personal',existingName=await page.evaluate(()=>loadProjects().find(p=>p.title.startsWith('Fictional batch '))?.title);
+ assert.ok(existingName);
+ const existingPkg=make('pkg-existing-browser',[{capture_id:'cap-existing-browser-rename',type:'project',action:'update',payload:{project_hint:existingName,project_kind:'personal',title:'Fictional renamed existing project',notes:'Revised in Capture'}}]);
+ await importPacket(existingPkg);await expand('Fictional renamed existing project');
+ await dialog().getByText(/Before: .*Fictional batch/).waitFor();
+ await dialog().getByRole('button',{name:'Confirm project change'}).click();
+ await dialog().getByText('Project operation saved.',{exact:false}).waitFor();
+ const renamed=await page.evaluate(()=>loadProjects().filter(p=>p.title==='Fictional renamed existing project'));
+ assert.equal(renamed.length,1);assert.equal(renamed[0].description,'Revised in Capture');assert.ok(renamed[0].items.length);
+ await importPacket(existingPkg);await tab('History');await row('Fictional renamed existing project').getByText('Project change applied').waitFor();
+ console.log('PASS existing project exact rename, before/after and same-package replay');
  await close();
  await session.context.close();session=null;
  session=await setup(false);

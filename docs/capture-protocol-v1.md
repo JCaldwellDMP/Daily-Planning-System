@@ -272,3 +272,12 @@ The existing DCP 1.0 envelope supports these reviewed operations:
 - `terminology/request_delete`: required `term_hint`; optional `notes` (reason).
 - `deletion_request/propose`: `target_kind: "terminology"`, exact `target_hint`, optional notes.
 All operations enter review. No groups, dependency links or corrections. No delete/approve/archive operation is exposed in DCP. The library owner separately approves an archive; history and restoration remain available. An active reference export contains only terms, definitions, aliases and categories. It is never sent automatically.
+
+## v35.17.0 existing-project reviewed operations
+- `project/update`: exact `project_hint` and `project_kind`; `title` and/or `notes` (description).
+- `project/complete`: exact project; requires completed items and descendants before explicit sign-off.
+- `milestone/update`: exact project, `milestone_hint`, assigned `objective_hint` when applicable; title, notes and/or due_date.
+- `milestone/complete`: same exact path; requires completed steps and descendants.
+- `task/update_in_project`: exact project and task_hint, with milestone_hint, objective_hint and parent_hint where applicable; title and/or notes.
+- `task/complete_in_project`: same exact path; requires completed direct children before explicit completion. Completing the final milestone step updates the milestone completion, consistent with native rules.
+Unsupported groups, corrections or dependencies, ambiguous matches, duplicate sibling names, incomplete descendants and stale previews stay unapplied. A durable capture marker supports receipt recovery even after rename. No bulk or automatic update/overwrite.

@@ -48,3 +48,9 @@ Baseline: v34.24.4, commit `24a877df8ebb4e4818e76a238e6d521e9d2c6f39`.
 - View: 14-day period table and five key metrics. Edit: day punches and deadline exceptions. Review & approve: existing warnings, discrepancy acknowledgment, deadlines and explicit submission/approval status. PTO / holidays: period-wide leave list, date selection and native add/edit/remove (including classification and label).
 - Existing workday validation, timer reconciliation, pay-period status rules, punches and leave calculation remain authoritative; editing uses the existing guarded workday editor.
 - Browser acceptance cases cover both normal desktop viewports, narrow screen fallback, submission after discrepancy review, return to timecard and leave center add/edit/remove.
+
+## v35.17.0 — existing-project Capture updates
+- Review exact existing project title, milestone, task or subtask paths with before/after preview; reject ambiguous names and duplicate siblings.
+- Explicit completion is limited to records whose required descendants are already complete. Completing the final milestone step follows native progress rules; subtask completion does not infer a parent completion.
+- Stable capture markers recover already-saved operations after project rename. Existing project-first / ledger-second durable commit rules apply. No bulk overwrite or deletion.
+- Local regression 258/258. Review-only candidate; separate browser and release approval required.

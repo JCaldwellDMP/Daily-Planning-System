@@ -13,6 +13,10 @@ function dcpSchemas() {
     'objective/update':'project_hint project_kind objective_hint title notes',
     'milestone/create':'project_hint project_kind objective_hint title notes created_date due_date completed completed_date completed_at',
     'milestone/assign':'project_hint project_kind milestone_hint objective_hint unassign',
+    'milestone/update':'project_hint project_kind objective_hint milestone_hint title notes due_date',
+    'milestone/complete':'project_hint project_kind objective_hint milestone_hint',
+    'task/update_in_project':'project_hint project_kind objective_hint milestone_hint parent_hint task_hint title notes',
+    'task/complete_in_project':'project_hint project_kind objective_hint milestone_hint parent_hint task_hint',
     'task/create_in_project':'project_hint project_kind objective_hint milestone_hint parent_hint title notes created_date due_date completed completed_date completed_at',
     'project/update':'project_hint project_kind title notes',
     'project/complete':'project_hint project_kind notes',
@@ -96,7 +100,7 @@ function dcpField(key,v) {
 }
 // Hierarchy proposals use explicit review and project-first persistence.
 function dcpHierarchyProposal(q){
- return !!q&&(['objective','milestone'].includes(q.type)||q.type==='task'&&q.action==='create_in_project');
+ return !!q&&(['objective','milestone'].includes(q.type)||q.type==='task'&&['create_in_project','update_in_project','complete_in_project'].includes(q.action)||q.type==='project'&&['update','complete'].includes(q.action));
 }
 function dcpHierarchyDestinations(q,personal,department){
  if(!dcpHierarchyProposal(q))return [];
@@ -104,11 +108,43 @@ function dcpHierarchyDestinations(q,personal,department){
  const lists=p.project_kind==='personal'?[[null,personal]]:Object.entries(department||{});
  return lists.flatMap(([bucket,projects])=>Array.isArray(projects)?projects.filter(project=>project&&!project.archived&&dcpExact(project.title,p.project_hint)).map(project=>({id:project.id,bucket,title:project.title})):[]);
 }
+// An already saved capture marker is stronger than a title that may have been renamed.
+function dcpProjectMutation(q){return !!q&&(q.type==='project'&&['update','complete'].includes(q.action)||q.type==='milestone'&&['update','complete'].includes(q.action)||q.type==='task'&&['update_in_project','complete_in_project'].includes(q.action));}
+function dcpExistingProjectReview(project,q,objective,milestone,parent,now){
+ const p=q.payload,complete=['complete','complete_in_project'].includes(q.action),done=x=>!!(x.done||x.status==='done'),childrenDone=x=>(x.subtasks||[]).every(done),stepsDone=x=>(x.steps||[]).every(y=>done(y)&&childrenDone(y));
+ const unique=(list,field,hint)=>{const a=list.filter(x=>dcpExact(x[field],hint));return a.length===1?a[0]:null;};
+ const patch=(e,field,list)=>{if(p.title&&list.some(x=>x!==e&&dcpExact(x[field],p.title)))return null;return {...e,...(p.title?{[field]:p.title.trim()}:{}),...(Object.hasOwn(p,'notes')?{notes:p.notes??''}:{}),...(Object.hasOwn(p,'due_date')?{dueDate:p.due_date}: {})};};
+ const describe=(e,field)=>JSON.stringify({title:e[field],notes:e.notes??e.description??'',done:done(e),status:e.status??null,due_date:e.dueDate??null});
+ if(q.type==='project'){
+   if(complete&&(project.items.some(x=>!done(x)||!childrenDone(x)||!stepsDone(x))))return null;
+   const next={...project,...(p.title?{title:p.title.trim()}:{}),...(Object.hasOwn(p,'notes')?{description:p.notes??''}:{}),...(complete?{status:'complete'}:{})};
+   return {next,id:project.id,recordKind:'project',before:describe(project,'title'),after:describe(next,'title')};
+ }
+ if(milestone&&(milestone.objectiveId??null)!==(objective?.id??null))return null;
+ if(q.type==='milestone'){
+   if(!milestone||complete&&!stepsDone(milestone))return null;
+   let updated=patch(milestone,'title',project.items.filter(x=>x.type==='milestone'));if(!updated)return null;
+   if(complete)updated=projectCompletionUpdate(milestone,{done:true,status:'done'},now);
+   return {next:{...project,items:project.items.map(x=>x===milestone?updated:x)},id:milestone.id,recordKind:'milestone',before:describe(milestone,'title'),after:describe(updated,'title')};
+ }
+ const list=parent?parent.subtasks||[]:milestone?milestone.steps||[]:project.items.filter(x=>x.type==='task'),item=unique(list,'text',p.task_hint);
+ if(!item||complete&&!childrenDone(item))return null;
+ let updated=patch(item,'text',list);if(!updated)return null;
+ if(complete)updated=projectCompletionUpdate(item,{done:true},now);
+ let items;
+ if(parent)items=project.items.map(x=>x===milestone?{...x,steps:x.steps.map(y=>y===parent?{...y,subtasks:(y.subtasks||[]).map(z=>z===item?updated:z)}:y)}:x);
+ else if(milestone){const steps=milestone.steps.map(x=>x===item?updated:x);let m={...milestone,steps};if(complete&&steps.length&&steps.every(x=>done(x)&&childrenDone(x))&&!done(milestone))m=projectCompletionUpdate(milestone,{steps,done:true,status:'done'},now);items=project.items.map(x=>x===milestone?m:x);}
+ else items=project.items.map(x=>x===item?updated:x);
+ return {next:{...project,items},id:item.id,recordKind:parent?'subtask':milestone?'step':'task',before:describe(item,'text'),after:describe(updated,'text')};
+}
 // Pure reviewed adapter. Nested subtasks require an exact milestone task destination.
 function dcpHierarchyReview(state,row,personal,department){
  const q=row?.proposal,p=q?.payload;
  if(!dcpHierarchyProposal(q)||!dcpPending(row)||q.corrects_capture_id||dcpProjectImportMembership(state,row.id))return null;
- const ledger=dcpLedger(state),matches=dcpHierarchyDestinations(q,personal,department);
+ const ledger=dcpLedger(state);
+ const candidates=(p.project_kind==='personal'?[[null,personal]]:Object.entries(department||{})).flatMap(([bucket,list])=>Array.isArray(list)?list.filter(x=>x?.dcpHierarchyApplied?.[row.id]).map(x=>({id:x.id,bucket,title:x.title})):[]);
+ if(candidates.length>1)return null;
+ const matches=candidates.length?candidates:dcpHierarchyDestinations(q,personal,department);
  if(matches.length!==1)return null;
  const dest=matches[0],list=dest.bucket===null?personal:department[dest.bucket];
  const project=list.find(x=>x.id===dest.id);
@@ -127,6 +163,7 @@ function dcpHierarchyReview(state,row,personal,department){
  if(Object.values(ledger.packages).some(pkg=>pkg.entries.some(e=>e.id===row.id&&e.code==='ID_CONTENT_CONFLICT')))return null;
  if(prior){if(!dcpHierarchyTargetExists(prior,personal,department))return null;return {dest,project,next:project,target:prior,signature:dcpCanonical([project,q]),before:'Previously saved project operation',after:'Recover capture receipt'};}
  if(p.objective_hint&&!objective||p.milestone_hint&&!milestone||p.parent_hint&&!parent)return null;
+ if(dcpProjectMutation(q)&&(q.group_id||q.depends_on?.length||project.archived||project.status==='complete'&&q.type!=='project'))return null;
  if(q.depends_on?.length){
    if(q.depends_on.length!==1)return null;
    const dep=ledger.captures[q.depends_on[0]],t=dep?.target;
@@ -136,7 +173,12 @@ function dcpHierarchyReview(state,row,personal,department){
  }
  let next,before='New record',after=p.title||p.objective_hint||'Unassigned';
  const duplicate=(items,field)=>items.some(x=>x.id===id||dcpExact(x[field],p.title));
- if(q.type==='objective'&&q.action==='create'){
+ if(dcpProjectMutation(q)){
+   if(q.type==='project'&&p.title&&(p.project_kind==='personal'?[personal]:Object.values(department)).some(a=>Array.isArray(a)&&a.some(x=>x!==project&&dcpExact(x.title,p.title))))return null;
+   const mutation=dcpExistingProjectReview(project,q,objective,milestone,parent,new Date().toISOString());
+   if(!mutation)return null;
+   next=mutation.next;target.id=mutation.id;target.recordKind=mutation.recordKind;before=[project.title,objective?.title,milestone?.title,parent?.text].filter(Boolean).join(' → ')+' | '+mutation.before;after=mutation.after;
+ }else if(q.type==='objective'&&q.action==='create'){
    if(duplicate(objectives,'title'))return null;
    next={...project,objectives:[...objectives,{id,title:p.title.trim(),description:p.notes||''}]};
  }else if(q.type==='objective'){
@@ -194,6 +236,11 @@ function dcpRowCode(row) {
   }
   if(dcpHierarchyProposal(row)){
     if(!p.project_hint||!p.project_kind)return 'INVALID_ROW';
+    if(dcpProjectMutation(row)){
+      if(row.group_id||row.corrects_capture_id||row.depends_on?.length)return 'INVALID_ROW';
+      if(row.type==='milestone'&&!p.milestone_hint||row.type==='task'&&(!p.task_hint||p.parent_hint&&!p.milestone_hint||p.objective_hint&&!p.milestone_hint))return 'INVALID_ROW';
+      if(['update','update_in_project'].includes(row.action)&&!['title','notes','due_date'].some(k=>Object.hasOwn(p,k)))return 'INVALID_ROW';
+    }
     if(row.action==='create'||row.action==='create_in_project'){if(!p.title)return 'INVALID_ROW';}
     if(row.type==='objective'&&row.action==='update'&&(!p.objective_hint||!p.title&&!p.notes))return 'INVALID_ROW';
     if(row.action==='assign'&&(!p.milestone_hint|| (p.unassign===true ? !!p.objective_hint : !p.objective_hint)))return 'INVALID_ROW';
