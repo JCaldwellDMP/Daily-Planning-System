@@ -234,9 +234,23 @@
     ? findDeptTrainingTask(sd, todoJump.id) : null;
   const clockAction=action=>{const now=Date.now(),date=localISO(new Date(now)),id=nid();setSd(current=>workdayAction(current,date,action,now,timerDefs,id));};
   const toggleLunchOverride=skip=>{const now=Date.now(),date=localISO(new Date(now));setSd(current=>{const record=workdayRecord(current,date);if(skip&&workdayNonworking(current,date))return current;const next=workdayLunchOverride(record,skip);return next===record||workdayValidate(next,date,now)?current:{...current,['workday-'+date]:next};});};
-  const savePayPeriod=(start,record)=>{
-    if(!isPlannerDate(start)||payPeriodStart(start)!==start)return;
-    setSd(current=>payPeriodReminderTasks({...current,['payperiod-'+start]:record},Date.now()));
+  const savePayPeriod=(start,record,options={})=>{
+    if(!isPlannerDate(start)||payPeriodStart(start)!==start)return 'Invalid pay period.';
+    const now=Date.now(),key='payperiod-'+start;
+    const apply=current=>{
+      const summary=payPeriodSummary(current,timerDefs,start,now);let value=record;
+      if(options.ackDate){const row=summary.rows.find(r=>r.date===options.ackDate);if(!row?.signature||row.signature!==options.signature||row.details.some(d=>d.running))return {state:current,error:'Discrepancy changed. Review again.'};value={...summary.p.saved,status:summary.p.status,timerAcknowledgments:{...summary.p.saved.timerAcknowledgments,[row.date]:{signature:row.signature,at:now}}};}
+      if(options.statusChange&&record.status!=='pending'){const error=payPeriodStatusError(summary);if(error)return {state:current,error};}
+      if(options.statusChange)value={...summary.p.saved,status:record.status,statusAt:now};
+      return {state:payPeriodReminderTasks({...current,[key]:value},now)};
+    };
+    const result=apply(sdRef.current);if(result.error)return result.error;
+    setSd(current=>apply(current).state);return true;
+  };
+  const trimWorkdayTimer=(date,id,signature)=>{
+    const now=Date.now(),apply=current=>workdayTrimOutside(current,timerDefs,date,id,signature,now);
+    const result=apply(sdRef.current);if(result.error)return result.error;
+    setSd(current=>apply(current).state);return true;
   };
   const saveWorkday=(date,record,{base,stopIds=[]}={})=>{
     const now=Date.now(),id=nid(),current=sdRef.current;
@@ -266,6 +280,7 @@
     const id = nid();
     const day = localISO(new Date(now));
     const running=plannerTimerIsRunning(sd,day,def.key,now),status=workdayStatus(workdayRecord(sd,day));
+    if(!running&&status==='off'&&(def.role==='away'||def.id==='away')){window.alert('Clock in before starting Away. Away is non-work time within a clocked shift.');return;}
     const association=nextTimerAssociation,stale=!timerAssociationIsCurrent(association,projects,deptProjects,sd);
     if(!running&&(status==='lunch'||stale)){setTimerStartIntent({type,day,status,association,stale});return;}
     const result = type === 'training' ? workdayToggleActivity(sd, day, def, now, id, timerDefs, association) : null;

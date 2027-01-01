@@ -26,3 +26,14 @@ For troubleshooting a generated HTML line number, run `node tools/build-dps.mjs 
 The v35 release is a mechanical source separation, **not a logic rewrite**. Run `node tools/verify-v35-migration.mjs` with the baseline commit available to verify that generated output differs only in version, changelog and its CSP hash. The largest app source file is 1508 lines. The original large AgentDetail component now has named classroom, mock, buddy, evaluation and profile fragments; its runtime state and closures are unchanged. Extracting those pieces into independent React components or ES modules is a separate, incremental refactor, not part of v35.0.0.
 
 Baseline: v34.24.4, commit `24a877df8ebb4e4818e76a238e6d521e9d2c6f39`.
+
+## v35.14.2 maintenance checkpoint (2027-01-01)
+
+- Timer-versus-punch discrepancies remain visible and may be acknowledged per date before marking the personal timecard submitted/approved. Acknowledgments are optional pay-period metadata and are invalidated by a change to the relevant punches or discrepancy intervals; no punch or timer history is changed by acknowledgment.
+- Missing, open, invalid, midnight-review and unconfirmed past leave records require correction. Other reconciliation warnings retain the explicit review confirmation. Official employer payroll is separate.
+- Discrepancy detail shows measured intervals and outside durations (including Away as non-work). Safe trimming is explicit and retains the original interval on the corrected timer record. Whole-outside, uncertain, running, reviewed, training-linked, split or conflicting records cannot be automatically trimmed.
+- Planner date selector stays open when changing days. Workday Log and Timecard follow the selected date; Stats preset ranges anchor to the selected historical day (future dates cap at today). Live clock/actions, timer controls and date reminders retain real-time semantics.
+- The selected date's first clock-in, last clock-out and net are displayed under the live Workday Clock. Away cannot start while clocked out. The existing stop-all-timers behavior at clock-out is retained.
+- No new data migration required; previous pay-period records without acknowledgment metadata remain valid. No data deletion, automatic trim, or modification of a real user backup was performed.
+- Broader Timecard workflow/PTO management and terminology library redesign remain separate.
+- Local build verification and all 248 regression tests pass including expanded synthetic assertions; actual browser smoke pending because the local Chromium binary is missing. Do not publish until review-branch browser verification and separate release approval.

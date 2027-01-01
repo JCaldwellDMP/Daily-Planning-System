@@ -323,6 +323,38 @@ function workdayReconcile(state,defs,date,now=Date.now()) {
  r.actualKnown=record.punches.length>0||(!r.expected&&record.leave.some(l=>l.confirmed));
  return r;
 }
+// Review details are read-only unless the user explicitly confirms a safe trim.
+function workdayOutsideDetails(state,defs,date,now=Date.now()) {
+ const record=workdayRecord(state,date),{work,lunch}=workdayIntervals(record,date,now);
+ const excluded=[...work,...lunch,...record.leave.filter(l=>l.confirmed&&l.kind!=='paid-personal').map(l=>[workdayAt(date,l.start),workdayAt(date,l.end)])];
+ const rows=(state['timerLogs-'+date]||[]).map(row=>({row,running:false}));
+ for(const def of defs)if(plannerTimerIsRunning(state,date,def.key,now))rows.push({row:{id:'running-'+def.id,type:def.logType,timerId:def.id,startedAt:state[def.key+'Start-'+date]??state[def.key+'Anchor-'+date],elapsedMs:plannerTimerElapsed(state,date,def.key,now)},running:true});
+ return rows.flatMap(({row,running})=>{
+  const preciseStart=Number.isFinite(row.startedAt)&&localISO(new Date(row.startedAt))===date,exact=preciseStart&&Number.isFinite(row.elapsedMs);
+  const a=preciseStart?row.startedAt:workdayAt(date,row.startTime),duration=Number.isFinite(row.elapsedMs)?row.elapsedMs:Number(row.duration)*60000,b=Math.min(workdayAt(date,'24:00'),running?now:Infinity,a+duration);
+  if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return [];
+  const cuts=[...new Set([a,b,...excluded.flat().filter(t=>t>a&&t<b)])].sort((x,y)=>x-y);
+  const outside=cuts.slice(1).flatMap((end,i)=>excluded.some(([x,y])=>x<end&&y>cuts[i])?[]:[[cuts[i],end]]);
+  if(!outside.length)return [];
+  const intersections=work.map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>y>x);
+  const trim=exact&&!running&&Number.isFinite(row.endedAt)&&row.endedAt===a+duration&&b===row.endedAt&&!row.needsReview&&row.source!=='dept'&&!row.draftSourceKey&&!row.trainingSessionId&&!row.trainingGroupId&&!row.trainingRef&&row.timerId!=='training'&&row.type!=='Training'&&intersections.length===1&&intersections[0][1]-intersections[0][0]<duration&&outside.reduce((n,[x,y])=>n+y-x,0)===duration-(intersections[0][1]-intersections[0][0])?intersections[0]:null;
+  return [{id:row.id,label:row.type,away:row.type==='Away'||defs.some(d=>d.logType===row.type&&d.role==='away'),a,b,exact,wallEnd:Number.isFinite(row.endedAt)?row.endedAt:null,running,outside,ms:outside.reduce((n,[x,y])=>n+y-x,0),trim,original:row}];
+ });
+}
+function workdayOutsideSignature(record,details) {
+ return JSON.stringify([record.punches.map(p=>[p.type,p.at]),details.map(d=>[d.id,d.label,d.away,d.a,d.b,d.outside]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
+}
+function workdayTrimOutside(state,defs,date,id,expected,now) {
+ const detail=workdayOutsideDetails(state,defs,date,now).find(d=>d.id===id);
+ if(!detail?.trim||JSON.stringify(detail)!==expected)return {state,error:'Timer or punches changed. Reopen the discrepancy before trimming.'};
+ const [a,b]=detail.trim,old=detail.original,key='timerLogs-'+date;
+ if((state[key]||[]).filter(r=>r.id===id).length!==1)return {state,error:'Timer identity is ambiguous.'};
+ const next={...old,startedAt:a,endedAt:b,startTime:workdayTime(date,a),endTime:workdayTime(date,b),elapsedMs:b-a,duration:Math.round((b-a)/60000),punchTrimHistory:[...(Array.isArray(old.punchTrimHistory)?old.punchTrimHistory:[]),{at:now,startedAt:old.startedAt,endedAt:old.endedAt,elapsedMs:old.elapsedMs,duration:old.duration,startTime:old.startTime,endTime:old.endTime}]};
+ return {state:{...state,[key]:state[key].map(r=>r.id===id?next:r)}};
+}
+function workdayExactTime(date,ts) {
+ const d=new Date(ts);return workdayTime(date,ts)+':'+String(d.getSeconds()).padStart(2,'0')+(d.getMilliseconds()?'.'+String(d.getMilliseconds()).padStart(3,'0'):'');
+}
 function workdayNonworking(state,date) {
  const r=workdayRecord(state,date),p=r.plan;
  if(!p.working)return true;
@@ -358,7 +390,7 @@ function workdayAction(state,date,action,now,defs,id) {
 }
 function workdayToggleActivity(state,date,def,now,id,defs,association) {
  const running=plannerTimerIsRunning(state,date,def.key,now),status=workdayStatus(workdayRecord(state,date));
- if(!running&&status==='lunch')return {state,log:null};
+ if(!running&&(status==='lunch'||status==='off'&&(def.role==='away'||def.id==='away')))return {state,log:null};
  if(!running&&status==='off'&&def.role!=='away'&&def.id!=='away')state=workdayAction(state,date,'in',now,defs,id+'-clock');
  return togglePlannerTimer(state,date,def,now,id,defs,association);
 }
@@ -521,10 +553,22 @@ function payPeriodSummary(state,defs,start,now=Date.now()) {
   if(!future&&m.open&&date<p.today)issues.push('Open shift');
   if(m.needsReview)issues.push('Midnight review');if(m.outside>0)issues.push('Timer outside punches');if(m.leaveConflict>0)issues.push('Leave / lunch conflict');if(m.unconfirmed>0)issues.push('Unconfirmed timer');
   if(record.leave.some(x=>!x.confirmed)&&date<p.today)issues.push('Confirm leave');
-  rows.push({date,record,existing,first:first?workdayTime(date,first.at):'',last:last?workdayTime(date,last.at):'',future,plannedOff,m,issues});
+  const blocking=issues.filter(x=>x==='Missing punches'||x==='Open shift'||x==='Confirm leave'||x==='Midnight review');
+  if(!future&&m.open&&!blocking.includes('Open shift'))blocking.push('Open shift');
+  const validation=!future&&workdayValidate(record,date,now);if(validation&&!blocking.includes('Open shift'))blocking.push(validation);
+  const details=m.outside>0?workdayOutsideDetails(state,defs,date,now):[],signature=details.length?workdayOutsideSignature(record,details):null;
+  const acknowledged=!!signature&&p.saved.timerAcknowledgments?.[date]?.signature===signature&&!details.some(d=>d.running);
+  rows.push({blocking,details,signature,acknowledged,date,record,existing,first:first?workdayTime(date,first.at):'',last:last?workdayTime(date,last.at):'',future,plannedOff,m,issues});
  }
  const total=(list)=>list.reduce((acc,r)=>{for(const k of ['net','expected','lunch','untracked','overtime','away','outside','leaveConflict'])acc[k]+=r.m[k];for(const [k,v] of Object.entries(r.m.leaveTotals))acc.leave[k]=(acc.leave[k]||0)+v;acc.issues+=r.issues.length;return acc;},{net:0,expected:0,lunch:0,untracked:0,overtime:0,away:0,outside:0,leaveConflict:0,leave:{},issues:0});
  return {p,rows,total:total(rows),weeks:[total(rows.slice(0,7)),total(rows.slice(7))]};
+}
+function payPeriodStatusError(summary) {
+ const hard=summary.rows.filter(r=>r.blocking.length);
+ if(hard.length)return 'Correct incomplete or invalid punches / leave first: '+hard.map(r=>r.date+' ('+r.blocking.join(', ')+')').join('; ');
+ const unreviewed=summary.rows.filter(r=>r.m.outside>0&&!r.acknowledged);
+ if(unreviewed.length)return 'Review and acknowledge timer discrepancies first: '+unreviewed.map(r=>r.date).join(', ');
+ return '';
 }
 function payPeriodReminderTasks(state,now=Date.now()) {
  const today=localISO(new Date(now)),current=payPeriodStart(today);let next=state;
@@ -565,41 +609,47 @@ function PayPeriodLink({state,date,now,onOpen,compact=false}) {
  h('span',{style:{color:p.display==='Overdue'?C.rd:C.yl}},'Approval '+p.approval.slice(5)+' '+p.time+' · '+p.display),
  h('span',{style:{color:C.gr}},'Payday '+u.payday.slice(5)));
 }
-function PayPeriodModal({state,defs,start,now,onPeriod,onSave,onEdit,onClose}) {
- const h=React.createElement,{p,rows,total,weeks}=payPeriodSummary(state,defs,start,now),[editing,setEditing]=useState(false),[override,setOverride]=useState(()=>({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday})),[message,setMessage]=useState('');
+function PayPeriodModal({state,defs,start,now,onPeriod,onSave,onEdit,onClose,onTrim}) {
+ const h=React.createElement,{p,rows,total,weeks}=payPeriodSummary(state,defs,start,now),[editing,setEditing]=useState(false),[override,setOverride]=useState(()=>({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday})),[message,setMessage]=useState(''),[reviewDate,setReviewDate]=useState(null);
  const fmt=m=>fmtMs(Math.round(m*60000)),field={background:C.ca,color:C.tx,border:'1px solid '+C.bo,borderRadius:5,padding:7,fontFamily:MO};
  const card=(label,val,color)=>h('div',{key:label,className:'dps-timecard-metric',style:{background:C.ca,border:'1px solid '+C.bo}},h('div',{style:{color:C.mu}},label),h('strong',{style:{color}},val));
  const compactBtn=(props,...children)=>h(Btn,{...props,style:{...props.style,padding:'3px 8px'}},...children);
- const setStatus=status=>{if(status==='approved'&&total.issues&&!window.confirm('There are '+total.issues+' unresolved timecard issues. Mark this personal record approved anyway?'))return;onSave(p.start,{...p.saved,status,statusAt:now});setMessage('Timecard status saved.');};
- const copy=()=>{const lines=['Date\tClock in\tLunch minutes\tClock out\tNet minutes\tExpected minutes\tUntracked minutes\tOvertime minutes\tLeave\tReview',...rows.map(r=>[r.date,r.first,r.m.actualKnown?Math.round(r.m.lunch):'',r.last,r.m.actualKnown?Math.round(r.m.net):'',Math.round(r.m.expected),r.m.actualKnown?Math.round(r.m.untracked):'',Math.round(r.m.overtime),Object.entries(r.m.leaveTotals).map(([k,v])=>k+': '+Math.round(v)+'m').join('; '),r.issues.join('; ')].join('\t'))];clipboardWriteOrSelect(lines.join('\n')).then(ok=>setMessage(ok?'Timecard copied.':'Manual copy available.'));};
+ const setStatus=status=>{const error=status==='pending'?'':payPeriodStatusError({rows});if(error){setMessage(error);return;}const other=rows.flatMap(r=>r.issues.filter(i=>i!=='Timer outside punches'));if(status!=='pending'&&other.length&&!window.confirm('There are '+other.length+' other timecard warnings. Continue with this personal status?'))return;const result=onSave(p.start,{...p.saved,status,statusAt:now},{statusChange:true});setMessage(result===true?'Timecard status saved.':String(result||'Timecard changed. Review again.'));};
+ const review=rows.find(r=>r.date===reviewDate);
+ const acknowledge=()=>{if(!review?.signature||review.details.some(d=>d.running))return;const result=onSave(p.start,{...p.saved,status:p.status,timerAcknowledgments:{...p.saved.timerAcknowledgments,[review.date]:{signature:review.signature,at:now}}},{ackDate:review.date,signature:review.signature});setMessage(result===true?'Discrepancy acknowledged; punches and timer history unchanged.':String(result||'Review changed.'));if(result===true)setReviewDate(null);};
+ const copy=()=>{const lines=['Date\tClock in\tLunch minutes\tClock out\tNet minutes\tExpected minutes\tUntracked minutes\tOvertime minutes\tLeave\tReview',...rows.map(r=>[r.date,r.first,r.m.actualKnown?Math.round(r.m.lunch):'',r.last,r.m.actualKnown?Math.round(r.m.net):'',Math.round(r.m.expected),r.m.actualKnown?Math.round(r.m.untracked):'',Math.round(r.m.overtime),Object.entries(r.m.leaveTotals).map(([k,v])=>k+': '+Math.round(v)+'m').join('; '),r.issues.map(i=>i==='Timer outside punches'&&r.acknowledged?i+' (acknowledged)':i).join('; ')].join('\t'))];clipboardWriteOrSelect(lines.join('\n')).then(ok=>setMessage(ok?'Timecard copied.':'Manual copy available.'));};
  const saveOverride=()=>{const targetTime=workdayNormalizeTime(override.targetTime),deadlineTime=workdayNormalizeTime(override.deadlineTime);if(!isPlannerDate(override.targetDate)||!isPlannerDate(override.deadlineDate)||!isPlannerDate(override.payday)||!targetTime||!deadlineTime||workdayAt(override.targetDate,targetTime)>workdayAt(override.deadlineDate,deadlineTime)||override.targetDate<payPeriodAdd(p.start,-7)||override.deadlineDate>payPeriodAdd(p.end,21)||override.payday<p.start||override.payday>payPeriodAdd(p.end,21)){setMessage('Enter valid exception dates and times; final deadline must follow approval target.');return;}onSave(p.start,{...p.saved,...override,targetTime,deadlineTime,status:p.status});setEditing(false);setMessage('Pay period exceptions saved.');};
  const nav=d=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;onPeriod(d);};
  return h(Modal,{onClose:()=>{if(!editing||window.confirm('Discard unsaved deadline exceptions?'))onClose();},width:1680,contentClassName:'dps-timecard-shell'},h('div',{className:'dps-payperiod-modal'},
  h('div',{className:'dps-timecard-header'},h('h2',null,'Timecard'),compactBtn({onClick:()=>nav(payPeriodAdd(p.start,-14))},'‹ Previous period'),compactBtn({onClick:()=>nav(payPeriodStart(p.today))},'Current period'),compactBtn({onClick:()=>nav(payPeriodAdd(p.start,14))},'Next period ›'),compactBtn({onClick:()=>{if(!editing||window.confirm('Discard unsaved deadline exceptions?'))onClose();}},'Close timecard')),
- h('div',{className:'dps-timecard-period'},h('strong',null,p.start+' – '+p.end),h('strong',{style:{color:p.status==='approved'?C.gr:C.yl}},p.display),h('span',{style:{color:C.mu}},'Personal reconciliation only; official payroll is separate.')),
+ h('div',{className:'dps-timecard-period'},h('strong',null,p.start+' – '+p.end),h('strong',{style:{color:p.status==='approved'?C.gr:C.yl}},p.display),p.status==='submitted'&&p.display!=='Submitted'&&h('span',{style:{color:C.te}},'Submitted'),h('span',{style:{color:C.mu}},'Personal reconciliation only; official payroll is separate.')),
  h('div',{className:'dps-timecard-metrics'},card('Clocked net',fmt(total.net),C.gr),card('Expected net (after leave)',fmt(total.expected),C.bl),card('Confirmed PTO',fmt(total.leave.pto||0),C.pu),card('Confirmed holiday',fmt(total.leave.holiday||0),C.pu),card('Untracked',fmt(total.untracked),C.yl),card('Outside planned shift',fmt(total.overtime),C.or),card('Approval target',p.approval+' '+p.time,C.yl),card('Final deadline',p.due+' '+p.deadlineTime,C.rd),card('Payday',p.payday,C.gr),card('Review issues',String(total.issues),total.issues?C.yl:C.gr)),
  workdayNonworking(state,p.approval)&&h('div',{className:'dps-timecard-warning',style:{color:C.yl}},'The approval target falls on a nonworking day. Adjust the exception if your employer requires earlier approval.'),
  h('div',{className:'dps-timecard-actions'},compactBtn({onClick:()=>setStatus('pending')},'Mark pending'),compactBtn({onClick:()=>setStatus('submitted')},'Mark submitted'),compactBtn({onClick:()=>setStatus('approved')},'Mark approved'),compactBtn({onClick:copy},'Copy timecard'),compactBtn({onClick:()=>setEditing(v=>!v)},'Edit deadline exceptions'),h('span',{role:'status',style:{color:C.te}},message)),
  editing&&h('section',{style:{background:C.ca,padding:10,marginBottom:10,display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}},...['targetDate','deadlineDate','payday'].map(k=>h('label',{key:k},({targetDate:'Approval date',deadlineDate:'Final deadline date',payday:'Payday'})[k],h('input',{type:'date',style:field,value:override[k],onChange:e=>setOverride({...override,[k]:e.target.value}),'aria-label':k}))),...['targetTime','deadlineTime'].map(k=>h('label',{key:k},k==='targetTime'?'Approval time':'Final deadline time',h('input',{...workdayInputProps(override[k],v=>setOverride({...override,[k]:v}),field),'aria-label':k}))),compactBtn({onClick:saveOverride},'Save exceptions')),
- h('div',{className:'dps-timecard-weeks'},...[0,1].map(w=>h('section',{key:w,className:'dps-timecard-week'},h('div',{className:'dps-timecard-week-heading'},h('h3',null,'Week '+(w+1)),h('strong',{style:{color:C.gr}},fmt(weeks[w].net)+' clocked · '+fmt(weeks[w].expected)+' expected')),h('div',{className:'dps-timecard-table-wrap'},h('table',{className:'dps-timecard-table'},h('thead',null,h('tr',null,['Date','Clock in','Lunch','Clock out','Net','Expected','Untracked','Leave / review',''].map(k=>h('th',{key:k,style:{textAlign:'left',background:C.ca}},k)))),h('tbody',null,rows.slice(w*7,w*7+7).map(r=>h('tr',{key:r.date,style:{borderBottom:'1px solid '+C.bo,background:r.issues.length?'#33262c':undefined}},...[r.date+' '+new Date(r.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'}),r.first||'—',r.m.actualKnown?fmt(r.m.lunch):'—',r.last||'—',r.m.actualKnown?fmt(r.m.net):'—',fmt(r.m.expected),r.m.actualKnown?fmt(r.m.untracked):'—',r.record.leave.map(l=>l.label+(l.confirmed?'':' (planned)')).concat(r.issues,r.plannedOff&&!r.record.leave.length?['Off']:[],r.future?['Future']:[]).join(' · ')||'—'].map((v,j)=>h('td',{key:j,style:{color:j===4?C.gr:j===7&&r.issues.length?C.yl:C.tx}},v)),h('td',null,compactBtn({onClick:()=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;setEditing(false);setOverride({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday});onEdit(r.date);}},'Edit day')))))))))),
- h('p',{className:'dps-timecard-note',style:{color:C.mu}},'Clocked time and leave are separate. Outside planned shift is not a payroll overtime calculation. Missing actual punches remain unknown.'))); 
+ h('div',{className:'dps-timecard-weeks'},...[0,1].map(w=>h('section',{key:w,className:'dps-timecard-week'},h('div',{className:'dps-timecard-week-heading'},h('h3',null,'Week '+(w+1)),h('strong',{style:{color:C.gr}},fmt(weeks[w].net)+' clocked · '+fmt(weeks[w].expected)+' expected')),h('div',{className:'dps-timecard-table-wrap'},h('table',{className:'dps-timecard-table'},h('thead',null,h('tr',null,['Date','Clock in','Lunch','Clock out','Net','Expected','Untracked','Leave / review',''].map(k=>h('th',{key:k,style:{textAlign:'left',background:C.ca}},k)))),h('tbody',null,rows.slice(w*7,w*7+7).map(r=>h('tr',{key:r.date,style:{borderBottom:'1px solid '+C.bo,background:r.issues.length?'#33262c':undefined}},...[r.date+' '+new Date(r.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'}),r.first||'—',r.m.actualKnown?fmt(r.m.lunch):'—',r.last||'—',r.m.actualKnown?fmt(r.m.net):'—',fmt(r.m.expected),r.m.actualKnown?fmt(r.m.untracked):'—',r.record.leave.map(l=>l.label+(l.confirmed?'':' (planned)')).concat(r.issues.map(i=>i==='Timer outside punches'&&r.acknowledged?i+' (acknowledged)':i),r.plannedOff&&!r.record.leave.length?['Off']:[],r.future?['Future']:[]).join(' · ')||'—'].map((v,j)=>h('td',{key:j,style:{color:j===4?C.gr:j===7&&r.issues.length?C.yl:C.tx}},v)),h('td',null,r.m.outside>0&&h('button',{style:{...snapshotButtonStyle,padding:'3px 8px'},onClick:()=>setReviewDate(r.date),title:'Review timer discrepancy '+r.date},r.acknowledged?'Reviewed':'Review timer'),compactBtn({onClick:()=>{if(editing&&!window.confirm('Discard unsaved deadline exceptions?'))return;setEditing(false);setOverride({targetDate:p.approval,targetTime:p.time,deadlineDate:p.due,deadlineTime:p.deadlineTime,payday:p.payday});onEdit(r.date);}},'Edit day')))))))))),
+ h('p',{className:'dps-timecard-note',style:{color:C.mu}},'Clocked time and leave are separate. Outside planned shift is not a payroll overtime calculation. Missing actual punches remain unknown.'),review&&h(GuidedResolution,{title:'Timer discrepancies · '+review.date,detail:'Outside punches: '+fmt(review.m.outside)+'. Acknowledgment preserves the warning and makes no changes to punches or timer history. Away is not working activity.',onClose:()=>setReviewDate(null)},
+ ...review.details.map(d=>h('div',{key:d.id,style:{width:'100%',borderBottom:'1px solid '+C.bo,padding:'6px 0'}},h('strong',null,d.label+(d.away?' (Away / non-work)':' (work activity)')),h('div',null,'Reconciled interval: '+workdayExactTime(review.date,d.a)+' – '+workdayExactTime(review.date,d.b)+(d.exact?'':' (estimated from minute-level record)')),d.wallEnd!==null&&d.wallEnd!==d.b&&h('div',{style:{color:C.mu}},'Recorded stop: '+workdayExactTime(review.date,d.wallEnd)+' (elapsed time differs; trim unavailable)'),h('div',{style:{color:C.yl}},'Outside: '+fmtMs(d.ms)+' · '+d.outside.map(([a,b])=>workdayExactTime(review.date,a)+'–'+workdayExactTime(review.date,b)).join(', ')),d.trim&&compactBtn({onClick:()=>{if(!window.confirm('Trim only the time outside punches? Original timer interval will be retained in correction history. No punches will change.'))return;const result=onTrim(review.date,d.id,JSON.stringify(d));setMessage(result===true?'Timer trimmed; original interval retained.':String(result));if(result===true)setReviewDate(null);}},'Trim to punches'))),
+ h(Btn,{disabled:!review.signature||review.details.some(d=>d.running),onClick:acknowledge},review.acknowledged?'Acknowledge again':'Acknowledge discrepancy'),h(Btn,{onClick:()=>setReviewDate(null)},'Close review')))); 
 }
 
-function WorkdayClockHeader({state,date,defs,now,onAction,onOpen,onTimecard,onLunchOverride}) {
- const h=React.createElement,r=workdayRecord(state,date),status=workdayStatus(r),m=workdayReconcile(state,defs,date,now);
+function WorkdayClockHeader({state,date,viewDate=date,defs,now,onAction,onOpen,onTimecard,onLunchOverride}) {
+ const h=React.createElement,r=workdayRecord(state,date),status=workdayStatus(r);
+ const viewed=workdayRecord(state,viewDate),viewMetrics=workdayReconcile(state,defs,viewDate,now),first=viewed.punches.find(p=>p.type==='in'),last=[...viewed.punches].reverse().find(p=>p.type==='out');
  const skipped=r.lunchBeforeSkip!==undefined,hasLunch=r.punches.some(p=>p.type==='lunch-start'||p.type==='lunch-end'),u=payPeriodUpcoming(state,date,now),review=u.review;
  return h('div',{className:'dps-clock-inner','aria-label':'Workday Clock'},
  h('div',{className:'dps-clock-status'},
  h('strong',{style:{fontSize:12,letterSpacing:1}},'WORKDAY CLOCK'),
  h('strong',{style:{color:status==='working'?C.gr:status==='lunch'?C.yl:C.mu,fontSize:12}},status==='working'?'● Clocked in':status==='lunch'?'Lunch':'Clocked out'),
- m?.actualKnown&&h('span',{style:{color:C.gr,fontSize:12}},fmtMs(m.net*60000)+' net'),
+ viewDate!==date&&h('span',{style:{color:C.mu,fontSize:11}},'Live · today'),
  skipped&&h('span',{style:{color:C.te,fontSize:11},role:'status'},'Lunch skipped today')),
  h('div',{className:'dps-clock-buttons'},
  status==='off'?h('button',{style:snapshotButtonStyle,onClick:()=>onAction('in')},'Clock In'):h(React.Fragment,null,h('button',{style:{...snapshotButtonStyle,opacity:skipped?0.5:1},disabled:skipped&&status!=='lunch',title:skipped?'Restore Lunch to begin an unpaid lunch':undefined,onClick:()=>onAction(status==='lunch'?'lunch-end':'lunch-start')},status==='lunch'?'End Lunch':skipped?'Lunch Exempt':'Start Lunch'),h('button',{style:{...snapshotButtonStyle,color:C.rd},onClick:()=>onAction('out')},'Clock Out')),
  (skipped||(!hasLunch&&r.plan.lunch>0&&!workdayNonworking(state,date)))&&h('button',{style:{...snapshotButtonStyle,color:C.te,borderColor:C.te+'88'},onClick:()=>onLunchOverride(!skipped),title:skipped?'Restore the original planned lunch for today':'Set only today’s planned lunch allowance to zero'},skipped?'Restore Lunch':'No Lunch Today'),
  h('button',{style:snapshotButtonStyle,onClick:onOpen},'Workday Log'),
- h('button',{style:{...snapshotButtonStyle,color:C.te},onClick:()=>onTimecard(payPeriodStart(date))},'Timecard'),
- review.start!==payPeriodStart(date)&&h('button',{style:{...snapshotButtonStyle,color:C.yl},onClick:()=>onTimecard(review.start)},'Review due period')),
+ h('button',{style:{...snapshotButtonStyle,color:C.te},onClick:()=>onTimecard(payPeriodStart(viewDate))},'Timecard'),
+ review.start!==payPeriodStart(viewDate)&&h('button',{style:{...snapshotButtonStyle,color:C.yl},onClick:()=>onTimecard(review.start)},'Review due period')),
+ h('div',{className:'dps-clock-punches','aria-label':'Selected day punches'},fmtShortDate(viewDate)+' · In '+(first?workdayTime(viewDate,first.at):'—')+' · Out '+(last?workdayTime(viewDate,last.at):'—')+' · Net '+(viewMetrics?.actualKnown?fmtMs(viewMetrics.net*60000):'—')),
  h('div',{className:'dps-clock-dates'},h('span',{style:{color:review.display==='Overdue'?C.rd:C.yl}},'Approval '+review.approval.slice(5)+' '+review.time+' · '+review.display),h('span',{style:{color:C.gr}},'Payday '+u.payday.slice(5))));
 }
 

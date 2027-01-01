@@ -562,6 +562,7 @@ function validatePlannerSession(value) {
       const date=key.slice(10),day=Date.parse(date+'T00:00:00Z'),anchor=Date.parse('2026-12-20T00:00:00Z');
       const time=v=>typeof v==='string'&&(/^([01]\d|2[0-3]):[0-5]\d$/.test(v)||v==='24:00');
       if(!isPlannerDate(date)||(day-anchor)%1209600000!==0||!isRecord(records)||!['pending','submitted','approved'].includes(records.status)||['targetDate','deadlineDate','payday'].some(k=>records[k]!==undefined&&!isPlannerDate(records[k]))||['targetTime','deadlineTime'].some(k=>records[k]!==undefined&&!time(records[k]))||records.statusAt!==undefined&&!Number.isFinite(records.statusAt))throw new Error('Invalid pay period record: '+key);
+      if(records.timerAcknowledgments!==undefined&&(!isRecord(records.timerAcknowledgments)||!Object.entries(records.timerAcknowledgments).every(([d,a])=>isPlannerDate(d)&&Date.parse(d+'T00:00:00Z')>=day&&Date.parse(d+'T00:00:00Z')<day+1209600000&&isRecord(a)&&typeof a.signature==='string'&&a.signature.length>0&&Number.isFinite(a.at))))throw new Error('Invalid timer acknowledgments: '+key);
       if(records.targetDate&&records.deadlineDate&&(records.targetDate>records.deadlineDate||records.targetDate===records.deadlineDate&&records.targetTime&&records.deadlineTime&&records.targetTime>records.deadlineTime))throw new Error('Invalid pay period deadline sequence: '+key);
       continue;
     }

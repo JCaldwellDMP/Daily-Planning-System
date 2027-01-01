@@ -183,7 +183,7 @@
 .dps-layout-timers > .dps-layout-disclosure-panel { display:flex; flex-direction:column; gap:6px; overflow-x:auto; padding-bottom:2px; }
 .dps-header-cards .dps-header-workday { grid-column:1/-1; padding:7px 10px !important; }
 .dps-countdown-card { padding:6px 9px !important; }
-.dps-clock-inner { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"status dates" "buttons dates"; gap:6px 12px; align-items:center; }
+.dps-clock-inner { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"status dates" "buttons dates" "punches dates"; gap:6px 12px; align-items:center; }
 .dps-clock-status { grid-area:status; display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; }
 .dps-clock-buttons { grid-area:buttons; display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
 .dps-clock-dates { grid-area:dates; display:flex; flex-direction:column; align-items:flex-end; gap:5px; font-size:11px; text-align:right; }
@@ -197,7 +197,7 @@
  .dps-header-date-label { font-size:15px; }
  .dps-shift-card { display:block; }
  .dps-shift-card .dps-shift-controls { margin-top:4px !important; }
- .dps-clock-inner { grid-template-columns:minmax(0,1fr); grid-template-areas:"status" "buttons" "dates"; gap:4px; }
+ .dps-clock-inner { grid-template-columns:minmax(0,1fr); grid-template-areas:"status" "buttons" "punches" "dates"; gap:4px; }
  .dps-clock-dates { flex-direction:row; align-items:center; flex-wrap:wrap; justify-content:space-between; text-align:left; }
 }
 @container daily-planning (width < 1200px) {
@@ -417,3 +417,5 @@
   .dps-timecard-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .dps-payperiod-modal { padding:8px; }
 }
+
+.dps-clock-punches { grid-area:punches; font-size:11px; color:#8b90a8; line-height:1.3; }

@@ -380,7 +380,7 @@
             )
           ),
           React.createElement('div',{className:'dps-header-workday',style:cdBoxStyle},
-            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,defs:timerDefs,now:timerNow,onAction:clockAction,onLunchOverride:toggleLunchOverride,onOpen:()=>setWorkdayLogDate(timerToday),onTimecard:setTimecardPeriod})
+            React.createElement(WorkdayClockHeader,{state:sd,date:timerToday,viewDate:ds,defs:timerDefs,now:timerNow,onAction:clockAction,onLunchOverride:toggleLunchOverride,onOpen:()=>setWorkdayLogDate(ds),onTimecard:setTimecardPeriod})
           )
         )
       ),
@@ -487,7 +487,7 @@
             /*#__PURE__*/ React.createElement(
               'div',
               { className: 'dps-daily-content', style: { padding: isMobile ? '16px 12px' : '24px 20px' } },
-              ['schedule','wrapup'].includes(tab)&&React.createElement(PayPeriodLink,{state:sd,date:tab==='schedule'?ds:timerToday,now:timerNow,onOpen:setTimecardPeriod}),
+              ['schedule','wrapup'].includes(tab)&&React.createElement(PayPeriodLink,{state:sd,date:ds,now:timerNow,onOpen:setTimecardPeriod}),
               tab === 'snapshot' && (() => {
                 const data = snapshotData || buildPlannerSnapshot(sd, agents, routines, loadOutline(), ds);
                 return React.createElement(GrowthSnapshot, {
@@ -674,6 +674,7 @@
                 /*#__PURE__*/ React.createElement(StatsTab, {
                   sums: sums,
                   idx: idx,
+                  referenceDate: ds,
                   today: TODAY,
                   fontScale: fontScale,
                   isMobile: isMobile,
@@ -761,7 +762,7 @@
         onUpdateAgent: updateAgent,
         onClose: () => setShowObsLog(false),
       }),
-    timecardPeriod&&React.createElement(PayPeriodModal,{key:"timecard-"+timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onEdit:setWorkdayLogDate,onClose:()=>setTimecardPeriod(null)}),
+    timecardPeriod&&React.createElement(PayPeriodModal,{key:"timecard-"+timecardPeriod,state:sd,defs:timerDefs,start:timecardPeriod,now:timerNow,onPeriod:setTimecardPeriod,onSave:savePayPeriod,onTrim:trimWorkdayTimer,onEdit:setWorkdayLogDate,onClose:()=>setTimecardPeriod(null)}),
     workdayLogDate&&React.createElement(WorkdayLogModal,{key:"workday-"+workdayLogDate,state:sd,defs:timerDefs,date:workdayLogDate,onDate:setWorkdayLogDate,onSave:saveWorkday,onSaveBatch:saveWorkdayBatch,onSettings:settings=>setSd(current=>({...current,workdaySettings:settings})),onClose:()=>setWorkdayLogDate(null),now:timerNow,fromTimecard:!!timecardPeriod}),
     timerStartIntent&&timerDefs.some(d=>d.id===timerStartIntent.type)&&React.createElement(TimerStartResolution,{intent:timerStartIntent,def:timerDefs.find(d=>d.id===timerStartIntent.type),choices:timerProjectChoices(projects,deptProjects,sd,timerStartIntent.day),current:ref=>timerAssociationIsCurrent(ref,projects,deptProjects,sd),onStart:resolveTimerStart,onClose:()=>setTimerStartIntent(null)}),
     showTL &&

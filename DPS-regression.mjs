@@ -1695,6 +1695,12 @@ export async function runDpsRegression(source, fixture = null) {
     let r=clock.workdayReconcile(st,defs,day,at('17:00'));equal([r.net,r.lunch,r.work,r.untracked,r.concurrent],[480,60,420,60,180]);
     equal(clock.workdayValidate(st['workday-'+day],day,at('17:00')),'');
     st=clock.workdayAction(st,day,'in',at('18:00'),defs,'split');st=clock.workdayAction(st,day,'out',at('19:00'),defs,'split-end');
+    const away={id:'away',key:'away',role:'away',logType:'Away'};
+    equal(clock.workdayToggleActivity(st,day,away,at('19:01'),'off-away',[...defs,away]).state,st);
+    let working=clock.workdayAction(st,day,'in',at('19:02'),defs,'in');
+    working=clock.workdayToggleActivity(working,day,away,at('19:03'),'away',[...defs,away]).state;
+    working=clock.workdayAction(working,day,'out',at('19:04'),[...defs,away],'out');
+    assert(!working['awayRun-'+day]);equal(working['timerLogs-'+day].at(-1).endedAt,at('19:04'));
     r=clock.workdayReconcile(st,defs,day,at('19:00'));equal([r.net,r.overtime,r.untracked],[540,60,120]);
   });
   await test('Workday reconciliation excludes recorded lunch and avoids duplicate counting; confirmed full-day PTO is usage only',()=>{
@@ -1762,12 +1768,33 @@ export async function runDpsRegression(source, fixture = null) {
     const rows=c.workdayBatchRows({},[date]);rows[0]={...rows[0],selected:true,fields:['8:01am','12:00pm','1:00pm','5:04pm']};assert(!c.workdayBatchPlan({},rows,now).errors.length);rows[0].fields[1]='bad';assert(c.workdayBatchPlan({},rows,now).errors.length);
   });
   await test('Biweekly pay period dates, overrides, review totals and deduplicated approval reminders',()=>{
-    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','plannerTimerIsRunning','plannerTimerElapsed','payPeriodAdd','payPeriodStart','payPeriodInfo','payPeriodSummary','completeReviewTasks','finishMatchingReviews','setPlannerDone','plannerTasksForDate','payPeriodReminderTasks','payPeriodUpcoming'];
+    const names=['workdaySettings','workdayNormalizeTime','workdayMinute','workdayAt','workdayTime','workdayRecord','workdayStatus','workdayIntervals','workdayScheduledLunch','workdayReconcile','workdayNonworking','workdayNextWorking','plannerTimerIsRunning','plannerTimerElapsed','payPeriodAdd','payPeriodStart','payPeriodInfo','payPeriodSummary','workdayValidate','workdayOutsideDetails','workdayOutsideSignature','payPeriodStatusError','workdayTrimOutside','completeReviewTasks','finishMatchingReviews','setPlannerDone','plannerTasksForDate','payPeriodReminderTasks','payPeriodUpcoming'];
     const c=new Function(constBlock('const localISO =','/**\n * snapToWeekday')+extract('isPlannerDate')+"const slotArr=x=>Array.isArray(x)?x:[x];const slotToMin=x=>{const [h,m]=x.split(':').map(Number);return 60*h+m};"+names.map(extract).join('\n')+'\nreturn {'+names.join(',')+'};')();
     const now=c.workdayAt('2026-12-31','10:00'),p=c.payPeriodInfo({},'2026-12-28',now);
     equal([p.start,p.end,p.approval,p.time,p.due,p.deadlineTime,p.payday],['2026-12-20','2027-01-02','2027-01-01','17:00','2027-01-04','09:00','2027-01-08']);equal(c.payPeriodStart('2026-12-19'),'2026-12-06');equal(c.payPeriodStart('2027-01-03'),'2027-01-03');
     const date='2026-12-21',r={...c.workdayRecord({},date),punches:[{type:'in',at:c.workdayAt(date,'08:00')},{type:'lunch-start',at:c.workdayAt(date,'12:00')},{type:'lunch-end',at:c.workdayAt(date,'13:00')},{type:'out',at:c.workdayAt(date,'17:00')}]},st={['workday-'+date]:r};
     const summary=c.payPeriodSummary(st,[],date,now);equal(summary.rows.length,14);equal(summary.total.net,480);equal(summary.weeks[0].net,480);equal(summary.weeks[1].net,0);assert(summary.rows.some(row=>row.issues.includes('Missing punches')));
+    assert(c.payPeriodStatusError(summary).includes('Missing punches'));
+    // Synthetic fully recorded period including exact sub-minute discrepancies.
+    const all={};for(let i=0;i<14;i++){const d=c.payPeriodAdd(p.start,i),r=c.workdayRecord({},d);all['workday-'+d]={...r,plan:{...r.plan,working:false}};}
+    const day='2026-12-30',key='workday-'+day,logKey='timerLogs-'+day,at=t=>c.workdayAt(day,t);
+    all[key]={...c.workdayRecord({},day),punches:[{type:'in',at:at('08:00')},{type:'out',at:at('17:00')}]};
+    const row={id:'exact',type:'Away',timerId:'away',startedAt:at('16:55'),endedAt:at('17:00')+41000,elapsedMs:341000,startTime:'16:55',endTime:'17:00',duration:6};
+    all[logKey]=[row];
+    const checked=c.payPeriodSummary(all,[],day,now),review=checked.rows.find(r=>r.date===day);
+    equal(review.details[0].ms,41000);assert(review.details[0].away);assert(c.payPeriodStatusError(checked).includes('acknowledge'));
+    const ack={...all,['payperiod-'+p.start]:{status:'pending',timerAcknowledgments:{[day]:{signature:review.signature,at:now}}}};
+    const ackSummary=c.payPeriodSummary(ack,[],day,now);equal(c.payPeriodStatusError(ackSummary),'');assert(ackSummary.rows.find(r=>r.date===day).acknowledged);equal(ack[logKey],[row]);equal(ack[key],all[key]);
+    equal(api.validatePlannerSession({version:2,sd:ack,sums:{}}).sd,ack);
+    const changed={...ack,[key]:{...all[key],punches:[all[key].punches[0],{type:'out',at:at('17:00')+1000}]}};
+    assert(c.payPeriodStatusError(c.payPeriodSummary(changed,[],day,now)).includes('acknowledge'));
+    const trimmed=c.workdayTrimOutside(all,[],day,row.id,JSON.stringify(review.details[0]),now);
+    assert(!trimmed.error);equal(trimmed.state[logKey][0].elapsedMs,300000);equal(trimmed.state[logKey][0].punchTrimHistory[0].elapsedMs,341000);equal(trimmed.state[key],all[key]);equal(c.payPeriodSummary(trimmed.state,[],day,now).rows.find(r=>r.date===day).m.outside,0);
+    assert(c.workdayTrimOutside(changed,[],day,row.id,JSON.stringify(review.details[0]),now).error);
+    const linked={...all,[logKey]:[{...row,source:'dept'}]};assert(!c.workdayOutsideDetails(linked,[],day,now)[0].trim);
+    const legacy={...all,[logKey]:[{id:'old',type:'Away',startTime:'16:55',duration:6}]};assert(!c.workdayOutsideDetails(legacy,[],day,now)[0].trim);
+    const outsideOnly={...all,[logKey]:[{...row,startedAt:at('17:01'),endedAt:at('17:02'),elapsedMs:60000}]};assert(!c.workdayOutsideDetails(outsideOnly,[],day,now)[0].trim);
+    const open={...ack,[key]:{...all[key],punches:[all[key].punches[0]]}};assert(c.payPeriodStatusError(c.payPeriodSummary(open,[],day,now)).includes('Open shift'));
     const generated=c.payPeriodReminderTasks(st,now),id='review-timecard-2026-12-20',task=generated['tasks-2026-12-31'].find(t=>t.id===id);assert(task);equal(c.payPeriodReminderTasks(generated,now),generated);
     const approved=c.payPeriodReminderTasks({...generated,'payperiod-2026-12-20':{status:'approved',statusAt:now}},now);assert(approved['done-2026-12-31'].includes(id));equal(approved['workday-'+date],r);
     equal(approved['tasks-2026-12-31'].find(t=>t.id===id).completedAt,new Date(now).toISOString());

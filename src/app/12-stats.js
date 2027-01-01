@@ -160,7 +160,8 @@ function statsTimerSeries(summaries, defs, today) {
  * @param {string} today - Current local date, independent of the work day being viewed.
  * @param {boolean} isMobile - Mobile layout mode flag.
  */
-function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], plannerState={} }) {
+function StatsTab({ sums, idx, today, referenceDate=today, isMobile, fontScale = 1, timerDefs = [], plannerState={} }) {
+  const anchor=referenceDate<=today?referenceDate:today;
   const [range, setRange] = useState('7');
   const [soloTimer, setSoloTimer] = useState(null);
   const [customFrom, setCustomFrom] = useState('');
@@ -171,7 +172,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
     return h > 0 ? h + 'h ' + (m % 60) + 'm' : (m % 60) + 'm';
   };
   const completionIndex=React.useMemo(()=>plannerCompletionRows(plannerState),[plannerState]);
-  const filtered = statsHistoryDays([...idx,...completionIndex.map(r=>r.date).filter(Boolean),...Object.keys(plannerState).filter(k=>/^workday-\d{4}-\d{2}-\d{2}$/.test(k)).map(k=>k.slice(8))], today, range, customFrom, customTo);
+  const filtered = statsHistoryDays([...idx,...completionIndex.map(r=>r.date).filter(Boolean),...Object.keys(plannerState).filter(k=>/^workday-\d{4}-\d{2}-\d{2}$/.test(k)).map(k=>k.slice(8))], range==='all'||range==='custom'?today:anchor, range, customFrom, customTo);
   const getActiveTasks = (s) => {
     const deferredIds = new Set(Object.keys((s.snapshot || {}).deferred || {}).map(String));
     if (!deferredIds.size) return { comp: s.completed || [], undo: s.undone || [] };
@@ -218,7 +219,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
   const intervals=statsIntervalMetrics(dayData,plannerState,timerDefs,sums);
   const seriesWithRole=timerSeries.map(t=>({...t,role:t.key==='training'?'training':t.key==='pulling'?'pull':timerDefs.find(d=>'c_'+d.id===t.key)?.role}));
   const [exportStatus,setExportStatus]=useState('');
-  const exportText=()=>buildStatsExport({days:dayData,series:seriesWithRole,intervals,taskMetrics,highDone:priComp.High,highTotal:priComp.High+priUndo.High,rangeLabel:range==='custom'?customFrom+' – '+customTo:range==='all'?'All saved days': 'Last '+range+' days through '+today});
+  const exportText=()=>buildStatsExport({days:dayData,series:seriesWithRole,intervals,taskMetrics,highDone:priComp.High,highTotal:priComp.High+priUndo.High,rangeLabel:range==='custom'?customFrom+' – '+customTo:range==='all'?'All saved days': 'Last '+range+' days through '+anchor});
   const copyStats=async()=>{const ok=await clipboardWriteOrSelect(exportText());setExportStatus(ok?'Copied. Paste into ChatGPT after reviewing timer labels.':'Manual copy available.');};
   const downloadStats=()=>{const url=URL.createObjectURL(new Blob([exportText()],{type:'text/markdown;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='DPS-Stats-'+today+'.md';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   const visibleSoloTimer = timerSeries.some(({ key }) => key === soloTimer) ? soloTimer : null;
@@ -321,7 +322,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
           'h2',
           { style: { fontFamily: MO, fontSize: 20, color: C.tx, margin: 0 } },
           'Statistics'
-        ),React.createElement('div',{className:'dps-stats-range-label'},range==='custom'?((customFrom||'—')+' – '+(customTo||'—')):range==='all'?'All saved dates':statsRangeStart(today,Number(range))+' – '+today)
+        ),React.createElement('div',{className:'dps-stats-range-label'},range==='custom'?((customFrom||'—')+' – '+(customTo||'—')):range==='all'?'All saved dates':statsRangeStart(anchor,Number(range))+' – '+anchor)
       ),
       /*#__PURE__*/ React.createElement(
         'div',
@@ -331,8 +332,8 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
           {
             onClick: function () {
               if (!showCustom && !customFrom && !customTo) {
-                setCustomFrom(statsRangeStart(today, 7));
-                setCustomTo(today);
+                setCustomFrom(statsRangeStart(anchor, 7));
+                setCustomTo(anchor);
               }
               setRange('custom');
               setShowCustom(function (p) {
@@ -448,7 +449,7 @@ function StatsTab({ sums, idx, today, isMobile, fontScale = 1, timerDefs = [], p
       style: { textAlign: 'center', padding: '32px 0', fontFamily: MO, color: C.mu, fontSize: 14 },
     }, 'No saved daily summaries in this range.') : React.createElement(React.Fragment, null,
     React.createElement(StatsOverview,{model:statsOverviewModel(intervals,taskMetrics,priComp.High,priComp.High+priUndo.High,filtered.length)}),
-        React.createElement('section',{className:'dps-growth-card',style:{margin:'14px 0'}},React.createElement('h3',null,'Time accountability trends'),React.createElement('p',{style:{color:C.mu}},'Measured paid working time only. Baseline '+growthTarget(plannerState)+'%; not a performance grade.'),...[[7,'Last 7 calendar days'],[30,'Last 30 calendar days']].map(([n,label])=>{const rows=Array.from({length:n},(_,i)=>growthAccountability(plannerState,timerDefs,payPeriodAdd(today,-i),Date.now())).filter(m=>m.known);const net=rows.reduce((a,m)=>a+m.net,0),accounted=rows.reduce((a,m)=>a+m.work+m.away,0);return React.createElement('div',{key:n,style:{padding:6}},label+': '+(net>0?Math.round(100*accounted/net)+'% · '+rows.length+' measured days':'No measured paid time'));})),
+        React.createElement('section',{className:'dps-growth-card',style:{margin:'14px 0'}},React.createElement('h3',null,'Time accountability trends'),React.createElement('p',{style:{color:C.mu}},'Measured paid working time only. Baseline '+growthTarget(plannerState)+'%; not a performance grade.'),...[[7,'Last 7 calendar days'],[30,'Last 30 calendar days']].map(([n,label])=>{const rows=Array.from({length:n},(_,i)=>growthAccountability(plannerState,timerDefs,payPeriodAdd(anchor,-i),Date.now())).filter(m=>m.known);const net=rows.reduce((a,m)=>a+m.net,0),accounted=rows.reduce((a,m)=>a+m.work+m.away,0);return React.createElement('div',{key:n,style:{padding:6}},label+': '+(net>0?Math.round(100*accounted/net)+'% · '+rows.length+' measured days':'No measured paid time'));})),
     /*#__PURE__*/ React.createElement(
       'div',
       { style: { display: 'grid', gridTemplateColumns: cols, gap: 16, marginBottom: 16 } },

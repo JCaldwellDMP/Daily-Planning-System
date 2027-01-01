@@ -143,4 +143,64 @@ try {
  assert.equal(await bell.getByRole('button',{name:/Waiting past expected completion: Fictional deferred child/}).count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS v35.14.1 deferred grouped and standalone waits stay silent, editable history, un-defer reactivation and notification wrap');
+ // v35.14.2: isolated real UI acceptance with exact, fictional timer discrepancies.
+ const hot=await browser.newPage({viewport:{width:1366,height:768},timezoneId:'America/Chicago'});
+ hot.setDefaultTimeout(10000);hot.on('pageerror',e=>errors.push(e.message));
+ await hot.clock.install({time:new Date('2027-01-01T23:30:00Z')});
+ await hot.addInitScript(()=>{
+  const put=Map.prototype.set;
+  Map.prototype.set=function(key,value){
+   if(key==='dps-v2'&&typeof value==='string'){
+    if(!window.__hotfixSample){
+     const data=JSON.parse(value),sd=data.sd,at=(d,t)=>+new Date(d+'T'+t+':00');
+     for(let i=0;i<14;i++){
+      const d=new Date(2026,11,20+i,12),date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      const working=d.getDay()>0&&d.getDay()<6, punches=working&&date<'2027-01-01'?[{type:'in',at:at(date,'08:00')},{type:'out',at:at(date,'17:00')}]:[];
+      sd['workday-'+date]={version:1,plan:{start:'08:00',end:'17:00',lunch:0,working},punches,leave:[],needsReview:false};
+      sd['timerLogs-'+date]=[];
+     }
+     const date='2026-12-31',a=at(date,'16:55');
+     sd['timerLogs-'+date]=[{id:'synthetic-exact-away',type:'Away',timerId:'away',startTime:'16:55',endTime:'17:04',startedAt:a,endedAt:at(date,'17:04')+51000,elapsedMs:591000,duration:10}];
+     delete sd['payperiod-2026-12-20'];value=JSON.stringify(data);
+    }
+    window.__hotfixSample=value;
+   }
+   return put.call(this,key,value);
+  };
+ });
+ await hot.goto('http://127.0.0.1:8765/DPS.html');
+ await hot.getByRole('button',{name:'Explore with sample data'}).click();
+ const savedHot=()=>hot.evaluate(()=>JSON.parse(window.__hotfixSample).sd);
+ const dateNav=hot.getByRole('button',{name:'Planner date navigator'});
+ await dateNav.click();await hot.getByLabel('Select planner date').fill('2026-12-31');
+ assert.equal(await dateNav.getAttribute('aria-expanded'),'true');
+ await hot.getByRole('button',{name:'Previous working day'}).click();
+ assert.equal(await dateNav.getAttribute('aria-expanded'),'true');
+ await hot.getByLabel('Select planner date').fill('2026-12-31');
+ await hot.getByRole('button',{name:'Workday Log',exact:true}).click();
+ assert.equal(await hot.getByLabel('Workday date').inputValue(),'2026-12-31');
+ await hot.getByRole('button',{name:'Close workday log',exact:true}).click();
+ assert.match(await hot.getByLabel('Selected day punches').innerText(),/In 08:00.*Out 17:00/);
+ await hot.getByRole('button',{name:'Timecard',exact:true}).first().click();
+ const tc=hot.locator('.dps-payperiod-modal'),target=tc.locator('tbody tr').filter({hasText:'2026-12-31'});
+ await tc.getByRole('button',{name:'Mark submitted'}).click();
+ await tc.getByText(/Review and acknowledge timer discrepancies first/).waitFor();
+ const before=await savedHot();
+ await target.getByRole('button',{name:'Review timer',exact:true}).click();
+ await hot.getByText(/Away \(Away \/ non-work\)/).waitFor();
+ await hot.getByText(/Outside: 4m 51s/).waitFor();
+ await hot.getByRole('button',{name:'Acknowledge discrepancy'}).click();
+ await target.getByText(/acknowledged/).waitFor();
+ await tc.getByRole('button',{name:'Mark submitted'}).click();
+ await tc.getByText('Submitted',{exact:true}).waitFor();
+ await tc.getByRole('button',{name:'Mark approved'}).click();
+ await tc.getByText('Approved',{exact:true}).waitFor();
+ await hot.waitForFunction(()=>JSON.parse(window.__hotfixSample).sd['payperiod-2026-12-20']?.status==='approved');
+ const after=await savedHot();
+ assert.equal(after['payperiod-2026-12-20'].status,'approved');
+ assert.deepEqual(after['workday-2026-12-31'],before['workday-2026-12-31']);
+ assert.deepEqual(after['timerLogs-2026-12-31'],before['timerLogs-2026-12-31']);
+ await tc.getByRole('button',{name:'Close timecard'}).click();
+ assert.deepEqual(errors,[]);
+ console.log('PASS v35.14.2 sticky historical date, selected punches, exact Away discrepancy acknowledgment, submitted/approved and unchanged records');
 } finally {await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}

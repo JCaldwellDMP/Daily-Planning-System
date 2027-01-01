@@ -192,16 +192,16 @@ function GrowthWaitingControl({task,onUpdate}) {
 function GrowthDateNavigator({date,today,dateInput,onInput,onSelect,onShift,routeKey}) {
   const h=React.createElement,[pinned,setPinned]=useState(false),[hover,setHover]=useState(false),root=useRef(null),trigger=useRef(null);
   const close=()=>{setPinned(false);setHover(false);};
-  useEffect(close,[routeKey,date]);
+  useEffect(close,[routeKey]);
   useEffect(()=>{const outside=e=>{if(!root.current?.contains(e.target))close();};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[]);
   const open=pinned||hover;
   return h('div',{ref:root,className:'dps-floating-date',onMouseEnter:e=>{if(e.nativeEvent.pointerType!=='touch')setHover(true);},onMouseLeave:()=>setHover(false),onKeyDown:e=>{if(e.key==='Escape'){close();trigger.current?.focus();e.stopPropagation();}}},
     h('button',{ref:trigger,type:'button',style:{...snapshotButtonStyle,color:date===today?C.bl:C.yl},'aria-label':'Planner date navigator','aria-expanded':open,onClick:()=>{if(pinned)close();else setPinned(true);}},'▦',date!==today?' '+fmtShortDate(date):''),
     open&&h('div',{className:'dps-floating-date-panel',role:'group','aria-label':'Planner date'},
-      h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}},h('button',{style:snapshotButtonStyle,'aria-label':'Previous working day',onClick:()=>onShift(-1)},'‹'),h('strong',null,fmtDate(date)),h('button',{style:snapshotButtonStyle,'aria-label':'Next working day',onClick:()=>onShift(1)},'›')),
-      h('input',{type:'date','aria-label':'Select planner date',value:date,onChange:e=>{if(e.target.value){onSelect(e.target.value);close();}},style:{...snapshotButtonStyle,width:'100%',colorScheme:'dark'}}),
-      h('input',{'aria-label':'Enter planner date',value:dateInput,onChange:e=>onInput(e.target.value),style:{...snapshotButtonStyle,width:'100%',cursor:'text'}}),
-      h('button',{style:snapshotButtonStyle,onClick:()=>{onSelect(today);close();}},'Return to Today')));
+      h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}},h('button',{style:snapshotButtonStyle,'aria-label':'Previous working day',onClick:()=>{setPinned(true);onShift(-1);}},'‹'),h('strong',null,fmtDate(date)),h('button',{style:snapshotButtonStyle,'aria-label':'Next working day',onClick:()=>{setPinned(true);onShift(1);}},'›')),
+      h('input',{type:'date','aria-label':'Select planner date',value:date,onChange:e=>{if(e.target.value){setPinned(true);onSelect(e.target.value);}},style:{...snapshotButtonStyle,width:'100%',colorScheme:'dark'}}),
+      h('input',{'aria-label':'Enter planner date',value:dateInput,onChange:e=>{setPinned(true);onInput(e.target.value);},style:{...snapshotButtonStyle,width:'100%',cursor:'text'}}),
+      h('button',{style:snapshotButtonStyle,onClick:()=>{setPinned(true);onSelect(today);}},'Return to Today')));
 }
 function GrowthNotificationBell({rows,onOpen,onSnooze}) {
   const h=React.createElement,first=rows[0],color=first?.severity==='critical'?C.rd:first?.severity==='action'?C.yl:C.bl;
