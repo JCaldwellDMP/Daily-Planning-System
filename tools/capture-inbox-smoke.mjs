@@ -237,6 +237,56 @@ try {
    assert.deepEqual(snapshot(await persisted()),snapshot(saved),'replay changed '+op);
    console.log('PASS atomic failed write, retry and replay: '+op);
  }
+
+ // Durable project-first / ledger-second failure recovery using the isolated native folder.
+ await close();
+ await page.getByRole('navigation',{name:'DPS views'}).getByRole('button',{name:'Projects',exact:true}).click();
+ await page.getByRole('button',{name:'＋ New',exact:true}).click();
+ const projectInput=page.getByPlaceholder('Project title (required)');
+ await projectInput.fill('Fictional durable hierarchy');await projectInput.press('Enter');
+ await page.getByText('No objectives (optional).',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>FolderIO.flushNow()),true);
+ const durableProject=()=>page.evaluate(async()=>{
+   const root=await navigator.storage.getDirectory(),folder=await root.getDirectoryHandle('fictional-dps-review'),data=await folder.getDirectoryHandle('data'),f=await data.getFileHandle('dps-projects.json');
+   return JSON.parse(JSON.parse(await(await f.getFile()).text()).items['dps-projects']).find(p=>p.title==='Fictional durable hierarchy');
+ });
+ const durable=make('pkg-hierarchy-durable',[
+   {capture_id:'cap-hierarchy-durable-goal',type:'objective',action:'create',payload:{project_kind:'personal',project_hint:'Fictional durable hierarchy',title:'Fictional durable objective'}}
+ ]);
+ await open();await importPacket(durable);
+ const hierarchySearch=dialog().getByLabel('Search captures',{exact:true});
+ await hierarchySearch.fill('cap-hierarchy-durable-goal');
+ const hierarchyRow=dialog().locator('.dps-capture-row');
+ await hierarchyRow.locator('.dps-capture-row-toggle').click();
+ // First fail the project bundle itself: the durable capture must remain pending.
+ await page.evaluate(()=>{window.__originalCaptureWritable=FileSystemFileHandle.prototype.createWritable;FileSystemFileHandle.prototype.createWritable=function(...args){if(this.name==='dps-projects.json')return Promise.reject(new Error('Fictional write failure'));return window.__originalCaptureWritable.apply(this,args);};});
+ await hierarchyRow.getByRole('button',{name:'Confirm project change',exact:true}).click();
+ await dialog().getByRole('alert').filter({hasText:'Fictional write failure'}).waitFor({timeout:15000});
+ assert.equal((await durableProject()).objectives.length,0);
+ assert.match((await persisted()).captureInbox.captures['cap-hierarchy-durable-goal'].status,/^pending/);
+ await restoreWrites();
+ await dialog().getByRole('button',{name:'Retry saving current data'}).click();
+ await dialog().getByText(/Current data saved/).waitFor({timeout:15000});
+ assert.equal((await durableProject()).objectives.length,1);
+ // Next, fail the capture ledger while the already durable project marker is present.
+ await failWrites();
+ await hierarchyRow.getByRole('button',{name:'Confirm project change',exact:true}).click();
+ await dialog().getByRole('alert').filter({hasText:'Fictional write failure'}).waitFor({timeout:15000});
+ assert.equal((await durableProject()).objectives.length,1);
+ assert.match((await persisted()).captureInbox.captures['cap-hierarchy-durable-goal'].status,/^pending/);
+ await restoreWrites();
+ await dialog().getByRole('button',{name:'Retry saving current data'}).click();
+ await dialog().getByText(/Current data saved/).waitFor({timeout:15000});
+ saved=await persisted();
+ assert.equal(saved.captureInbox.captures['cap-hierarchy-durable-goal'].status,'applied');
+ await tab('History');await hierarchySearch.fill('');
+ await dialog().locator('.dps-capture-receipt select').selectOption(durable.package_id);
+ await dialog().getByRole('button',{name:'Prepare saved receipt'}).click();
+ const hierarchyReceipt=JSON.parse(await dialog().locator('.dps-capture-receipt textarea[readonly]').inputValue({timeout:20000}));
+ assert.equal(hierarchyReceipt.captures[0].status,'applied');
+ await importPacket(durable);
+ assert.equal((await durableProject()).objectives.length,1);
+ console.log('PASS durable hierarchy project-write failure, ledger-write failure, retry, receipt and replay');
  await close();
  const roundTrip=await page.evaluate(async()=>{
    const before=await FolderIO.writeCompleteBackup(),snapshot=await FolderIO.readBackup(before.name),map=FolderIO.normalizeBackup(snapshot);
