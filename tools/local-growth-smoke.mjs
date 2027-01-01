@@ -213,7 +213,9 @@ try {
  await guided.getByRole('button',{name:'Start Meetings',exact:true}).click();
  await guided.getByRole('button',{name:'Stop Meetings',exact:true}).waitFor();
  await guided.getByRole('button',{name:'Planner date navigator'}).click();
- await guided.getByLabel('Select planner date').fill('2026-12-31');
+ await guided.getByLabel('Select planner date').fill('2027-01-02');
+ await guided.getByLabel('Select planner date').waitFor();
+ assert.equal(await guided.getByLabel('Select planner date').inputValue(),'2027-01-02');
  await guided.getByRole('button',{name:'Timer Log',exact:true}).first().click();
  await guided.getByRole('button',{name:'Reset Meetings',exact:true}).click();
  const reset=guided.getByRole('dialog',{name:'Timer running on another date'});
